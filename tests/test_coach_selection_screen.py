@@ -337,6 +337,35 @@ def test_coach_inspect_content_lists_modifiers_short_line_and_rules():
     assert content.sections[0] == ("Coach perk", coach_perk_short(coach), True)
     rows = {section[0]: section[1] for section in content.sections}
     modifiers = rows["Position modifiers"]
-    assert modifiers.splitlines() == ["LINEBACKERS +20%  ·  CORNERBACKS +10%",
-                                      "SAFETIES −10%  ·  D-LINE +0%"]
+    # The fixed coach order (SAF, LB, CB, DL), not sorted by size.
+    assert modifiers.splitlines() == ["SAF −10%  ·  LB +20%",
+                                      "CB +10%  ·  DL +0%"]
     assert rows["Full rules"] == coach_perk_rules(coach)
+
+
+def test_coach_modifier_rows_use_one_fixed_order_and_card_labels():
+    from src.engine.football_coaches import COACHES_BY_ID, FootballCoachSide
+    from src.ui.football_coach_perks import COACH_POSITION_LABELS, coach_modifier_rows
+
+    for coach in COACHES_BY_ID.values():
+        labels = [label for label, _value in coach_modifier_rows(coach)]
+        if coach.side is FootballCoachSide.OFFENSE:
+            assert labels == ["QB", "RB", "WR", "OL"], coach.coach_id
+        else:
+            # Each slot lines up with the offensive position it stops: QB/SAF, RB/LB, WR/CB, OL/DL.
+            assert labels == ["SAF", "LB", "CB", "DL"], coach.coach_id
+        assert dict(coach_modifier_rows(coach)) == {
+            label: coach.position_modifiers[position]
+            for position, label in COACH_POSITION_LABELS.items()
+            if position in coach.position_modifiers
+        }
+
+
+def test_each_defensive_slot_stops_its_offensive_partner_in_every_family():
+    from src.engine.football import FOOTBALL_PLAY_MATCHUPS
+    from src.ui.football_coach_perks import COACH_POSITION_ORDER
+
+    offense, defense = COACH_POSITION_ORDER[:4], COACH_POSITION_ORDER[4:]
+    partner = dict(zip(offense, defense))
+    for attackers, defenders in FOOTBALL_PLAY_MATCHUPS.values():
+        assert {partner[position] for position in attackers} == set(defenders)

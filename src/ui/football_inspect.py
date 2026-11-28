@@ -27,7 +27,9 @@ from src.engine.football_shop import (
     FootballUpgradeStat,
 )
 from src.engine.football_simulator import calculate_standardized_play_estimate
-from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
+from src.ui.football_coach_perks import (
+    coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
+)
 from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
@@ -360,9 +362,8 @@ def removal_inspect(card: FootballShopCard, reason: str | None,
 
 
 def coach_modifier_line(coach: FootballCoachProfile) -> str:
-    """Two modifiers per line in the coach's own order, e.g. 'QB +20%  ·  O-LINE +10%'."""
-    parts = [f"{_POSITION_LABELS[position]} {modifier_text(value)}"
-             for position, value in coach.position_modifiers.items()]
+    """Two modifiers per line in the fixed coach order, e.g. 'QB +0%  ·  RB +10%'."""
+    parts = [f"{label} {modifier_text(value)}" for label, value in coach_modifier_rows(coach)]
     return "\n".join("  \u00b7  ".join(parts[i:i + 2]) for i in range(0, len(parts), 2))
 
 

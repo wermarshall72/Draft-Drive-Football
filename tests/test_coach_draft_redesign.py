@@ -7,7 +7,7 @@ from src.engine.football_coaches import COACH_PAIR_OFFERS
 from src.engine.football_controller import FootballRunPhase
 from src.ui import coach_art, football_coach_view
 from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
-from src.ui.football_display import _POSITION_LABELS
+from src.ui.football_coach_perks import COACH_POSITION_LABELS
 from src.ui.football_ui_kit import (
     MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE, text_audit,
 )
@@ -112,7 +112,7 @@ def test_every_pair_renders_complete_inline_data(tmp_path, monkeypatch, pair):
         assert sum(text == coach_perk_short(coach) for text, _ in texts) == 3 * same
         assert all(text != coach_perk_rules(coach) for text, _ in texts)
         for position, modifier in coach.position_modifiers.items():
-            assert sum(text == _POSITION_LABELS[position] for text, _ in texts) >= 3
+            assert sum(text == COACH_POSITION_LABELS[position] for text, _ in texts) >= 3
             assert sum(text == modifier_text(modifier) for text, _ in texts) >= 3
 
 

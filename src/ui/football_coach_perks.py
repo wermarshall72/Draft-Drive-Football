@@ -8,7 +8,36 @@ full rules appear only in the coach selection inspect panel.
 
 from __future__ import annotations
 
+from src.engine.football import FootballPosition
 from src.engine.football_coaches import FootballCoachPerkKind, FootballCoachProfile
+
+# Coach modifier rows always use this order and these labels, matching the card
+# art codes. Each defensive slot lines up with the offensive position it stops in
+# every play family: QB/SAF, RB/LB, WR/CB, OL/DL.
+COACH_POSITION_ORDER = (
+    FootballPosition.QB, FootballPosition.RB, FootballPosition.WR, FootballPosition.O_LINE,
+    FootballPosition.SAFETIES, FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS,
+    FootballPosition.D_LINE,
+)
+COACH_POSITION_LABELS = {
+    FootballPosition.QB: "QB",
+    FootballPosition.RB: "RB",
+    FootballPosition.WR: "WR",
+    FootballPosition.O_LINE: "OL",
+    FootballPosition.SAFETIES: "SAF",
+    FootballPosition.LINEBACKERS: "LB",
+    FootballPosition.CORNERBACKS: "CB",
+    FootballPosition.D_LINE: "DL",
+}
+
+
+def coach_modifier_rows(coach: FootballCoachProfile) -> tuple[tuple[str, float], ...]:
+    """(label, modifier) for each position the coach affects, in the fixed order."""
+    return tuple(
+        (COACH_POSITION_LABELS[position], coach.position_modifiers[position])
+        for position in COACH_POSITION_ORDER
+        if position in coach.position_modifiers
+    )
 
 
 def _number(value: float) -> str:

@@ -18,7 +18,7 @@ from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area, coach_upgrade_detail_sections, coach_upgrade_short_line,
 )
-from src.ui.football_coach_perks import coach_perk_short, modifier_text
+from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
 from src.ui.football_display import _POSITION_LABELS, player_partnership_text, player_perk_text
 from src.ui.football_player_draft_view import _draft_percentage, draw_perk_heading, perk_heading_extra
 from src.ui.football_player_perks import limit_label, partner_tag, perk_card_line, perk_rules
@@ -97,15 +97,15 @@ def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, th
     pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=8)
     if coach is not None:
         draw_coach_portrait(surface, portrait.inflate(-6, -4), coach.coach_id, theme.primary)
-    items = tuple(coach.position_modifiers.items()) if coach is not None else ()
+    items = coach_modifier_rows(coach) if coach is not None else ()
     row_step = min(28, portrait.height // 4)
     mods = pygame.Rect(portrait.right + 12, 0, inner.right - portrait.right - 12, row_step * 4)
     mods.centery = portrait.centery
     row_font = plain_font(15)
-    for row, (position, value) in enumerate(items[:4]):
+    for row, (position_label, value) in enumerate(items[:4]):
         y = mods.top + row * row_step + (row_step - 23) // 2
         color = _POSITIVE if value > 0 else _NEGATIVE if value < 0 else _NEUTRAL
-        blit_text(surface, plain_font(13, False), fit_text(_POSITION_LABELS[position], plain_font(13, False), mods.width - 52),
+        blit_text(surface, plain_font(13, False), fit_text(position_label, plain_font(13, False), mods.width - 52),
                   MATCH_MUTED, mods, topleft=(mods.left, y + 2))
         blit_text(surface, row_font, modifier_text(value), color, mods, topright=(mods.right, y))
     pygame.draw.rect(surface, MATCH_PANEL_DEEP, perk, border_radius=6)

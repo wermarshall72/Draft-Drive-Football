@@ -12,8 +12,7 @@ import pygame
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_controller import FootballGameControllerState
 from src.ui.coach_art import draw_coach_portrait
-from src.ui.football_coach_perks import coach_perk_short, modifier_text
-from src.ui.football_display import _POSITION_LABELS
+from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
 from src.ui.football_draft_interaction import CoachInspection
 from src.ui.football_inspect import InspectContent, coach_inspect, coach_pair_inspect
 from src.ui.football_ui_kit import (
@@ -240,12 +239,12 @@ class FootballCoachView:
                   topleft=(column.left, top + _SIDE_TOP))
         label_font = plain_font(13, False)
         value_font = plain_font(15)
-        for row, (position, value) in enumerate(coach.position_modifiers.items()):
+        for row, (position_label, value) in enumerate(coach_modifier_rows(coach)):
             y = top + _MODS_TOP + row * _MOD_ROW
             if row:
                 pygame.draw.line(surface, mix(MATCH_PANEL_EDGE_SOFT, MATCH_PANEL, 0.4),
                                  (column.left, y - 3), (column.right, y - 3))
-            label = fit_text(_POSITION_LABELS[position], label_font, column.width - 50)
+            label = fit_text(position_label, label_font, column.width - 50)
             blit_text(surface, label_font, label, MATCH_MUTED, column, topleft=(column.left, y + 3))
             blit_text(surface, value_font, modifier_text(value), modifier_color(value), column,
                       topright=(column.right, y + 1))
