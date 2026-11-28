@@ -22,7 +22,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -293,10 +293,107 @@ def _migrate_5_to_6(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+# Version 7 play-family rebalance: each retired play converts to the card of the
+# family that now owns its contributor pair (docs/play-rebalance-proposal.md §7).
+_V7_RETIRED_PLAYS = {
+    "short_pass": "toss_run",
+    "quick_out": "bubble_screen",
+    "slot_slant": "wr_screen",
+    "stick_concept": "tunnel_screen",
+    "rb_angle": "rb_screen",
+    "quick_hitch": "delay_screen",
+    "medium_pass": "read_option",
+    "dig_route": "zone_read",
+    "deep_dig": "speed_option",
+    "curl_comeback": "qb_keeper_pa",
+    "seam_pass": "bootleg_keeper",
+    "crossing_route": "speed_option",
+}
+
+
+def _v7_play(card_id: Any) -> Any:
+    return _V7_RETIRED_PLAYS.get(card_id, card_id) if isinstance(card_id, str) else card_id
+
+
+def _v7_shop_card(card_id: Any) -> Any:
+    if isinstance(card_id, str) and card_id.startswith("play:"):
+        return "play:" + _v7_play(card_id[len("play:"):])
+    return card_id
+
+
+def _v7_offense_deck(deck: Any) -> None:
+    """Rewrite the card ids of an offensive deck's owned copies (copy ids stay)."""
+    owned = deck.get("owned") if isinstance(deck, dict) else deck
+    if not isinstance(owned, list):
+        return
+    for copy in owned:
+        if isinstance(copy, list) and len(copy) == 2:
+            copy[1] = _v7_play(copy[1])
+
+
+def _v7_match(state: Any) -> None:
+    if not isinstance(state, dict):
+        return
+    for name in ("team_a_offense_deck", "team_b_offense_deck"):
+        _v7_offense_deck(state.get(name))
+    events = state.get("match_events")
+    if not isinstance(events, list):
+        return  # a Challenge snapshot may store only a history prefix
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        action = event.get("action")
+        if isinstance(action, list) and len(action) == 2 and action[0] == "play":
+            action[1] = _v7_play(action[1])
+            event["card_id"] = _v7_play(event.get("card_id"))
+        result = event.get("play_result")
+        if isinstance(result, dict):
+            result["offensive_play"] = _v7_play(result.get("offensive_play"))
+
+
+def _migrate_6_to_7(payload: dict[str, Any]) -> dict[str, Any]:
+    """The play-family rebalance (version 7): retired play ids become new ones.
+
+    Offensive decks (the shop's and both match offenses', the Challenge snapshot
+    included), shop offers and purchase records, and match events (the play
+    action, its card id, and the play result) are rewritten. Copy ids, scheme ids,
+    hands, and piles are unchanged, so every deck stays consistent.
+    """
+    run = payload.get("run")
+    if not isinstance(run, dict):
+        return payload
+    shop = run.get("shop")
+    if isinstance(shop, dict):
+        _v7_offense_deck(shop.get("offensive_deck"))
+        offers = shop.get("offers")
+        if isinstance(offers, dict):
+            for section, cards in offers.items():
+                if isinstance(cards, list):
+                    offers[section] = [_v7_shop_card(card) for card in cards]
+        purchased = shop.get("purchased")
+        if isinstance(purchased, list):
+            for entry in purchased:
+                if isinstance(entry, list) and len(entry) == 2:
+                    entry[1] = _v7_shop_card(entry[1])
+            unique = []
+            for entry in purchased:
+                if entry not in unique:
+                    unique.append(entry)
+            shop["purchased"] = unique
+        today = shop.get("purchased_play_schemes_today")
+        if isinstance(today, list):
+            shop["purchased_play_schemes_today"] = sorted({_v7_shop_card(card) for card in today})
+    simulator = run.get("simulator")
+    if isinstance(simulator, dict):
+        _v7_match(simulator.get("state"))
+        _v7_match(simulator.get("challenge_snapshot"))
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
-    5: _migrate_5_to_6,
+    5: _migrate_5_to_6, 6: _migrate_6_to_7,
 }
 
 

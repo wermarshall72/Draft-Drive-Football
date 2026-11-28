@@ -230,7 +230,8 @@ covers extracted interaction state.
   Chart, and removal flow;
   [test_football_playbook_view.py](tests/test_football_playbook_view.py) for
   Playbook filtering, rarity colors, removal mode, inspect panels, and bounds.
-  [football_card_art.py](src/ui/football_card_art.py) maps play/scheme families,
+  [football_card_art.py](src/ui/football_card_art.py) maps play/scheme families
+  (tiles named by contributor pair, e.g. `offense_qb_rb.png`),
   bonus actions, and the removal service to packaged pixel-art tiles used by
   the shop, Playbook, match hand, piles, and Challenge action buttons. Assets come from
   [process_football_card_art.py](scripts/process_football_card_art.py). See
@@ -344,7 +345,9 @@ covers extracted interaction state.
 ## Change cards, simulation, or progression
 
 - **Play and scheme cards:** [football.py](src/engine/football.py) defines
-  actions, families, matchups, card copies, and deck/match state;
+  actions, the six families (three runs and three passes, `RUN_FAMILIES` /
+  `PASS_FAMILIES`), matchups, card copies, and deck/match state (spec:
+  [docs/play-rebalance-proposal.md](docs/play-rebalance-proposal.md));
   [football_decks.py](src/engine/football_decks.py) defines the 36-play,
   24-scheme, and six-bonus-card catalogs plus the starter decks. The shop adds
   repeatable owned copies and removes explicitly selected copies. The
@@ -365,7 +368,9 @@ covers extracted interaction state.
   [test_football_bonus_cards.py](tests/test_football_bonus_cards.py), and
   [test_football_shop.py](tests/test_football_shop.py).
 - **Resolution and AI:** [football_simulator.py](src/engine/football_simulator.py)
-  owns matchup estimates, play resolution, tactical bonus effects, Challenge
+  owns matchup estimates (`FootballPlayEstimate.big_play_chances`, `clean_yards`),
+  the per-family `FAMILY_PROFILES` risk and big-play model (tackles for loss,
+  breakaways; the big-play roll in `resolve_offensive_play`), play resolution, tactical bonus effects, Challenge
   rollback, clock, scoring, deck cycling, and special-teams/conversion
   outcomes. Fourth-down and early (downs 1-3) punts and field goals share
   `_resolve_kick` (`resolve_fourth_down`, `resolve_early_kick`; the event's
@@ -373,7 +378,8 @@ covers extracted interaction state.
   0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's end-of-half field goal is
   `FootballAI.wants_early_field_goal`, returned by `choose_action` as a
   `FootballFourthDownAction` during a play call. Tests:
-  [test_early_kicks.py](tests/test_early_kicks.py).
+  [test_early_kicks.py](tests/test_early_kicks.py); families, big plays, and the
+  version 7 migration: [test_play_rebalance.py](tests/test_play_rebalance.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
   `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and
@@ -470,7 +476,10 @@ holds `CURRENT_SCHEMA_VERSION` and the `N -> N+1` registry (version 2 added
 the match's `opening_possession` and per-event perk activations; version 4
 replaced `opponent_name` with the run's `ai_teams` draw and the bracket's
 placeholder names with catalog `team_ids`; version 5 saves each mid-draft
-prospect's rolled stats in the team builder's `current_offer`). The engine owns
+prospect's rolled stats in the team builder's `current_offer`; version 7 is the
+play-family rebalance: `_migrate_6_to_7` converts the 12 retired play ids in
+offensive decks, shop offers and purchases, and match events, keeping copy ids,
+and adds the play result's optional `breakaway`). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
 shop, AI, simulator, and match models in [football.py](src/engine/football.py),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).
@@ -498,7 +507,8 @@ See [test_cli.py](tests/test_cli.py), [test_application.py](tests/test_applicati
 
 [backtest_football_models.py](scripts/backtest_football_models.py) runs model
 and full regression tests; [measure_football_balance.py](scripts/measure_football_balance.py)
-measures seeded interactive matchups and games (`--perks on|off` compares
+measures seeded interactive matchups and games (points, yards per snap,
+turnovers, 20+/40+ gains, breakaways) (`--perks on|off` compares
 player perks; with perks on it reports each perk's fire rate against its tier).
 Test setup and launch commands
 are in [README.md](README.md).

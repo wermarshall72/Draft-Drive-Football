@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import floor, isfinite
 from numbers import Real
+from types import MappingProxyType
 from typing import Any
 
 from src.engine.football import (
@@ -44,6 +45,8 @@ from src.engine.football import (
     FootballTurnoverType,
     OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
+    PASS_FAMILIES,
+    RUN_FAMILIES,
     match_state_from_save_data,
     match_state_to_save_data,
     matchup_for_scheme,
@@ -62,7 +65,6 @@ from src.engine.football_coaches import (
 from src.engine.football_player_catalog import coached_player_power, player_contribution_modifier
 from src.engine.football_perk_context import (
     NO_PERK_INPUTS,
-    QB_PASS_FAMILIES,
     FootballPerkEstimateInputs,
     estimate_perk_inputs,
     perk_history,
@@ -128,11 +130,9 @@ MATCHED_SCHEME_DEFENSE_MULTIPLIER = 1.12
 MATCHED_SCHEME_OFFENSE_MULTIPLIER = 0.96
 MATCHED_SCHEME_YARDAGE_PENALTY = 0.5
 PLAY_DEFENSE_BASELINE_YARDAGE_REDUCTION = 0.0
-OFFENSIVE_BASELINE_YARDAGE_BONUS = 3.5
-RUN_BASELINE_YARDAGE_ADJUSTMENT = -3.75
-PASS_BASELINE_YARDAGE_ADJUSTMENT = 1.0
+# The one global offense dial: yards added to every card's base yards.
+OFFENSIVE_BASELINE_YARDAGE_BONUS = 0.0
 POWER_YARDAGE_MULTIPLIER = 0.16
-PASS_INCOMPLETE_BASE_PROBABILITY = 0.29
 MATCHED_SCHEME_INCOMPLETE_BONUS = 0.04
 MATCHUP_INCOMPLETE_SENSITIVITY = 0.16
 MATCHUP_TURNOVER_SENSITIVITY = 0.04
@@ -140,16 +140,77 @@ MATCHED_SCHEME_TURNOVER_BONUS = 0.005
 MIN_PLAY_YARDAGE = -5.0
 MAX_PLAY_YARDAGE = 25.0
 MAX_NONSCORING_RETURN_FIELD_POSITION = GOAL_LINE_YARDS - 1.0
-PASS_INTERCEPTION_PROBABILITIES = {
-    FootballCardFamily.SCREEN_PASS: 0.015,
-    FootballCardFamily.PA_PASS: 0.025,
-    FootballCardFamily.SHORT_PASS: 0.015,
-    FootballCardFamily.MEDIUM_PASS: 0.025,
-    FootballCardFamily.DEEP_PASS: 0.04,
-}
-RUN_FUMBLE_PROBABILITIES = {
-    FootballCardFamily.RB_RUN: 0.012,
-}
+MIN_INCOMPLETE_PROBABILITY = 0.08
+MAX_INCOMPLETE_PROBABILITY = 0.65
+MIN_INTERCEPTION_PROBABILITY = 0.005
+MAX_INTERCEPTION_PROBABILITY = 0.12
+MIN_FUMBLE_PROBABILITY = 0.003
+MAX_FUMBLE_PROBABILITY = 0.10
+
+
+@dataclass(frozen=True)
+class FootballFamilyProfile:
+    """One play family's risk and big-play model (docs/play-rebalance-proposal.md §1).
+
+    ``spread`` adds to the players' volatility spread on the normal gain. Runs use
+    ``fumble``; passes use ``incomplete`` and ``interception``. A clean run (no
+    fumble) loses yards with ``loss_chance`` (1 to ``max_loss`` yards); a clean run
+    or catch breaks away with ``breakaway_chance``, gaining a uniform roll in
+    ``breakaway_yards``. When the defense call stops the family, the normal gain
+    drops by ``stopped_yards``, turnovers rise by ``stopped_turnover``, losses by
+    ``stopped_loss``, and the breakaway chance is multiplied by
+    ``stopped_breakaway``.
+    """
+
+    spread: float
+    breakaway_chance: float
+    breakaway_yards: tuple[float, float]
+    incomplete: float = 0.0
+    interception: float = 0.0
+    fumble: float = 0.0
+    loss_chance: float = 0.0
+    max_loss: float = 0.0
+    stopped_yards: float = 0.5
+    stopped_incomplete: float = 0.04
+    stopped_turnover: float = 0.005
+    stopped_loss: float = 0.0
+    stopped_breakaway: float = 0.5
+
+    def loss_probability(self, stopped: bool) -> float:
+        return self.loss_chance + (self.stopped_loss if stopped else 0.0)
+
+    def breakaway_probability(self, stopped: bool) -> float:
+        return self.breakaway_chance * (self.stopped_breakaway if stopped else 1.0)
+
+
+FAMILY_PROFILES = MappingProxyType({
+    FootballCardFamily.TOSS_RUN: FootballFamilyProfile(
+        spread=2.5, breakaway_chance=0.04, breakaway_yards=(15.0, 50.0),
+        fumble=0.015, loss_chance=0.08, max_loss=5.0, stopped_loss=0.08,
+    ),
+    FootballCardFamily.OPTION: FootballFamilyProfile(
+        spread=3.0, breakaway_chance=0.04, breakaway_yards=(15.0, 55.0),
+        fumble=0.02, loss_chance=0.08, max_loss=5.0,
+        stopped_yards=2.5, stopped_turnover=0.03, stopped_loss=0.20, stopped_breakaway=0.3,
+    ),
+    FootballCardFamily.INSIDE_RUN: FootballFamilyProfile(
+        spread=1.5, breakaway_chance=0.025, breakaway_yards=(15.0, 45.0),
+        fumble=0.012, loss_chance=0.06, max_loss=4.0, stopped_loss=0.06,
+    ),
+    FootballCardFamily.SCREEN_PASS: FootballFamilyProfile(
+        spread=3.0, breakaway_chance=0.035, breakaway_yards=(15.0, 50.0),
+        incomplete=0.14, interception=0.012,
+    ),
+    FootballCardFamily.PA_PASS: FootballFamilyProfile(
+        spread=3.0, breakaway_chance=0.05, breakaway_yards=(20.0, 55.0),
+        incomplete=0.30, interception=0.025,
+    ),
+    FootballCardFamily.DEEP_PASS: FootballFamilyProfile(
+        spread=5.0, breakaway_chance=0.09, breakaway_yards=(25.0, 75.0),
+        incomplete=0.45, interception=0.045,
+    ),
+})
+
 
 _OFFENSIVE_EXTRA_DRAW_ACTIONS = frozenset(
     (
@@ -160,7 +221,7 @@ _OFFENSIVE_EXTRA_DRAW_ACTIONS = frozenset(
 _PASS_PLAYS = frozenset(
     definition.action
     for definition in OFFENSIVE_PLAY_CATALOG.values()
-    if definition.family is not FootballCardFamily.RB_RUN
+    if definition.family in PASS_FAMILIES
 )
 _BASE_YARDAGE = {
     definition.action: definition.base_yards
@@ -417,11 +478,30 @@ class FootballPlayEstimate:
     player_perks: tuple[FootballPerkActivation, ...] = ()
     keep_read: bool = False
 
+    def big_play_chances(self) -> tuple[float, float]:
+        """(loss chance, breakaway chance) on a clean run or catch."""
+        profile = FAMILY_PROFILES[self.family]
+        stopped = self.matchup.scheme_matches_play
+        loss = 0.0 if self.keep_read else profile.loss_probability(stopped)
+        return loss, profile.breakaway_probability(stopped)
+
+    @property
+    def clean_yards(self) -> float:
+        """Expected yards of a clean run or catch, losses and breakaways included."""
+        profile = FAMILY_PROFILES[self.family]
+        loss, breakaway = self.big_play_chances()
+        low, high = profile.breakaway_yards
+        return (
+            (1.0 - loss - breakaway) * self.yards_on_success
+            - loss * (1.0 + profile.max_loss) / 2.0
+            + breakaway * max(self.yards_on_success, (low + high) / 2.0)
+        )
+
     @property
     def expected_yards(self) -> float:
-        if self.family is not FootballCardFamily.RB_RUN:
+        if self.family in PASS_FAMILIES:
             return (
-                self.yards_on_success
+                self.clean_yards
                 * (1.0 - self.incomplete_probability)
                 * (1.0 - self.turnover_probability)
             )
@@ -434,7 +514,7 @@ class FootballPlayEstimate:
         else:
             fumble_yards = -(lower * lower) / (4.0 * self.yardage_spread)
         return (
-            self.yards_on_success * (1.0 - self.turnover_probability)
+            self.clean_yards * (1.0 - self.turnover_probability)
             + fumble_yards * self.turnover_probability
         )
 
@@ -442,13 +522,22 @@ class FootballPlayEstimate:
         if yards_to_go <= 0:
             raise ValueError("First-down distance must be positive.")
         if yards_to_go <= self.yards_on_success - self.yardage_spread:
-            yardage_probability = 1.0
+            normal_probability = 1.0
         elif yards_to_go >= self.yards_on_success + self.yardage_spread:
-            yardage_probability = 0.0
+            normal_probability = 0.0
         else:
-            yardage_probability = (
+            normal_probability = (
                 self.yards_on_success + self.yardage_spread - yards_to_go
             ) / (2 * self.yardage_spread)
+        loss, breakaway = self.big_play_chances()
+        low, high = FAMILY_PROFILES[self.family].breakaway_yards
+        breakaway_probability = (
+            1.0 if yards_to_go <= low else _clamp((high - yards_to_go) / (high - low), 0.0, 1.0)
+        )
+        yardage_probability = (
+            (1.0 - loss - breakaway) * normal_probability
+            + breakaway * max(normal_probability, breakaway_probability)
+        )
         return yardage_probability * (
             1.0
             - self.incomplete_probability
@@ -464,56 +553,45 @@ def _play_risk_probabilities(
     turnover_bonus: float = 0.0,
     interception_risk_reduction: float = 0.0,
     keep_read: bool = False,
-    fumble_bonus: float = 0.0,
 ) -> tuple[float, float]:
+    """(incompletion, conditional turnover) chances from the family profile."""
     power_total = max(1.0, matchup.offense + matchup.defense)
     defensive_edge = (matchup.defense - matchup.offense) / power_total
     family = OFFENSIVE_PLAY_FAMILIES[play]
-    if keep_read:
-        # Keep Read: no incompletion or interception roll; the RB Run fumble chance.
-        family = FootballCardFamily.RB_RUN
-        turnover_bonus = fumble_bonus
-    if family is not FootballCardFamily.RB_RUN:
-        incomplete = (
-            PASS_INCOMPLETE_BASE_PROBABILITY
-            + defensive_edge * MATCHUP_INCOMPLETE_SENSITIVITY
-            + (
-                MATCHED_SCHEME_INCOMPLETE_BONUS
-                if matchup.scheme_matches_play
-                else 0.0
-            )
-            + incomplete_bonus
-        )
-        interception = (
-            PASS_INTERCEPTION_PROBABILITIES[family]
+    profile = FAMILY_PROFILES[family]
+    stopped = matchup.scheme_matches_play
+    stopped_turnover = profile.stopped_turnover if stopped else 0.0
+    if family in RUN_FAMILIES:
+        if keep_read:
+            return 0.0, 0.0  # Keep Read: the Toss Run cannot fumble.
+        fumble = (
+            profile.fumble
             + defensive_edge * MATCHUP_TURNOVER_SENSITIVITY
-            + (
-                MATCHED_SCHEME_TURNOVER_BONUS
-                if matchup.scheme_matches_play
-                else 0.0
-            )
+            + stopped_turnover
             + turnover_bonus
         )
-        incomplete = _clamp(incomplete, 0.12, 0.52)
-        interception = _clamp(interception, 0.005, 0.10)
-        interception = _clamp(
-            interception
-            * (1.0 - min(interception_risk_reduction, MAX_COACH_RISK_REDUCTION)),
-            0.0,
-            0.10,
-        )
-        return incomplete, interception
-    fumble = (
-        RUN_FUMBLE_PROBABILITIES[family]
+        return 0.0, _clamp(fumble, MIN_FUMBLE_PROBABILITY, MAX_FUMBLE_PROBABILITY)
+    incomplete = (
+        profile.incomplete
+        + defensive_edge * MATCHUP_INCOMPLETE_SENSITIVITY
+        + (profile.stopped_incomplete if stopped else 0.0)
+        + incomplete_bonus
+    )
+    interception = (
+        profile.interception
         + defensive_edge * MATCHUP_TURNOVER_SENSITIVITY
-        + (
-            MATCHED_SCHEME_TURNOVER_BONUS
-            if matchup.scheme_matches_play
-            else 0.0
-        )
+        + stopped_turnover
         + turnover_bonus
     )
-    return 0.0, _clamp(fumble, 0.003, 0.08)
+    incomplete = _clamp(incomplete, MIN_INCOMPLETE_PROBABILITY, MAX_INCOMPLETE_PROBABILITY)
+    interception = _clamp(interception, MIN_INTERCEPTION_PROBABILITY, MAX_INTERCEPTION_PROBABILITY)
+    interception = _clamp(
+        interception
+        * (1.0 - min(interception_risk_reduction, MAX_COACH_RISK_REDUCTION)),
+        0.0,
+        MAX_INTERCEPTION_PROBABILITY,
+    )
+    return incomplete, interception
 
 
 def _active_play_perks(
@@ -531,7 +609,7 @@ def _active_play_perks(
     offense_perk = offense_coach.perk if offense_coach is not None else None
     defense_perk = defense_coach.perk if defense_coach is not None else None
     family = OFFENSIVE_PLAY_CATALOG[play.value].family
-    is_run = family is FootballCardFamily.RB_RUN
+    is_run = family in RUN_FAMILIES
     active: set[FootballCoachPerkKind] = set()
     yardage_bonus = 0.0
     incomplete_bonus = 0.0
@@ -545,7 +623,7 @@ def _active_play_perks(
         and not any(
             isinstance(event.action, OffensivePlayAction)
             and OFFENSIVE_PLAY_CATALOG[event.action.value].family
-            is FootballCardFamily.RB_RUN
+            in RUN_FAMILIES
             for event in drive_events
         )
     ):
@@ -559,7 +637,7 @@ def _active_play_perks(
             event.play_result is not None
             and isinstance(event.action, OffensivePlayAction)
             and OFFENSIVE_PLAY_CATALOG[event.action.value].family
-            is not FootballCardFamily.RB_RUN
+            in PASS_FAMILIES
             and not event.play_result.incomplete
             and not event.play_result.turnover
             for event in drive_events
@@ -578,7 +656,7 @@ def _active_play_perks(
         yardage_bonus += offense_perk.value
     if (
         is_run
-        and DEFENSIVE_SCHEME_FAMILIES[scheme] is FootballCardFamily.RB_RUN
+        and play in matchup_for_scheme(scheme)[1]
         and defense_perk is not None
         and defense_perk.kind is FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION
     ):
@@ -702,7 +780,7 @@ def calculate_play_estimate(
             / len(defense_players)
         )
         * VOLATILITY_SPREAD_MULTIPLIER,
-    )
+    ) + FAMILY_PROFILES[OFFENSIVE_PLAY_CATALOG[play.value].family].spread
     offensive_family = OFFENSIVE_PLAY_CATALOG[play.value].family
     defensive_family = DEFENSIVE_SCHEME_FAMILIES[scheme]
     family_yardage_delta = coach_upgrade_magnitude(
@@ -720,14 +798,9 @@ def calculate_play_estimate(
         _BASE_YARDAGE[play]
         - PLAY_DEFENSE_BASELINE_YARDAGE_REDUCTION
         + OFFENSIVE_BASELINE_YARDAGE_BONUS
-        + (
-            RUN_BASELINE_YARDAGE_ADJUSTMENT
-            if offensive_family is FootballCardFamily.RB_RUN
-            else PASS_BASELINE_YARDAGE_ADJUSTMENT
-        )
         + (matchup.offense - matchup.defense) * POWER_YARDAGE_MULTIPLIER
         - (
-            MATCHED_SCHEME_YARDAGE_PENALTY
+            FAMILY_PROFILES[offensive_family].stopped_yards
             if matchup.scheme_matches_play
             else 0.0
         )
@@ -1018,10 +1091,10 @@ def _play_perk_effect_messages(
         if FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS in active:
             effects.append("Pro Style: +2 yards on a first-down pass")
         if (
-            estimate.family is FootballCardFamily.RB_RUN
+            estimate.family in RUN_FAMILIES
             and FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION in active
         ):
-            effects.append("Run Stop: -2 yards on RB Run vs. RB Run scheme")
+            effects.append("Run Stop: -2 yards on a stopped run")
         if FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS in active:
             effects.append("Option / Spread: +1 yard on a fourth-down play")
     return tuple(effects)
@@ -1745,7 +1818,7 @@ class FootballMatchSimulator:
             entry is not None
             and not touchdown_scored
             and scheme is not None
-            and DEFENSIVE_SCHEME_FAMILIES[scheme] is FootballCardFamily.RB_RUN
+            and DEFENSIVE_SCHEME_FAMILIES[scheme] is FootballCardFamily.INSIDE_RUN
         ):
             copy_id = self._active_scheme_copy_id()
             deck = self._deck_for(defensive_side, offensive=False)
@@ -2214,7 +2287,7 @@ class FootballMatchSimulator:
             if definition is None:
                 continue
             if definition.family is DEFENSIVE_SCHEME_FAMILIES[scheme] or (
-                force_fold and definition.family is FootballCardFamily.RB_RUN
+                force_fold and definition.family is FootballCardFamily.TOSS_RUN
             ):
                 expected = calculate_match_play_estimate(
                     self.state, definition.action, scheme=scheme
@@ -2289,7 +2362,7 @@ class FootballMatchSimulator:
         incomplete = False
         sack = False
         turnover_type: FootballTurnoverType | None = None
-        if family is not FootballCardFamily.RB_RUN and not estimate.keep_read:
+        if family in PASS_FAMILIES:
             interception_threshold = (
                 estimate.incomplete_probability
                 + (1.0 - estimate.incomplete_probability)
@@ -2317,7 +2390,6 @@ class FootballMatchSimulator:
             swapped = False
             if (
                 catch == "interception"
-                and FootballPosition.QB in offense_slots
                 and unused(offense_perks, K.PASS_PRO, offensive_side, "game")
             ):
                 catch, swapped = "incomplete", True
@@ -2336,7 +2408,6 @@ class FootballMatchSimulator:
                 not swapped
                 and catch == "incomplete"
                 and stunt is not None
-                and FootballPosition.QB in offense_slots
                 and FootballPosition.D_LINE in defense_slots
             ):
                 catch, swapped = "sack", True
@@ -2357,10 +2428,22 @@ class FootballMatchSimulator:
             yards = min(yards, 0.0)
 
         completed = (
-            family is not FootballCardFamily.RB_RUN
+            family in PASS_FAMILIES
             and not incomplete and not turnover and not sack
         )
-        clean_run = family is FootballCardFamily.RB_RUN and not turnover
+        clean_run = family in RUN_FAMILIES and not turnover
+        # Step 4b: the big-play roll on a clean run or catch (one match-RNG draw):
+        # a tackle for loss (runs), else a breakaway, else the normal gain stands.
+        breakaway = False
+        if completed or clean_run:
+            profile = FAMILY_PROFILES[family]
+            loss_chance, breakaway_chance = estimate.big_play_chances()
+            big_play_roll = self.rng.random()
+            if big_play_roll < loss_chance:
+                yards = min(yards, -self.rng.uniform(1.0, profile.max_loss))
+            elif big_play_roll < loss_chance + breakaway_chance:
+                yards = max(yards, self.rng.uniform(*profile.breakaway_yards))
+                breakaway = True
         if turnover or incomplete or sack:
             # Additive-yard perks only pay on a gain.
             activations = [
@@ -2369,12 +2452,18 @@ class FootballMatchSimulator:
             ]
         # Step 5: yards. Big gain, then the run floor, then defensive caps (which win).
         perk = unused(offense_perks, K.ORBIT_BREAKAWAY, offensive_side, "half")
-        if completed and family is FootballCardFamily.SHORT_PASS and perk is not None:
+        if (
+            completed and family is FootballCardFamily.SCREEN_PASS and perk is not None
+            and not breakaway
+        ):
             if self.rng.random() < perk.value("chance"):
-                yards = min(MAX_PLAY_YARDAGE, yards + perk.value("yards"))
+                yards += perk.value("yards")
                 fire(K.ORBIT_BREAKAWAY, offensive_side, perk.value("yards"))
         perk = unused(offense_perks, K.FALL_FORWARD, offensive_side, "drive")
-        if clean_run and perk is not None and yards < perk.value("yards"):
+        if (
+            clean_run and family is FootballCardFamily.INSIDE_RUN and perk is not None
+            and yards < perk.value("yards")
+        ):
             yards = perk.value("yards")
             fire(K.FALL_FORWARD, offensive_side, yards)
         perk = perk_of(defense_perks, K.CONTAIN)
@@ -2383,6 +2472,7 @@ class FootballMatchSimulator:
             and FootballPosition.D_LINE in defense_slots and yards > perk.value("cap")
         ):
             yards = perk.value("cap")
+            breakaway = False  # a capped breakaway reads as an ordinary play
             fire(K.CONTAIN, defensive_side, yards)
         perk = perk_of(defense_perks, K.DEEP_LOCK)
         if (
@@ -2390,6 +2480,7 @@ class FootballMatchSimulator:
             and FootballPosition.CORNERBACKS in defense_slots and yards > perk.value("cap")
         ):
             yards = perk.value("cap")
+            breakaway = False
             fire(K.DEEP_LOCK, defensive_side, yards)
 
         # Step 6: spot. Offense first, then the defense has the last word.
@@ -2400,7 +2491,7 @@ class FootballMatchSimulator:
             perk = unused(offense_perks, K.MOVE_THE_STICKS, offensive_side, "half")
             pylon = unused(offense_perks, K.PYLON_REACH, offensive_side, "game")
             if (
-                perk is not None and family is FootballCardFamily.SHORT_PASS
+                perk is not None and family is FootballCardFamily.SCREEN_PASS
                 and not goal_to_go and yards < line_to_gain
                 and line_to_gain - yards <= perk.value("yards")
             ):
@@ -2456,14 +2547,17 @@ class FootballMatchSimulator:
             )
             perk = perk_of(offense_perks, K.HURRY_UP_CAPTAIN)
             if (
-                perk is not None and completed and family in QB_PASS_FAMILIES
+                perk is not None and completed
                 and pre.period <= 2 and pre.game_clock_seconds <= perk.value("window_seconds")
                 and clock_cost > perk.value("seconds")
             ):
                 clock_cost = int(perk.value("seconds"))
                 fire(K.HURRY_UP_CAPTAIN, offensive_side, clock_cost)
             perk = perk_of(offense_perks, K.FOUR_MINUTE_DRILL)
-            if perk is not None and clean_run and pre.period == 2 and offense_score > defense_score:
+            if (
+                perk is not None and clean_run and family is FootballCardFamily.INSIDE_RUN
+                and pre.period == 2 and offense_score > defense_score
+            ):
                 clock_cost += int(perk.value("seconds"))
                 fire(K.FOUR_MINUTE_DRILL, offensive_side, perk.value("seconds"))
             perk = perk_of(defense_perks, K.KEEP_IT_INBOUNDS)
@@ -2585,15 +2679,17 @@ class FootballMatchSimulator:
         perk = unused(offense_perks, K.OUTLET_REPEAT, offensive_side, "drive")
         if (
             perk is not None and selected_card is not None
-            and family is FootballCardFamily.SHORT_PASS and (first_down or touchdown)
+            and family is FootballCardFamily.SCREEN_PASS and (first_down or touchdown)
         ):
             fire(K.OUTLET_REPEAT, offensive_side)
         else:
             self._cycle_played_card(offensive_side, offensive=True, card=selected_card)
-        if completed and family is FootballCardFamily.PA_PASS and unused(
-            offense_perks, K.MESH_READ, offensive_side, "drive"
+        perk = unused(offense_perks, K.MESH_READ, offensive_side, "drive")
+        if (
+            perk is not None and clean_run and family is FootballCardFamily.TOSS_RUN
+            and yards >= perk.value("yards")
         ):
-            if self._pull_family_card(offensive_side, FootballCardFamily.RB_RUN):
+            if self._pull_family_card(offensive_side, FootballCardFamily.PA_PASS):
                 fire(K.MESH_READ, offensive_side, 1)
         perk = unused(offense_perks, K.OPTION_LEDGER, offensive_side, "game")
         if perk is not None:
@@ -2604,17 +2700,17 @@ class FootballMatchSimulator:
                     fire(K.OPTION_LEDGER, offensive_side, drawn)
         perk = unused(offense_perks, K.RELEASE_READ, offensive_side, "drive")
         if (
-            perk is not None and completed and family is FootballCardFamily.SCREEN_PASS
+            perk is not None and completed and family is FootballCardFamily.PA_PASS
             and yards >= perk.value("yards")
         ):
             if self._churn_random_card(defensive_side, offensive=False):
                 fire(K.RELEASE_READ, offensive_side)
         perk = unused(offense_perks, K.TEMPO_READ, offensive_side, "drive")
-        if perk is not None and first_down and family is FootballCardFamily.MEDIUM_PASS:
+        if perk is not None and first_down and family is FootballCardFamily.OPTION:
             drawn = self._draw_cards(offensive_side, offensive=True, count=int(perk.value("cards")))
             if drawn:
                 fire(K.TEMPO_READ, offensive_side, drawn)
-        if completed and family is FootballCardFamily.SCREEN_PASS and unused(
+        if completed and family is FootballCardFamily.PA_PASS and unused(
             offense_perks, K.SCREEN_WALL, offensive_side, "drive"
         ):
             fire(K.SCREEN_WALL, offensive_side)
@@ -2626,7 +2722,7 @@ class FootballMatchSimulator:
             if self._churn_random_card(offensive_side, offensive=True):
                 fire(K.COLLAPSE, defensive_side)
         if (
-            incomplete and family is FootballCardFamily.SHORT_PASS
+            incomplete and family is FootballCardFamily.SCREEN_PASS
             and FootballPosition.CORNERBACKS in defense_slots
             and unused(defense_perks, K.BRACKET, defensive_side, "game")
         ):
@@ -2642,7 +2738,7 @@ class FootballMatchSimulator:
             if drawn:
                 fire(K.FIT_AND_SHED, defensive_side, drawn)
         if (
-            first_down and family is FootballCardFamily.RB_RUN
+            first_down and family in RUN_FAMILIES
             and unused(defense_perks, K.CAPTAINS_ADJUSTMENT, defensive_side, "drive")
         ):
             fire(K.CAPTAINS_ADJUSTMENT, defensive_side)
@@ -2672,6 +2768,7 @@ class FootballMatchSimulator:
             turnover_on_downs=turnover_on_downs,
             turnover_type=turnover_type,
             perk_activations=tuple(activations),
+            breakaway=breakaway and not turnover and yards > 0,
         )
         self.state = _record_event(
             self._with_current_decks(next_state),

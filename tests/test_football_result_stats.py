@@ -15,7 +15,7 @@ from src.ui.football_result_stats import TeamGameStats, match_team_stats
 A = FootballTeamSide.TEAM_A
 B = FootballTeamSide.TEAM_B
 RUN = OffensivePlayAction.RB_RUN
-PASS = OffensivePlayAction.SHORT_PASS
+PASS = OffensivePlayAction.SCREEN_PASS
 
 
 def _event(sequence: int, action, possession, **fields) -> FootballMatchEvent:
@@ -45,7 +45,7 @@ def test_splits_rushing_and_passing_by_family_for_the_snapping_team() -> None:
         _snap(5, OffensivePlayAction.DEEP_PASS, A, 0.0, incomplete=True),
         _event(6, FootballFourthDownAction.PUNT, B),
         _scheme(7, B),
-        _snap(8, OffensivePlayAction.MEDIUM_PASS, B, 17.0),
+        _snap(8, OffensivePlayAction.PA_PASS, B, 17.0),
     )
     stats = match_team_stats(events)
     assert stats.team_a == TeamGameStats(
@@ -100,3 +100,15 @@ def test_empty_log_is_all_zero() -> None:
     stats = match_team_stats(())
     assert stats.team_a == stats.team_b == TeamGameStats()
     assert stats.team_a.longest_play == 0
+
+
+def test_toss_runs_and_options_count_as_rushing() -> None:
+    events = (
+        _scheme(1, A),
+        _snap(2, OffensivePlayAction.TOSS_RUN, A, 7.0),
+        _snap(3, OffensivePlayAction.READ_OPTION, A, 5.0),
+        _snap(4, OffensivePlayAction.PA_PASS, A, 9.0),
+    )
+    stats = match_team_stats(events)
+    assert stats.team_a.rushing_yards == 12
+    assert stats.team_a.passing_yards == 9

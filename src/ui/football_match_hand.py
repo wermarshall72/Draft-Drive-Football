@@ -11,7 +11,7 @@ from src.engine.football import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballCardCopy,
-    FootballCardFamily,
+    RUN_FAMILIES,
     FootballMatchState,
     FootballTeamSide,
 )
@@ -94,7 +94,7 @@ def tooltip_lines(match: FootballMatchState, estimate, seconds: int | None) -> t
     ``estimate`` is the blind estimate: it never says whether the rival's call
     stops the card.
     """
-    fumble = estimate.family is FootballCardFamily.RB_RUN or estimate.keep_read
+    fumble = estimate.family in RUN_FAMILIES
     risk = (
         f"~{_percent(estimate.turnover_probability)} fumble" if fumble
         else f"~{_percent(estimate.incomplete_probability)} incomplete"

@@ -201,7 +201,7 @@ OFFENSIVE_COACHES = (
         _perk(
             FootballCoachPerkKind.FIRST_RUN_YARDS,
             3,
-            "First RB Run attempt per offensive drive.",
+            "First run attempt (Toss Run, Option, or Inside Run) per offensive drive.",
             "+3 yards on a non-turnover run.",
             "That run.",
             "Attempt is spent on turnover; refreshes next offensive drive.",
@@ -288,7 +288,7 @@ DEFENSIVE_COACHES = (
         _perk(
             FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION,
             2,
-            "The opponent runs RB Run against the RB Run scheme.",
+            "Your defense call stops the opponent's run (any run family).",
             "Reduce the non-turnover result by 2 yards.",
             "That snap.",
             "Eligible on every matching snap.",

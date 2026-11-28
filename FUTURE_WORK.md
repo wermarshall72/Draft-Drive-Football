@@ -16,7 +16,7 @@ Work through these in order; update the list as steps finish or change.
    that fit its type. ("Draft" item under First-time player evaluation.)
 3. [x] Kick menu on any down, with a YES/NO confirmation popup (Planned
    features).
-4. [ ] Play-family rebalance, proposal then build: three runs and three
+4. [x] Play-family rebalance, proposal then build: three runs and three
    passes, about 10% harder offense (Planned features). Before Transfers, so
    their perks fit the final play types.
 5. [ ] Transfers, proposal then build (Planned features).
@@ -345,35 +345,30 @@ one run should take 15-30 minutes, so defense stays light.
   | Easy | 0.707 → 0.703 | 19.78; 13.87 → 19.91; 14.00 | 33.65 → 33.91 |
   | Standard | 0.480 → 0.470 | 17.97; 18.48 → 18.07; 18.57 | 36.45 → 36.64 |
   | Hard | 0.277 → 0.290 | 15.29; 22.35 → 15.36; 22.37 | 37.64 → 37.73 |
-- [ ] Rebalance the offensive play families: three runs and three passes,
-  with a harder offense. Today only RB Run is a run (five of six families are
-  passes). The new six families, with their two contributing positions:
+- [x] Rebalance the offensive play families: three runs (Toss Run, Option,
+  Inside Run) and three passes (Screen, Play-Action, Deep), with tackles for
+  loss, breakaways, and a harsher stopped Option. Built from the approved
+  [docs/play-rebalance-proposal.md](docs/play-rebalance-proposal.md) with every
+  recommendation accepted (save format 7). Measured with
+  `scripts/measure_football_balance.py --skip-plays` (300 games each, Team A
+  Standard):
 
-  | Contributors | Family | Type | Today |
-  |---|---|---|---|
-  | QB + RB | Toss Run | Run | Play-Action Pass |
-  | QB + O-line | Option | Run | Medium Pass |
-  | QB + WR | Deep Pass | Pass | Deep Pass (unchanged) |
-  | RB + WR | Screen Pass | Pass | Short Pass |
-  | RB + O-line | Inside Run | Run | RB Run (unchanged) |
-  | WR + O-line | Play-Action Pass | Pass | Screen Pass |
+  | Opponent | Team A win rate before → after | Combined points before → after | Yards/snap before → after | 20+ / 40+ gains per game after |
+  |---|---|---|---|---|
+  | Easy | 0.703 → 0.677 | 33.91 → 31.13 | 6.03 → 5.62 | 2.30 / 0.67 |
+  | Standard | 0.470 → 0.500 | 36.64 → 32.42 | 6.27 → 5.68 | 2.13 / 0.73 |
+  | Hard | 0.290 → 0.280 | 37.73 → 33.65 | 6.44 → 5.87 | 2.34 / 0.73 |
 
-  Goals:
-  - Deep Pass still has the highest expected yards, but with more variance.
-  - Option is high risk, high reward: big when the defense isn't stopping it.
-  - Expected results are balanced between runs and passes.
-  - Offense gets about 10% harder for both the human and the AI, so the
-    defense wins more often. Measure it with
-    `scripts/measure_football_balance.py`.
-
-  This touches the core six-family rules in AGENTS.md: card IDs (saves store
-  them, so a migration is needed), the 36 named plays and 24 schemes, the
-  defensive families each scheme stops, coach and player perks keyed to a
-  family (Ground and Pound, Run Stop, Shot Setup, Keep Read, Release Read,
-  and others), the AI, card art codes, and How to Play. Write a proposal first
-  (the new family list, named-card mapping, stats, perk and coach re-keying,
-  and the save migration) for approval, then build it. Do it before the
-  difficulty playtests, since it changes balance.
+  Points −10.2% and yards per snap −8.5% on average; today almost no play
+  gained 20 yards and none 40. Perk fire rates stay in their bands (Downhill
+  Fill 3.8 with Inside Run only; Deep Lock 1.4 with its new 8-yard cap).
+- [ ] Follow-ups from the rebalance: Option / Spread is weakest at the Option
+  family and Pro Style strongest at it while its perk rewards passes (proposal
+  decision 8, revisit in difficulty tuning); offense and defense positions no
+  longer mirror one-to-one (Toss Run, Screen, and Play-Action use their own
+  defense pairs), so the coach cards' fixed position order no longer lines up
+  partners for every family; the 12 new cards have text-only descriptions and
+  reuse the pair tiles.
 
 ## Known bugs
 

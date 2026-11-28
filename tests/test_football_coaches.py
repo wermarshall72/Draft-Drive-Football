@@ -531,7 +531,7 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
     pro_style.rng = FixedRNG((0.99,), (0.0,))
     pass_estimate = calculate_match_play_estimate(
         pro_style.state,
-        OffensivePlayAction.SHORT_PASS,
+        OffensivePlayAction.SCREEN_PASS,
         is_conversion=True,
     )
     assert (
@@ -540,7 +540,7 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
     )
     pass_result = pro_style.resolve_conversion(
         FootballConversionAction.TWO_POINT,
-        OffensivePlayAction.SHORT_PASS,
+        OffensivePlayAction.SCREEN_PASS,
     )
     pass_event = next(
         event
@@ -577,8 +577,8 @@ def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
         scheme=DefensiveSchemeAction.RB_RUN,
         yards_to_go=1.0,
     )
-    first_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS)
-    second_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS)
+    first_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
+    second_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
     assert first_pass.match_events[-1].play_result is not None
     assert second_pass.match_events[-1].play_result is not None
     assert first_pass.match_events[-1].play_result.perk_effects
@@ -619,8 +619,8 @@ def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
     ("play", "rolls", "uniforms", "expected_yards", "eligible"),
     [
         (OffensivePlayAction.RB_RUN, (0.99,), (9.0,), 15.0, True),
-        (OffensivePlayAction.SHORT_PASS, (0.99,), (7.0,), 15.0, True),
-        (OffensivePlayAction.SHORT_PASS, (0.0,), (7.0,), 0.0, False),
+        (OffensivePlayAction.SCREEN_PASS, (0.99,), (7.0,), 15.0, True),
+        (OffensivePlayAction.SCREEN_PASS, (0.0,), (7.0,), 0.0, False),
         (OffensivePlayAction.DEEP_PASS, (0.35,), (9.0,), 0.0, False),
         (OffensivePlayAction.RB_RUN, (0.0,), (9.0,), 0.0, False),
     ],
@@ -689,7 +689,7 @@ def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score()
     no_perk.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     failed = no_perk.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert failed.match_events[-1].play_result is not None
-    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(10.75)
+    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(12.8)
     assert failed.match_events[-1].play_result.turnover_on_downs
 
 
@@ -706,7 +706,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
         defense_assignment=_assignment("balanced_offense", "run_stop"),
         scheme=DefensiveSchemeAction.RB_RUN,
     )
-    not_stopped = wrong_play.resolve_offensive_play(OffensivePlayAction.SHORT_PASS)
+    not_stopped = wrong_play.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
     assert not_stopped.match_events[-1].play_result is not None
     assert not not_stopped.match_events[-1].play_result.perk_effects
 
@@ -721,7 +721,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
     pressure = _simulator(
         defense_assignment=_assignment("balanced_offense", "pressure_blitz"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.35,),
+        rolls=(0.52,),  # inside the interception band of a stopped Deep pass
     )
     intercepted = pressure.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert intercepted.match_events[-1].play_result is not None
@@ -741,7 +741,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
     ball_hawk = _simulator(
         defense_assignment=_assignment("balanced_offense", "ball_hawk"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.35,),
+        rolls=(0.51,),
     )
     returned = ball_hawk.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert returned.possession is FootballTeamSide.TEAM_B

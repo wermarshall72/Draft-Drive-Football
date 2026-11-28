@@ -37,8 +37,8 @@ NEUTRAL_STATS = {
     "power": PLAYER_BASE_POWER, "volatility": PLAYER_BASE_VOLATILITY,
     "stamina": PLAYER_BASE_STAMINA,
 }
-BASIC_PLAYS = ("rb_run", "screen_pass", "pa_pass", "short_pass", "medium_pass", "deep_pass")
-BASIC_SCHEMES = BASIC_PLAYS
+BASIC_PLAYS = ("toss_run", "read_option", "rb_run", "screen_pass", "pa_pass", "deep_pass")
+BASIC_SCHEMES = ("rb_run", "screen_pass", "pa_pass", "short_pass", "medium_pass", "deep_pass")
 
 
 def type_id(kind: FootballPlayerPerkKind) -> str:

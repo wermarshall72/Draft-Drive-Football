@@ -88,10 +88,10 @@ def _texts(records) -> list[str]:
 
 def test_outcome_strip_cycles_two_perk_callouts_without_overflow(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOVE_THE_STICKS,), (K.HOLD_THE_LINE,))
-    _select(simulator, "rb_run")
+    _select(simulator, "pa_pass")  # no D-line, so the rival's Contain cannot cap the Screen
     simulator.state = replace(simulator.state, down=3, yards_to_go=10.0)
-    ensure_in_hand(simulator, A, "short_pass")
-    snap(simulator, "short_pass", yards=8.5)
+    ensure_in_hand(simulator, A, "screen_pass")
+    snap(simulator, "screen_pass", yards=8.5)
     texts = _texts(_show(desktop))
     assert any(text.startswith("MOVE THE STICKS · Chain Mover · FIRST DOWN") and text.endswith("1/2")
                for text in texts)
@@ -107,10 +107,10 @@ def test_outcome_strip_cycles_two_perk_callouts_without_overflow(tmp_path: Path)
 
 def test_play_log_lists_the_perks_on_each_play(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOVE_THE_STICKS,), (K.HOLD_THE_LINE,))
-    _select(simulator, "rb_run")
+    _select(simulator, "pa_pass")  # no D-line, so the rival's Contain cannot cap the Screen
     simulator.state = replace(simulator.state, down=3, yards_to_go=10.0)
-    ensure_in_hand(simulator, A, "short_pass")
-    snap(simulator, "short_pass", yards=8.5)
+    ensure_in_hand(simulator, A, "screen_pass")
+    snap(simulator, "screen_pass", yards=8.5)
     _show(desktop)
     desktop.run_screen.match_screen.open_play_log()
     with text_audit() as records:
@@ -123,11 +123,11 @@ def test_preview_notes_tray_and_depth_chart_badges_fit(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(
         tmp_path, (K.CHECKDOWN, K.PULL_LEAD, K.PYLON_REACH, K.SHOT_SETUP, K.TIP_DRILL), (),
     )
-    _select(simulator, "short_pass")
+    _select(simulator, "screen_pass")
     ensure_in_hand(simulator, A, "deep_pass")
     snap(simulator, "deep_pass", randoms=(0.0,))
     simulator.state = replace(simulator.state, down=3, yards_to_go=2.0)
-    for card in ("short_pass", "rb_run"):
+    for card in ("screen_pass", "rb_run"):
         ensure_in_hand(simulator, A, card)
     texts = _texts(_show(desktop))
     joined = " ".join(texts)

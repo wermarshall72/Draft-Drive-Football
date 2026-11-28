@@ -40,6 +40,7 @@ from src.engine.football_shop import (
     FootballShopSection,
 )
 from src.engine.football_simulator import (
+    FAMILY_PROFILES,
     FIELD_GOAL_BLOCK_CHANCE,
     FootballMatchSimulator,
     adjusted_offensive_play_clock_seconds,
@@ -426,8 +427,10 @@ def test_stamina_and_volatility_effects_use_existing_caps_and_fatigue_model() ->
         scheme,
         offense_coach_upgrades=(steady,),
     )
+    # Volatility upgrades steady the players' part; the family spread is fixed.
+    family_spread = FAMILY_PROFILES[base.family].spread
     assert reduced_spread.yardage_spread == pytest.approx(
-        base.yardage_spread * 0.85
+        (base.yardage_spread - family_spread) * 0.85 + family_spread
     )
 
 
@@ -458,7 +461,9 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     assert boosted.yards_on_success == pytest.approx(
         deep_pass.yards_on_success * 1.10
     )
-    assert boosted.expected_yards == pytest.approx(deep_pass.expected_yards * 1.10)
+    # The multiplier scales the normal gain only; breakaway odds and ranges are fixed.
+    assert boosted.expected_yards > deep_pass.expected_yards
+    assert boosted.big_play_chances() == deep_pass.big_play_chances()
     assert boosted.turnover_probability == deep_pass.turnover_probability
     assert boosted.incomplete_probability == deep_pass.incomplete_probability
 
@@ -523,18 +528,18 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
         "medium_defense",
         FootballCoachUpgradeKind.DEFENSIVE_FAMILY_YARDAGE_REDUCTION,
         0.10,
-        FootballCardFamily.MEDIUM_PASS,
+        FootballCardFamily.OPTION,
     )
     unmodified = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
     )
     reduced = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
         defense_coach_upgrades=(medium,),
     )
@@ -559,14 +564,14 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     negative_medium_baseline = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
         yardage_bonus=-unmodified.yards_on_success - 1.0,
     )
     negative_medium_reduced = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
         yardage_bonus=-unmodified.yards_on_success - 1.0,
         defense_coach_upgrades=(medium,),
@@ -578,12 +583,12 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
         "large_medium_defense",
         FootballCoachUpgradeKind.DEFENSIVE_FAMILY_YARDAGE_REDUCTION,
         0.90,
-        FootballCardFamily.MEDIUM_PASS,
+        FootballCardFamily.OPTION,
     )
     capped_negative = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
         yardage_bonus=-4.0 - unmodified.yards_on_success,
         defense_coach_upgrades=(large_defense,),
@@ -593,7 +598,7 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     opposed = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.MEDIUM_PASS,
+        OffensivePlayAction.READ_OPTION,
         DefensiveSchemeAction.MEDIUM_PASS,
         yardage_bonus=-unmodified.yards_on_success - 1.0,
         offense_coach_upgrades=(
@@ -601,7 +606,7 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
                 "medium_offense",
                 FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
                 0.10,
-                FootballCardFamily.MEDIUM_PASS,
+                FootballCardFamily.OPTION,
             ),
         ),
         defense_coach_upgrades=(medium,),

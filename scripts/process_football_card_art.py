@@ -10,18 +10,18 @@ import pygame
 OUTPUT_DIR = Path(__file__).parents[1] / "src" / "ui" / "assets" / "football_cards"
 
 OFFENSIVE_TILES = {
-    "offense_rb_run.png": (21, 19, 291, 259),
-    "offense_screen_pass.png": (303, 19, 573, 259),
-    "offense_pa_pass.png": (21, 263, 291, 500),
-    "offense_short_pass.png": (303, 504, 573, 742),
-    "offense_medium_pass.png": (21, 504, 291, 742),
-    "offense_deep_pass.png": (303, 263, 573, 500),
-    "defense_rb_run.png": (585, 19, 856, 259),
-    "defense_screen_pass.png": (868, 19, 1134, 259),
-    "defense_pa_pass.png": (585, 263, 856, 500),
-    "defense_short_pass.png": (868, 263, 1134, 500),
-    "defense_medium_pass.png": (585, 504, 856, 742),
-    "defense_deep_pass.png": (868, 504, 1134, 742),
+    "offense_ol_rb.png": (21, 19, 291, 259),
+    "offense_ol_wr.png": (303, 19, 573, 259),
+    "offense_qb_rb.png": (21, 263, 291, 500),
+    "offense_rb_wr.png": (303, 504, 573, 742),
+    "offense_qb_ol.png": (21, 504, 291, 742),
+    "offense_qb_wr.png": (303, 263, 573, 500),
+    "defense_dl_lb.png": (585, 19, 856, 259),
+    "defense_dl_cb.png": (868, 19, 1134, 259),
+    "defense_s_lb.png": (585, 263, 856, 500),
+    "defense_lb_cb.png": (868, 263, 1134, 500),
+    "defense_s_dl.png": (585, 504, 856, 742),
+    "defense_s_cb.png": (868, 504, 1134, 742),
 }
 
 BONUS_TILES = {

@@ -40,6 +40,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "NEXT DAY costs 1 AP and brings new offers.",
     )),
     ("Offense vs defense", (
+        "There are three kinds of runs and three kinds of passes. Any play can break "
+        "loose for a big gain; deep passes do it most.",
         "Your defense picks one kind of play to stop. If the offense calls that kind, "
         "it's stopped and gains less.",
         "On defense you pick one defense call per drive. It stays until they score, "

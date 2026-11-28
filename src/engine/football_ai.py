@@ -392,7 +392,7 @@ class FootballAI:
         return None
 
     def _keep_read_play(self, state: FootballMatchState) -> str | None:
-        """A Play-Action card copy when this AI's unused Keep Read covers the try."""
+        """A Toss Run card copy when this AI's unused Keep Read covers the try."""
         if (
             state.awaited_action is not FootballAwaitedAction.CONVERSION
             or FootballPlayerPerkKind.KEEP_READ not in team_perks(state, self.team_side)
@@ -404,7 +404,7 @@ class FootballAI:
             (
                 card.copy_id for card in deck.hand
                 if card.card_id in OFFENSIVE_PLAY_CATALOG
-                and OFFENSIVE_PLAY_CATALOG[card.card_id].family is FootballCardFamily.PA_PASS
+                and OFFENSIVE_PLAY_CATALOG[card.card_id].family is FootballCardFamily.TOSS_RUN
             ),
             None,
         )
@@ -503,39 +503,45 @@ class FootballAI:
     def _situational_play_score(
         self, state: FootballMatchState, play: OffensivePlayAction
     ) -> float:
+        F = FootballCardFamily
         family = OFFENSIVE_PLAY_CATALOG[play.value].family
         scores = {
-            FootballCardFamily.RB_RUN: 1.0,
-            FootballCardFamily.SCREEN_PASS: 0.4,
-            FootballCardFamily.PA_PASS: 0.2,
-            FootballCardFamily.SHORT_PASS: 0.8,
-            FootballCardFamily.MEDIUM_PASS: 0.3,
-            FootballCardFamily.DEEP_PASS: 0.1,
+            F.INSIDE_RUN: 0.9,
+            F.TOSS_RUN: 0.7,
+            F.OPTION: 0.4,
+            F.SCREEN_PASS: 0.7,
+            F.PA_PASS: 0.5,
+            F.DEEP_PASS: 0.2,
         }
         if state.yards_to_go >= 8:
-            scores[FootballCardFamily.MEDIUM_PASS] += 1.4
-            scores[FootballCardFamily.DEEP_PASS] += 1.2
-            scores[FootballCardFamily.RB_RUN] -= 0.8
+            scores[F.PA_PASS] += 1.2
+            scores[F.DEEP_PASS] += 1.2
+            scores[F.OPTION] += 0.3
+            scores[F.INSIDE_RUN] -= 0.8
+            scores[F.TOSS_RUN] -= 0.4
         elif state.yards_to_go <= 2:
-            scores[FootballCardFamily.RB_RUN] += 1.0
-            scores[FootballCardFamily.SHORT_PASS] += 0.5
-            scores[FootballCardFamily.DEEP_PASS] -= 1.0
+            scores[F.INSIDE_RUN] += 1.0
+            scores[F.OPTION] += 0.8
+            scores[F.TOSS_RUN] += 0.3
+            scores[F.DEEP_PASS] -= 1.0
 
         if state.down >= 3 and state.yards_to_go >= 6:
-            scores[FootballCardFamily.MEDIUM_PASS] += 0.8
-            scores[FootballCardFamily.DEEP_PASS] += 0.8
+            scores[F.PA_PASS] += 0.8
+            scores[F.DEEP_PASS] += 0.8
         if 100.0 - state.offense_field_position <= 10:
-            scores[FootballCardFamily.RB_RUN] += 0.8
-            scores[FootballCardFamily.SCREEN_PASS] += 0.4
-            scores[FootballCardFamily.DEEP_PASS] -= 0.8
+            scores[F.INSIDE_RUN] += 0.8
+            scores[F.OPTION] += 0.6
+            scores[F.SCREEN_PASS] += 0.3
+            scores[F.DEEP_PASS] -= 0.8
 
         score_margin = self._score_margin(state)
         if self._is_late_game(state) and score_margin < 0:
-            scores[FootballCardFamily.DEEP_PASS] += 1.8
-            scores[FootballCardFamily.MEDIUM_PASS] += 1.0
+            scores[F.DEEP_PASS] += 1.8
+            scores[F.PA_PASS] += 1.0
         elif self._is_late_game(state) and score_margin > 0:
-            scores[FootballCardFamily.RB_RUN] += 1.0
-            scores[FootballCardFamily.DEEP_PASS] -= 0.8
+            scores[F.INSIDE_RUN] += 1.0
+            scores[F.TOSS_RUN] += 0.6
+            scores[F.DEEP_PASS] -= 0.8
         return scores[family]
 
     def _hard_play_score(
@@ -595,28 +601,19 @@ class FootballAI:
     def _likely_offensive_play_score(
         self, state: FootballMatchState, scheme: DefensiveSchemeAction
     ) -> float:
+        F = FootballCardFamily
         family = DEFENSIVE_SCHEME_FAMILIES[scheme]
+        short_yardage = (F.INSIDE_RUN, F.OPTION)
+        long_yardage = (F.PA_PASS, F.DEEP_PASS)
         score = 1.0
         if state.yards_to_go <= 2:
-            score += 1.8 if family in (
-                FootballCardFamily.RB_RUN,
-                FootballCardFamily.SHORT_PASS,
-            ) else 0.0
+            score += 1.8 if family in short_yardage else 0.0
         elif state.yards_to_go >= 8:
-            score += 1.5 if family in (
-                FootballCardFamily.MEDIUM_PASS,
-                FootballCardFamily.DEEP_PASS,
-            ) else 0.0
+            score += 1.5 if family in long_yardage else 0.0
         if state.down >= 3 and state.yards_to_go >= 6:
-            score += 1.2 if family in (
-                FootballCardFamily.MEDIUM_PASS,
-                FootballCardFamily.DEEP_PASS,
-            ) else 0.0
+            score += 1.2 if family in long_yardage else 0.0
         if 100.0 - state.offense_field_position <= 10:
-            score += 1.0 if family in (
-                FootballCardFamily.RB_RUN,
-                FootballCardFamily.SCREEN_PASS,
-            ) else 0.0
+            score += 1.0 if family in short_yardage else 0.0
         return score
 
     def _hard_defensive_scheme_score(

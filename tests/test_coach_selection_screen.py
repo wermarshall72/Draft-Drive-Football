@@ -24,11 +24,11 @@ from test_football_desktop import _draft_to_shop, _new_desktop, _start_run, _sur
 SCREEN = pygame.Rect(0, 0, 1280, 720)
 
 EXPECTED_SHORT = {
-    "ground_and_pound": "First RB Run each drive: +3 yds",
+    "ground_and_pound": "First run each drive: +3 yds",
     "option_spread": "Going for it on 4th: +1 yd",
     "air_raid": "First completion each drive: +3 yds",
     "pro_style": "1st-down completions: +2 yds",
-    "run_stop": "Stopped RB Runs: −2 yds",
+    "run_stop": "Stopped runs: −2 yds",
     "pressure_blitz": "Stopped passes: +5% INT chance",
     "coverage": "Stopped passes: +5% incompletion",
     "ball_hawk": "INT returns: +10 yds, can score",
@@ -42,7 +42,7 @@ EXPECTED_RULE_DETAILS = {
     FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS: ("+1 yard", "fourth down", "Not used on conversions"),
     FootballCoachPerkKind.FIRST_COMPLETED_PASS_YARDS: ("+3 yards", "Incompletions and interceptions", "next drive"),
     FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS: ("+2 yards", "first down", "Not used on conversions"),
-    FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION: ("2 yards", "RB Run defense call", "turnover"),
+    FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION: ("2 yards", "stops the opponent's run", "turnover"),
     FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS: ("+5% interception chance", "stops"),
     FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS: ("+5% incompletion chance", "stops"),
     FootballCoachPerkKind.INTERCEPTION_RETURN_YARDS: ("+10 yards", "touchdown", "two-point conversions"),
@@ -361,11 +361,15 @@ def test_coach_modifier_rows_use_one_fixed_order_and_card_labels():
         }
 
 
-def test_each_defensive_slot_stops_its_offensive_partner_in_every_family():
-    from src.engine.football import FOOTBALL_PLAY_MATCHUPS
-    from src.ui.football_coach_perks import COACH_POSITION_ORDER
+def test_every_position_plays_in_three_families_on_each_side():
+    # The play-family rebalance gives each family its own defense pair (Toss Run:
+    # LB + CB, Screen: D-line + CB, Play-Action: S + LB), so offense and defense
+    # positions no longer mirror one-to-one; each still plays in three families.
+    from collections import Counter
 
-    offense, defense = COACH_POSITION_ORDER[:4], COACH_POSITION_ORDER[4:]
-    partner = dict(zip(offense, defense))
-    for attackers, defenders in FOOTBALL_PLAY_MATCHUPS.values():
-        assert {partner[position] for position in attackers} == set(defenders)
+    from src.engine.football import FOOTBALL_PLAY_MATCHUPS
+
+    attackers = Counter(p for pair, _ in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
+    defenders = Counter(p for _, pair in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
+    assert set(attackers.values()) == {3} and len(attackers) == 4
+    assert set(defenders.values()) == {3} and len(defenders) == 4

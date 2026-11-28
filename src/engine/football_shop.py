@@ -1495,7 +1495,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "additive perks and before the -5 to 25 yard cap. Negative gains "
             "become 10% less negative; zero stays zero. Opposing family effects "
             "combine additively before the direction is applied. Incomplete "
-            "passes and interceptions remain zero; play risks are unchanged.",
+            "passes and interceptions remain zero; play risks and breakaway gains are unchanged.",
             FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
             0.10,
             rare,
@@ -1504,18 +1504,18 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         ),
         _coach_upgrade_card(
             "pattern_match",
-            "Pattern-Match Shell",
-            "When your defense selects a Medium Pass-family scheme, reduce "
-            "opposing Medium Pass-family result-calculation yards by 10% after "
+            "Option Fit Clinic",
+            "When your defense selects an Option-family defense call, reduce "
+            "opposing Option-family result-calculation yards by 10% after "
             "additive perks and before the -5 to 25 yard cap. Negative gains "
             "become 10% more negative; zero stays zero. Opposing family effects "
             "combine additively before the direction is applied. Incomplete "
-            "passes and interceptions remain zero; play risks are unchanged.",
+            "passes and interceptions remain zero; play risks and breakaway gains are unchanged.",
             FootballCoachUpgradeKind.DEFENSIVE_FAMILY_YARDAGE_REDUCTION,
             0.10,
             rare,
             3,
-            family=FootballCardFamily.MEDIUM_PASS,
+            family=FootballCardFamily.OPTION,
         ),
         _coach_upgrade_card(
             "ball_security_clinic",

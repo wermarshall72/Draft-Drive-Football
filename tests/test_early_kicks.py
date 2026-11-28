@@ -341,13 +341,13 @@ def test_run_saved_right_after_an_early_kick_resumes_identically() -> None:
 
 
 def test_version_5_saves_migrate_to_version_6_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 6
+    assert CURRENT_SCHEMA_VERSION >= 6
     controller = new_controller(8)
     rng = random.Random(8)
     _human_offense(controller, rng)
     payload = {"run": json.loads(json.dumps(controller.to_save_data()))}
     original = copy.deepcopy(payload)
-    assert migrate_payload(payload, 5) == original
+    assert migrate_payload(payload, 5, to_version=6) == original
     assert payload == original
 
 

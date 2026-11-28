@@ -31,25 +31,25 @@ from src.ui.football_card_art import (
 ROOT = Path(__file__).parents[1]
 
 _EXPECTED_MATCHUPS = {
-    FootballCardFamily.RB_RUN: (
+    FootballCardFamily.TOSS_RUN: (
+        (FootballPosition.QB, FootballPosition.RB),
+        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
+    ),
+    FootballCardFamily.OPTION: (
+        (FootballPosition.QB, FootballPosition.O_LINE),
+        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
+    ),
+    FootballCardFamily.INSIDE_RUN: (
         (FootballPosition.O_LINE, FootballPosition.RB),
         (FootballPosition.D_LINE, FootballPosition.LINEBACKERS),
     ),
     FootballCardFamily.SCREEN_PASS: (
-        (FootballPosition.O_LINE, FootballPosition.WR),
+        (FootballPosition.RB, FootballPosition.WR),
         (FootballPosition.D_LINE, FootballPosition.CORNERBACKS),
     ),
     FootballCardFamily.PA_PASS: (
-        (FootballPosition.QB, FootballPosition.RB),
+        (FootballPosition.O_LINE, FootballPosition.WR),
         (FootballPosition.SAFETIES, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.SHORT_PASS: (
-        (FootballPosition.RB, FootballPosition.WR),
-        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.MEDIUM_PASS: (
-        (FootballPosition.QB, FootballPosition.O_LINE),
-        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
     ),
     FootballCardFamily.DEEP_PASS: (
         (FootballPosition.QB, FootballPosition.WR),
@@ -57,22 +57,14 @@ _EXPECTED_MATCHUPS = {
     ),
 }
 
+# Each tile shows its pair's position codes, so the file name is the pair.
 _EXPECTED_FAMILY_ART = {
-    FootballCardFamily.RB_RUN: ("offense_rb_run.png", "defense_rb_run.png"),
-    FootballCardFamily.SCREEN_PASS: (
-        "offense_screen_pass.png",
-        "defense_screen_pass.png",
-    ),
-    FootballCardFamily.PA_PASS: ("offense_pa_pass.png", "defense_pa_pass.png"),
-    FootballCardFamily.SHORT_PASS: (
-        "offense_short_pass.png",
-        "defense_short_pass.png",
-    ),
-    FootballCardFamily.MEDIUM_PASS: (
-        "offense_medium_pass.png",
-        "defense_medium_pass.png",
-    ),
-    FootballCardFamily.DEEP_PASS: ("offense_deep_pass.png", "defense_deep_pass.png"),
+    FootballCardFamily.TOSS_RUN: ("offense_qb_rb.png", "defense_lb_cb.png"),
+    FootballCardFamily.OPTION: ("offense_qb_ol.png", "defense_s_dl.png"),
+    FootballCardFamily.INSIDE_RUN: ("offense_ol_rb.png", "defense_dl_lb.png"),
+    FootballCardFamily.SCREEN_PASS: ("offense_rb_wr.png", "defense_dl_cb.png"),
+    FootballCardFamily.PA_PASS: ("offense_ol_wr.png", "defense_s_lb.png"),
+    FootballCardFamily.DEEP_PASS: ("offense_qb_wr.png", "defense_s_cb.png"),
 }
 
 _EXPECTED_BONUS_ART = {
@@ -188,7 +180,7 @@ def test_card_art_packaging_and_scaling_preserve_pixels() -> None:
 
 
 def test_play_action_defense_tile_includes_safety_plus_linebacker_glyph() -> None:
-    image = pygame.image.load(CARD_ART_DIR / "defense_pa_pass.png")
+    image = pygame.image.load(CARD_ART_DIR / "defense_s_lb.png")
 
     def is_ink(x: int, y: int) -> bool:
         color = image.get_at((x, y))

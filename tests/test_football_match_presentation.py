@@ -9,6 +9,7 @@ import pytest
 
 from src.engine.football import (
     OFFENSIVE_PLAY_FAMILIES,
+    RUN_FAMILIES,
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballBonusCardAction,
@@ -114,17 +115,18 @@ def test_play_line_color_follows_family_for_every_offensive_card(play) -> None:
     assert line is not None and len(line.segments) == 1
     expected = (
         PlayLineKind.RUN
-        if OFFENSIVE_PLAY_FAMILIES[play] is FootballCardFamily.RB_RUN
+        if OFFENSIVE_PLAY_FAMILIES[play] in RUN_FAMILIES
         else PlayLineKind.PASS
     )
     assert line.segments[0].kind is expected
     assert (line.segments[0].start, line.segments[0].end) == pytest.approx((30.0, 34.0))
 
 
-def test_qb_keeper_play_action_variants_draw_as_passes() -> None:
-    for play in (OffensivePlayAction.QB_KEEPER_PA, OffensivePlayAction.BOOTLEG_KEEPER):
+def test_qb_keepers_and_tosses_draw_as_runs() -> None:
+    for play in (OffensivePlayAction.QB_KEEPER_PA, OffensivePlayAction.BOOTLEG_KEEPER,
+                 OffensivePlayAction.TOSS_RUN):
         line = play_line(_snap(2, play, A, 33.0, 3.0), _scheme(1, A, 30.0))
-        assert line is not None and line.segments[0].kind is PlayLineKind.PASS
+        assert line is not None and line.segments[0].kind is PlayLineKind.RUN
 
 
 def test_lost_yardage_draws_backward_for_both_directions() -> None:
@@ -186,7 +188,7 @@ def test_fumble_draws_the_run_to_the_turnover_spot() -> None:
 def test_touchdown_and_field_goal_flash_the_scoring_end_zone() -> None:
     before = _scheme(1, A, 90.0)
     touchdown = _snap(
-        2, OffensivePlayAction.SHORT_PASS, A, 98.0, 12.0,
+        2, OffensivePlayAction.SCREEN_PASS, A, 98.0, 12.0,
         points=6, scoring_team=A, possession_changed=True, score=(6, 0), down=1,
     )
     line = play_line(touchdown, before)
@@ -267,10 +269,10 @@ def test_challenge_clears_the_line_and_non_snaps_keep_the_previous_line() -> Non
 
 def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     before = _scheme(1, A, 30.0)
-    first = _snap(2, OffensivePlayAction.SLOT_SLANT, A, 42.0, 12.0, down=1)
+    first = _snap(2, OffensivePlayAction.WR_SCREEN, A, 42.0, 12.0, down=1)
     result = outcome(first, before, "Molly", "Local AI")
     assert result.headline == "+12 YARDS · FIRST DOWN"
-    assert result.detail == "SLOT SLANT · MOLLY"
+    assert result.detail == "WIDE RECEIVER SCREEN · MOLLY"
     assert result.kind is PlayLineKind.PASS
     assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 31.0, 1.0), before, "M", "L").headline == "+1 YARD"
     assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 30.0, 0.0), before, "M", "L").headline == "NO GAIN"
@@ -284,7 +286,7 @@ def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     assert "HOME" in outcome(downs, None, "Home", "Away").detail
 
     conversion_before = _snap(
-        2, OffensivePlayAction.SHORT_PASS, A, 98.0, 5.0,
+        2, OffensivePlayAction.SCREEN_PASS, A, 98.0, 5.0,
         points=6, scoring_team=A, possession_changed=True, score=(6, 0), down=1,
     )
     extra = _event(3, FootballConversionAction.EXTRA_POINT, B, 25.0, score=(7, 0),
@@ -310,7 +312,7 @@ def test_scheme_events_and_period_banners() -> None:
     assert result.kind is PlayLineKind.OTHER
     own = outcome(_scheme(1, B, 25.0), None, "Home", "Away")
     assert own.headline == "DEFENSE SET · RUN FIT"
-    assert own.detail == "HOME · STOPS RB RUN"
+    assert own.detail == "HOME · STOPS INSIDE RUN"
     assert active_scheme((scheme,)) is DefensiveSchemeAction.RB_RUN
     punt = _event(2, FootballFourthDownAction.PUNT, B, 30.0, gross_yards=40.0,
                   return_yards=0.0, clock_seconds_used=10)

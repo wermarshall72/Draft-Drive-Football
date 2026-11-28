@@ -17,6 +17,7 @@ from src.engine.football import (
     FootballAutomaticAction,
     FootballBonusCardAction,
     FootballCardFamily,
+    RUN_FAMILIES,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballAwaitedAction,
@@ -113,7 +114,7 @@ def _clamp(value: float) -> float:
 
 
 def play_family_kind(family: FootballCardFamily) -> PlayLineKind:
-    return PlayLineKind.RUN if family is FootballCardFamily.RB_RUN else PlayLineKind.PASS
+    return PlayLineKind.RUN if family in RUN_FAMILIES else PlayLineKind.PASS
 
 
 def play_kind(action: OffensivePlayAction) -> PlayLineKind:
@@ -567,7 +568,8 @@ def _offensive_outcome(
         headline = f"{name} · RETURNED {returned}" if returned else name
         return Outcome(headline, detail, kind, OutcomeEmphasis.TURNOVER)
     if event.points_scored and event.scoring_team is side:
-        return Outcome("TOUCHDOWN!", f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.SCORE)
+        headline = "BREAKAWAY TOUCHDOWN!" if result.breakaway else "TOUCHDOWN!"
+        return Outcome(headline, f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.SCORE)
     if event.points_scored:
         return Outcome("SAFETY", f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.TURNOVER)
     if result.incomplete:
@@ -586,6 +588,8 @@ def _offensive_outcome(
         and round(result.yards_gained) >= previous.yards_to_go > result.yards_gained
     )
     yards = format_yards(result.yards_gained, precise=short_of_line)
+    if result.breakaway:
+        yards = f"BREAKAWAY! {yards}"
     if result.turnover_on_downs:
         return Outcome(f"{yards} · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER)
     return Outcome(f"{yards} · FIRST DOWN" if first_down else yards, detail, kind)

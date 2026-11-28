@@ -421,7 +421,7 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
 
 
 def test_controller_carries_bought_named_play_and_scheme_into_match_decks() -> None:
-    play = OFFENSIVE_PLAY_CATALOG["slot_slant"]
+    play = OFFENSIVE_PLAY_CATALOG["wr_screen"]
     scheme = DEFENSIVE_SCHEME_CATALOG["quarters_coverage"]
     cards = (
         FootballShopCard(

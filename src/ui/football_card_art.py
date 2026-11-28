@@ -12,32 +12,15 @@ from src.engine.football import FootballBonusCardAction, FootballCardFamily
 
 CARD_ART_DIR = Path(__file__).parent / "assets" / "football_cards"
 
+# Tiles show each family's contributor pairs ("QB+RB" offense, "LB+CB" defense).
 FAMILY_CARD_ART = MappingProxyType(
     {
-        FootballCardFamily.RB_RUN: (
-            "offense_rb_run.png",
-            "defense_rb_run.png",
-        ),
-        FootballCardFamily.SCREEN_PASS: (
-            "offense_screen_pass.png",
-            "defense_screen_pass.png",
-        ),
-        FootballCardFamily.PA_PASS: (
-            "offense_pa_pass.png",
-            "defense_pa_pass.png",
-        ),
-        FootballCardFamily.SHORT_PASS: (
-            "offense_short_pass.png",
-            "defense_short_pass.png",
-        ),
-        FootballCardFamily.MEDIUM_PASS: (
-            "offense_medium_pass.png",
-            "defense_medium_pass.png",
-        ),
-        FootballCardFamily.DEEP_PASS: (
-            "offense_deep_pass.png",
-            "defense_deep_pass.png",
-        ),
+        FootballCardFamily.TOSS_RUN: ("offense_qb_rb.png", "defense_lb_cb.png"),
+        FootballCardFamily.OPTION: ("offense_qb_ol.png", "defense_s_dl.png"),
+        FootballCardFamily.INSIDE_RUN: ("offense_ol_rb.png", "defense_dl_lb.png"),
+        FootballCardFamily.SCREEN_PASS: ("offense_rb_wr.png", "defense_dl_cb.png"),
+        FootballCardFamily.PA_PASS: ("offense_ol_wr.png", "defense_s_lb.png"),
+        FootballCardFamily.DEEP_PASS: ("offense_qb_wr.png", "defense_s_cb.png"),
     }
 )
 

@@ -196,18 +196,18 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
-    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "short_pass"))
+    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "screen_pass"))
     desktop.router.draw(_surface())
     match = desktop.football_controller.state.match
     hand = desktop.run_screen.match_screen.hand
-    for card_id in ("deep_pass", "rb_run", "short_pass"):
+    for card_id in ("deep_pass", "rb_run", "screen_pass"):
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         estimate = calculate_blind_play_estimate(match, definition.action)
         seconds = adjusted_offensive_play_clock_seconds(
             definition.clock_seconds, match.team_a_coach_upgrades)
         lines = hand.card_tooltip(match, card_id)
         assert lines[0] == f"~{estimate.expected_yards:.1f} yds expected"
-        if definition.family is FootballCardFamily.RB_RUN:
+        if definition.family is FootballCardFamily.INSIDE_RUN:
             assert lines[1].endswith("fumble")
             value = float(lines[1][1:].split("%")[0])
             assert value == pytest.approx(estimate.turnover_probability * 100, abs=0.06)
@@ -222,7 +222,7 @@ def test_card_tooltip_appears_after_a_short_hover_over_the_strip_only(tmp_path: 
     _start_match(desktop)
     _mark_all_seen(desktop)
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
-    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "short_pass"))
+    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "screen_pass"))
     now = [10_000]
     screen = desktop.run_screen.match_screen
     screen.clock = lambda: now[0]
@@ -278,11 +278,11 @@ def _scouting_match(card_ids: list[str], name: str = "Hounds"):
 def test_scouting_line_uses_the_whole_owned_deck() -> None:
     assert scouting_line(_scouting_match(["deep_pass", "deep_pass", "rb_run"])) == \
         "SCOUTING · HOUNDS LEAN DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "power_toss", "seam_pass"])) == \
-        "SCOUTING · HOUNDS LEAN RB RUN"
+    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "inside_zone", "pa_pass"])) == \
+        "SCOUTING · HOUNDS LEAN INSIDE RUN"
     tie = scouting_line(_scouting_match(["deep_pass", "rb_run"]))
-    assert tie == "SCOUTING · HOUNDS LEAN RB RUN OR DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "short_pass"])) == \
+    assert tie == "SCOUTING · HOUNDS LEAN INSIDE RUN OR DEEP PASS"
+    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "screen_pass"])) == \
         "SCOUTING · HOUNDS SHOW NO CLEAR LEAN"
     assert scouting_line(_scouting_match([])) is None
     assert scouting_line(SimpleNamespace(team_b_offense_deck=None)) is None

@@ -7,6 +7,16 @@ specialist now carries a typed perk with these values. Two display names changed
 in §0 override the rest of this document where they differ; the affected rules
 below have been updated to match.
 
+> **Re-keyed by the play-family rebalance.** The families named in this
+> document (RB Run, Short Pass, Medium Pass, and the old Screen and Play-Action
+> pairs) were replaced by Toss Run, Option, Inside Run, Screen Pass,
+> Play-Action Pass, and Deep Pass. Each perk's current family, wording, and any
+> changed meaning (Mesh Read, Hurry-Up Captain, Checkdown, Keep Read, Pass Pro,
+> Stunt Sack, Force & Fold, Captain's Adjustment, Downhill Fill, Deep Lock's
+> 8-yard cap, and the Max Protector / Pass Wall and Toss Keeper renames) are in
+> [play-rebalance-proposal.md](play-rebalance-proposal.md) §5; the wording in
+> `src/ui/football_player_perks.py` is authoritative.
+
 ## 0. Approved decisions
 
 1. **Green Dog (L6)** stays as designed: once per game, after a rival 3rd- or

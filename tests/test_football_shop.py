@@ -194,7 +194,7 @@ def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
     assert (qb.power, qb.stamina, qb.volatility) == pytest.approx((12.0, 0.85, 0.08))
     assert shop.roster == original
     defense = _roster("Defense")
-    play, scheme = OffensivePlayAction.PA_PASS, DefensiveSchemeAction.SCREEN_PASS
+    play, scheme = OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.SCREEN_PASS
     before = calculate_play_estimate(original, defense, play, scheme, prior_plays=30)
     after = calculate_play_estimate(effective, defense, play, scheme, prior_plays=30)
     assert after.yardage_spread < before.yardage_spread
@@ -386,7 +386,8 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     )
     matchup = result.matchup.offense if offense else result.matchup.defense
     assert matchup == pytest.approx(2 * power * (1 - 0.1 * (1 - stamina)))
-    assert result.yardage_spread == pytest.approx((0.14 + 0.2) * 6)
+    # Players' volatility spread plus Deep Pass's fixed family spread.
+    assert result.yardage_spread == pytest.approx((0.14 + 0.2) * 6 + 5.0)
 
 
 def _shop_with_both_upgrade_stats(
@@ -590,7 +591,9 @@ def test_builder_shop_roster_initializes_match_with_local_ai_opponent() -> None:
     scheme = ai.choose_action(simulator.state)
     assert isinstance(scheme, DefensiveSchemeAction)
     simulator.select_defensive_scheme(scheme)
-    resolved = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    resolved = simulator.resolve_offensive_play(
+        simulator.state.team_a_offense_deck.hand[0].copy_id
+    )
 
     assert resolved.team_a is final_roster
     assert resolved.team_b is opponent

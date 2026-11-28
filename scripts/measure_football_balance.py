@@ -21,6 +21,7 @@ from src.engine.football import (
     FootballPlayerPerkKind,
     FootballAwaitedAction,
     FootballCardFamily,
+    PASS_FAMILIES,
     FootballCardCopy,
     FootballCoach,
     FootballCoachAssignment,
@@ -183,7 +184,7 @@ def _one_play(
     converted = not result.turnover and not result.incomplete and result.yards_gained >= distance
     is_pass = (
         OFFENSIVE_PLAY_CATALOG[play.value].family
-        is not FootballCardFamily.RB_RUN
+        in PASS_FAMILIES
     )
     is_run = not is_pass
     return (
@@ -238,7 +239,7 @@ def measure_plays(samples: int, seed: int) -> None:
                 converted += result[3]
                 is_pass = (
                     OFFENSIVE_PLAY_CATALOG[play.value].family
-                    is not FootballCardFamily.RB_RUN
+                    in PASS_FAMILIES
                 )
                 if is_pass:
                     incompletions += result[4]
@@ -389,7 +390,8 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
         "Team A is Standard; Team B is the listed difficulty.\n"
         "opponent difficulty | games | Team A win rate | points/game A; B | combined points/game "
         "(mean; median; 10th-90th pct) | offensive snaps/game | total drives/game | "
-        "2-point attempts/game | overtime games"
+        "2-point attempts/game | overtime games | yards/snap | turnovers/game | "
+        "20+ gains/game | 40+ gains/game | breakaways/game | TDs of 20+ yds/game"
     )
     fires: Counter = Counter()
     carriers: Counter = Counter()
@@ -401,6 +403,8 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
         two_point_attempts = 0
         overtime_games = 0
         drive_count = 0
+        snap_yards: list[float] = []
+        turnovers = big20 = big40 = breakaways = long_tds = 0
         for index in range(games):
             state, _ = _full_game(
                 seed + (list(FootballAIDifficulty).index(difficulty) * 1_000_000)
@@ -424,6 +428,16 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
                 for event in state.match_events
             )
             overtime_games += any(event.period >= 3 for event in state.match_events)
+            for event in state.match_events:
+                snap = event.play_result
+                if snap is None or not isinstance(event.action, OffensivePlayAction):
+                    continue
+                snap_yards.append(snap.yards_gained)
+                turnovers += snap.turnover
+                big20 += snap.yards_gained >= 20
+                big40 += snap.yards_gained >= 40
+                breakaways += snap.breakaway
+                long_tds += snap.points_scored >= 6 and not snap.turnover and snap.yards_gained >= 20
             if perks:
                 for side in FootballTeamSide:
                     for kind in football_perk_context.team_perks(state, side):
@@ -441,7 +455,10 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
             f"{points_a / games:.2f}; {points_b / games:.2f} | "
             f"{sum(combined_points) / games:.2f}; {median:.0f}; {p10:.0f}-{p90:.0f} | "
             f"{sum(plays) / games:.1f} | {drive_count / games:.2f} | "
-            f"{two_point_attempts / games:.2f} | {overtime_games}"
+            f"{two_point_attempts / games:.2f} | {overtime_games} | "
+            f"{sum(snap_yards) / max(1, len(snap_yards)):.2f} | {turnovers / games:.2f} | "
+            f"{big20 / games:.2f} | {big40 / games:.2f} | {breakaways / games:.2f} | "
+            f"{long_tds / games:.2f}"
         )
     if perks:
         print("\nPERK FIRES PER CARRYING TEAM PER GAME (all difficulties; * = far outside its tier)")

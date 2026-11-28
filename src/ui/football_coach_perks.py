@@ -59,8 +59,9 @@ def _yard_words(value: float) -> str:
 # kind -> (short line, full rules); each receives the perk value.
 _PERK_WORDING = {
     FootballCoachPerkKind.FIRST_RUN_YARDS: (
-        lambda v: f"First RB Run each drive: +{_yards(v)}",
-        lambda v: f"Your first RB Run each drive gains +{_yard_words(v)} unless it is a turnover. "
+        lambda v: f"First run each drive: +{_yards(v)}",
+        lambda v: f"Your first run each drive (Toss Run, Option, or Inside Run) gains "
+                  f"+{_yard_words(v)} unless it is a turnover. "
                   "A turnover still uses the attempt. Resets on the next drive.",
     ),
     FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS: (
@@ -79,8 +80,8 @@ _PERK_WORDING = {
                   "Not used on conversions.",
     ),
     FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION: (
-        lambda v: f"Stopped RB Runs: \u2212{_yards(v)}",
-        lambda v: f"When your RB Run defense call stops the opponent's RB Run, the play loses "
+        lambda v: f"Stopped runs: \u2212{_yards(v)}",
+        lambda v: f"When your defense call stops the opponent's run, the play loses "
                   f"{_yard_words(v)} unless it is a turnover. Applies on every stopped snap.",
     ),
     FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS: (
@@ -117,7 +118,7 @@ def _steady_bonus(coach: FootballCoachProfile) -> str:
 
 
 def coach_perk_short(coach: FootballCoachProfile | None) -> str:
-    """One card-width line, e.g. 'First RB Run each drive: +3 yds'."""
+    """One card-width line, e.g. 'First run each drive: +3 yds'."""
     if coach is None:
         return "No coach"
     if coach.perk is None:

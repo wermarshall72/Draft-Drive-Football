@@ -37,6 +37,8 @@ from src.engine.football import (
     FootballTeamSide,
     OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
+    PASS_FAMILIES,
+    RUN_FAMILIES,
 )
 from src.engine.football_player_catalog import (
     FootballPlayerPerk,
@@ -45,11 +47,9 @@ from src.engine.football_player_catalog import (
 
 GOAL_LINE_YARDS = 100.0
 FIRST_DOWN_YARDS = 10.0
-QB_PASS_FAMILIES = frozenset((
-    FootballCardFamily.PA_PASS, FootballCardFamily.MEDIUM_PASS, FootballCardFamily.DEEP_PASS,
-))
+# The families each skill position contributes to (Checkdown's "RB play").
 RB_FAMILIES = frozenset((
-    FootballCardFamily.RB_RUN, FootballCardFamily.PA_PASS, FootballCardFamily.SHORT_PASS,
+    FootballCardFamily.TOSS_RUN, FootballCardFamily.INSIDE_RUN, FootballCardFamily.SCREEN_PASS,
 ))
 
 
@@ -111,7 +111,7 @@ class FootballSnapRecord:
     @property
     def completed_pass(self) -> bool:
         return (
-            self.family is not FootballCardFamily.RB_RUN
+            self.family in PASS_FAMILIES
             and not self.incomplete
             and not self.turnover
         )
@@ -363,7 +363,7 @@ def estimate_perk_inputs(
         perk = has(offense_perks, K.KEEP_READ)
         if (
             perk is not None
-            and family is FootballCardFamily.PA_PASS
+            and family is FootballCardFamily.TOSS_RUN
             and not history.used(K.KEEP_READ, offense_side, "half")
         ):
             keep_read = True
@@ -374,7 +374,7 @@ def estimate_perk_inputs(
     previous = drive_snaps[-1] if drive_snaps else None
     down = state.down
     natural_counter = defense_family is family
-    pass_play = family is not FootballCardFamily.RB_RUN
+    pass_play = family in PASS_FAMILIES
 
     # -- offense: power ------------------------------------------------------------
     perk = has(offense_perks, K.POCKET_PRESENCE)
@@ -432,7 +432,7 @@ def estimate_perk_inputs(
     perk = has(defense_perks, K.DOWNHILL_FILL)
     if (
         perk is not None
-        and family is FootballCardFamily.RB_RUN
+        and family is FootballCardFamily.INSIDE_RUN
         and FootballPosition.SAFETIES in defense_slots
     ):
         power.append(("defense", FootballPosition.SAFETIES, perk.value("power")))
@@ -443,7 +443,7 @@ def estimate_perk_inputs(
     perk = has(defense_perks, K.FORCE_AND_FOLD)
     force_fold = (
         perk is not None
-        and family is FootballCardFamily.RB_RUN
+        and family is FootballCardFamily.TOSS_RUN
         and defense_family is FootballCardFamily.SCREEN_PASS
     )
     if force_fold:
@@ -468,7 +468,7 @@ def estimate_perk_inputs(
         perk is not None
         and family in RB_FAMILIES
         and previous is not None
-        and previous.family in QB_PASS_FAMILIES
+        and previous.family in PASS_FAMILIES
         and previous.incomplete
     ):
         yards += perk.value("yards")
@@ -476,11 +476,11 @@ def estimate_perk_inputs(
     perk = has(offense_perks, K.DOWNHILL)
     if (
         perk is not None
-        and family is FootballCardFamily.RB_RUN
+        and family is FootballCardFamily.INSIDE_RUN
         and previous is not None
         and previous.family in RB_FAMILIES
     ):
-        bonus = perk.value("run_yards") if previous.family is FootballCardFamily.RB_RUN else perk.value("yards")
+        bonus = perk.value("run_yards") if previous.family in RUN_FAMILIES else perk.value("yards")
         yards += bonus
         fire(K.DOWNHILL, offense_side, bonus)
 
@@ -488,7 +488,7 @@ def estimate_perk_inputs(
     perk = has(offense_perks, K.KEEP_READ)
     if (
         perk is not None
-        and family is FootballCardFamily.PA_PASS
+        and family is FootballCardFamily.TOSS_RUN
         and down >= 3
         and not history.used(K.KEEP_READ, offense_side, "half")
     ):
@@ -507,7 +507,7 @@ def estimate_perk_inputs(
         perk is not None
         and pass_play
         and down in (2, 3)
-        and defense_family is FootballCardFamily.MEDIUM_PASS
+        and defense_family is FootballCardFamily.OPTION
         and FootballPosition.D_LINE in defense_slots
     ):
         incomplete += perk.value("incompletion")

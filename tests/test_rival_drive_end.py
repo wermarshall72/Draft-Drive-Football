@@ -47,7 +47,7 @@ from test_football_match_presentation import _event, _snap
 A = FootballTeamSide.TEAM_A
 B = FootballTeamSide.TEAM_B
 RUN = OffensivePlayAction.RB_RUN
-PASS = OffensivePlayAction.SHORT_PASS
+PASS = OffensivePlayAction.SCREEN_PASS
 
 
 def _drive_opening() -> list:

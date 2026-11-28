@@ -148,7 +148,7 @@ def test_match_state_describes_field_position_and_keeps_match_seed() -> None:
 
 def test_action_and_result_models_accept_future_resolver_data() -> None:
     play_result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.SHORT_PASS,
+        offensive_play=OffensivePlayAction.SCREEN_PASS,
         yards_gained=-2.0,
         clock_seconds_used=8,
         points_scored=0,
@@ -169,7 +169,7 @@ def test_action_and_result_models_accept_future_resolver_data() -> None:
         final_result=final_result,
     )
 
-    assert play_result.offensive_play is OffensivePlayAction.SHORT_PASS
+    assert play_result.offensive_play is OffensivePlayAction.SCREEN_PASS
     assert play_result.yards_gained == -2.0
     assert play_result.clock_seconds_used == 8
     assert play_result.turnover and play_result.possession_changed

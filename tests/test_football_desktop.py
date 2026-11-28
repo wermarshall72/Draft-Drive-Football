@@ -891,7 +891,7 @@ def test_all_catalog_players_fit_standard_depth_chart(tmp_path: Path) -> None:
             assert screen.shop_review.depth_max_scroll == 0, player_type.name
 
     long_names = {
-        "Silent-Count Caller", "Slot Outlet", "Release Specialist", "Screen Setter",
+        "Silent-Count Caller", "Slot Outlet", "Release Specialist", "Max Protector",
         "Rush Contain", "Robber Backer", "Underneath Bracket", "Robber Safety",
     }
     longest = {
@@ -1294,7 +1294,7 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
     )
     hand = (
         FootballCardCopy("preview:rb_run", OffensivePlayAction.RB_RUN.value),
-        FootballCardCopy("preview:short_pass", OffensivePlayAction.SHORT_PASS.value),
+        FootballCardCopy("preview:screen_pass", OffensivePlayAction.SCREEN_PASS.value),
         FootballCardCopy("preview:deep_pass", OffensivePlayAction.DEEP_PASS.value),
     )
     for upgrades in upgrade_sets:
@@ -1545,7 +1545,7 @@ def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: 
     simulator = controller._simulator
     secret_offense = tuple(
         FootballCardCopy(f"ai-off-{index}", card_id)
-        for index, card_id in enumerate(("go_ball", "double_move", "corner_route", "seam_pass"))
+        for index, card_id in enumerate(("go_ball", "double_move", "corner_route", "pa_dig"))
     )
     secret_defense = tuple(
         FootballCardCopy(f"ai-def-{index}", card_id)
@@ -2163,11 +2163,11 @@ def test_scoreboard_shows_conversion_wording_for_human_and_ai_tries(tmp_path: Pa
         _assert_text_fits(records)
     # Replay snapshots of a touchdown use the same wording.
     touchdown = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.SHORT_PASS, team_a_score=6, team_b_score=0,
+        sequence=1, action=OffensivePlayAction.SCREEN_PASS, team_a_score=6, team_b_score=0,
         possession=FootballTeamSide.TEAM_A, offense_field_position=98.0, down=1, yards_to_go=2.0,
         game_clock_seconds=800, period=1, status=FootballMatchStatus.IN_PROGRESS,
         clock_seconds_used=20, points_scored=6, scoring_team=FootballTeamSide.TEAM_A,
-        play_result=FootballPlayResult(OffensivePlayAction.SHORT_PASS, 9.0, 20, points_scored=6,
+        play_result=FootballPlayResult(OffensivePlayAction.SCREEN_PASS, 9.0, 20, points_scored=6,
                                        possession_changed=True),
     )
     later = replace(touchdown, sequence=2, action=FootballConversionAction.EXTRA_POINT,
@@ -2306,7 +2306,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         assert fallback.rect.width >= 72 - 1
         assert fallback.label == "FALLBACK / INSIDE RUN"
         face = fallback.rect.move(0, -8) if hovered else fallback.rect
-        assert any(name == play_card_art(FootballCardFamily.RB_RUN) and face.contains(rect)
+        assert any(name == play_card_art(FootballCardFamily.INSIDE_RUN) and face.contains(rect)
                    for name, rect in art)
         inside = [text for text, rect, _ in records if face.contains(rect)]
         assert "INSIDE RUN" in " ".join(inside)  # may wrap at the narrowest width
@@ -2334,10 +2334,10 @@ def test_empty_defense_hand_fallback_is_drawn_as_run_fit_card(tmp_path: Path, mo
     buttons, art, records = _draw_hand_capturing_art(match_screen, view, monkeypatch)
     fallback = next(b for b in buttons if b.variant == "hand-fallback")
     assert fallback.label == "FALLBACK / RUN FIT"
-    assert any(name == scheme_card_art(FootballCardFamily.RB_RUN) and fallback.rect.contains(rect)
+    assert any(name == scheme_card_art(FootballCardFamily.INSIDE_RUN) and fallback.rect.contains(rect)
                for name, rect in art)
     inside = [text for text, rect, _ in records if fallback.rect.contains(rect)]
-    assert "RUN FIT" in inside and "STOPS" in inside and "RB RUN" in inside
+    assert "RUN FIT" in inside and "STOPS" in inside and "INSIDE RUN" in inside
     assert any(text in ("BASIC FALLBACK", "FALLBACK") for text in inside)
     _assert_text_fits(records)
 

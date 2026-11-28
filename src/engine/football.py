@@ -128,23 +128,35 @@ class FootballTurnoverType(str, Enum):
 
 
 class FootballCardFamily(str, Enum):
-    RB_RUN = "rb_run"
+    TOSS_RUN = "toss_run"
+    OPTION = "option"
+    INSIDE_RUN = "inside_run"
     SCREEN_PASS = "screen_pass"
     PA_PASS = "pa_pass"
-    SHORT_PASS = "short_pass"
-    MEDIUM_PASS = "medium_pass"
     DEEP_PASS = "deep_pass"
 
     @property
     def label(self) -> str:
         return {
-            FootballCardFamily.RB_RUN: "RB Run",
+            FootballCardFamily.TOSS_RUN: "Toss Run",
+            FootballCardFamily.OPTION: "Option",
+            FootballCardFamily.INSIDE_RUN: "Inside Run",
             FootballCardFamily.SCREEN_PASS: "Screen Pass",
             FootballCardFamily.PA_PASS: "Play-Action Pass",
-            FootballCardFamily.SHORT_PASS: "Short Pass",
-            FootballCardFamily.MEDIUM_PASS: "Medium Pass",
             FootballCardFamily.DEEP_PASS: "Deep Pass",
         }[self]
+
+    @property
+    def is_run(self) -> bool:
+        return self in RUN_FAMILIES
+
+
+RUN_FAMILIES = frozenset((
+    FootballCardFamily.TOSS_RUN, FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN,
+))
+PASS_FAMILIES = frozenset(
+    family for family in FootballCardFamily if family not in RUN_FAMILIES
+)
 
 
 class FootballCoachUpgradeKind(str, Enum):
@@ -225,38 +237,38 @@ class FootballCoachUpgradeEffect:
 
 
 class OffensivePlayAction(str, Enum):
-    RB_RUN = "rb_run"
-    SCREEN_PASS = "screen_pass"
-    PA_PASS = "pa_pass"
-    SHORT_PASS = "short_pass"
-    MEDIUM_PASS = "medium_pass"
-    DEEP_PASS = "deep_pass"
-    QB_SNEAK = "qb_sneak"
-    JET_SWEEP = "jet_sweep"
-    QUICK_OUT = "quick_out"
+    TOSS_RUN = "toss_run"
     POWER_TOSS = "power_toss"
-    BUBBLE_SCREEN = "bubble_screen"
+    JET_SWEEP = "jet_sweep"
+    PITCH_SWEEP = "pitch_sweep"
+    STRETCH_TOSS = "stretch_toss"
+    CRACK_TOSS = "crack_toss"
+    READ_OPTION = "read_option"
+    ZONE_READ = "zone_read"
+    SPEED_OPTION = "speed_option"
+    QB_SNEAK = "qb_sneak"
     BOOTLEG_KEEPER = "bootleg_keeper"
-    SLOT_SLANT = "slot_slant"
-    DEEP_DIG = "deep_dig"
-    GO_ROUTE = "go_route"
+    QB_KEEPER_PA = "qb_keeper_pa"
+    RB_RUN = "rb_run"
     INSIDE_ZONE = "inside_zone"
     COUNTER_RUN = "counter_run"
+    POWER_RUN = "power_run"
+    TRAP_RUN = "trap_run"
+    DRAW_PLAY = "draw_play"
+    SCREEN_PASS = "screen_pass"
+    BUBBLE_SCREEN = "bubble_screen"
     TUNNEL_SCREEN = "tunnel_screen"
     RB_SCREEN = "rb_screen"
     WR_SCREEN = "wr_screen"
     DELAY_SCREEN = "delay_screen"
+    PA_PASS = "pa_pass"
     BOOT_FLOOD = "boot_flood"
     POST_WHEEL = "post_wheel"
     PA_CROSSER = "pa_crosser"
-    QB_KEEPER_PA = "qb_keeper_pa"
-    STICK_CONCEPT = "stick_concept"
-    RB_ANGLE = "rb_angle"
-    QUICK_HITCH = "quick_hitch"
-    DIG_ROUTE = "dig_route"
-    CURL_COMEBACK = "curl_comeback"
-    SEAM_PASS = "seam_pass"
-    CROSSING_ROUTE = "crossing_route"
+    PA_DIG = "pa_dig"
+    MAX_PROTECT_SHOT = "max_protect_shot"
+    DEEP_PASS = "deep_pass"
+    GO_ROUTE = "go_route"
     POST_ROUTE = "post_route"
     CORNER_ROUTE = "corner_route"
     DOUBLE_MOVE = "double_move"
@@ -307,12 +319,24 @@ class FootballFourthDownAction(str, Enum):
 
 OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
     {
-        OffensivePlayAction.RB_RUN: FootballCardFamily.RB_RUN,
-        OffensivePlayAction.QB_SNEAK: FootballCardFamily.RB_RUN,
-        OffensivePlayAction.JET_SWEEP: FootballCardFamily.RB_RUN,
-        OffensivePlayAction.POWER_TOSS: FootballCardFamily.RB_RUN,
-        OffensivePlayAction.INSIDE_ZONE: FootballCardFamily.RB_RUN,
-        OffensivePlayAction.COUNTER_RUN: FootballCardFamily.RB_RUN,
+        OffensivePlayAction.TOSS_RUN: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.POWER_TOSS: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.JET_SWEEP: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.PITCH_SWEEP: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.STRETCH_TOSS: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.CRACK_TOSS: FootballCardFamily.TOSS_RUN,
+        OffensivePlayAction.READ_OPTION: FootballCardFamily.OPTION,
+        OffensivePlayAction.ZONE_READ: FootballCardFamily.OPTION,
+        OffensivePlayAction.SPEED_OPTION: FootballCardFamily.OPTION,
+        OffensivePlayAction.QB_SNEAK: FootballCardFamily.OPTION,
+        OffensivePlayAction.BOOTLEG_KEEPER: FootballCardFamily.OPTION,
+        OffensivePlayAction.QB_KEEPER_PA: FootballCardFamily.OPTION,
+        OffensivePlayAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
+        OffensivePlayAction.INSIDE_ZONE: FootballCardFamily.INSIDE_RUN,
+        OffensivePlayAction.COUNTER_RUN: FootballCardFamily.INSIDE_RUN,
+        OffensivePlayAction.POWER_RUN: FootballCardFamily.INSIDE_RUN,
+        OffensivePlayAction.TRAP_RUN: FootballCardFamily.INSIDE_RUN,
+        OffensivePlayAction.DRAW_PLAY: FootballCardFamily.INSIDE_RUN,
         OffensivePlayAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
         OffensivePlayAction.BUBBLE_SCREEN: FootballCardFamily.SCREEN_PASS,
         OffensivePlayAction.TUNNEL_SCREEN: FootballCardFamily.SCREEN_PASS,
@@ -320,23 +344,11 @@ OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
         OffensivePlayAction.WR_SCREEN: FootballCardFamily.SCREEN_PASS,
         OffensivePlayAction.DELAY_SCREEN: FootballCardFamily.SCREEN_PASS,
         OffensivePlayAction.PA_PASS: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.BOOTLEG_KEEPER: FootballCardFamily.PA_PASS,
         OffensivePlayAction.BOOT_FLOOD: FootballCardFamily.PA_PASS,
         OffensivePlayAction.POST_WHEEL: FootballCardFamily.PA_PASS,
         OffensivePlayAction.PA_CROSSER: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.QB_KEEPER_PA: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.SHORT_PASS: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.QUICK_OUT: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.SLOT_SLANT: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.STICK_CONCEPT: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.RB_ANGLE: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.QUICK_HITCH: FootballCardFamily.SHORT_PASS,
-        OffensivePlayAction.MEDIUM_PASS: FootballCardFamily.MEDIUM_PASS,
-        OffensivePlayAction.DEEP_DIG: FootballCardFamily.MEDIUM_PASS,
-        OffensivePlayAction.DIG_ROUTE: FootballCardFamily.MEDIUM_PASS,
-        OffensivePlayAction.CURL_COMEBACK: FootballCardFamily.MEDIUM_PASS,
-        OffensivePlayAction.SEAM_PASS: FootballCardFamily.MEDIUM_PASS,
-        OffensivePlayAction.CROSSING_ROUTE: FootballCardFamily.MEDIUM_PASS,
+        OffensivePlayAction.PA_DIG: FootballCardFamily.PA_PASS,
+        OffensivePlayAction.MAX_PROTECT_SHOT: FootballCardFamily.PA_PASS,
         OffensivePlayAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
         OffensivePlayAction.GO_ROUTE: FootballCardFamily.DEEP_PASS,
         OffensivePlayAction.POST_ROUTE: FootballCardFamily.DEEP_PASS,
@@ -348,10 +360,18 @@ OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
 
 DEFENSIVE_SCHEME_FAMILIES = MappingProxyType(
     {
-        DefensiveSchemeAction.RB_RUN: FootballCardFamily.RB_RUN,
-        DefensiveSchemeAction.GOAL_LINE_FRONT: FootballCardFamily.RB_RUN,
-        DefensiveSchemeAction.SPILL_FRONT: FootballCardFamily.RB_RUN,
-        DefensiveSchemeAction.BEAR_FRONT: FootballCardFamily.RB_RUN,
+        DefensiveSchemeAction.SHORT_PASS: FootballCardFamily.TOSS_RUN,
+        DefensiveSchemeAction.NICKEL_UNDER: FootballCardFamily.TOSS_RUN,
+        DefensiveSchemeAction.TWO_MAN_UNDER: FootballCardFamily.TOSS_RUN,
+        DefensiveSchemeAction.HOT_BLITZ: FootballCardFamily.TOSS_RUN,
+        DefensiveSchemeAction.MEDIUM_PASS: FootballCardFamily.OPTION,
+        DefensiveSchemeAction.FIRE_ZONE_BLITZ: FootballCardFamily.OPTION,
+        DefensiveSchemeAction.TWO_HIGH_PRESSURE: FootballCardFamily.OPTION,
+        DefensiveSchemeAction.THREE_DEEP_BLITZ: FootballCardFamily.OPTION,
+        DefensiveSchemeAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
+        DefensiveSchemeAction.GOAL_LINE_FRONT: FootballCardFamily.INSIDE_RUN,
+        DefensiveSchemeAction.SPILL_FRONT: FootballCardFamily.INSIDE_RUN,
+        DefensiveSchemeAction.BEAR_FRONT: FootballCardFamily.INSIDE_RUN,
         DefensiveSchemeAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
         DefensiveSchemeAction.PERIMETER_CHECK: FootballCardFamily.SCREEN_PASS,
         DefensiveSchemeAction.MAN_PRESS: FootballCardFamily.SCREEN_PASS,
@@ -360,14 +380,6 @@ DEFENSIVE_SCHEME_FAMILIES = MappingProxyType(
         DefensiveSchemeAction.READ_REACT: FootballCardFamily.PA_PASS,
         DefensiveSchemeAction.ROBBER_COVERAGE: FootballCardFamily.PA_PASS,
         DefensiveSchemeAction.SINKING_ZONE: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.SHORT_PASS: FootballCardFamily.SHORT_PASS,
-        DefensiveSchemeAction.NICKEL_UNDER: FootballCardFamily.SHORT_PASS,
-        DefensiveSchemeAction.TWO_MAN_UNDER: FootballCardFamily.SHORT_PASS,
-        DefensiveSchemeAction.HOT_BLITZ: FootballCardFamily.SHORT_PASS,
-        DefensiveSchemeAction.MEDIUM_PASS: FootballCardFamily.MEDIUM_PASS,
-        DefensiveSchemeAction.FIRE_ZONE_BLITZ: FootballCardFamily.MEDIUM_PASS,
-        DefensiveSchemeAction.TWO_HIGH_PRESSURE: FootballCardFamily.MEDIUM_PASS,
-        DefensiveSchemeAction.THREE_DEEP_BLITZ: FootballCardFamily.MEDIUM_PASS,
         DefensiveSchemeAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
         DefensiveSchemeAction.COVER_TWO_SHELL: FootballCardFamily.DEEP_PASS,
         DefensiveSchemeAction.QUARTERS_COVERAGE: FootballCardFamily.DEEP_PASS,
@@ -376,25 +388,25 @@ DEFENSIVE_SCHEME_FAMILIES = MappingProxyType(
 )
 
 FOOTBALL_PLAY_MATCHUPS = MappingProxyType({
-    FootballCardFamily.RB_RUN: (
+    FootballCardFamily.TOSS_RUN: (
+        (FootballPosition.QB, FootballPosition.RB),
+        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
+    ),
+    FootballCardFamily.OPTION: (
+        (FootballPosition.QB, FootballPosition.O_LINE),
+        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
+    ),
+    FootballCardFamily.INSIDE_RUN: (
         (FootballPosition.O_LINE, FootballPosition.RB),
         (FootballPosition.D_LINE, FootballPosition.LINEBACKERS),
     ),
     FootballCardFamily.SCREEN_PASS: (
-        (FootballPosition.O_LINE, FootballPosition.WR),
+        (FootballPosition.RB, FootballPosition.WR),
         (FootballPosition.D_LINE, FootballPosition.CORNERBACKS),
     ),
     FootballCardFamily.PA_PASS: (
-        (FootballPosition.QB, FootballPosition.RB),
+        (FootballPosition.O_LINE, FootballPosition.WR),
         (FootballPosition.SAFETIES, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.SHORT_PASS: (
-        (FootballPosition.RB, FootballPosition.WR),
-        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.MEDIUM_PASS: (
-        (FootballPosition.QB, FootballPosition.O_LINE),
-        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
     ),
     FootballCardFamily.DEEP_PASS: (
         (FootballPosition.QB, FootballPosition.WR),
@@ -403,7 +415,13 @@ FOOTBALL_PLAY_MATCHUPS = MappingProxyType({
 })
 
 FOOTBALL_SCHEME_MATCHUPS = MappingProxyType({
-    FootballCardFamily.RB_RUN: (
+    FootballCardFamily.TOSS_RUN: (
+        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
+    ),
+    FootballCardFamily.OPTION: (
+        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
+    ),
+    FootballCardFamily.INSIDE_RUN: (
         (FootballPosition.D_LINE, FootballPosition.LINEBACKERS),
     ),
     FootballCardFamily.SCREEN_PASS: (
@@ -411,12 +429,6 @@ FOOTBALL_SCHEME_MATCHUPS = MappingProxyType({
     ),
     FootballCardFamily.PA_PASS: (
         (FootballPosition.SAFETIES, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.SHORT_PASS: (
-        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.MEDIUM_PASS: (
-        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
     ),
     FootballCardFamily.DEEP_PASS: (
         (FootballPosition.SAFETIES, FootballPosition.CORNERBACKS),
@@ -831,9 +843,14 @@ class FootballPlayResult:
     turnover_type: FootballTurnoverType | None = None
     conversion_attempt: bool = False
     perk_activations: tuple[FootballPerkActivation, ...] = ()
+    # A breakaway whose long gain survived to the final result (a breakaway
+    # capped by a defensive perk is recorded as an ordinary play).
+    breakaway: bool = False
 
     def __post_init__(self) -> None:
         _validate_activations(self.perk_activations)
+        if not isinstance(self.breakaway, bool):
+            raise ValueError("Breakaway must be a boolean.")
         if not isinstance(self.offensive_play, OffensivePlayAction):
             raise ValueError("Offensive play must be an OffensivePlayAction.")
         _validate_finite_number(self.yards_gained, "Yards gained")
@@ -1298,6 +1315,7 @@ _PLAY_RESULT_DEFAULTS = MappingProxyType({
     "defensive_scheme": None, "incomplete": False, "offense_power": 0.0,
     "defense_power": 0.0, "perk_effects": [], "turnover_on_downs": False,
     "turnover_type": None, "conversion_attempt": False, "perk_activations": [],
+    "breakaway": False,
 })
 
 
@@ -1322,6 +1340,7 @@ def play_result_to_save_data(result: FootballPlayResult) -> dict[str, Any]:
         ),
         "conversion_attempt": result.conversion_attempt,
         "perk_activations": activations_to_save_data(result.perk_activations),
+        "breakaway": result.breakaway,
     }, _PLAY_RESULT_DEFAULTS)
 
 
@@ -1351,6 +1370,7 @@ def play_result_from_save_data(data: Any) -> FootballPlayResult:
         perk_activations=activations_from_save_data(
             optional(data, "perk_activations", list, what, [])
         ),
+        breakaway=optional(data, "breakaway", bool, what, False),
     ))
 
 

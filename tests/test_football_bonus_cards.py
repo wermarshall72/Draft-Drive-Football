@@ -256,7 +256,7 @@ def _three_card_offense(
             OffensivePlayAction.RB_RUN,
             OffensivePlayAction.SCREEN_PASS,
             OffensivePlayAction.PA_PASS,
-            OffensivePlayAction.SHORT_PASS,
+            OffensivePlayAction.TOSS_RUN,
         )
     )
     owned = (bonus,) + plays
@@ -503,7 +503,7 @@ def test_challenge_restores_play_state_but_keeps_clock_draw_and_both_events() ->
     reserve = FootballCardCopy("human:play:reserve", OffensivePlayAction.SCREEN_PASS.value)
     extra = FootballCardCopy("human:play:extra", OffensivePlayAction.PA_PASS.value)
     # A spare card stays drawable for Challenge after the turnover's end-of-drive refill.
-    spare = FootballCardCopy("human:play:spare", OffensivePlayAction.SHORT_PASS.value)
+    spare = FootballCardCopy("human:play:spare", OffensivePlayAction.SCREEN_PASS.value)
     offense = _deck(
         (run, challenge, reserve, extra, spare), (run, challenge), (reserve, extra, spare)
     )
@@ -870,7 +870,7 @@ def test_failed_fourth_down_also_prompts_before_the_opponent_advances() -> None:
     short_pass = next(
         card
         for card in deck.owned
-        if card.card_id == OffensivePlayAction.SHORT_PASS.value
+        if card.card_id == OffensivePlayAction.SCREEN_PASS.value
     )
     owned = deck.owned
     updated_deck = _deck(

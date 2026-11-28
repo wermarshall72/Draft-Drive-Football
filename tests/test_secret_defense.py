@@ -80,7 +80,7 @@ def _ai_defends_deep(tmp_path: Path, a_kinds=(), b_kinds=(K.DEEP_LOCK, K.EDGE_SE
     desktop.run_screen.tips.seen.update(TIP_IDS)  # one-time tips would cover the strip
     desktop.run_screen.tips.dismiss()
     _select(sim, "deep_pass")
-    for card in ("deep_pass", "short_pass", "rb_run"):
+    for card in ("deep_pass", "screen_pass", "rb_run"):
         ensure_in_hand(sim, A, card)
     return desktop, controller, sim
 
@@ -132,7 +132,7 @@ def test_replay_text_never_names_the_rival_call(tmp_path: Path) -> None:
     screen.clock = lambda: now[0]
     _show(desktop)
     snap(sim, "deep_pass", yards=14.0)
-    snap(sim, "short_pass")
+    snap(sim, "screen_pass")
     desktop.run_screen.state = controller.state
     seen = []
     for _ in range(6):
@@ -225,7 +225,7 @@ def test_human_defense_still_shows_its_own_call_and_stops(tmp_path: Path) -> Non
     name = DEFENSIVE_SCHEME_CATALOG["medium_pass"].name.upper()
     assert f"YOUR DEFENSE: {name}" in texts
     assert f"DEFENSE SET · {name}" in texts
-    assert any(text.endswith("· STOPS MEDIUM PASS") for text in texts)
+    assert any(text.endswith("· STOPS OPTION") for text in texts)
 
 
 # -- the blind estimate -----------------------------------------------------------------------
@@ -242,7 +242,7 @@ def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call()
         DefensiveSchemeAction.MEDIUM_PASS: 1 / 6,
         DefensiveSchemeAction.DEEP_PASS: 3 / 6,
     })
-    for play_id in ("short_pass", "rb_run", "deep_pass", "screen_pass"):
+    for play_id in ("screen_pass", "rb_run", "deep_pass", "screen_pass"):
         play = OFFENSIVE_PLAY_CATALOG[play_id].action
         blind = calculate_blind_play_estimate(state, play)
         expected = sum(
@@ -262,7 +262,7 @@ def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
     desktop, controller, sim = _ai_defends_deep(tmp_path)
     texts = _texts(_show(desktop))
     match_state = controller.state.match
-    for card_id in ("deep_pass", "short_pass", "rb_run"):
+    for card_id in ("deep_pass", "screen_pass", "rb_run"):
         blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG[card_id].action)
         assert f"~{blind.expected_yards:.1f}" in texts
     real = calculate_match_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass"].action)
@@ -424,8 +424,8 @@ def test_tray_works_during_replays_without_advancing_them(tmp_path: Path) -> Non
     now = [30_000]
     screen.clock = lambda: now[0]
     _draw(desktop)
-    snap(sim, "short_pass")
-    snap(sim, "short_pass")
+    snap(sim, "screen_pass")
+    snap(sim, "screen_pass")
     desktop.run_screen.state = controller.state
     _draw(desktop)
     assert screen.playback.blocking()

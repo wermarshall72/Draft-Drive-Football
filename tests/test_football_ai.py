@@ -1,4 +1,5 @@
 import random
+import random
 
 import pytest
 
@@ -350,6 +351,7 @@ def test_ai_go_for_it_then_selects_a_legal_card_from_its_own_hand() -> None:
         team_b_offense_deck=FootballDeckState((ai_card,), hand=(ai_card,)),
     )
     simulator = FootballMatchSimulator(state)
+    simulator.rng = random.Random(1)  # a clean conversion (no fumble or tackle for loss)
     assert ai.choose_action(state) is FootballFourthDownAction.GO_FOR_IT
 
     pending = simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
@@ -398,8 +400,8 @@ def test_hard_offense_uses_the_simulator_matchup_strengths() -> None:
 
 def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
     ai = _ai(FootballAIDifficulty.HARD)
-    quick_out = FootballCardCopy("ai:tempo:quick", OffensivePlayAction.QUICK_OUT.value)
-    slot_slant = FootballCardCopy("ai:tempo:slant", OffensivePlayAction.SLOT_SLANT.value)
+    quick_out = FootballCardCopy("ai:tempo:quick", OffensivePlayAction.BUBBLE_SCREEN.value)
+    slot_slant = FootballCardCopy("ai:tempo:slant", OffensivePlayAction.WR_SCREEN.value)
     deck = FootballDeckState(
         owned=(quick_out, slot_slant),
         hand=(quick_out, slot_slant),
@@ -425,17 +427,17 @@ def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
         team_b_score=0,
     )
 
-    quick_score = ai._hard_play_score(base, OffensivePlayAction.QUICK_OUT)
-    slant_score = ai._hard_play_score(base, OffensivePlayAction.SLOT_SLANT)
+    quick_score = ai._hard_play_score(base, OffensivePlayAction.BUBBLE_SCREEN)
+    slant_score = ai._hard_play_score(base, OffensivePlayAction.WR_SCREEN)
     assert quick_score != slant_score
     selected = ai.choose_action(late_lead)
-    assert selected in (OffensivePlayAction.QUICK_OUT, OffensivePlayAction.SLOT_SLANT)
+    assert selected in (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN)
     expected = max(
-        (OffensivePlayAction.QUICK_OUT, OffensivePlayAction.SLOT_SLANT),
+        (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN),
         key=lambda play: ai._hard_play_score(late_lead, play),
     )
     assert selected is expected
-    for play in (OffensivePlayAction.QUICK_OUT, OffensivePlayAction.SLOT_SLANT):
+    for play in (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN):
         tempo_delta = (
             ai._hard_play_score(late_lead, play)
             - ai._hard_play_score(base, play)
@@ -468,7 +470,7 @@ def test_hard_offense_ignores_the_secret_scheme_and_selects_only_legal_hand_card
     rb_card = FootballCardCopy("ai:legal:run", OffensivePlayAction.RB_RUN.value)
     pass_card = FootballCardCopy("ai:legal:pass", OffensivePlayAction.DEEP_PASS.value)
     hidden_card = FootballCardCopy(
-        "human:hidden", OffensivePlayAction.SHORT_PASS.value
+        "human:hidden", OffensivePlayAction.SCREEN_PASS.value
     )
     run_scheme_state = _state(
         team_a=offense,
@@ -503,7 +505,7 @@ def test_hard_offense_ignores_the_secret_scheme_and_selects_only_legal_hand_card
     assert pass_scheme_score == run_scheme_score
     chosen = ai.choose_action(pass_scheme_state)
     assert chosen in (OffensivePlayAction.RB_RUN, OffensivePlayAction.DEEP_PASS)
-    assert chosen is not OffensivePlayAction.SHORT_PASS
+    assert chosen is not OffensivePlayAction.SCREEN_PASS
 
 
 def test_hard_defensive_score_prefers_schemes_with_stronger_contributors(
@@ -668,7 +670,7 @@ def test_ai_uses_only_its_hand_or_basic_fallback() -> None:
 def test_ai_two_point_card_choice_is_from_its_current_hand(
     difficulty: FootballAIDifficulty,
 ) -> None:
-    legal = FootballCardCopy("conversion:legal", OffensivePlayAction.SHORT_PASS.value)
+    legal = FootballCardCopy("conversion:legal", OffensivePlayAction.SCREEN_PASS.value)
     deck = FootballDeckState((legal,), hand=(legal,))
     state = _state(
         possession=FootballTeamSide.TEAM_B,

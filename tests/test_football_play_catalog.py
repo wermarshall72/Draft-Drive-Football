@@ -8,6 +8,8 @@ import pytest
 from src.engine.football import (
     DEFENSIVE_SCHEME_FAMILIES,
     OFFENSIVE_PLAY_FAMILIES,
+    PASS_FAMILIES,
+    RUN_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardCopy,
@@ -38,6 +40,7 @@ from src.engine.football_shop import (
     FootballShopSection,
 )
 from src.engine.football_simulator import (
+    FAMILY_PROFILES,
     FootballMatchSimulator,
     calculate_play_estimate,
     calculate_standardized_play_estimate,
@@ -166,51 +169,51 @@ def test_every_named_card_has_stable_family_identity_and_family_matchups() -> No
         )
 
 
-def test_migrated_ids_keep_ownership_identity_and_receive_single_family_rules() -> None:
-    assert {"qb_sneak", "jet_sweep", "quick_out"} <= set(OFFENSIVE_PLAY_CATALOG)
-    assert {
-        "goal_line_front",
-        "cover_two_shell",
-        "fire_zone_blitz",
-    } <= set(DEFENSIVE_SCHEME_CATALOG)
-    assert OFFENSIVE_PLAY_CATALOG["qb_sneak"].family is FootballCardFamily.RB_RUN
-    assert OFFENSIVE_PLAY_CATALOG["jet_sweep"].family is FootballCardFamily.RB_RUN
-    assert OFFENSIVE_PLAY_CATALOG["quick_out"].family is FootballCardFamily.SHORT_PASS
-    assert DEFENSIVE_SCHEME_CATALOG["goal_line_front"].family is FootballCardFamily.RB_RUN
-    assert DEFENSIVE_SCHEME_CATALOG["cover_two_shell"].family is FootballCardFamily.DEEP_PASS
-    assert DEFENSIVE_SCHEME_CATALOG["fire_zone_blitz"].family is FootballCardFamily.MEDIUM_PASS
+def test_kept_ids_follow_their_real_play_type_and_schemes_keep_their_pairs() -> None:
+    family = {card_id: definition.family for card_id, definition in OFFENSIVE_PLAY_CATALOG.items()}
+    assert family["power_toss"] is family["jet_sweep"] is FootballCardFamily.TOSS_RUN
+    assert {family[card] for card in ("qb_sneak", "bootleg_keeper", "qb_keeper_pa")} == {
+        FootballCardFamily.OPTION
+    }
+    assert {family[card] for card in ("rb_screen", "bubble_screen", "wr_screen")} == {
+        FootballCardFamily.SCREEN_PASS
+    }
+    assert {family[card] for card in ("pa_pass", "boot_flood", "post_wheel", "pa_crosser")} == {
+        FootballCardFamily.PA_PASS
+    }
+    assert {family[card] for card in ("rb_run", "inside_zone", "counter_run")} == {
+        FootballCardFamily.INSIDE_RUN
+    }
+    for retired in ("short_pass", "quick_out", "medium_pass", "deep_dig", "crossing_route"):
+        assert retired not in OFFENSIVE_PLAY_CATALOG
+    # The old Short schemes (LB + CB) stop Toss Run; the old Medium ones (S + D-line) Option.
+    assert DEFENSIVE_SCHEME_CATALOG["short_pass"].family is FootballCardFamily.TOSS_RUN
+    assert DEFENSIVE_SCHEME_CATALOG["short_pass"].name == "Edge Force"
+    assert DEFENSIVE_SCHEME_CATALOG["fire_zone_blitz"].family is FootballCardFamily.OPTION
+    assert DEFENSIVE_SCHEME_CATALOG["medium_pass"].name == "QB Spy"
     assert DEFENSIVE_SCHEME_CATALOG["fire_zone_blitz"].counters == frozenset(
         play
-        for play, family in OFFENSIVE_PLAY_FAMILIES.items()
-        if family is FootballCardFamily.MEDIUM_PASS
+        for play, play_family in OFFENSIVE_PLAY_FAMILIES.items()
+        if play_family is FootballCardFamily.OPTION
     )
 
 
-def test_bootleg_keeper_description_is_a_pass_without_changing_card_mechanics() -> None:
+def test_bootleg_keeper_is_now_an_option_run() -> None:
     definition = OFFENSIVE_PLAY_CATALOG["bootleg_keeper"]
-    estimate = calculate_standardized_play_estimate(
-        OffensivePlayAction.BOOTLEG_KEEPER
-    )
-    play_action_estimate = calculate_standardized_play_estimate(
-        OffensivePlayAction.PA_PASS
-    )
+    estimate = calculate_standardized_play_estimate(OffensivePlayAction.BOOTLEG_KEEPER)
+    option_estimate = calculate_standardized_play_estimate(OffensivePlayAction.READ_OPTION)
 
     assert definition.card_id == "bootleg_keeper"
     assert definition.name == "Bootleg Keeper"
-    assert "throws" in definition.description.lower()
-    assert definition.family is FootballCardFamily.PA_PASS
-    assert definition.contributors == matchup_for_play(
-        OffensivePlayAction.PA_PASS
-    )[0]
-    assert definition.base_yards == 6.0
-    assert definition.clock_seconds == 30
-    assert estimate.family is FootballCardFamily.PA_PASS
-    assert estimate.matchup == play_action_estimate.matchup
-    assert estimate.incomplete_probability == play_action_estimate.incomplete_probability
-    assert estimate.turnover_probability == play_action_estimate.turnover_probability
-    assert estimate.expected_yards > play_action_estimate.expected_yards
-    assert estimate.incomplete_probability > 0
-    assert estimate.turnover_probability > 0
+    assert "keeps" in definition.description.lower()
+    assert definition.family is FootballCardFamily.OPTION
+    assert definition.contributors == matchup_for_play(OffensivePlayAction.READ_OPTION)[0]
+    assert definition.base_yards == 7.3
+    assert definition.clock_seconds == 24
+    assert estimate.matchup == option_estimate.matchup
+    assert estimate.incomplete_probability == 0.0
+    assert estimate.turnover_probability == option_estimate.turnover_probability > 0
+    assert estimate.expected_yards > option_estimate.expected_yards
 
 
 def test_all_play_and_scheme_catalog_offers_are_common_without_changing_player_rarity() -> None:
@@ -266,69 +269,50 @@ def test_named_play_stays_purchased_and_can_return_next_day() -> None:
 
 
 def test_standardized_expected_yardage_hierarchy_covers_every_variant() -> None:
-    expected = {
-        definition.action: calculate_standardized_play_estimate(
-            definition.action
-        ).expected_yards
+    estimates = {
+        definition.action: calculate_standardized_play_estimate(definition.action)
         for definition in OFFENSIVE_PLAY_CATALOG.values()
     }
-    by_family = {
-        family: tuple(
-            expected[action]
-            for action, play_family in OFFENSIVE_PLAY_FAMILIES.items()
-            if play_family is family
+
+    def average(family: FootballCardFamily) -> float:
+        values = [
+            estimate.expected_yards
+            for action, estimate in estimates.items()
+            if estimate.family is family
+        ]
+        return sum(values) / len(values)
+
+    averages = {family: average(family) for family in FootballCardFamily}
+    # Deep Pass keeps the highest expected yards; the Option is the best open run.
+    assert max(averages, key=averages.get) is FootballCardFamily.DEEP_PASS
+    assert averages[FootballCardFamily.OPTION] > averages[FootballCardFamily.INSIDE_RUN]
+    # Runs and passes are close overall (the game measurement counts turnovers too).
+    runs = sum(averages[family] for family in RUN_FAMILIES) / 3
+    passes = sum(averages[family] for family in PASS_FAMILIES) / 3
+    assert abs(runs - passes) < 1.5
+
+    for estimate in estimates.values():
+        profile = FAMILY_PROFILES[estimate.family]
+        loss, breakaway = estimate.big_play_chances()
+        low, high = profile.breakaway_yards
+        clean = (
+            (1.0 - loss - breakaway) * estimate.yards_on_success
+            - loss * (1.0 + profile.max_loss) / 2.0
+            + breakaway * max(estimate.yards_on_success, (low + high) / 2.0)
         )
-        for family in FootballCardFamily
-    }
-
-    assert min(by_family[FootballCardFamily.DEEP_PASS]) > max(
-        by_family[FootballCardFamily.MEDIUM_PASS]
-    )
-    assert min(by_family[FootballCardFamily.MEDIUM_PASS]) > max(
-        by_family[FootballCardFamily.SHORT_PASS]
-    )
-    assert max(by_family[FootballCardFamily.RB_RUN]) < min(
-        by_family[FootballCardFamily.SCREEN_PASS]
-    )
-    assert abs(
-        sum(by_family[FootballCardFamily.SCREEN_PASS])
-        / len(by_family[FootballCardFamily.SCREEN_PASS])
-        - sum(by_family[FootballCardFamily.SHORT_PASS])
-        / len(by_family[FootballCardFamily.SHORT_PASS])
-    ) < 2.0
-    assert abs(
-        sum(by_family[FootballCardFamily.PA_PASS])
-        / len(by_family[FootballCardFamily.PA_PASS])
-        - sum(by_family[FootballCardFamily.MEDIUM_PASS])
-        / len(by_family[FootballCardFamily.MEDIUM_PASS])
-    ) < 2.0
-
-    for action in OffensivePlayAction:
-        estimate = calculate_standardized_play_estimate(action)
-        if estimate.family is FootballCardFamily.RB_RUN:
-            lower = estimate.yards_on_success - estimate.yardage_spread
-            upper = estimate.yards_on_success + estimate.yardage_spread
-            fumble_yards = (
-                estimate.yards_on_success
-                if upper <= 0
-                else 0.0
-                if lower >= 0
-                else -(lower * lower) / (4.0 * estimate.yardage_spread)
-            )
-            expected_actual_gain = (
-                estimate.yards_on_success * (1.0 - estimate.turnover_probability)
-                + fumble_yards * estimate.turnover_probability
-            )
-        else:
-            expected_actual_gain = (
-                estimate.yards_on_success
-                * (1.0 - estimate.incomplete_probability)
+        assert estimate.clean_yards == pytest.approx(clean)
+        if estimate.family in PASS_FAMILIES:
+            expected = (
+                clean * (1.0 - estimate.incomplete_probability)
                 * (1.0 - estimate.turnover_probability)
             )
-        assert estimate.expected_yards == pytest.approx(expected_actual_gain)
+            assert estimate.expected_yards == pytest.approx(expected)
+        else:
+            assert estimate.incomplete_probability == 0.0
+            assert estimate.expected_yards < clean
 
 
-def test_standardized_comparison_ranges_allow_screen_and_play_action_overlap() -> None:
+def test_standardized_comparison_ranges_let_runs_and_passes_overlap() -> None:
     estimates = {
         action: calculate_standardized_play_estimate(action)
         for action in OffensivePlayAction
@@ -346,8 +330,9 @@ def test_standardized_comparison_ranges_allow_screen_and_play_action_overlap() -
         )
 
     for left, right in (
-        (FootballCardFamily.SCREEN_PASS, FootballCardFamily.SHORT_PASS),
-        (FootballCardFamily.PA_PASS, FootballCardFamily.MEDIUM_PASS),
+        (FootballCardFamily.SCREEN_PASS, FootballCardFamily.INSIDE_RUN),
+        (FootballCardFamily.PA_PASS, FootballCardFamily.OPTION),
+        (FootballCardFamily.TOSS_RUN, FootballCardFamily.SCREEN_PASS),
     ):
         left_low, left_high = successful_range(left)
         right_low, right_high = successful_range(right)
@@ -356,8 +341,8 @@ def test_standardized_comparison_ranges_allow_screen_and_play_action_overlap() -
 
 def test_variants_keep_yardage_and_clock_through_purchase_draw_resolution_and_reshuffle() -> None:
     variants = (
-        OFFENSIVE_PLAY_CATALOG["quick_out"],
-        OFFENSIVE_PLAY_CATALOG["slot_slant"],
+        OFFENSIVE_PLAY_CATALOG["bubble_screen"],
+        OFFENSIVE_PLAY_CATALOG["wr_screen"],
     )
     scheme_variants = (
         DEFENSIVE_SCHEME_CATALOG["cover_two_shell"],
@@ -499,7 +484,7 @@ def test_selected_defensive_variant_stays_active_for_the_drive_and_is_recorded()
 
 def test_two_point_attempt_records_selected_variant_and_remains_untimed() -> None:
     first = FootballCardCopy("conversion:first", "go_route")
-    conversion_card = FootballCardCopy("conversion:next", "deep_dig")
+    conversion_card = FootballCardCopy("conversion:next", "pa_dig")
     deck = FootballDeckState(
         owned=(first, conversion_card),
         hand=(first,),
@@ -531,15 +516,15 @@ def test_two_point_attempt_records_selected_variant_and_remains_untimed() -> Non
         for event in reversed(converted.match_events)
         if event.action.value == "two_point"
     )
-    assert event.card_id == "deep_dig"
+    assert event.card_id == "pa_dig"
     assert event.card_copy_id == conversion_card.copy_id
     assert event.clock_seconds_used == 0
     assert event.game_clock_seconds == before_conversion_clock
-    assert event.description is not None and "deep dig" in event.description
+    assert event.description is not None and "pa dig" in event.description
 
 
 def test_contextual_matchups_still_change_the_same_variant_estimate() -> None:
-    play = OffensivePlayAction.SLOT_SLANT
+    play = OffensivePlayAction.WR_SCREEN
     offense = _roster("Offense")
     defense = _roster("Defense")
     weak_short_defense = _roster("Weak Defense", power=5.0)
@@ -554,7 +539,7 @@ def test_contextual_matchups_still_change_the_same_variant_estimate() -> None:
         offense,
         defense,
         play,
-        DefensiveSchemeAction.SHORT_PASS,
+        DefensiveSchemeAction.SCREEN_PASS,
     )
     weak_defense_estimate = calculate_play_estimate(
         offense,
