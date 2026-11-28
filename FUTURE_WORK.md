@@ -14,7 +14,7 @@ Work through these in order; update the list as steps finish or change.
 2. [x] Draft fix: every offer slot can be any player type (Basic included)
    with equal odds; Basic is the weakest on stats; each specialist gets stats
    that fit its type. ("Draft" item under First-time player evaluation.)
-3. [ ] Kick menu on any down, with a YES/NO confirmation popup (Planned
+3. [x] Kick menu on any down, with a YES/NO confirmation popup (Planned
    features).
 4. [ ] Play-family rebalance, proposal then build: three runs and three
    passes, about 10% harder offense (Planned features). Before Transfers, so
@@ -323,17 +323,28 @@ one run should take 15-30 minutes, so defense stays light.
   AI teams that shop each week, or a seeded "shopping history" simulated when a
   rival is generated. It must stay deterministic and save-safe and will change
   difficulty, so measure it and playtest after it lands.
-- [ ] Kick menu on any down: while on offense, a menu on the outcome strip
-  lets the player choose "Kick FG" or "Punt" on any down, not only fourth down
-  (today PUNT and FIELD GOAL appear only in the fourth-down choice). Choosing
-  one opens a confirmation popup: "Are you sure you want to Kick FG?" or "Are
-  you sure you want to Punt?", with YES and NO buttons inside the popup. NO
-  closes it with nothing spent. This changes engine rules (kicks before fourth
-  down), so decide first: whether field goals are offered only in range, what
-  happens to the down and drive after an early punt or field goal (the drive
-  ends either way), how the AI uses it (if at all), the effect on the clock and
-  on fourth-down perks such as Option / Spread, and whether it needs a save
-  change.
+- [x] Kick menu on any down: on downs 1-3 of the human's offense a KICK
+  button on the outcome strip (or K) opens PUNT / KICK FG (live distance and
+  make chance); a YES/NO popup ("Are you sure you want to Punt?" / "Are you
+  sure you want to Kick FG?") confirms, and NO, Esc, or a click outside spends
+  nothing. Decisions: field goals are offered from any distance (the chance may
+  be 0%); the kick ends the drive and follows every fourth-down kick rule
+  (odds, blocks, returns, clock, kickoff; a blocked kick the kickers recover
+  goes over at the mirrored spot); Option / Spread and other fourth-down perks
+  don't apply; events record `kick_down` (save format 6). The AI never punts
+  early and kicks a 3rd-down field goal only with 20 seconds or less left in a
+  half or overtime period, from 50 yards or shorter, unless three points would
+  still leave it losing by more than 3 at the end of regulation. Field-goal
+  odds past 67 yards (10%) now fall linearly to 0% at 77 yards and stay 0
+  (before, every kick past 67 yards made 10%). Balance,
+  `scripts/measure_football_balance.py --skip-plays` (300 games each, Team A
+  Standard against the listed difficulty; nothing retuned):
+
+  | Opponent | Team A win rate before → after | Points/game A; B before → after | Combined before → after |
+  |---|---|---|---|
+  | Easy | 0.707 → 0.703 | 19.78; 13.87 → 19.91; 14.00 | 33.65 → 33.91 |
+  | Standard | 0.480 → 0.470 | 17.97; 18.48 → 18.07; 18.57 | 36.45 → 36.64 |
+  | Hard | 0.277 → 0.290 | 15.29; 22.35 → 15.36; 22.37 | 37.64 → 37.73 |
 - [ ] Rebalance the offensive play families: three runs and three passes,
   with a harder offense. Today only RB Run is a run (five of six families are
   passes). The new six families, with their two contributing positions:

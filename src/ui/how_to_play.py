@@ -50,6 +50,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "You get four downs to gain 10 yards for a first down.",
         "On 4th down, go for it, punt, or kick a field goal. After a touchdown, "
         "kick for 1 or play a card to try for 2.",
+        "On any down you can punt or kick a field goal from the KICK menu.",
     )),
     ("Players", (
         "Power is strength. Volatility is how swingy results are; lower is steadier.",

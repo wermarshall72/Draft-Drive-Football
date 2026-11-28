@@ -49,6 +49,10 @@ from src.ui.football_match_palette import (
     MATCH_CANVAS, MATCH_DANGER, MATCH_INK, MATCH_MUTED, MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE, MATCH_TEXT, blit_text, match_font, plain_font,
 )
+from src.ui.football_match_kick import (
+    KICK_CONFIRM, KICK_LABEL, KICK_MENU, KICK_POPUPS, KICK_VARIANT, draw_kick_button,
+    draw_kick_confirm, draw_kick_menu, kick_button_rect, kick_ready,
+)
 from src.ui.football_match_perks import (
     TrayPerk, draw_green_dog_panel, draw_perk_popup, draw_perk_tray, draw_read_keys_panel,
     draw_tray_tooltip, has_read_keys, tray_perks,
@@ -101,6 +105,7 @@ class MatchActions:
     return_to_menu: Callable[[], None]
     quit_run: Callable[[], None]
     green_dog: Callable[[str | None], None] = lambda _copy_id: None
+    early_kick: Callable[[FootballFourthDownAction], None] = lambda _action: None
 
 
 _backdrop = stadium_backdrop
@@ -145,6 +150,13 @@ class FootballMatchScreen:
         self._selectable_cards: list[Button] = []
         self.buttons: list[Button] = []
         self._match_events: tuple = ()
+        # The KICK menu: shown this frame, the option picked for the YES/NO popup,
+        # the open dropdown or popup panel (clicks outside it close it), and a
+        # mouse-up to swallow after such an outside click.
+        self.kick_shown = False
+        self.kick_choice: FootballFourthDownAction | None = None
+        self.kick_panel_rect: pygame.Rect | None = None
+        self._swallow_mouse_up = False
         self.pause_menu.reset()
 
     def settle(self) -> None:
@@ -277,7 +289,36 @@ class FootballMatchScreen:
         self._popup_from_pause = False
         self.popup.show(PILE, pile_id)
 
+    def open_kick_menu(self) -> None:
+        """The KICK dropdown; while it or its YES/NO popup is open no card can be played."""
+        self.close_perk_popup()
+        self._freeze()
+        self.interaction.cancel_drag()
+        self.card_tip.reset()
+        self._popup_from_pause = False
+        self.kick_choice = None
+        self.popup.show(KICK_MENU)
+
+    def toggle_kick_menu(self) -> None:
+        if self.popup.kind == KICK_MENU:
+            self.close_popups()
+        else:
+            self.open_kick_menu()
+
+    def choose_kick(self, action: FootballFourthDownAction) -> None:
+        """A dropdown option: ask YES/NO before kicking."""
+        self.kick_choice = action
+        self.popup.show(KICK_CONFIRM)
+
+    def _confirm_kick(self, actions: MatchActions) -> None:
+        action = self.kick_choice
+        self.close_popups()
+        if action is not None:
+            actions.early_kick(action)
+
     def close_popups(self) -> None:
+        self.kick_choice = None
+        self.kick_panel_rect = None
         self.pause_menu.cancel_quit()
         self.pause_menu.leave_audio()
         self.popup.close()
@@ -310,6 +351,13 @@ class FootballMatchScreen:
             return HandEvent(HandEventKind.HANDLED)  # Esc hid a visible perk tooltip
         if not self.popup.open and self.card_tip.handle_event(event):
             return HandEvent(HandEventKind.HANDLED)  # Esc hid a visible card tooltip
+        if self.popup.kind in KICK_POPUPS:
+            kick = self._handle_kick_event(event)
+            if kick is not None:
+                return kick
+        elif self._swallow_mouse_up and event.type == pygame.MOUSEBUTTONUP:
+            self._swallow_mouse_up = False
+            return HandEvent(HandEventKind.HANDLED)
         if self.popup.open:
             if escape:
                 self.back_from_popup()
@@ -339,6 +387,9 @@ class FootballMatchScreen:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
             self.read_keys_hidden = not self.read_keys_hidden  # show or hide Read Keys
             return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_k and self.kick_shown:
+            self.open_kick_menu()
+            return HandEvent(HandEventKind.HANDLED)
         if event.type == pygame.KEYDOWN and pygame.K_1 <= event.key <= pygame.K_9:
             index = event.key - pygame.K_1
             targets = self.shortcut_targets()
@@ -346,6 +397,31 @@ class FootballMatchScreen:
                 targets[index].action()
                 return HandEvent(HandEventKind.HANDLED)
         return self.interaction.handle_event(event)
+
+    def _handle_kick_event(self, event: pygame.event.Event) -> HandEvent | None:
+        """The KICK dropdown and its YES/NO popup: Esc or a click outside closes them
+        with nothing spent, K closes the dropdown; arrows, Enter, and clicks on their
+        own buttons pass through to the screen's focus handling."""
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE or (
+                event.key == pygame.K_k and self.popup.kind == KICK_MENU
+            ):
+                self.close_popups()
+                return HandEvent(HandEventKind.HANDLED)
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_TAB,
+                             pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
+                return None
+            return HandEvent(HandEventKind.HANDLED)  # number keys and the rest do nothing
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            inside = self.kick_panel_rect is not None and self.kick_panel_rect.collidepoint(event.pos)
+            on_kick = self.popup.kind == KICK_MENU and kick_button_rect(STRIP_RECT).collidepoint(event.pos)
+            if not inside or on_kick:
+                self.close_popups()
+                self._swallow_mouse_up = True
+                return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEWHEEL:
+            return HandEvent(HandEventKind.HANDLED)
+        return None
 
     def shortcut_targets(self) -> list[Button]:
         """Number keys 1-9: outcome-strip buttons first, then playable cards and fallbacks."""
@@ -456,6 +532,12 @@ class FootballMatchScreen:
             actions.fourth_down, actions.conversion, actions.challenge, actions.challenge_touchdown,
             actions.green_dog,
         )
+        if self.popup.kind in KICK_POPUPS and (blocked or not kick_ready(state)):
+            self.close_popups()  # the decision moved on (or a replay started)
+        self.kick_shown = (
+            not blocked and kick_ready(state)
+            and (not self.popup.open or self.popup.kind in KICK_POPUPS)
+        )
         if blocked:
             prompt = ""
             strip_actions: list[StripAction] = []
@@ -478,13 +560,16 @@ class FootballMatchScreen:
                     match.team_a.team_name, match.team_b.team_name)
             if events else None
         )
+        kick_rect = kick_button_rect(STRIP_RECT)
+        reserve = STRIP_RECT.right - kick_rect.left - 10 if self.kick_shown else 0
         self.strip_prompt_width = max(
             [match_font(14).size(prompt)[0] if prompt else 0]
             + [plain_font(12).size(line)[0] for line in sub_lines]
-        )
+        ) + (reserve + 14 if reserve else 0)
         rects = draw_outcome_strip(
             surface, STRIP_RECT, current_outcome, prompt=prompt, actions=strip_actions,
             playback_label=playback_label, elapsed_ms=elapsed, sub_lines=sub_lines,
+            reserve_right=reserve,
         )
         buttons: list[Button] = [
             Button(action.label, action.callback, rect, enabled=action.enabled, variant=action.variant)
@@ -519,6 +604,9 @@ class FootballMatchScreen:
         ]
         buttons.extend(hand_buttons)
         buttons.extend(self._draw_tray(surface, display, len(buttons), under_focus, under_hover))
+        if self.kick_shown:
+            # After the cards, so default focus and Enter still go to the hand.
+            buttons.append(Button(KICK_LABEL, self.toggle_kick_menu, kick_rect, variant=KICK_VARIANT))
 
         offense_deck, defense_deck = match.team_a_offense_deck, match.team_a_defense_deck
         assert offense_deck is not None and defense_deck is not None
@@ -550,6 +638,13 @@ class FootballMatchScreen:
                 draw_pause_button(
                     surface, button, focused=focus_index == index,
                     hovered=hover_index == index, pressed=pressed_index == index,
+                )
+            elif button.variant == KICK_VARIANT:
+                draw_kick_button(
+                    surface, button, focused=focus_index == index and not self.popup.open,
+                    hovered=hover_index == index and not self.popup.open,
+                    pressed=pressed_index == index and not self.popup.open,
+                    open_=self.popup.kind in KICK_POPUPS,
                 )
             elif button.variant == SKIP_VARIANT:
                 draw_kit_button(
@@ -599,6 +694,20 @@ class FootballMatchScreen:
         kind = self.popup.kind
         match = state.match
         assert match is not None
+        if kind == KICK_MENU:
+            buttons, self.kick_panel_rect = draw_kick_menu(
+                surface, match, kick_button_rect(STRIP_RECT), self.choose_kick,
+                focus_index=focus_index, hover_index=hover_index, pressed_index=pressed_index,
+            )
+            return buttons
+        if kind == KICK_CONFIRM:
+            assert self.kick_choice is not None
+            buttons, self.kick_panel_rect = draw_kick_confirm(
+                surface, match, self.kick_choice, lambda: self._confirm_kick(actions),
+                self.close_popups,
+                focus_index=focus_index, hover_index=hover_index, pressed_index=pressed_index,
+            )
+            return buttons
         if kind == PAUSE and self.pause_menu.audio_open:
             return draw_pause_audio(
                 surface, self.pause_menu, focus_index=focus_index,

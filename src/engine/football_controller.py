@@ -623,6 +623,17 @@ class FootballGameController:
         self._advance_match()
         return self.state
 
+    def choose_early_kick(
+        self, action: FootballFourthDownAction
+    ) -> FootballGameControllerState:
+        """Punt or kick a field goal on downs 1-3 instead of playing a card."""
+        if action not in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL):
+            raise ValueError("An early kick must be a punt or a field goal.")
+        self._require_decision(FootballHumanDecision.OFFENSIVE_PLAY)
+        self._require_simulator().resolve_early_kick(action)
+        self._advance_match()
+        return self.state
+
     def choose_conversion(
         self,
         action: FootballConversionAction,
@@ -712,6 +723,9 @@ class FootballGameController:
                     raise RuntimeError("AI returned an invalid defensive-scheme action.")
                 simulator.select_defensive_scheme(action)
             elif awaited is FootballAwaitedAction.OFFENSIVE_PLAY:
+                if isinstance(action, FootballFourthDownAction):
+                    simulator.resolve_early_kick(action)  # the end-of-half field goal
+                    continue
                 if not isinstance(action, OffensivePlayAction):
                     raise RuntimeError("AI returned an invalid offensive-play action.")
                 simulator.resolve_offensive_play(action)

@@ -23,6 +23,7 @@ from src.ui.football_shop_view import FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
 from src.ui.football_coach_view import FootballCoachView
 from src.ui.football_match_interaction import HandEventKind, MatchInteraction
+from src.ui.football_match_kick import KICK_POPUPS
 from src.ui.football_match_screen import STRIP_RECT, FootballMatchScreen, MatchActions
 from src.ui.football_draft_interaction import CoachInspection, PlayerInspection
 from src.ui.football_inspect import InspectState
@@ -100,6 +101,7 @@ class FootballRunScreen(Screen):
         self.pause = PauseMenu(clock)
         self._clock = clock
         self._resume_focus: int | None = None
+        self._kick_saved_focus = 0
         self.match_screen = FootballMatchScreen(
             theme, self._small_font, self._label_font, pause_menu=self.pause,
         )
@@ -293,7 +295,14 @@ class FootballRunScreen(Screen):
         after = self.match_screen.popup.kind
         if before == after or self.controller is None:
             return
-        if after == "pause" and before is None:
+        if after in KICK_POPUPS:
+            # The KICK dropdown and its YES/NO popup start on their first button.
+            if before is None:
+                self._kick_saved_focus = self.focus_index
+            self.focus_index = 0
+        elif after is None and before in KICK_POPUPS:
+            self.focus_index = self._kick_saved_focus
+        elif after == "pause" and before is None:
             self.pause.saved_focus = self.focus_index
             self.focus_index = 0
         elif after == "pause":
@@ -590,6 +599,9 @@ class FootballRunScreen(Screen):
             ),
             green_dog=lambda copy_id: self._submit_match_action(
                 lambda: controller().respond_to_green_dog(copy_id)
+            ),
+            early_kick=lambda action: self._submit_match_action(
+                lambda: controller().choose_early_kick(action)
             ),
             return_to_menu=self._return_to_menu,
             quit_run=self._quit_run,

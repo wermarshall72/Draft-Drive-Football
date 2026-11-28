@@ -210,11 +210,13 @@ def draw_outcome_strip(
     playback_label: str | None,
     elapsed_ms: int,
     sub_lines: tuple[str, ...] = (),
+    reserve_right: int = 0,
 ) -> list[pygame.Rect]:
     """Draw the strip and return one rect per entry in ``actions``.
 
     ``sub_lines`` stack under the prompt (smaller, right-aligned); the second one is
-    skipped when it would not fit.
+    skipped when it would not fit. ``reserve_right`` keeps that many pixels free at
+    the right end (the KICK button) left of nothing else.
     """
     emphasis = outcome.emphasis if outcome is not None else OutcomeEmphasis.NORMAL
     color = OUTCOME_COLORS[outcome.kind] if outcome is not None else OUTCOME_OTHER
@@ -237,6 +239,8 @@ def draw_outcome_strip(
     # Right side: decision buttons, playback controls, or a prompt.
     button_rects: list[pygame.Rect] = []
     right = rect.right - 10
+    if reserve_right:
+        right -= reserve_right + 14
     if actions:
         widths = [_action_width(action) for action in actions]
         total = sum(widths) + 10 * (len(actions) - 1)

@@ -914,6 +914,9 @@ class FootballMatchEvent:
     card_copy_id: str | None = None
     reverses_event_sequences: tuple[int, ...] = ()
     perk_activations: tuple[FootballPerkActivation, ...] = ()
+    # The down (1-3) of an early punt or field goal from the KICK menu; None for
+    # every other event, fourth-down kicks included.
+    kick_down: int | None = None
 
     def __post_init__(self) -> None:
         _validate_activations(self.perk_activations)
@@ -1019,6 +1022,13 @@ class FootballMatchEvent:
                 raise ValueError("Field-goal events can score zero, three, or six points.")
         elif self.field_goal_distance is not None:
             raise ValueError("Only field-goal events can record field-goal distance.")
+        if self.kick_down is not None and (
+            self.action not in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL)
+            or isinstance(self.kick_down, bool)
+            or not isinstance(self.kick_down, int)
+            or not 1 <= self.kick_down <= 3
+        ):
+            raise ValueError("Only an early punt or field goal records its down, from 1 to 3.")
         if (
             self.play_result is not None
             and self.clock_seconds_used != self.play_result.clock_seconds_used
@@ -1349,7 +1359,7 @@ _EVENT_DEFAULTS = MappingProxyType({
     "scoring_team": None, "field_goal_distance": None, "perk_effects": [],
     "description": None, "gross_yards": None, "return_yards": None,
     "blocked": False, "card_id": None, "card_copy_id": None,
-    "reverses_event_sequences": [], "perk_activations": [],
+    "reverses_event_sequences": [], "perk_activations": [], "kick_down": None,
 })
 
 
@@ -1383,6 +1393,7 @@ def match_event_to_save_data(event: FootballMatchEvent) -> dict[str, Any]:
         "card_copy_id": event.card_copy_id,
         "reverses_event_sequences": list(event.reverses_event_sequences),
         "perk_activations": activations_to_save_data(event.perk_activations),
+        "kick_down": event.kick_down,
     }, _EVENT_DEFAULTS)
 
 
@@ -1423,6 +1434,7 @@ def match_event_from_save_data(data: Any, sequence: int) -> FootballMatchEvent:
         perk_activations=activations_from_save_data(
             optional(data, "perk_activations", list, what, [])
         ),
+        kick_down=optional(data, "kick_down", int, what),
     ))
 
 

@@ -179,6 +179,8 @@ _FIELD_GOAL_DISTANCE_RATES = (
     (62.0, 0.385),
     (67.0, 0.10),
 )
+# Past the last table point the make chance falls linearly to 0% here and stays 0.
+FIELD_GOAL_MAX_DISTANCE = 77.0
 
 
 def field_goal_distance_for_position(field_position: float) -> float:
@@ -226,8 +228,12 @@ def field_goal_success_probability(
                 0.0,
                 1.0,
             )
+    if distance > FIELD_GOAL_MAX_DISTANCE:
+        return 0.0  # out of range: no bonus makes it possible
+    last_distance, last_rate = _FIELD_GOAL_DISTANCE_RATES[-1]
+    fraction = (distance - last_distance) / (FIELD_GOAL_MAX_DISTANCE - last_distance)
     return _clamp(
-        _FIELD_GOAL_DISTANCE_RATES[-1][1] + bonus_percentage_points,
+        last_rate * (1.0 - fraction) + bonus_percentage_points,
         0.0,
         1.0,
     )
@@ -1239,6 +1245,7 @@ def _record_event(
     card_copy_id: str | None = None,
     reverses_event_sequences: tuple[int, ...] = (),
     perk_activations: tuple[FootballPerkActivation, ...] = (),
+    kick_down: int | None = None,
 ) -> FootballMatchState:
     event = FootballMatchEvent(
         sequence=len(state.match_events) + 1,
@@ -1266,6 +1273,7 @@ def _record_event(
         card_copy_id=card_copy_id,
         reverses_event_sequences=reverses_event_sequences,
         perk_activations=perk_activations,
+        kick_down=kick_down,
     )
     events = state.match_events + (event,)
     first = events[0]
@@ -3065,7 +3073,34 @@ class FootballMatchSimulator:
         self._require_action(FootballAwaitedAction.FOURTH_DOWN_DECISION)
         if self.state.down != 4:
             raise ValueError("Fourth-down decisions are only legal on fourth down.")
+        if decision is FootballFourthDownAction.GO_FOR_IT:
+            self.state = _record_event(
+                replace(self.state, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY),
+                action=decision,
+            )
+            return self.state
+        return self._resolve_kick(decision)
 
+    def resolve_early_kick(
+        self, decision: FootballFourthDownAction
+    ) -> FootballMatchState:
+        """Punt or kick a field goal on downs 1-3 instead of choosing a play.
+
+        The kick follows the fourth-down kick rules exactly (odds, blocks,
+        returns, clock, scoring, the kickoff after a made field goal, and a
+        blocked kick the kicking team recovers going over at the mirrored spot);
+        the event records the down it was kicked on. No card is played.
+        """
+        if decision not in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL):
+            raise ValueError("An early kick must be a punt or a field goal.")
+        self._require_action(FootballAwaitedAction.OFFENSIVE_PLAY)
+        if not 1 <= self.state.down <= 3:
+            raise ValueError("Early kicks are only legal on downs 1-3.")
+        return self._resolve_kick(decision, kick_down=self.state.down)
+
+    def _resolve_kick(
+        self, decision: FootballFourthDownAction, *, kick_down: int | None = None
+    ) -> FootballMatchState:
         previous_period = self.state.period
         state = self.state
         points = 0
@@ -3076,12 +3111,6 @@ class FootballMatchSimulator:
         return_yards: float | None = None
         description: str | None = None
         blocked = False
-        if decision is FootballFourthDownAction.GO_FOR_IT:
-            self.state = _record_event(
-                replace(state, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY),
-                action=decision,
-            )
-            return self.state
         kicking_team = state.possession
         activations: list[FootballPerkActivation] = []
         rush = kick_rush_bonus(state, kicking_team)
@@ -3237,6 +3266,7 @@ class FootballMatchSimulator:
             return_yards=return_yards,
             blocked=blocked,
             perk_activations=tuple(activations),
+            kick_down=kick_down,
         )
         if (
             decision is FootballFourthDownAction.FIELD_GOAL
@@ -3246,7 +3276,6 @@ class FootballMatchSimulator:
         ):
             self.state = self._resolve_kickoff(self.state, scoring_team)
         self._reset_for_period_boundary(previous_period, kicking_team)
-        if decision is not FootballFourthDownAction.GO_FOR_IT:
-            self._challenge_snapshot = None
-            self._challenge_play_copy_id = None
+        self._challenge_snapshot = None
+        self._challenge_play_copy_id = None
         return self.state

@@ -26,6 +26,7 @@ from src.engine.football import (
     FootballCoachAssignment,
     FootballConversionAction,
     FootballDeckState,
+    FootballFourthDownAction,
     FootballMatchState,
     FootballMatchStatus,
     FootballPlayer,
@@ -337,7 +338,10 @@ def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tup
         if current.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
             simulator.select_defensive_scheme(action)
         elif current.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY:
-            simulator.resolve_offensive_play(action)
+            if action in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL):
+                simulator.resolve_early_kick(action)
+            else:
+                simulator.resolve_offensive_play(action)
         elif current.awaited_action is FootballAwaitedAction.FOURTH_DOWN_DECISION:
             simulator.resolve_fourth_down(action)
         elif current.awaited_action is FootballAwaitedAction.CONVERSION:

@@ -69,6 +69,10 @@ HARD_POWER_ADJUSTMENT = 0.5
 
 AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY = 0.5
 LATE_GAME_SECONDS = 120
+# The end-of-half field goal: on 3rd down with this little time left in the
+# half (or overtime period), from this distance or shorter.
+AI_EARLY_FIELD_GOAL_SECONDS = 20
+AI_EARLY_FIELD_GOAL_MAX_DISTANCE = 50.0
 
 # Draft weights for one offered player (two specialists and a basic player).
 DRAFT_BASE_WEIGHT = 1.0
@@ -300,6 +304,8 @@ class FootballAI:
         if awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY:
             if state.possession is not self.team_side:
                 raise ValueError("AI cannot choose an offensive play while on defense.")
+            if self.wants_early_field_goal(state):
+                return FootballFourthDownAction.FIELD_GOAL
             plays = self._hand_plays(state)
             if not plays:
                 return OffensivePlayAction.RB_RUN
@@ -339,6 +345,22 @@ class FootballAI:
             return FootballConversionAction.EXTRA_POINT
 
         raise ValueError(f"AI cannot act while awaiting {awaited_action!r}.")
+
+    def wants_early_field_goal(self, state: FootballMatchState) -> bool:
+        """The only early kick the AI makes (every difficulty, no random draws):
+        a 3rd-down field goal of 50 yards or less with 20 seconds or less left in
+        the half or overtime period, unless three points would still leave it
+        losing by more than 3 at the end of regulation. It never punts early."""
+        if (
+            state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
+            or state.possession is not self.team_side
+            or state.down != 3
+            or not 0 < state.game_clock_seconds <= AI_EARLY_FIELD_GOAL_SECONDS
+            or field_goal_distance_for_position(state.offense_field_position)
+            > AI_EARLY_FIELD_GOAL_MAX_DISTANCE
+        ):
+            return False
+        return not (state.period == 2 and self._score_margin(state) + 3 < -3)
 
     def choose_green_dog(self, state: FootballMatchState) -> str | None:
         """Green Dog (L6): swap to the best hand scheme when it outscores the active one.

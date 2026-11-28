@@ -282,7 +282,14 @@ covers extracted interaction state.
   [football_match_outcome.py](src/ui/football_match_outcome.py) draws the
   result and the fourth-down, conversion, Challenge, and Skip buttons, plus the
   defense call's prompt, sub-line, and `scouting_line` (the rival's most-owned
-  offensive family from its whole deck, never its hand);
+  offensive family from its whole deck, never its hand; `reserve_right` keeps
+  room for the KICK button);
+  [football_match_kick.py](src/ui/football_match_kick.py) draws the downs 1-3
+  KICK button (`kick_ready`, `kick_button_rect`), its dropdown (PUNT, KICK FG
+  with `field_goal_odds`), and the YES/NO confirmation; the match screen opens
+  them as `PopupState` kinds `KICK_MENU` / `KICK_CONFIRM` (`open_kick_menu`,
+  `choose_kick`, `_handle_kick_event`: K, arrows, Enter, Esc, click outside) and
+  YES calls `MatchActions.early_kick`;
   [football_match_hand.py](src/ui/football_match_hand.py) draws both hands
   (only the group for the current decision is selectable; two-point tries use
   offensive play cards), live yard/clock previews, bonus cards, the ACTIVE
@@ -360,7 +367,13 @@ covers extracted interaction state.
 - **Resolution and AI:** [football_simulator.py](src/engine/football_simulator.py)
   owns matchup estimates, play resolution, tactical bonus effects, Challenge
   rollback, clock, scoring, deck cycling, and special-teams/conversion
-  outcomes.
+  outcomes. Fourth-down and early (downs 1-3) punts and field goals share
+  `_resolve_kick` (`resolve_fourth_down`, `resolve_early_kick`; the event's
+  `kick_down` marks an early kick); `field_goal_success_probability` falls to
+  0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's end-of-half field goal is
+  `FootballAI.wants_early_field_goal`, returned by `choose_action` as a
+  `FootballFourthDownAction` during a play call. Tests:
+  [test_early_kicks.py](tests/test_early_kicks.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
   `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and

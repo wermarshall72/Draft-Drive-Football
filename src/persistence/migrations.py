@@ -22,7 +22,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 5
+CURRENT_SCHEMA_VERSION = 6
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -283,9 +283,20 @@ def _migrate_4_to_5(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _migrate_5_to_6(payload: dict[str, Any]) -> dict[str, Any]:
+    """Early kicks (version 6): a match event may record ``kick_down``.
+
+    The key marks a punt or field goal kicked on downs 1-3 from the KICK menu
+    and is omitted otherwise; no version 5 save had one, so old histories are
+    unchanged.
+    """
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
+    5: _migrate_5_to_6,
 }
 
 

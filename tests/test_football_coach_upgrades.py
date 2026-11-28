@@ -869,7 +869,7 @@ def test_simulation_and_estimate_share_family_effects_and_field_goal_probability
         0.05,
     )
     state = _match_state(team_a_coach_upgrades=(field_goal,))
-    distance = field_goal_distance_for_position(30.0)
+    distance = field_goal_distance_for_position(60.0)
     boosted = field_goal_success_probability_for_team(
         state, FootballTeamSide.TEAM_A, distance
     )

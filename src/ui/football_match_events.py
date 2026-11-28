@@ -458,9 +458,11 @@ def _base_outcome(
     kicking_name = team_name(kicking, team_a, team_b).upper()
     if action is FootballFourthDownAction.GO_FOR_IT:
         return Outcome("GOING FOR IT", f"{kicking_name} · 4TH DOWN", PlayLineKind.OTHER)
+    early = early_kick_tag(event)
     if action is FootballFourthDownAction.PUNT:
+        punt = f"PUNT ON {early}" if early else "PUNT"
         if event.blocked:
-            return _blocked_outcome(event, "PUNT", kicking_name, team_a, team_b)
+            return _blocked_outcome(event, punt, kicking_name, team_a, team_b)
         gross = round(event.gross_yards or 0.0)
         returned = round(event.return_yards or 0.0)
         description = (event.description or "").lower()
@@ -470,21 +472,23 @@ def _base_outcome(
             detail = f"RETURNED {returned}"
         else:
             detail = "NO RETURN"
-        return Outcome(f"PUNT · {gross} YARDS", f"{detail} · {kicking_name}", PlayLineKind.OTHER)
+        return Outcome(f"{punt} · {gross} YARDS", f"{detail} · {kicking_name}", PlayLineKind.OTHER)
     if action is FootballFourthDownAction.FIELD_GOAL:
         if event.blocked:
-            return _blocked_outcome(event, "FIELD GOAL", kicking_name, team_a, team_b)
+            kick = f"FIELD GOAL ON {early}" if early else "FIELD GOAL"
+            return _blocked_outcome(event, kick, kicking_name, team_a, team_b)
         distance = round(event.field_goal_distance or 0.0)
+        on_down = f" · ON {early}" if early else ""
         if event.points_scored:
             return Outcome(
                 f"FIELD GOAL GOOD · {distance} YDS",
-                f"+3 · {kicking_name}",
+                f"+3{on_down} · {kicking_name}",
                 PlayLineKind.OTHER,
                 OutcomeEmphasis.SCORE,
             )
         return Outcome(
             f"FIELD GOAL MISSED · {distance} YDS",
-            f"NO GOOD · {kicking_name}",
+            f"NO GOOD{on_down} · {kicking_name}",
             PlayLineKind.OTHER,
         )
     if action is FootballAutomaticAction.KICKOFF:
@@ -506,6 +510,14 @@ def _base_outcome(
     if isinstance(action, FootballConversionAction):
         return _conversion_outcome(event, kicking, team_a, team_b)
     return Outcome(action.value.replace("_", " ").upper(), "", PlayLineKind.OTHER)
+
+
+def early_kick_tag(event: FootballMatchEvent) -> str | None:
+    """'2ND DOWN' for a punt or field goal kicked early from the KICK menu."""
+    if event.kick_down is None:
+        return None
+    suffix = {1: "ST", 2: "ND", 3: "RD"}[event.kick_down]
+    return f"{event.kick_down}{suffix} DOWN"
 
 
 def _blocked_outcome(
