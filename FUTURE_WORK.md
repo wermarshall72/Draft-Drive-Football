@@ -23,7 +23,20 @@ Work through these in order; update the list as steps finish or change.
 6. [x] AI shopping parity, proposal then build, with Transfers included
    (Planned features).
 7. [ ] Measure real run length (15-30 minute goal), then human playtests,
-   then difficulty tuning (playoffs, Hard AI, rare perks).
+   then difficulty tuning. The open items it covers: the AI shopping dials
+   and Transfer strength (Planned features), rare-perk and Very Rare perk
+   values, playoff difficulty, whether Hard feels distinct, and the coach
+   mismatches from the rebalance.
+   - Measuring tools exist: the opt-in playtest log (Settings > RECORD
+     PLAYTEST LOG), `scripts/summarize_playtest_log.py`, the sim baseline's
+     match stats in `measure_football_balance.py --season`, and
+     [docs/playtest-checklist.md](docs/playtest-checklist.md).
+   - For the tuning prompt: the user's early impression (early weeks only,
+     careful shop choices) is that offense is too easy in early weeks, with
+     steady 6-14 yard gains rather than big plays and scoring on most drives.
+     Confirm or rule it out with the playtest log first. The sim proxy in weeks
+     1-3 scores on about 44% / 44% / 39% of drives against Easy / Standard /
+     Hard, with about 40% of snaps gaining 6-14 yards.
 8. [ ] Audio: the looping song and sound effects, once the files exist.
 9. [ ] Visual polish: card art, halftime moment, temporary vs permanent
    upgrade look, result-screen bar colors, coach pairs sharing a coach.
@@ -63,9 +76,9 @@ Work through these in order; update the list as steps finish or change.
 - [x] Define and implement the approved Option / Spread fourth-down perk:
   +1 yard on a non-turnover run or completed pass when going for it. This value
   is provisional and should be revisited during balance work.
-- [ ] Revisit AI difficulty and shop upgrade balance after the player base
-  ratings change. Existing offsets and upgrade values are to remain unchanged
-  for the initial player redesign.
+- [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
+  plan step 7. The AI offsets were retuned with AI shopping (see Planned
+  features).
 
 ## Later game systems
 
@@ -163,8 +176,9 @@ Work through these in order; update the list as steps finish or change.
   catalog, a per-run draw of ten scheduled rivals and ten playoff reserves,
   rival colors on the match, result, bracket, and shop screens, and save
   format 4.
-- [ ] AI team follow-ups: decide whether AI teams should keep persistent
-  rosters or coaches across a run, whether a profile color edit mid-run should
+- [ ] AI team follow-ups: (done: with AI shopping each team is rebuilt from its
+  own seed, so a playoff rematch is the same team with more weeks of shopping.)
+  Decide whether a profile color edit mid-run should
   redraw clashing rivals (the draw only checks the color at run start), and
   whether the bracket should mark playoff rematches. Runs migrated from save
   format 3 get a fixed legacy draw, so their already-played games show that
@@ -190,10 +204,12 @@ Work through these in order; update the list as steps finish or change.
   10: seeding by regular-season losses, a shop before each round, tougher
   rivals each round, AI-vs-AI results, a bracket screen, CHAMPION and
   ELIMINATED endings, and save format 3.
-- [ ] Tune playoff difficulty. Each round adds +0.25 rival power and one deck
-  card; a Standard AI proxy's win rate fell from about 0.49 (week 10) to 0.41
-  (championship) in a 400-game sample, with wide noise. Revisit after
-  playtesting, and decide whether seeds should change rival strength.
+- [ ] Tune playoff difficulty (Project plan step 7). Each round adds +0.25
+  rival power; the old extra deck card per round is gone, since playoff rivals
+  have now shopped for 10-12 weeks. With AI shopping, the Standard-shopping
+  proxy wins about 88% / 66% / 41% of playoff games against Easy / Standard /
+  Hard (`measure_football_balance.py --season`). Revisit after playtesting, and
+  decide whether seeds should change rival strength.
 - [ ] Decide whether playoff results should feed a career record, and whether
   the bracket should be viewable from the pause menu mid-shop.
 - [ ] Revisit asynchronous opponents, accounts, and career history after the
@@ -211,18 +227,19 @@ A fresh playthrough of the desktop app plus 360 simulated runs (random,
 "biggest number", and Hard-AI-logic players; shop choices were random). Goal:
 one run should take 15-30 minutes, so defense stays light.
 
-- [ ] Difficulty: simulated players rarely survive (Standard: 0/40 random,
-  0/40 "biggest number", 3/40 expert runs reached the playoffs), but a human
-  playtester reached the playoffs on the first try. The simulation's random
-  shopping likely understates real players. Don't retune until more human
-  playtests; consider a quick "try again" on the Fired screen.
-- [ ] Play calling often has one obvious answer: the rival's defense is visible
+- [ ] Difficulty (Project plan step 7): a human playtester reached the
+  playoffs on the first try while the old random-shopping sims rarely did, so
+  sims understate real players. The current reference is the season-long
+  Standard-shopping proxy (`measure_football_balance.py --season`): about 79% /
+  66% / 51% wins per game against Easy / Standard / Hard. Don't retune from
+  sims alone; consider a quick "try again" on the Fired screen.
+- [x] Play calling often had one obvious answer: the rival's defense was visible
   before the call, every pass family misses about 29% of the time (so Deep
   Pass is the biggest number with no extra risk), runs average 3.7 yards
   against 6.0 for a countered Deep Pass, and cards show no risk. (Risk is now
   shown: a hand card's hover/focus tooltip gives the miss or fumble chance. The
-  rival's defense call is now secret, so the call is no longer obvious; the
-  balance question remains open.)
+  rival's defense call is now secret, and the play-family rebalance gave each
+  family its own risks and big-play chances, so no call is always best.)
 - [x] Defense is one call per drive followed by watching the AI drive replay
   (up to 9 plays); keep it light, but make the one call clear and informed.
   The strip now reads "PICK ONE DEFENSE FOR THIS DRIVE" with how long it lasts
@@ -266,8 +283,10 @@ one run should take 15-30 minutes, so defense stays light.
   fallback header, and window title say "Draft Drive Football"; the main
   menu's "FOCUS" tag is gone) play and bonus card art is text codes
   ("OL+RB", "OFF DRAW").
-- [ ] Measure real run length against the 15-30 minute goal (a match has about
-  33 offensive calls, 6 defensive calls, and the AI drive replays).
+- [ ] Measure real run length against the 15-30 minute goal (Project plan
+  step 7). A match now has about 64-72 offensive snaps between both teams
+  (`--season`), so roughly 32-36 human calls, about 6 defensive calls, and
+  the rival drive replays with their result boxes.
 
 ## Secret defense calls and the perk tray (2026-11-25)
 

@@ -26,7 +26,7 @@ from src.engine.football import (
 from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_ai import FootballAI, FootballAIDifficulty
-from src.engine.football_ai_shop import RIVAL_BUILDER_VERSION, build_rival
+from src.engine.football_ai_shop import RIVAL_BUILDER_VERSION, build_rival, stable_seed
 from src.engine.football_ai_teams import (
     SCHEDULED_AI_TEAMS,
     FootballAITeam,
@@ -382,6 +382,15 @@ class FootballGameController:
     @property
     def team_name(self) -> str:
         return self._builder.team_name
+
+    @property
+    def run_id(self) -> str:
+        """A short, anonymous id for this run, derived from its fixed AI seed.
+
+        Read-only and not saved (a restored run derives the same id); the opt-in
+        playtest log names its file with it. Reads no running random stream.
+        """
+        return f"{stable_seed(self._ai.seed, 'playtest-run') & 0xFFFFFFFF:08x}"
 
     @property
     def state(self) -> FootballGameControllerState:

@@ -42,8 +42,10 @@ auto-battler is a separate legacy reference.
   [team_helmet.py](src/ui/team_helmet.py), which caches the tinted menu helmet
   and draws the initial in the secondary color clear of the facemask; the name
   field; the PRIMARY/SECONDARY toggle; and 30 swatches, the other side's color
-  disabled), AUDIO, and GAMEPLAY (Help tips: SHOW TIPS AGAIN, `DesktopApplication.reset_tips`,
-  only once a profile exists). Name and colors change only on SAVE PROFILE.
+  disabled), AUDIO, and GAMEPLAY (only once a profile exists: Help tips' SHOW
+  TIPS AGAIN, `DesktopApplication.reset_tips`, and the RECORD PLAYTEST LOG ON/OFF
+  row, `PlaytestBinding` / `DesktopApplication.set_playtest_log`, which saves at
+  once; see the playtest log under Persistence). Name and colors change only on SAVE PROFILE.
   The Music and Sound effects sliders are one shared widget,
   [volume_slider.py](src/ui/volume_slider.py) (`VolumeSlider`, `SliderInput`,
   `AudioBinding`, and `match_slider_palette`, the one slider look), also used by the pause menu's AUDIO view in
@@ -543,14 +545,39 @@ See [test_cli.py](tests/test_cli.py), [test_application.py](tests/test_applicati
 [test_legacy_database_location.py](tests/test_legacy_database_location.py)
 (location, desktop never opens it, no repo-relative writable paths).
 
+**Playtest log** (opt-in, Settings > RECORD PLAYTEST LOG, off by default; how
+to use it: [docs/playtest-checklist.md](docs/playtest-checklist.md)): the switch
+is `record_playtest_log` in `settings.json`, read and written by
+[playtest_settings.py](src/playtest_settings.py) (volumes and the switch share
+the file through `update_settings_file` in [audio_settings.py](src/audio_settings.py),
+so neither drops the other's keys). [playtest_log.py](src/persistence/playtest_log.py)
+does the file I/O: one JSON Lines file per run in `<app-data>/playtest/`
+(`playtest_dir`, resolved when used), named `<UTC date>_run-<run id>.jsonl`
+(`FootballGameController.run_id`, from the AI seed, not saved), appended line by
+line, every error swallowed. [playtest_recorder.py](src/playtest_recorder.py)
+builds the events (`PlaytestRecorder`: run_start/resumed, draft, shop, match,
+bye, session_end, run_end) from the immutable state views, with `ActiveClock`
+(active time pauses for the pause menu, an unfocused or minimized window, and
+120 s without input; wall time is kept too). `DesktopApplication` drives it
+(`playtest_frame` each frame with `FootballRunScreen.playtest_activity`,
+`playtest_event` for input and focus, the run screen's `on_decision` hook,
+`_playtest_begin` / `_playtest_end_session`), and any recorder error only stops
+the log. Match stats (snaps, gain buckets, drives, scoring drives, three-and-outs)
+come from the pure [football_match_stats.py](src/engine/football_match_stats.py),
+also used by `measure_football_balance.py --season`.
+[summarize_playtest_log.py](scripts/summarize_playtest_log.py) (standard library
+only) prints the plain-text report. See [test_playtest_log.py](tests/test_playtest_log.py).
+
 [backtest_football_models.py](scripts/backtest_football_models.py) runs model
 and full regression tests; [measure_football_balance.py](scripts/measure_football_balance.py)
 measures seeded interactive matchups and games (points, yards per snap,
 turnovers, 20+/40+ gains, breakaways) (`--perks on|off` compares
 player perks; with perks on it reports each perk's fire rate against its tier;
 `--season --rivals shopping|legacy --runs N --workers W` plays whole seasons
-with a Standard-shopping human proxy and reports win rates by week bucket,
-rival Transfers and coach upgrades by week, and the week-13 build time).
+with a Standard-shopping human proxy and reports win rates by week bucket, the
+playtest log's match stats by week bucket (scoring-drive rate, points per drive,
+three-and-outs, yards per snap, gain buckets), rival Transfers and coach
+upgrades by week, and the week-13 build time).
 Test setup and launch commands
 are in [README.md](README.md).
 

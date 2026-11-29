@@ -14,7 +14,10 @@ a human proxy that drafts and shops like the Standard AI meets each week's
 rival in weeks 1-13, either today's built rival (``--rivals shopping``, the
 simulated shopping history) or the pre-shopping ``legacy`` rival (no shopping,
 difficulty extra deck cards, the old -0.5 / 0 / +0.5 offsets), with the same
-proxy and match seeds for both.
+proxy and match seeds for both. It also prints the playtest log's match stats
+(scoring-drive rate, points per drive, three-and-outs, yards per snap, gain
+buckets; ``src/engine/football_match_stats.py``) by week bucket, so a real
+playtest log (``scripts/summarize_playtest_log.py``) can be set beside them.
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
 )
 from src.engine.football_shop import FootballShop
+from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
@@ -548,7 +552,9 @@ def _season_run(args):
                         if event.play_result is not None
                         and isinstance(event.action, OffensivePlayAction)
                         and event.possession is side] for side in FootballTeamSide}
+        drive_stats = match_team_stats(state.match_events)
         rows.append(dict(
+            drive_stats=(drive_stats[FootballTeamSide.TEAM_A], drive_stats[FootballTeamSide.TEAM_B]),
             week=week, win=result.winner is FootballTeamSide.TEAM_A,
             points=(result.team_a_score, result.team_b_score),
             yards=tuple(sum(v) / max(1, len(v)) for v in snaps.values()),
@@ -588,6 +594,7 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
             + f" | {sum(r['points'][0] for r in rows) / n:.1f}; {sum(r['points'][1] for r in rows) / n:.1f}"
             + f" | {sum(r['yards'][0] for r in rows) / n:.2f}; {sum(r['yards'][1] for r in rows) / n:.2f}"
             + f" | {sum(r['snaps'] for r in rows) / n:.1f}")
+    print_season_drive_stats(by_difficulty)
     print("\nrival Transfers (share with 1+ / mean) and coach upgrades (mean), by week")
     print("rival | " + " | ".join(f"W{week}" for week in range(1, FINAL_GAME_NUMBER + 1)))
     for difficulty in FootballAIDifficulty:
@@ -608,6 +615,28 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
                 times.append(1000 * (time.perf_counter() - start))
             times.sort()
             print(f"{difficulty.value} | {times[10]:.0f} | {times[-1]:.0f}")
+
+
+def print_season_drive_stats(by_difficulty: dict) -> None:
+    """The playtest log's match stats for the proxy (and its rivals) by week bucket."""
+    print("\nMATCH STATS by week bucket (same definitions as the playtest log; "
+          "gains are shares of snaps)")
+    print("rival | weeks | side | scoring-drive rate | points/drive | three-and-out rate | "
+          "yards/snap | " + " | ".join(GAIN_BUCKETS) + " | breakaways/game | drives/game")
+    for difficulty in FootballAIDifficulty:
+        for name, weeks in (("all", range(1, FINAL_GAME_NUMBER + 1)), *WEEK_BUCKETS):
+            rows = [r for r in by_difficulty[difficulty] if r["week"] in weeks]
+            for side, label in ((0, "proxy"), (1, "rival")):
+                total = TeamMatchStats()
+                for row in rows:
+                    total.add(row["drive_stats"][side])
+                games = max(1, total.games)
+                shares = total.bucket_shares()
+                print(f"{difficulty.value} | {name} | {label} | {total.scoring_drive_rate:.1%} | "
+                      f"{total.points_per_drive:.2f} | {total.three_and_out_rate:.1%} | "
+                      f"{total.yards_per_snap:.2f} | "
+                      + " | ".join(f"{shares[bucket]:.1%}" for bucket in GAIN_BUCKETS)
+                      + f" | {total.breakaways / games:.2f} | {total.drives / games:.1f}")
 
 
 _K = FootballPlayerPerkKind

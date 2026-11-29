@@ -105,12 +105,27 @@ def save_audio_settings(
 ) -> None:
     """Atomically write the volumes; raises ``OSError`` on failure."""
     target = Path(path) if path is not None else settings_path()
-    text = json.dumps(
-        {
-            "version": SETTINGS_FORMAT_VERSION,
-            "music_volume": settings.music_volume,
-            "effects_volume": settings.effects_volume,
-        },
-        indent=2,
-    )
-    atomic_write_text(target, text + "\n")
+    update_settings_file(target, {
+        "version": SETTINGS_FORMAT_VERSION,
+        "music_volume": settings.music_volume,
+        "effects_volume": settings.effects_volume,
+    })
+
+
+def read_settings_object(path: Path) -> dict:
+    """The file's JSON object, or ``{}`` when it is missing or damaged; never raises."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def update_settings_file(path: Path, values: dict) -> None:
+    """Rewrite ``settings.json`` with ``values`` changed and every other key kept.
+
+    Volumes and the playtest-log switch (``src/playtest_settings.py``) share the
+    file, so neither writer drops the other's keys. Raises ``OSError`` on failure.
+    """
+    data = {**read_settings_object(path), **values}
+    atomic_write_text(path, json.dumps(data, indent=2) + "\n")

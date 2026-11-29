@@ -15,6 +15,7 @@ from src.engine.football_controller import (
 )
 from src.engine.football_playoffs import game_label
 from src.engine.football_shop import FootballShopSection
+from src import playtest_recorder as playtest
 from src.ui.coach_fonts import staff_font
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
@@ -84,6 +85,9 @@ class FootballRunScreen(Screen):
         clock: Callable[[], int] = pygame.time.get_ticks,
         on_run_discarded: Callable[[], None] = lambda: None,
         on_save_point: Callable[[], None] = lambda: None,
+        on_decision: Callable[
+            [FootballGameControllerState, FootballGameControllerState], None
+        ] = lambda _old, _new: None,
         tips: TipState | None = None,
     ) -> None:
         super().__init__(theme, navigate, quit_application)
@@ -96,6 +100,9 @@ class FootballRunScreen(Screen):
         self.on_run_discarded = on_run_discarded
         # Called after every successful decision and when leaving for the menu.
         self.on_save_point = on_save_point
+        # Called with (state before, state after) after every successful decision;
+        # the opt-in playtest log reads it (it never changes the run).
+        self.on_decision = on_decision
         self.save_notice: str | None = None
         self._save_notice_until = 0
         self.pause = PauseMenu(clock)
@@ -792,6 +799,7 @@ class FootballRunScreen(Screen):
                 self.hover_index = None
                 self.pressed_index = None
         if succeeded:
+            self.on_decision(old_state, self.state)
             self.on_save_point()
 
     def _open_next_shop(self) -> None:
@@ -872,6 +880,29 @@ class FootballRunScreen(Screen):
         self._resume_focus = None
         self.buttons = []
         self.on_run_discarded()
+
+    def playtest_activity(self) -> str:
+        """What the player is doing this frame, for the playtest log's active-time split."""
+        state = self.state
+        if state is None:
+            return playtest.OUTSIDE
+        if self.pause_open:
+            return playtest.PAUSED
+        if self._match_screen_active(state):
+            playback = self.match_screen.playback
+            if playback.box_open:
+                return playtest.RESULT_BOX
+            if playback.blocking() or state.phase is not FootballRunPhase.MATCH:
+                return playtest.REPLAY
+            return {
+                FootballHumanDecision.OFFENSIVE_PLAY: playtest.OFFENSE_CALL,
+                FootballHumanDecision.DEFENSIVE_SCHEME: playtest.DEFENSE_CALL,
+            }.get(state.human_decision, playtest.OTHER_DECISION)
+        if state.phase in RESULT_PHASES:
+            return playtest.RESULT_SCREEN
+        if state.phase is FootballRunPhase.PRE_MATCH_SHOP:
+            return playtest.SHOP
+        return playtest.DRAFT
 
     def _current_state(self) -> FootballGameControllerState:
         if self.state is None:

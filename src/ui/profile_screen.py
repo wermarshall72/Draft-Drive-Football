@@ -2,10 +2,12 @@
 
 Team name and colors change only on SAVE PROFILE (CANCEL discards them). The
 volume sliders save instantly through the application's ``AudioBinding`` and are
-not undone by CANCEL. The GAMEPLAY card (SHOW TIPS AGAIN) shows once a profile exists.
+not undone by CANCEL. The GAMEPLAY card (SHOW TIPS AGAIN and the RECORD PLAYTEST
+LOG switch, which also saves instantly) shows once a profile exists.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import pygame
 
@@ -30,6 +32,12 @@ RESET_TIPS = "SHOW TIPS AGAIN"
 TIPS_RESET_NOTE = "Tips will pop up again."
 TIPS_LABEL = "Help tips"
 TIPS_SUBLINE = "Pop-up hints for new players"
+PLAYTEST_LABEL = "RECORD PLAYTEST LOG"
+PLAYTEST_ON = "ON"
+PLAYTEST_OFF = "OFF"
+PLAYTEST_NOTE = "Saved in the game's data folder: {folder}"
+PLAYTEST_BUTTON_WIDTH = 110
+ROW_GAP = 14  # between GAMEPLAY rows
 NAME_PLACEHOLDER = "Type a team name"
 SWATCH_HINT = "Hover a color to see its name"
 SOUND_NOTE = "Sound coming soon"
@@ -38,7 +46,7 @@ CANCEL = "CANCEL"
 SETTINGS_TITLE = "SETTINGS"
 CREATE_TITLE = "CREATE YOUR TEAM"
 HEADER_TAIL = "  ·  Team, colors, and audio"
-FOOTER_HINT = "VOLUME SAVES INSTANTLY · ESC TO CANCEL"
+FOOTER_HINT = "VOLUME AND PLAYTEST LOG SAVE INSTANTLY · ESC TO CANCEL"
 
 # Page layout at 1280x720, matching the run screens (How to Play's margins).
 MARGIN = 28
@@ -60,6 +68,16 @@ ERROR_COLUMN_GAP = 8  # the least room kept below the right column's last card
 FIRST_SWATCH = 3
 
 
+@dataclass(frozen=True)
+class PlaytestBinding:
+    """The application's RECORD PLAYTEST LOG switch: read, set (saves at once), and
+    the log folder relative to the game's data folder (e.g. ``playtest/``)."""
+
+    enabled: Callable[[], bool]
+    set_enabled: Callable[[bool], None]
+    folder: str
+
+
 def side_label(side: str, color_id: str) -> str:
     return f"{side.upper()} · {COLOR_BY_ID[color_id].display_name.upper()}"
 
@@ -77,8 +95,10 @@ class ProfileScreen(Screen):
         *,
         reset_tips: Callable[[], None] | None = None,
         audio: AudioBinding | None = None,
+        playtest: PlaytestBinding | None = None,
     ) -> None:
         super().__init__(theme, navigate, quit_application)
+        self.playtest = playtest
         self.profile = profile
         self.save_profile = save_profile
         self.reset_tips = reset_tips
@@ -216,10 +236,10 @@ class ProfileScreen(Screen):
         audio_card, sliders = self._audio_card(surface, column, accent)
         buttons.extend(sliders)
         column_bottom = audio_card.bottom
-        if self.profile is not None and self.reset_tips is not None:
+        if self.profile is not None and (self.reset_tips is not None or self.playtest is not None):
             area = pygame.Rect(column.left, audio_card.bottom + GAP, column.width, 0)
-            reset, gameplay_card = self._gameplay_card(surface, area, accent)
-            buttons.append(reset)
+            gameplay_buttons, gameplay_card = self._gameplay_card(surface, area, accent)
+            buttons.extend(gameplay_buttons)
             column_bottom = gameplay_card.bottom
         # Under the right column, always ERROR_FOOTER_GAP clear of the footer buttons;
         # on short windows it shrinks (never below ERROR_MIN_HEIGHT) instead of sliding down.
@@ -349,19 +369,43 @@ class ProfileScreen(Screen):
 
     def _gameplay_card(
         self, surface: pygame.Surface, area: pygame.Rect, accent: pygame.Color,
-    ) -> tuple[Button, pygame.Rect]:
-        card = pygame.Rect(area.left, area.top, area.width, CARD_BODY + FOOTER_HEIGHT + PAD)
+    ) -> tuple[list[Button], pygame.Rect]:
+        rows = int(self.reset_tips is not None) + int(self.playtest is not None)
+        height = CARD_BODY + rows * FOOTER_HEIGHT + (rows - 1) * ROW_GAP + PAD
+        card = pygame.Rect(area.left, area.top, area.width, height)
         draw_card(surface, card, "GAMEPLAY", accent)
         x, y = card.left + PAD, card.top + CARD_BODY
-        rect = pygame.Rect(card.right - PAD - 190, y, 190, FOOTER_HEIGHT)
-        text_room = rect.left - 12 - x
+        buttons: list[Button] = []
+        if self.reset_tips is not None:
+            rect = pygame.Rect(card.right - PAD - 190, y, 190, FOOTER_HEIGHT)
+            subline = TIPS_RESET_NOTE if self.tips_reset else TIPS_SUBLINE
+            self._setting_text(surface, card, x, y, rect.left - 12 - x, TIPS_LABEL, subline)
+            buttons.append(kit_button(RESET_TIPS, self._reset_tips, rect))
+            y += FOOTER_HEIGHT + ROW_GAP
+        if self.playtest is not None:
+            on = self.playtest.enabled()
+            rect = pygame.Rect(card.right - PAD - PLAYTEST_BUTTON_WIDTH, y,
+                               PLAYTEST_BUTTON_WIDTH, FOOTER_HEIGHT)
+            note = PLAYTEST_NOTE.format(folder=self.playtest.folder)
+            self._setting_text(surface, card, x, y, rect.left - 12 - x, PLAYTEST_LABEL, note)
+            buttons.append(kit_button(
+                PLAYTEST_ON if on else PLAYTEST_OFF, self._toggle_playtest, rect,
+                variant="kit-toggle-on" if on else "kit",
+            ))
+        return buttons, card
+
+    @staticmethod
+    def _setting_text(surface: pygame.Surface, card: pygame.Rect, x: int, y: int, room: int,
+                      label: str, subline: str) -> None:
         label_font, note_font = plain_font(16), match_font(13, False)
-        blit_text(surface, label_font, fit_text(TIPS_LABEL, label_font, text_room), MATCH_TEXT,
+        blit_text(surface, label_font, fit_text(label, label_font, room), MATCH_TEXT,
                   card, topleft=(x, y))
-        subline = TIPS_RESET_NOTE if self.tips_reset else TIPS_SUBLINE
-        blit_text(surface, note_font, fit_text(subline, note_font, text_room), MATCH_MUTED, card,
+        blit_text(surface, note_font, fit_text(subline, note_font, room), MATCH_MUTED, card,
                   topleft=(x, y + 22))
-        return kit_button(RESET_TIPS, self._reset_tips, rect), card
+
+    def _toggle_playtest(self) -> None:
+        if self.playtest is not None:
+            self.playtest.set_enabled(not self.playtest.enabled())
 
     # -- painters ----------------------------------------------------------------
 

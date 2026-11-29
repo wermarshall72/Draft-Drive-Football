@@ -13,7 +13,10 @@ from src.audio_settings import (
 from src.engine.football_ai import FootballAIDifficulty
 from src.engine.football_controller import FootballGameController, FootballRunPhase
 from src.engine.football_appearance import FootballPlayerAppearance
+from src.persistence.playtest_log import PLAYTEST_DIR_NAME, open_run_log
 from src.persistence.run_save import LoadResult, LoadStatus, RunSaveStore, SaveBlocked
+from src.playtest_recorder import PlaytestRecorder
+from src.playtest_settings import load_playtest_log_enabled, save_playtest_log_enabled
 from src.profile import ProfileError, TeamProfile, validate_team_name
 from src.ui.football_run_screen import ENDED_PHASES, FootballRunScreen
 from src.ui.football_ui_kit import match_font, plain_font
@@ -29,6 +32,7 @@ from src.ui.screens import GAME_NAME
 from src.ui.player_art import draw_draft_player
 from src.ui.theme import Theme
 from src.ui.volume_slider import AudioBinding
+from src.ui.profile_screen import PlaytestBinding
 
 EventSource = Callable[[], Iterable[pygame.event.Event]]
 LOGGER = logging.getLogger(__name__)
@@ -60,6 +64,7 @@ class DesktopApplication:
         window_size: tuple[int, int] = LOGICAL_SIZE,
         seed_factory: Callable[[], int] | None = None,
         run_store: RunSaveStore | None = None,
+        playtest_clock: Callable[[], float] | None = None,
     ) -> None:
         self.controller = controller or ApplicationController()
         # The single saved run, kept beside the profile (both in the app-data
@@ -75,6 +80,15 @@ class DesktopApplication:
         # Nothing plays sound yet; future audio code reads audio_settings or the gains.
         self.audio_settings: AudioSettings = load_audio_settings(self.settings_path)
         self.audio_binding = AudioBinding(lambda: self.audio_settings, self.update_audio_settings)
+        # The opt-in playtest log (Settings > RECORD PLAYTEST LOG, off by default):
+        # one local file per run in <app-data>/playtest/, never part of the run save.
+        self.playtest_enabled = load_playtest_log_enabled(self.settings_path)
+        self.playtest: PlaytestRecorder | None = None
+        self._playtest_controller: FootballGameController | None = None
+        self._playtest_clock = playtest_clock
+        self.playtest_binding = PlaytestBinding(
+            lambda: self.playtest_enabled, self.set_playtest_log, f"{PLAYTEST_DIR_NAME}/",
+        )
         self.profile: TeamProfile | None = None
         self.profile_error: str | None = None
         try:
@@ -106,6 +120,7 @@ class DesktopApplication:
         self.profile_screen = ProfileScreen(
             self.theme, self.profile, navigate, self.quit, self.save_profile,
             reset_tips=self.reset_tips, audio=self.audio_binding,
+            playtest=self.playtest_binding,
         )
         self.router.register("settings", self.profile_screen)
         self.router.register("how_to_play", HowToPlayScreen(self.theme, navigate, self.quit))
@@ -119,6 +134,7 @@ class DesktopApplication:
             self.quit,
             on_run_discarded=self._forget_run,
             on_save_point=self.save_run,
+            on_decision=self._playtest_decision,
             tips=self.tips,
         )
         self.run_screen.pause.audio = self.audio_binding
@@ -130,7 +146,90 @@ class DesktopApplication:
     def quit(self) -> None:
         """Window close or QUIT: save the run first so it resumes on this decision."""
         self.save_run()
+        self._playtest_end_session()
         self.running = False
+
+    # -- the playtest log (opt-in; never changes the run) ---------------------------
+
+    def set_playtest_log(self, enabled: bool) -> None:
+        """Settings' RECORD PLAYTEST LOG switch: saved at once to settings.json."""
+        enabled = bool(enabled)
+        if enabled == self.playtest_enabled:
+            return
+        self.playtest_enabled = enabled
+        try:
+            save_playtest_log_enabled(enabled, self.settings_path)
+        except OSError as error:
+            LOGGER.warning("Could not save the playtest log setting: %s", error)
+        if not enabled:
+            self._playtest_end_session()
+        elif self.run_screen.resumable:
+            self._playtest_begin(self.run_screen.controller, source="setting")
+
+    def _playtest_guard(self, action: Callable[[PlaytestRecorder], None]) -> None:
+        """Run one recorder call; any failure only stops the log for this run."""
+        recorder = self.playtest
+        if recorder is None:
+            return
+        try:
+            action(recorder)
+        except Exception as error:  # the log must never break the game
+            LOGGER.warning("Playtest log stopped: %s", error)
+            self.playtest = None
+
+    def _playtest_begin(self, controller: FootballGameController, *, source: str) -> None:
+        if self.playtest is not None and self._playtest_controller is not controller:
+            # A new run replaces a remembered one that never ended.
+            self._playtest_guard(lambda recorder: recorder.end_run("replaced"))
+        self.playtest = None
+        self._playtest_controller = controller
+        if not self.playtest_enabled:
+            return
+        try:
+            log, existed = open_run_log(controller.run_id, directory=self.run_store.directory)
+            options = {} if self._playtest_clock is None else {"now": self._playtest_clock}
+            self.playtest = PlaytestRecorder.start(
+                log, existed, controller.run_id, controller.state, source=source, **options,
+            )
+        except Exception as error:
+            LOGGER.warning("Could not start the playtest log: %s", error)
+            self.playtest = None
+
+    def playtest_frame(self) -> None:
+        """Once a frame: give the recorder the run's state and what the player is doing."""
+        if self.playtest is None:
+            return
+        screen = self.run_screen
+        activity = (
+            screen.playtest_activity() if self.router.current_id == "football_run"
+            else "outside"
+        )
+        self._playtest_guard(lambda recorder: recorder.observe(screen.state, activity))
+
+    def playtest_event(self, event: pygame.event.Event) -> None:
+        """Window focus and player input, for the active-time clock."""
+        if self.playtest is None:
+            return
+        focus = {
+            pygame.WINDOWFOCUSLOST: False, pygame.WINDOWMINIMIZED: False,
+            pygame.WINDOWHIDDEN: False, pygame.WINDOWFOCUSGAINED: True,
+            pygame.WINDOWRESTORED: True,
+        }.get(event.type)
+        if focus is not None:
+            self._playtest_guard(lambda recorder: recorder.set_focused(focus))
+        elif event.type in (
+            pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION, pygame.MOUSEWHEEL,
+            pygame.TEXTINPUT,
+        ):
+            self._playtest_guard(lambda recorder: recorder.note_input())
+
+    def _playtest_decision(self, old, new) -> None:
+        self._playtest_guard(lambda recorder: recorder.decision(old, new))
+
+    def _playtest_end_session(self) -> None:
+        self._playtest_guard(lambda recorder: recorder.end_session())
+        self.playtest = None
+        self._playtest_controller = None
 
     # -- audio settings (settings.json) ----------------------------------------------
 
@@ -179,6 +278,7 @@ class DesktopApplication:
             self.football_controller = controller
             self.run_screen.team_name = controller.team_name
             self.run_screen.restore(controller)
+            self._playtest_begin(controller, source="save")
             if result.status is LoadStatus.RESTORED_FROM_BACKUP:
                 self.save_notice = RESTORED_NOTICE
         elif result.status is LoadStatus.DAMAGED:
@@ -314,6 +414,7 @@ class DesktopApplication:
         self.save_notice = None
         self.run_screen.team_name = self.menu_state.profile.team_name
         self.run_screen.begin(football_controller)
+        self._playtest_begin(football_controller, source="new")
         self.save_run()  # the new run replaces the saved one
         self.navigate("football_run")
 
@@ -332,6 +433,9 @@ class DesktopApplication:
 
     def _forget_run(self) -> None:
         """QUIT RUN or leaving an ended run: it is gone from memory and disk."""
+        self._playtest_guard(lambda recorder: recorder.end_run())
+        self.playtest = None
+        self._playtest_controller = None
         self.football_controller = None
         self._delete_saved_run()
 
@@ -348,6 +452,7 @@ class DesktopApplication:
             self.router.draw(canvas)
             while self.running:
                 for event in source():
+                    self.playtest_event(event)
                     if event.type == pygame.QUIT:
                         self.quit()
                     elif event.type == pygame.VIDEORESIZE:
@@ -364,6 +469,7 @@ class DesktopApplication:
                 if not self.running:
                     break
                 self.router.draw(canvas)
+                self.playtest_frame()
                 now = pygame.time.get_ticks()
                 self._draw_transition(canvas, now)
                 menu_overlay = (
