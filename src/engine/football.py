@@ -120,6 +120,22 @@ class FootballPlayerPerkKind(str, Enum):
     TIP_DRILL = "tip_drill"
     SUDDEN_CHANGE = "sudden_change"
     RANGE_DENIAL = "range_denial"
+    # Very Rare Transfer perks (docs/transfers-proposal.md §4), one per position.
+    SHORT_MEMORY = "short_memory"
+    SECOND_GEAR = "second_gear"
+    SPECTACULAR_GRAB = "spectacular_grab"
+    PUSH_THE_PILE = "push_the_pile"
+    WRECKING_BALL = "wrecking_ball"
+    FILM_STUDY = "film_study"
+    HOUSE_CALL = "house_call"
+    ANGLE_TACKLE = "angle_tackle"
+
+
+class FootballTransferTier(str, Enum):
+    """A Transfer player's tier (docs/transfers-proposal.md); None for drafted players."""
+
+    RARE = "rare"
+    VERY_RARE = "very_rare"
 
 
 class FootballTurnoverType(str, Enum):
@@ -656,6 +672,9 @@ class FootballPlayer:
     volatility: float
     stamina: float
     player_type_id: str | None = None
+    # Set when the player joined through a shop Transfer; Very Rare Transfers use
+    # a transfer-only type, Rare Transfers a drafted specialist type.
+    transfer: FootballTransferTier | None = None
 
     def __post_init__(self) -> None:
         _validate_name(self.name, "Player name")
@@ -677,6 +696,20 @@ class FootballPlayer:
             player_type = player_type_for_id(self.player_type_id)
             if player_type.position is not self.position:
                 raise ValueError("Player type position must match the player's position.")
+        if self.transfer is not None and not isinstance(self.transfer, FootballTransferTier):
+            raise ValueError("Player transfer must be a FootballTransferTier or None.")
+        from src.engine.football_player_catalog import TRANSFER_TYPE_IDS
+
+        transfer_only = self.player_type_id in TRANSFER_TYPE_IDS
+        if self.transfer is FootballTransferTier.VERY_RARE and not transfer_only:
+            raise ValueError("A Very Rare Transfer must use a transfer-only player type.")
+        if transfer_only and self.transfer is not FootballTransferTier.VERY_RARE:
+            raise ValueError("Transfer-only player types are always Very Rare Transfers.")
+        if self.transfer is FootballTransferTier.RARE and (
+            self.player_type_id is None
+            or player_type_for_id(self.player_type_id).partner_position is None
+        ):
+            raise ValueError("A Rare Transfer must use a drafted specialist type.")
 
     def to_save_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -688,6 +721,8 @@ class FootballPlayer:
         }
         if self.player_type_id is not None:
             data["player_type_id"] = self.player_type_id
+        if self.transfer is not None:
+            data["transfer"] = self.transfer.value
         return data
 
     @classmethod
@@ -698,6 +733,11 @@ class FootballPlayer:
         type_id = optional(data, "player_type_id", str, what)
         if type_id is not None:
             lookup(PLAYER_TYPES_BY_ID, type_id, "player type")
+        transfer_value = optional(data, "transfer", str, what)
+        transfer = (
+            enum_value(FootballTransferTier, transfer_value, "transfer tier")
+            if transfer_value is not None else None
+        )
         return build(
             "player",
             lambda: cls(
@@ -709,6 +749,7 @@ class FootballPlayer:
                 volatility=required(data, "volatility", float, what),
                 stamina=required(data, "stamina", float, what),
                 player_type_id=type_id,
+                transfer=transfer,
             ),
         )
 

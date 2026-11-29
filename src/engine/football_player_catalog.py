@@ -5,11 +5,16 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 from enum import Enum
-from math import isfinite
+from math import ceil, floor, isfinite
 from types import MappingProxyType
 from typing import Mapping
 
-from src.engine.football import FootballPlayer, FootballPlayerPerkKind, FootballPosition
+from src.engine.football import (
+    FootballPlayer,
+    FootballPlayerPerkKind,
+    FootballPosition,
+    FootballTransferTier,
+)
 
 # The uniform stats every player had before save format 5 (old saves keep them);
 # still the neutral reference for hand-built test rosters.
@@ -319,9 +324,72 @@ BASIC_PLAYER_TYPES = tuple(
     for position in FootballPosition
 )
 
+# -- Transfers (docs/transfers-proposal.md) ---------------------------------------
+# Each tier improves the position's best drafted specialist (by overall score)
+# by this share in every stat: power and stamina up, volatility down.
+TRANSFER_GAIN: Mapping[FootballTransferTier, float] = MappingProxyType({
+    FootballTransferTier.RARE: 0.10,
+    FootballTransferTier.VERY_RARE: 0.20,
+})
+_RARE, _VERY_RARE = FootballTransferTier.RARE, FootballTransferTier.VERY_RARE
+# Base stats per position and tier (power, volatility %, stamina %); each offer
+# rolls the draft spread around them. Checked against TRANSFER_GAIN at import.
+TRANSFER_BASE_STATS: Mapping[
+    FootballPosition, Mapping[FootballTransferTier, tuple[int, int, int]]
+] = MappingProxyType({
+    position: MappingProxyType({_RARE: rare, _VERY_RARE: very_rare})
+    for position, rare, very_rare in (
+        (FootballPosition.QB, (58, 6, 57), (64, 6, 62)),
+        (FootballPosition.RB, (61, 9, 57), (66, 8, 62)),
+        (FootballPosition.WR, (58, 8, 63), (64, 7, 68)),
+        (FootballPosition.O_LINE, (59, 9, 66), (65, 8, 72)),
+        (FootballPosition.D_LINE, (57, 6, 61), (62, 6, 66)),
+        (FootballPosition.LINEBACKERS, (59, 8, 59), (65, 7, 65)),
+        (FootballPosition.CORNERBACKS, (57, 7, 62), (62, 6, 67)),
+        (FootballPosition.SAFETIES, (58, 7, 59), (64, 6, 65)),
+    )
+})
+
+
+def _transfer_type(
+    type_id: str,
+    position: FootballPosition,
+    partner: FootballPosition,
+    name: str,
+    kind: FootballPlayerPerkKind,
+    perk_name: str,
+    limit: FootballPerkLimit,
+    effect_type: FootballPerkEffectType,
+    **values: float,
+) -> FootballPlayerType:
+    power, volatility, stamina = TRANSFER_BASE_STATS[position][_VERY_RARE]
+    return FootballPlayerType(
+        type_id, position, name, partner,
+        FootballPlayerPerk(kind, perk_name, limit, effect_type, False, values),
+        power, volatility, stamina,
+    )
+
+
+# The eight transfer-only (Very Rare) types; never offered in the draft.
+TRANSFER_PLAYER_TYPES = (
+    _transfer_type("transfer_qb_gunslinger", _QB, _WR, "Gunslinger", _K.SHORT_MEMORY, "Short Memory", _GAME, _TURNOVERS),
+    _transfer_type("transfer_rb_home_run_hitter", _RB, _OL, "Home-Run Hitter", _K.SECOND_GEAR, "Second Gear", _GAME, _TURNOVERS, yards=8),
+    _transfer_type("transfer_wr_spotlight_receiver", _WR, _RB, "Spotlight Receiver", _K.SPECTACULAR_GRAB, "Spectacular Grab", _GAME, _TURNOVERS),
+    _transfer_type("transfer_oline_road_grader", _OL, _QB, "Road Grader", _K.PUSH_THE_PILE, "Push the Pile", _HALF, _YARDS, distance=4),
+    _transfer_type("transfer_dline_havoc_end", _DL, _LB, "Havoc End", _K.WRECKING_BALL, "Wrecking Ball", _GAME, _YARDS),
+    _transfer_type("transfer_lb_film_room_backer", _LB, _CB, "Film-Room Backer", _K.FILM_STUDY, "Film Study", _GAME, _STATS),
+    _transfer_type("transfer_cb_pick_six_corner", _CB, _S, "Pick-Six Corner", _K.HOUSE_CALL, "House Call", _GAME, _TURNOVERS),
+    _transfer_type("transfer_s_eraser_safety", _S, _LB, "Eraser Safety", _K.ANGLE_TACKLE, "Angle Tackle", _HALF, _YARDS, yards=10),
+)
+TRANSFER_TYPE_IDS = frozenset(item.type_id for item in TRANSFER_PLAYER_TYPES)
+TRANSFER_TYPES_BY_POSITION: Mapping[FootballPosition, FootballPlayerType] = MappingProxyType(
+    {item.position: item for item in TRANSFER_PLAYER_TYPES}
+)
+
+# Drafted types (specialists and Basics); the draft and AI rosters use only these.
 PLAYER_TYPES = _SPECIALISTS + BASIC_PLAYER_TYPES
 PLAYER_TYPES_BY_ID: Mapping[str, FootballPlayerType] = MappingProxyType(
-    {player_type.type_id: player_type for player_type in PLAYER_TYPES}
+    {player_type.type_id: player_type for player_type in PLAYER_TYPES + TRANSFER_PLAYER_TYPES}
 )
 PLAYER_TYPES_BY_POSITION: Mapping[
     FootballPosition, tuple[FootballPlayerType, ...]
@@ -340,8 +408,10 @@ PLAYER_TYPES_BY_POSITION: Mapping[
 def _validate_catalog() -> None:
     if len(_SPECIALISTS) != 48 or len(BASIC_PLAYER_TYPES) != 8:
         raise RuntimeError("The player catalog must contain 48 specialists and 8 basics.")
-    if len(PLAYER_TYPES_BY_ID) != len(PLAYER_TYPES):
+    if len(PLAYER_TYPES_BY_ID) != len(PLAYER_TYPES) + len(TRANSFER_PLAYER_TYPES):
         raise RuntimeError("Player type identifiers must be unique.")
+    if set(TRANSFER_TYPES_BY_POSITION) != set(FootballPosition) or len(TRANSFER_PLAYER_TYPES) != 8:
+        raise RuntimeError("There must be exactly one transfer-only type per position.")
 
     for position, player_types in PLAYER_TYPES_BY_POSITION.items():
         specialists = tuple(item for item in player_types if item.partner_position)
@@ -358,17 +428,18 @@ def _validate_catalog() -> None:
         ):
             raise RuntimeError(f"{position.value} must have two specialists per partner.")
 
+    perk_types = _SPECIALISTS + TRANSFER_PLAYER_TYPES
     for positions in _POSITIONS_BY_SIDE:
         perks = [
             item.perk
-            for item in _SPECIALISTS
+            for item in perk_types
             if item.position in positions and item.perk is not None
         ]
         if len({perk.name for perk in perks}) != len(perks):
             raise RuntimeError("Specialist perk names must be unique within each side.")
-    kinds = [item.perk.kind for item in _SPECIALISTS if item.perk is not None]
+    kinds = [item.perk.kind for item in perk_types if item.perk is not None]
     if len(set(kinds)) != len(kinds) or set(kinds) != set(FootballPlayerPerkKind):
-        raise RuntimeError("Every player perk kind must belong to exactly one specialist.")
+        raise RuntimeError("Every player perk kind must belong to exactly one player type.")
     if set(_SPECIALIST_BASE_STATS) != {item.type_id for item in _SPECIALISTS}:
         raise RuntimeError("Every specialist needs base stats, and only specialists.")
 
@@ -383,6 +454,68 @@ def _validate_catalog() -> None:
                     f"{item.name} can roll below the best {basic.name}; Basic must be "
                     "the weakest overall."
                 )
+    _validate_transfer_stats()
+
+
+def transfer_reference(position: FootballPosition) -> FootballPlayerType:
+    """The position's best drafted specialist by overall score (the Transfer base)."""
+    return max(
+        (item for item in PLAYER_TYPES_BY_POSITION[position] if item.partner_position is not None),
+        key=lambda item: prospect_score(item.base_power, item.base_volatility, item.base_stamina),
+    )
+
+
+def _transfer_base_from_rule(
+    position: FootballPosition, tier: FootballTransferTier
+) -> tuple[int, int, int]:
+    """Reference stats improved by TRANSFER_GAIN; whole numbers, ties toward better."""
+    reference = transfer_reference(position)
+    gain = TRANSFER_GAIN[tier]
+    return (
+        floor(reference.base_power * (1 + gain) + 0.5),
+        max(MIN_VOLATILITY_PCT, ceil(reference.base_volatility_pct * (1 - gain) - 0.5)),
+        min(MAX_STAMINA_PCT, floor(reference.base_stamina_pct * (1 + gain) + 0.5)),
+    )
+
+
+def _stats_score_range(stats: tuple[int, int, int]) -> tuple[float, float]:
+    power = _spread_bounds(stats[0], POWER_SPREAD, 0, 1000)
+    volatility = _spread_bounds(stats[1], VOLATILITY_SPREAD_PCT, MIN_VOLATILITY_PCT, 100)
+    stamina = _spread_bounds(stats[2], STAMINA_SPREAD_PCT, 0, MAX_STAMINA_PCT)
+    return (
+        prospect_score(power[0], volatility[1] / 100, stamina[0] / 100),
+        prospect_score(power[1], volatility[0] / 100, stamina[1] / 100),
+    )
+
+
+def _score(stats: tuple[int, int, int]) -> float:
+    return prospect_score(stats[0], stats[1] / 100, stats[2] / 100)
+
+
+# The worst Rare roll may trail the luckiest drafted roll by at most this score.
+TRANSFER_DRAFT_OVERLAP = 0.5
+
+
+def _validate_transfer_stats() -> None:
+    for position in FootballPosition:
+        reference = transfer_reference(position)
+        rare = TRANSFER_BASE_STATS[position][_RARE]
+        very_rare = TRANSFER_BASE_STATS[position][_VERY_RARE]
+        for tier, stats in ((_RARE, rare), (_VERY_RARE, very_rare)):
+            if stats != _transfer_base_from_rule(position, tier):
+                raise RuntimeError(f"{position.value} {tier.value} Transfer stats break the rule.")
+        reference_score = prospect_score(
+            reference.base_power, reference.base_volatility, reference.base_stamina
+        )
+        best_drafted = max(
+            prospect_score_range(item)[1] for item in PLAYER_TYPES_BY_POSITION[position]
+        )
+        if _stats_score_range(very_rare)[0] <= _score(rare):
+            raise RuntimeError(f"Every {position.value} Very Rare roll must beat the Rare base.")
+        if _stats_score_range(rare)[0] <= reference_score:
+            raise RuntimeError(f"Every {position.value} Rare roll must beat its reference.")
+        if _stats_score_range(rare)[0] < best_drafted - TRANSFER_DRAFT_OVERLAP:
+            raise RuntimeError(f"{position.value} Rare rolls fall too far below the draft.")
 
 
 def prospect_score(power: float, volatility: float, stamina: float) -> float:
@@ -411,7 +544,7 @@ _validate_catalog()
 
 
 PLAYER_TYPES_BY_PERK: Mapping[FootballPlayerPerkKind, FootballPlayerType] = MappingProxyType(
-    {item.perk.kind: item for item in _SPECIALISTS if item.perk is not None}
+    {item.perk.kind: item for item in _SPECIALISTS + TRANSFER_PLAYER_TYPES if item.perk is not None}
 )
 
 
@@ -534,3 +667,101 @@ def player_contribution_modifier(
 def coached_player_power(player: FootballPlayer, coach_modifier: float) -> float:
     """Power with only the coach position modifier (no partnership, fatigue, or scheme)."""
     return player.power * player_contribution_modifier(player, (player,), coach_modifier)
+
+
+@dataclass(frozen=True)
+class FootballTransferPick:
+    """One Transfer on a generated rival (the hook for AI shopping, Project plan
+    step 6): Rare brings a drafted specialist ``type_id``; Very Rare uses the
+    position's transfer-only type (``type_id`` may be None)."""
+
+    position: FootballPosition
+    tier: FootballTransferTier
+    type_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.position, FootballPosition):
+            raise ValueError("Transfer pick position must be a FootballPosition.")
+        if not isinstance(self.tier, FootballTransferTier):
+            raise ValueError("Transfer pick tier must be a FootballTransferTier.")
+        transfer_player_type(self.position, self.tier, self.type_id)
+
+
+def roll_transfer_stats(
+    position: FootballPosition, tier: FootballTransferTier, rng: random.Random
+) -> tuple[int, int, int]:
+    """One Transfer offer's stats: its base with the draft's spread (whole steps).
+
+    Power moves up to ``POWER_SPREAD`` points, volatility and stamina up to their
+    whole-percent spreads (volatility stays at least 1%, stamina at most 100%).
+    """
+    if not isinstance(rng, random.Random):
+        raise ValueError("Transfer rolls require a random.Random instance.")
+    power, volatility, stamina = TRANSFER_BASE_STATS[position][tier]
+    return (
+        power + rng.randint(-POWER_SPREAD, POWER_SPREAD),
+        max(MIN_VOLATILITY_PCT, volatility + rng.randint(-VOLATILITY_SPREAD_PCT, VOLATILITY_SPREAD_PCT)),
+        min(MAX_STAMINA_PCT, max(0, stamina + rng.randint(-STAMINA_SPREAD_PCT, STAMINA_SPREAD_PCT))),
+    )
+
+
+def transfer_stats_in_range(
+    position: FootballPosition, tier: FootballTransferTier, stats: tuple[int, int, int]
+) -> bool:
+    """Whether ``stats`` is a possible roll for that position and tier."""
+    base = TRANSFER_BASE_STATS[position][tier]
+    bounds = (
+        _spread_bounds(base[0], POWER_SPREAD, 0, 1000),
+        _spread_bounds(base[1], VOLATILITY_SPREAD_PCT, MIN_VOLATILITY_PCT, 100),
+        _spread_bounds(base[2], STAMINA_SPREAD_PCT, 0, MAX_STAMINA_PCT),
+    )
+    return len(stats) == 3 and all(
+        isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+        for value, (low, high) in zip(stats, bounds)
+    )
+
+
+def transfer_player_type(
+    position: FootballPosition, tier: FootballTransferTier, type_id: str | None = None
+) -> FootballPlayerType:
+    """The type a Transfer brings: a drafted specialist (Rare) or the position's
+    transfer-only type (Very Rare)."""
+    if tier is FootballTransferTier.VERY_RARE:
+        player_type = TRANSFER_TYPES_BY_POSITION[position]
+        if type_id is not None and type_id != player_type.type_id:
+            raise ValueError("A Very Rare Transfer uses its position's transfer-only type.")
+        return player_type
+    player_type = player_type_for_id(type_id) if type_id is not None else None
+    if (
+        player_type is None
+        or player_type.position is not position
+        or player_type.partner_position is None
+        or player_type.type_id in TRANSFER_TYPE_IDS
+    ):
+        raise ValueError("A Rare Transfer needs a drafted specialist type at that position.")
+    return player_type
+
+
+def transfer_player(
+    position: FootballPosition,
+    tier: FootballTransferTier,
+    type_id: str | None,
+    stats: tuple[int, int, int],
+    *,
+    power_adjustment: float = 0.0,
+) -> FootballPlayer:
+    """The player a Transfer brings, with its rolled ``stats`` (power, volatility %,
+    stamina %). ``power_adjustment`` (AI difficulty) is added after the roll."""
+    if not transfer_stats_in_range(position, tier, stats):
+        raise ValueError("Transfer stats must be a possible roll for that position and tier.")
+    player_type = transfer_player_type(position, tier, type_id)
+    power, volatility, stamina = stats
+    return FootballPlayer(
+        name=player_type.name,
+        position=position,
+        power=float(power) + power_adjustment,
+        volatility=volatility / 100,
+        stamina=stamina / 100,
+        player_type_id=player_type.type_id,
+        transfer=tier,
+    )

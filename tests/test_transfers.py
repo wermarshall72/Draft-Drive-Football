@@ -1,0 +1,673 @@
+"""Transfers (docs/transfers-proposal.md): catalog, shop, perks, saves, and the shop popup."""
+
+from __future__ import annotations
+
+import copy
+import json
+import random
+from dataclasses import replace
+
+import pygame
+import pytest
+
+from src.engine.football import (
+    FootballAwaitedAction,
+    FootballPerkActivation,
+    FootballPlayer,
+    FootballPosition,
+    FootballTransferTier,
+    FootballTurnoverType,
+    OffensivePlayAction,
+)
+from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_perk_context import scheme_keyed_defense
+from src.engine.football_player_catalog import (
+    PLAYER_TYPES_BY_ID,
+    PLAYER_TYPES_BY_PERK,
+    PLAYER_TYPES_BY_POSITION,
+    TRANSFER_BASE_STATS,
+    TRANSFER_PLAYER_TYPES,
+    TRANSFER_TYPE_IDS,
+    TRANSFER_TYPES_BY_POSITION,
+    FootballTransferPick,
+    _transfer_base_from_rule,
+    player_type_offer,
+    roll_transfer_stats,
+    transfer_player,
+    transfer_stats_in_range,
+)
+from src.engine.football_shop import (
+    PLAYER_UPGRADE_CATALOG,
+    TRANSFER_CATALOG,
+    TRANSFER_FIRST_GAME,
+    FootballShop,
+    FootballShopSection,
+    FootballUpgradeDuration,
+)
+from src.engine.football_simulator import calculate_blind_play_estimate, calculate_match_play_estimate
+from src.engine.save_data import UnsupportedSave
+from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
+from src.ui.football_transfer_view import (
+    POSITION_NAMES,
+    confirm_detail,
+    confirm_question,
+    leaves_strip,
+)
+from perk_helpers import A, B, K, fired, last_play, simulator, snap
+
+P = FootballPosition
+RARE, VERY_RARE = FootballTransferTier.RARE, FootballTransferTier.VERY_RARE
+PLAYERS = FootballShopSection.PLAYER_UPGRADES
+VERY_RARE_PERKS = (
+    K.SHORT_MEMORY, K.SECOND_GEAR, K.SPECTACULAR_GRAB, K.PUSH_THE_PILE,
+    K.WRECKING_BALL, K.FILM_STUDY, K.HOUSE_CALL, K.ANGLE_TACKLE,
+)
+
+
+def _money_down(sim, down: int, to_go: float) -> None:
+    """Set the next snap's down and distance (and await an offensive play)."""
+    sim.state = replace(sim.state, down=down, yards_to_go=to_go,
+                        awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
+
+
+def _roster(seed: int = 3):
+    return FootballAI(A, FootballAIDifficulty.STANDARD, seed, "Home").generate_opponent_roster()
+
+
+def _transfer_shop(*, tier=None, game_number: int = TRANSFER_FIRST_GAME, roster=None):
+    """A real shop (default catalogs) whose first visit offers a Transfer."""
+    for seed in range(5000):
+        shop = FootballShop(roster or _roster(), seed, game_number=game_number)
+        for card in shop._offers[PLAYERS]:
+            if card is not None and card.transfer is not None and (
+                tier is None or card.transfer.tier is tier
+            ):
+                return shop, card
+    raise AssertionError("No Transfer offer in 5000 seeds.")
+
+
+# -- catalog -------------------------------------------------------------------------
+
+
+def test_eight_transfer_only_types_one_per_position_never_drafted() -> None:
+    assert len(TRANSFER_PLAYER_TYPES) == 8 and set(TRANSFER_TYPES_BY_POSITION) == set(P)
+    partners = {P.QB: P.WR, P.RB: P.O_LINE, P.WR: P.RB, P.O_LINE: P.QB,
+                P.D_LINE: P.LINEBACKERS, P.LINEBACKERS: P.CORNERBACKS,
+                P.CORNERBACKS: P.SAFETIES, P.SAFETIES: P.LINEBACKERS}
+    for position, player_type in TRANSFER_TYPES_BY_POSITION.items():
+        assert player_type.partner_position is partners[position]
+        assert player_type.perk.kind in VERY_RARE_PERKS and not player_type.perk.partner_required
+        assert PLAYER_TYPES_BY_ID[player_type.type_id] is player_type
+        assert PLAYER_TYPES_BY_PERK[player_type.perk.kind] is player_type
+        assert player_type not in PLAYER_TYPES_BY_POSITION[position]
+    rng = random.Random(1)
+    for _ in range(300):
+        for position in P:
+            assert not {item.type_id for item in player_type_offer(position, rng)} & TRANSFER_TYPE_IDS
+
+
+def test_transfer_base_stats_follow_the_ten_and_twenty_percent_rule() -> None:
+    assert TRANSFER_BASE_STATS[P.QB][RARE] == (58, 6, 57)
+    assert TRANSFER_BASE_STATS[P.QB][VERY_RARE] == (64, 6, 62)
+    assert TRANSFER_BASE_STATS[P.O_LINE][VERY_RARE] == (65, 8, 72)
+    for position in P:
+        for tier in FootballTransferTier:
+            assert TRANSFER_BASE_STATS[position][tier] == _transfer_base_from_rule(position, tier)
+        assert TRANSFER_TYPES_BY_POSITION[position].base_power == TRANSFER_BASE_STATS[position][VERY_RARE][0]
+
+
+def test_rolls_stay_inside_the_draft_spread() -> None:
+    rng = random.Random(7)
+    seen = set()
+    for _ in range(400):
+        stats = roll_transfer_stats(P.QB, RARE, rng)
+        seen.add(stats)
+        assert transfer_stats_in_range(P.QB, RARE, stats)
+        assert 56 <= stats[0] <= 60 and 5 <= stats[1] <= 7 and 54 <= stats[2] <= 60
+    assert len(seen) > 30
+    assert not transfer_stats_in_range(P.QB, RARE, (61, 6, 57))
+    assert not transfer_stats_in_range(P.QB, RARE, (58.0, 6, 57))
+
+
+def test_transfer_players_validate_their_tier_and_type() -> None:
+    rare = transfer_player(P.QB, RARE, "qb_oline_pocket_anchor", (59, 6, 55))
+    assert (rare.power, rare.volatility, rare.stamina) == (59.0, 0.06, 0.55)
+    assert rare.transfer is RARE and rare.name == "Pocket Anchor"
+    very_rare = transfer_player(P.QB, VERY_RARE, None, (64, 6, 62))
+    assert very_rare.player_type_id == "transfer_qb_gunslinger"
+    with pytest.raises(ValueError):
+        transfer_player(P.QB, RARE, "basic_qb", (58, 6, 57))  # Basic is never a Transfer
+    with pytest.raises(ValueError):
+        transfer_player(P.QB, RARE, "transfer_qb_gunslinger", (58, 6, 57))
+    with pytest.raises(ValueError):
+        transfer_player(P.RB, RARE, "qb_oline_pocket_anchor", (61, 9, 57))
+    with pytest.raises(ValueError):  # a transfer-only type must carry the Very Rare flag
+        replace(very_rare, transfer=None)
+    with pytest.raises(ValueError):
+        replace(rare, transfer=VERY_RARE)
+
+
+def test_transfer_players_round_trip_through_save_data() -> None:
+    player = transfer_player(P.CORNERBACKS, VERY_RARE, None, (62, 6, 67))
+    data = player.to_save_data()
+    assert data["transfer"] == "very_rare"
+    assert FootballPlayer.from_save_data(data) == player
+    plain = _roster().players[P.QB]
+    assert "transfer" not in plain.to_save_data()
+    with pytest.raises(UnsupportedSave):
+        FootballPlayer.from_save_data({**data, "transfer": "legendary"})
+    with pytest.raises(UnsupportedSave):
+        FootballPlayer.from_save_data({**data, "transfer": "rare"})
+
+
+def test_ai_hook_is_unused_by_default_and_deterministic() -> None:
+    plain = FootballAI(B, FootballAIDifficulty.HARD, 99, "Rivals")
+    hooked = FootballAI(B, FootballAIDifficulty.HARD, 99, "Rivals")
+    assert plain.generate_opponent_roster() == hooked.generate_opponent_roster(transfers=())
+    assert plain._rng.getstate() == hooked._rng.getstate()
+    picks = (FootballTransferPick(P.QB, VERY_RARE), FootballTransferPick(P.LINEBACKERS, RARE,
+                                                                          "lb_s_green_dog_blitzer"))
+    first = FootballAI(B, FootballAIDifficulty.HARD, 5, "Rivals").generate_opponent_roster(transfers=picks)
+    second = FootballAI(B, FootballAIDifficulty.HARD, 5, "Rivals").generate_opponent_roster(transfers=picks)
+    assert first == second
+    assert first.players[P.QB].player_type_id == "transfer_qb_gunslinger"
+    assert first.players[P.LINEBACKERS].transfer is RARE
+    from src.engine.football_ai import HARD_POWER_ADJUSTMENT
+
+    qb = first.players[P.QB]
+    rolled = (round(qb.power - HARD_POWER_ADJUSTMENT), round(qb.volatility * 100), round(qb.stamina * 100))
+    assert transfer_stats_in_range(P.QB, VERY_RARE, rolled)  # the Hard offset sits on top
+    assert qb.power - HARD_POWER_ADJUSTMENT == pytest.approx(rolled[0])
+    with pytest.raises(ValueError):
+        FootballTransferPick(P.QB, RARE)
+    with pytest.raises(ValueError):
+        FootballAI(B, FootballAIDifficulty.HARD, 5, "R").generate_opponent_roster(
+            transfers=(FootballTransferPick(P.QB, VERY_RARE),) * 2)
+
+
+# -- shop ----------------------------------------------------------------------------
+
+
+def test_transfer_catalog_has_48_rare_and_8_very_rare_cards() -> None:
+    rare = [card for card in TRANSFER_CATALOG if card.transfer.tier is RARE]
+    very_rare = [card for card in TRANSFER_CATALOG if card.transfer.tier is VERY_RARE]
+    assert len(rare) == 48 and len(very_rare) == 8
+    assert all(card.cost == 4 and card.rarity.value == "rare" for card in rare)
+    assert all(card.cost == 6 and card.rarity.value == "very_rare" for card in very_rare)
+    assert len({card.card_id for card in TRANSFER_CATALOG}) == 56
+    assert not set(TRANSFER_CATALOG) & set(PLAYER_UPGRADE_CATALOG)
+
+
+def test_no_transfers_before_week_four_then_offered_through_the_playoffs() -> None:
+    for game_number in (1, 2, 3):
+        for seed in range(400):
+            shop = FootballShop(_roster(), seed, game_number=game_number)
+            assert not any(card is not None and card.transfer for card in shop._offers[PLAYERS])
+    for game_number in (4, 10, 11, 13):
+        shop, card = _transfer_shop(game_number=game_number)
+        assert shop.state.transfer_stats(card) is not None
+
+
+def test_offer_rate_matches_one_entry_per_position() -> None:
+    slots = transfers = very_rare = 0
+    for seed in range(3000):
+        shop = FootballShop(_roster(), seed, game_number=5)
+        for card in shop._offers[PLAYERS]:
+            slots += 1
+            if card is not None and card.transfer is not None:
+                transfers += 1
+                very_rare += card.transfer.tier is VERY_RARE
+        positions = [card.transfer.position for card in shop._offers[PLAYERS]
+                     if card is not None and card.transfer is not None]
+        assert len(positions) == len(set(positions))  # one visible Transfer per position
+    # 0.2 x 8/56 + 0.1 x 8/56 = 4.3% of slots, a third of them Very Rare.
+    assert 0.035 < transfers / slots < 0.051
+    assert 0.24 < very_rare / transfers < 0.43
+
+
+def test_buying_a_transfer_replaces_the_player_and_drops_their_upgrades() -> None:
+    shop, card = _transfer_shop(tier=RARE)
+    position = card.transfer.position
+    permanent = next(c for c in PLAYER_UPGRADE_CATALOG if c.upgrade.position is position
+                     and c.upgrade.duration is FootballUpgradeDuration.PERMANENT)
+    temporary = next(c for c in PLAYER_UPGRADE_CATALOG if c.upgrade.position is position
+                     and c.upgrade.duration is FootballUpgradeDuration.TEMPORARY)
+    other = next(c for c in PLAYER_UPGRADE_CATALOG if c.upgrade.position is not position)
+    shop._run_purchased_upgrades = [permanent.upgrade, temporary.upgrade, other.upgrade]
+    shop._pending_player_upgrades = [temporary.upgrade]
+    loss = shop.state.transfer_loss(position)
+    assert loss.permanent_upgrades == (permanent.upgrade,) and loss.pending_upgrades == (temporary.upgrade,)
+    stats = shop.state.transfer_stats(card)
+    state = shop.buy_card(PLAYERS, card.card_id)
+    player = state.roster.players[position]
+    assert player.transfer is RARE and player.player_type_id == card.transfer.type_id
+    assert (player.power, round(player.volatility * 100), round(player.stamina * 100)) == stats
+    assert state.run_purchased_upgrades == (other.upgrade,)
+    assert state.pending_player_upgrades == ()
+    assert state.remaining_ap == 12 - 4
+    slot = next(s for s in state.section(PLAYERS).slots if s.card is card)
+    assert slot.purchased
+    with pytest.raises(ValueError):
+        shop.buy_card(PLAYERS, card.card_id)
+    # That position is never offered another Transfer, at either tier.
+    shop._remaining_ap = 500
+    for _ in range(300):
+        shop.move_to_next_day()
+        for offered in shop._offers[PLAYERS]:
+            assert offered is None or offered.transfer is None or offered.transfer.position is not position
+
+
+def test_every_position_filled_leaves_only_stat_cards() -> None:
+    roster = _roster()
+    players = {position: transfer_player(position, VERY_RARE, None, TRANSFER_BASE_STATS[position][VERY_RARE])
+               for position in P}
+    roster = replace(roster, players=players)
+    for seed in range(400):
+        shop = FootballShop(roster, seed, game_number=6)
+        assert all(card is not None and card.transfer is None for card in shop._offers[PLAYERS])
+
+
+def test_next_day_rerolls_stats_and_a_pending_removal_blocks_the_buy() -> None:
+    shop, card = _transfer_shop()
+    shop._pending_removal = next(c for c in shop._catalogs[FootballShopSection.PLAYS_SCHEMES] if c.is_removal)
+    with pytest.raises(ValueError):
+        shop.buy_card(PLAYERS, card.card_id)
+    shop._pending_removal = None
+    shop.move_to_next_day()
+    assert set(shop.state.transfer_offer_stats) == {
+        c.card_id for c in shop._offers[PLAYERS] if c is not None and c.transfer is not None
+    }
+
+
+def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
+    shop, card = _transfer_shop()
+    data = json.loads(json.dumps(shop.to_save_data()))
+    assert data["transfer_offer_stats"][card.card_id] == list(shop.state.transfer_stats(card))
+    restored = FootballShop.from_save_data(data)
+    assert restored.state.transfer_offer_stats == shop.state.transfer_offer_stats
+    restored.move_to_next_day()
+    shop.move_to_next_day()
+    assert restored.to_save_data() == shop.to_save_data()
+    broken = copy.deepcopy(data)
+    broken["transfer_offer_stats"][card.card_id] = [99, 1, 99]
+    with pytest.raises(UnsupportedSave):
+        FootballShop.from_save_data(broken)
+    missing = copy.deepcopy(data)
+    missing["transfer_offer_stats"] = {}
+    with pytest.raises(UnsupportedSave):
+        FootballShop.from_save_data(missing)
+    old = copy.deepcopy(data)
+    old.pop("transfer_offer_stats")
+    old["offers"][PLAYERS.value] = [c.card_id for c in PLAYER_UPGRADE_CATALOG[:3]]
+    assert FootballShop.from_save_data(old).state.transfer_offer_stats == {}
+
+
+def test_version_seven_payload_migrates_unchanged() -> None:
+    assert CURRENT_SCHEMA_VERSION == 8
+    payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
+    assert migrate_payload(copy.deepcopy(payload), 7) == payload
+
+
+def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path) -> None:
+    from src.engine.football_controller import FootballGameController
+    from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
+
+    controller = FootballGameController(
+        "Human Team", difficulty=FootballAIDifficulty.STANDARD,
+        builder_seed=1, shop_seed=2, ai_seed=3, match_seed=4,
+    )
+    controller.choose_coach(0)
+    for position in PLAYER_DRAFT_ORDER:
+        controller.choose_player(position, 0)
+    shop = controller._shop
+    shop._game_number = TRANSFER_FIRST_GAME
+    card = next(c for c in TRANSFER_CATALOG if c.transfer.tier is VERY_RARE and c.transfer.position is P.WR)
+    shop._offers[PLAYERS][0] = card
+    shop._transfer_offer_stats[card.card_id] = TRANSFER_BASE_STATS[P.WR][VERY_RARE]
+    controller.buy_shop_card(PLAYERS, card.card_id)
+    starting = controller.state.drafted_players[P.WR]
+    assert starting.transfer is VERY_RARE and starting == controller.state.shop.roster.players[P.WR]
+    restored = FootballGameController.from_save_data(json.loads(json.dumps(controller.to_save_data())))
+    assert restored.state.drafted_players[P.WR] == starting
+
+
+# -- the eight Very Rare perks ---------------------------------------------------------
+
+
+def test_no_very_rare_perk_depends_on_the_secret_call() -> None:
+    for kind in VERY_RARE_PERKS:
+        for team in (A, B):
+            for applied in (False, True):
+                assert scheme_keyed_defense(FootballPerkActivation(kind, team, 0.0, applied)) is None
+
+
+def test_short_memory_erases_the_first_qb_interception_or_fumble() -> None:
+    sim = simulator((K.SHORT_MEMORY,), scheme="rb_run")
+    state = snap(sim, "deep_pass", randoms=(0.46,))  # interception band
+    result = last_play(state).play_result
+    assert result.incomplete and not result.turnover and state.possession is A and state.down == 2
+    assert fired(last_play(state), K.SHORT_MEMORY, A)
+    assert last_play(snap(sim, "deep_pass", randoms=(0.46,))).play_result.turnover  # 1/game
+    run = simulator((K.SHORT_MEMORY,), scheme="deep_pass")
+    state = snap(run, "toss_run", randoms=(0.0,))  # the fumble roll
+    result = last_play(state).play_result
+    assert not result.turnover and result.yards_gained == 0.0 and state.possession is A
+    assert fired(last_play(state), K.SHORT_MEMORY, A)
+    no_qb = simulator((K.SHORT_MEMORY,), scheme="deep_pass")
+    assert last_play(snap(no_qb, "rb_run", randoms=(0.0,))).play_result.turnover
+
+
+def test_pass_pro_goes_first_and_saves_short_memory() -> None:
+    sim = simulator((K.PASS_PRO, K.SHORT_MEMORY), scheme="rb_run")
+    first = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    assert fired(first, K.PASS_PRO) and not fired(first, K.SHORT_MEMORY)
+    second = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    assert fired(second, K.SHORT_MEMORY) and second.play_result.incomplete
+
+
+def test_second_gear_turns_one_long_run_into_a_breakaway() -> None:
+    sim = simulator((K.SECOND_GEAR,), scheme="deep_pass", offense_field_position=20.0)
+    state = snap(sim, "rb_run", yards=9.0)
+    result = last_play(state).play_result
+    assert result.breakaway and result.yards_gained == pytest.approx(30.0)  # mid of 15-45
+    assert fired(last_play(state), K.SECOND_GEAR, A)[0].value == pytest.approx(21.0)
+    assert last_play(snap(sim, "rb_run", yards=9.0)).play_result.yards_gained == pytest.approx(9.0)
+    short = simulator((K.SECOND_GEAR,), scheme="deep_pass")
+    assert not fired(last_play(snap(short, "rb_run", yards=7.0)), K.SECOND_GEAR)
+    option = simulator((K.SECOND_GEAR,), scheme="deep_pass")
+    assert not fired(last_play(snap(option, "read_option", yards=9.0)), K.SECOND_GEAR)
+
+
+def test_spectacular_grab_catches_a_money_down_miss_for_a_first_down() -> None:
+    sim = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run")
+    _money_down(sim, 3, 7.0)
+    state = snap(sim, "pa_pass", randoms=(0.0,), yards=3.0)
+    result = last_play(state).play_result
+    assert not result.incomplete and result.yards_gained == pytest.approx(7.0) and state.down == 1
+    assert fired(last_play(state), K.SPECTACULAR_GRAB, A)
+    second_down = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run")
+    second_down.state = replace(second_down.state, down=2)
+    assert last_play(snap(second_down, "pa_pass", randoms=(0.0,))).play_result.incomplete
+    goal = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run", offense_field_position=95.0)
+    goal.state = replace(goal.state, down=3, yards_to_go=5.0)
+    assert last_play(snap(goal, "pa_pass", randoms=(0.0,))).play_result.incomplete
+    tip = simulator((K.SPECTACULAR_GRAB,), (K.TIP_DRILL,), scheme="pa_pass")
+    tip.state = replace(tip.state, down=3, yards_to_go=7.0)
+    caught = last_play(snap(tip, "deep_pass", randoms=(0.0,)))
+    assert not caught.play_result.turnover and not fired(caught, K.TIP_DRILL)
+
+
+def test_push_the_pile_converts_short_yardage_once_per_half() -> None:
+    sim = simulator((K.PUSH_THE_PILE,), scheme="deep_pass")
+    _money_down(sim, 3, 3.0)
+    state = snap(sim, "rb_run", yards=1.0)
+    assert last_play(state).play_result.yards_gained == pytest.approx(3.0) and state.down == 1
+    assert fired(last_play(state), K.PUSH_THE_PILE, A)[0].value == pytest.approx(2.0)
+    _money_down(sim, 3, 2.0)
+    assert last_play(snap(sim, "rb_run", yards=1.0)).play_result.yards_gained == pytest.approx(1.0)
+    goal = simulator((K.PUSH_THE_PILE,), scheme="deep_pass", offense_field_position=98.0)
+    goal.state = replace(goal.state, down=4, yards_to_go=2.0)
+    assert last_play(snap(goal, "read_option", yards=1.0)).points_scored == 6
+    play_action = simulator((K.PUSH_THE_PILE,), scheme="rb_run")
+    play_action.state = replace(play_action.state, down=3, yards_to_go=4.0)
+    assert fired(last_play(snap(play_action, "pa_pass", yards=2.0)), K.PUSH_THE_PILE)
+    long = simulator((K.PUSH_THE_PILE,), scheme="deep_pass")
+    long.state = replace(long.state, down=3, yards_to_go=5.0)
+    assert not fired(last_play(snap(long, "rb_run", yards=1.0)), K.PUSH_THE_PILE)
+
+
+def test_wrecking_ball_stuffs_the_first_money_down_run_and_wins() -> None:
+    sim = simulator((K.PUSH_THE_PILE, K.FALL_FORWARD), (K.WRECKING_BALL,), scheme="deep_pass")
+    _money_down(sim, 3, 2.0)
+    state = snap(sim, "rb_run", yards=4.0)
+    play = last_play(state)
+    assert play.play_result.yards_gained == pytest.approx(-2.5)  # mid of a 1-4 yard loss
+    assert fired(play, K.WRECKING_BALL, B)[0].value == pytest.approx(6.5)
+    assert not fired(play, K.PUSH_THE_PILE) and not fired(play, K.FALL_FORWARD)
+    _money_down(sim, 3, 2.0)
+    assert last_play(snap(sim, "rb_run", yards=4.0)).play_result.yards_gained > 0  # 1/game
+    keep = simulator((K.KEEP_READ,), (K.WRECKING_BALL,), scheme="deep_pass")
+    keep.state = replace(keep.state, down=3)
+    kept = last_play(snap(keep, "toss_run", yards=4.0))
+    assert kept.play_result.yards_gained == pytest.approx(4.0) and not fired(kept, K.WRECKING_BALL)
+    early = simulator((), (K.WRECKING_BALL,), scheme="deep_pass")
+    assert not fired(last_play(snap(early, "rb_run", yards=4.0)), K.WRECKING_BALL)
+
+
+def test_film_study_stops_the_first_third_down_whatever_the_call() -> None:
+    sim = simulator((), (K.FILM_STUDY,), scheme="deep_pass")
+    rb_run = OffensivePlayAction("rb_run")
+    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.scheme_matches_play
+    _money_down(sim, 3, 6.0)
+    estimate = calculate_match_play_estimate(sim.state, rb_run)
+    assert estimate.matchup.scheme_matches_play
+    blind = calculate_blind_play_estimate(sim.state, rb_run)
+    assert all(component.matchup.scheme_matches_play for _weight, component in blind.components)
+    assert any(activation.kind is K.FILM_STUDY for activation in blind.player_perks)
+    assert not calculate_match_play_estimate(sim.state, rb_run, is_conversion=True).player_perks
+    state = snap(sim, "rb_run", yards=2.0)
+    assert fired(last_play(state), K.FILM_STUDY, B)
+    _money_down(sim, 3, 6.0)
+    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.scheme_matches_play  # 1/game
+
+
+def test_film_study_is_spent_on_a_stopped_play_and_silent_count_skips_it() -> None:
+    sim = simulator((K.SILENT_COUNT,), (K.FILM_STUDY,), scheme="rb_run")  # rb_run is stopped
+    _money_down(sim, 3, 6.0)
+    play = last_play(snap(sim, "rb_run", yards=2.0))
+    assert fired(play, K.FILM_STUDY, B) and not fired(play, K.SILENT_COUNT)
+    _money_down(sim, 3, 6.0)
+    assert fired(last_play(snap(sim, "rb_run", yards=2.0)), K.SILENT_COUNT, A)
+
+
+def test_house_call_returns_the_first_interception_for_a_touchdown() -> None:
+    sim = simulator((), (K.HOUSE_CALL,), scheme="rb_run")
+    state = snap(sim, "deep_pass", randoms=(0.46,))
+    play = last_play(state)
+    assert play.play_result.turnover_type is FootballTurnoverType.INTERCEPTION
+    assert play.points_scored == 6 and play.scoring_team is B and fired(play, K.HOUSE_CALL, B)
+    # Once per game: the next interception (same game, history kept) is an ordinary one.
+    sim.state = replace(sim.state, possession=A, down=1, yards_to_go=10.0,
+                        offense_field_position=40.0,
+                        awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
+    second = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    assert second.play_result.turnover and not second.points_scored
+    assert not fired(second, K.HOUSE_CALL)
+    erased = simulator((K.PASS_PRO,), (K.HOUSE_CALL,), scheme="rb_run")
+    assert not fired(last_play(snap(erased, "deep_pass", randoms=(0.46,))), K.HOUSE_CALL)
+
+
+def test_angle_tackle_catches_a_breakaway_after_ten_yards() -> None:
+    sim = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=20.0)
+    state = snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)  # the big-play roll breaks away
+    result = last_play(state).play_result
+    assert result.yards_gained == pytest.approx(10.0) and not result.breakaway
+    assert fired(last_play(state), K.ANGLE_TACKLE, B)[0].value == pytest.approx(40.0)
+    again = last_play(snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)).play_result
+    assert again.breakaway  # 1/half
+    goal = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=92.0)
+    near = last_play(snap(goal, "deep_pass", randoms=(0.99, 0.0), yards=3.0))
+    assert near.play_result.yards_gained == pytest.approx(7.0) and not near.points_scored
+    lock = simulator((), (K.DEEP_LOCK, K.ANGLE_TACKLE), scheme="deep_pass", offense_field_position=20.0)
+    capped = last_play(snap(lock, "deep_pass", randoms=(0.99, 0.0), yards=9.0))
+    assert capped.play_result.yards_gained == pytest.approx(8.0) and not fired(capped, K.ANGLE_TACKLE)
+    gear = simulator((K.SECOND_GEAR,), (K.ANGLE_TACKLE,), scheme="deep_pass", offense_field_position=20.0)
+    both = last_play(snap(gear, "rb_run", yards=9.0))
+    assert both.play_result.yards_gained == pytest.approx(10.0)
+    assert fired(both, K.SECOND_GEAR) and fired(both, K.ANGLE_TACKLE)
+
+
+def test_angle_tackle_refreshes_at_halftime() -> None:
+    sim = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=20.0)
+    snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)
+    sim.state = replace(sim.state, period=2, offense_field_position=20.0)
+    result = last_play(snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)).play_result
+    assert result.yards_gained == pytest.approx(10.0)
+
+
+# -- popup wording and the shop flow -----------------------------------------------------
+
+
+def test_popup_wording_names_the_position_and_current_type() -> None:
+    roster = _roster()
+    for position in P:
+        question = confirm_question(position, roster.players[position])
+        assert question.startswith(f"Are you sure you want to replace your {POSITION_NAMES[position]} - ")
+        assert question.endswith("?")
+    basic = next(t for t in PLAYER_TYPES_BY_POSITION[P.O_LINE] if t.partner_position is None)
+    from src.engine.football_player_catalog import player_from_type
+
+    assert confirm_question(P.O_LINE, player_from_type(basic)) == (
+        "Are you sure you want to replace your O-Line - Basic O-Line?")
+    shop, card = _transfer_shop()
+    loss = shop.state.transfer_loss(card.transfer.position)
+    incoming = shop.state.transfer_player(card)
+    assert confirm_detail(incoming, loss).endswith("leaves with no upgrades.")
+    assert leaves_strip(loss).startswith("LEAVES: ")
+
+
+def _shop_with_transfer(desktop, tier=VERY_RARE, position=P.QB):
+    shop = desktop.football_controller._shop
+    shop._game_number = TRANSFER_FIRST_GAME
+    card = next(c for c in TRANSFER_CATALOG if c.transfer.tier is tier and c.transfer.position is position)
+    shop._offers[PLAYERS][0] = card
+    shop._transfer_offer_stats = {card.card_id: TRANSFER_BASE_STATS[position][tier]}
+    desktop.run_screen.state = desktop.football_controller.state
+    return card
+
+
+def _price_point(desktop, card_id):
+    from test_football_shop_screens import _cards
+
+    button = next(b for b in _cards(desktop, PLAYERS) if b.card_id == card_id)
+    return button.click_rect.center
+
+
+@pytest.mark.usefixtures("tips_seen")
+def test_shop_popup_yes_buys_and_no_esc_or_outside_spend_nothing(tmp_path) -> None:
+    from test_football_desktop import _assert_text_fits
+    from test_football_shop_screens import _click, _draw, _key, _shop_desktop
+    from src.ui.football_ui_kit import text_audit
+
+    desktop = _shop_desktop(tmp_path)
+    card = _shop_with_transfer(desktop)
+    view = desktop.run_screen._shop_view()
+    with text_audit() as records:
+        _draw(desktop)
+    _assert_text_fits(records)
+    for close in ("no", "esc", "outside"):
+        _click(desktop, _price_point(desktop, card.card_id))
+        assert view.confirm_open
+        with text_audit() as records:
+            _draw(desktop)
+        _assert_text_fits(records)
+        texts = [text for text, *_ in records]
+        assert any(text.startswith("Are you sure you want to replace your QB - ") for text in texts)
+        labels = [button.label for button in desktop.run_screen.buttons]
+        assert labels == ["YES", "NO"] and desktop.run_screen.focus_index == 0
+        if close == "no":
+            _click(desktop, desktop.run_screen.buttons[1].rect.center)
+        elif close == "esc":
+            _key(desktop, pygame.K_ESCAPE)
+        else:
+            _click(desktop, (5, 5))
+        _draw(desktop)
+        assert not view.confirm_open and not desktop.run_screen.pause_open
+        assert desktop.football_controller.state.shop.remaining_ap == 12
+        assert desktop.football_controller.state.shop.roster.players[P.QB].transfer is None
+    _click(desktop, _price_point(desktop, card.card_id))
+    _draw(desktop)
+    _click(desktop, desktop.run_screen.buttons[0].rect.center)
+    state = desktop.football_controller.state
+    assert state.shop.roster.players[P.QB].player_type_id == "transfer_qb_gunslinger"
+    assert state.shop.remaining_ap == 12 - 6
+    with text_audit() as records:
+        _draw(desktop)
+    _assert_text_fits(records)
+    from test_football_desktop import _activate
+
+    _activate(desktop, "DEPTH CHART")
+    with text_audit() as records:
+        _draw(desktop)
+    _assert_text_fits(records)
+    assert any("VERY RARE TRANSFER" in text or text == "GUNSLINGER" for text, *_ in records)
+
+
+@pytest.mark.usefixtures("tips_seen")
+def test_every_transfer_card_and_inspect_panel_fits(tmp_path) -> None:
+    from test_football_desktop import _assert_text_fits
+    from test_football_shop_screens import _draw, _shop_desktop
+    from src.ui.football_inspect import draw_inspect_panel
+    from src.ui.football_ui_kit import text_audit
+
+    desktop = _shop_desktop(tmp_path)
+    view = desktop.run_screen._shop_view()
+    for card in TRANSFER_CATALOG:
+        _shop_with_transfer(desktop, card.transfer.tier, card.transfer.position)
+        shop = desktop.football_controller._shop
+        shop._offers[PLAYERS][0] = card
+        shop._transfer_offer_stats = {card.card_id: TRANSFER_BASE_STATS[card.transfer.position][card.transfer.tier]}
+        desktop.run_screen.state = desktop.football_controller.state
+        with text_audit() as records:
+            _draw(desktop)
+            content, anchor = view._inspect_contents[(PLAYERS.value, 1)]
+            draw_inspect_panel(pygame.Surface((1280, 720)), anchor, content,
+                               pygame.Rect(12, 12, 1256, 696))
+        _assert_text_fits(records)
+
+
+@pytest.mark.usefixtures("tips_seen")
+@pytest.mark.parametrize("tier", list(FootballTransferTier))
+def test_a_bought_transfer_card_says_signed_and_never_leaves(tmp_path, tier) -> None:
+    from test_football_desktop import _assert_text_fits
+    from test_football_shop_screens import _click, _draw, _shop_desktop
+    from src.ui.football_inspect import draw_inspect_panel
+    from src.ui.football_transfer_view import SIGNED_TEXT, transfer_signed
+    from src.ui.football_ui_kit import text_audit
+
+    desktop = _shop_desktop(tmp_path)
+    card = _shop_with_transfer(desktop, tier, P.WR)
+    view = desktop.run_screen._shop_view()
+    _click(desktop, _price_point(desktop, card.card_id))
+    _draw(desktop)
+    _click(desktop, desktop.run_screen.buttons[0].rect.center)  # YES
+    shop = desktop.football_controller.state.shop
+    assert shop.roster.players[P.WR].transfer is tier
+    assert transfer_signed(shop, card)  # signed even without the PURCHASED flag
+    with text_audit() as records:
+        _draw(desktop)
+        content, anchor = view._inspect_contents[(PLAYERS.value, 1)]
+        draw_inspect_panel(pygame.Surface((1280, 720)), anchor, content, pygame.Rect(12, 12, 1256, 696))
+    _assert_text_fits(records)
+    texts = [text for text, *_ in records]
+    assert SIGNED_TEXT in texts
+    assert not any(text.startswith("LEAVES:") for text in texts)
+    assert not any("replacing" in text.lower() or "you will lose" in text.lower() for text in texts)
+    assert not any(heading == "You will lose" for heading, *_ in content.sections)
+    assert any("joined at WR for the rest of the run" in body for _heading, body, *_ in content.sections)
+
+
+@pytest.mark.usefixtures("tips_seen")
+def test_an_unbought_transfer_card_still_lists_who_leaves(tmp_path) -> None:
+    from test_football_shop_screens import _draw, _shop_desktop
+    from src.ui.football_ui_kit import text_audit
+
+    desktop = _shop_desktop(tmp_path)
+    _shop_with_transfer(desktop, RARE, P.CORNERBACKS)
+    view = desktop.run_screen._shop_view()
+    with text_audit() as records:
+        _draw(desktop)
+    texts = [text for text, *_ in records]
+    assert any(text.startswith("LEAVES:") for text in texts) and "SIGNED" not in texts
+    content, _anchor = view._inspect_contents[(PLAYERS.value, 1)]
+    assert any(heading == "You will lose" for heading, *_ in content.sections)
+
+
+def test_the_ribbon_sits_in_the_tiles_bottom_half_clear_of_the_helmet() -> None:
+    from src.ui.football_transfer_view import draw_transfer_ribbon
+
+    surface = pygame.Surface((300, 200))
+    for tile in (pygame.Rect(10, 10, 122, 96), pygame.Rect(10, 10, 200, 100), pygame.Rect(10, 10, 200, 60)):
+        ribbon = draw_transfer_ribbon(surface, tile, VERY_RARE)
+        assert tile.contains(ribbon) and ribbon.top >= tile.centery
+        assert ribbon.left <= tile.left + 6 and ribbon.bottom <= tile.bottom - 6  # above the accent bar

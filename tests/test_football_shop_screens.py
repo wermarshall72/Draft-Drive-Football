@@ -659,7 +659,8 @@ def test_depth_chart_shows_art_staff_and_toggles(tmp_path: Path, monkeypatch) ->
     art, portraits = [], []
     original_art, original_portrait = depth_module.draw_draft_player, depth_module.draw_coach_portrait
     monkeypatch.setattr(depth_module, "draw_draft_player",
-                        lambda s, r, a, active=False: art.append(a) or original_art(s, r, a, active))
+                        lambda s, r, a, active=False, transfer=False: art.append(a)
+                        or original_art(s, r, a, active, transfer))
     monkeypatch.setattr(depth_module, "draw_coach_portrait",
                         lambda s, r, c, p: portraits.append(c) or original_portrait(s, r, c, p))
     _activate(desktop, "DEPTH CHART")

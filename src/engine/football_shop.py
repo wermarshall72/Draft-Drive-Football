@@ -19,6 +19,16 @@ from src.engine.football import (
     FootballPlayer,
     FootballPosition,
     FootballRoster,
+    FootballTransferTier,
+)
+from src.engine.football_player_catalog import (
+    PLAYER_TYPES_BY_POSITION,
+    TRANSFER_BASE_STATS,
+    TRANSFER_TYPES_BY_POSITION,
+    player_type_for_id,
+    roll_transfer_stats,
+    transfer_player,
+    transfer_stats_in_range,
 )
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -53,6 +63,12 @@ MAX_COACH_UPGRADE_SLOTS = 2
 MAX_FUTURE_SHOP_AP_BONUS = 2
 CARD_REMOVAL_COST = 2
 MIN_PLAYBOOK_DECK_SIZE = 4
+# Transfers are offered from the shop before this week (the coach-upgrade gate).
+TRANSFER_FIRST_GAME = 4
+TRANSFER_COSTS = MappingProxyType({
+    FootballTransferTier.RARE: 4,
+    FootballTransferTier.VERY_RARE: 6,
+})
 class FootballShopSection(str, Enum):
     PLAYER_UPGRADES = "player_upgrades"
     PLAYS_SCHEMES = "plays_schemes"
@@ -112,6 +128,38 @@ class FootballUpgrade:
 
 
 @dataclass(frozen=True)
+class FootballTransfer:
+    """A Transfer offer: who joins at ``position`` (docs/transfers-proposal.md)."""
+
+    position: FootballPosition
+    tier: FootballTransferTier
+    type_id: str
+
+    @property
+    def card_id(self) -> str:
+        if self.tier is FootballTransferTier.VERY_RARE:
+            return f"transfer_very_rare_{self.position.value.lower()}"
+        return f"transfer_rare_{self.type_id}"
+
+    @property
+    def cost(self) -> int:
+        return TRANSFER_COSTS[self.tier]
+
+
+@dataclass(frozen=True)
+class FootballTransferLoss:
+    """What leaves with the current player when a Transfer replaces them."""
+
+    player: FootballPlayer
+    permanent_upgrades: tuple["FootballUpgrade", ...]
+    pending_upgrades: tuple["FootballUpgrade", ...]
+
+    @property
+    def upgrade_count(self) -> int:
+        return len(self.permanent_upgrades) + len(self.pending_upgrades)
+
+
+@dataclass(frozen=True)
 class FootballStatProjection:
     before: float
     after: float
@@ -149,6 +197,7 @@ class FootballShopCard:
     bonus_card: FootballBonusCardDefinition | None = None
     is_removal: bool = False
     coach_upgrade_effect: FootballCoachUpgradeEffect | None = None
+    transfer: FootballTransfer | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.card_id, str) or not self.card_id.strip():
@@ -209,6 +258,14 @@ class FootballShopCard:
                 raise ValueError("Coach cards require a matching typed effect.")
         elif self.coach_upgrade_effect is not None:
             raise ValueError("Coach upgrade effects are only valid on coach cards.")
+        if self.transfer is not None and (
+            self.section is not FootballShopSection.PLAYER_UPGRADES
+            or not isinstance(self.transfer, FootballTransfer)
+            or self.upgrade is not None
+            or self.card_id != self.transfer.card_id
+            or self.cost != self.transfer.cost
+        ):
+            raise ValueError("Transfer data is only valid on matching player cards.")
 
 
 @dataclass(frozen=True)
@@ -248,6 +305,10 @@ class FootballShopState:
     owned_coach_upgrades: tuple[FootballShopCard, ...] = ()
     future_shop_ap_bonus: int = 0
     pending_player_upgrades: tuple[FootballUpgrade, ...] = ()
+    # Each visible Transfer offer's rolled stats (power, volatility %, stamina %).
+    transfer_offer_stats: Mapping[str, tuple[int, int, int]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
     @property
     def next_match_roster(self) -> FootballRoster:
@@ -302,6 +363,23 @@ class FootballShopState:
     @property
     def purchased_upgrades(self) -> tuple[FootballUpgrade, ...]:
         return self.run_purchased_upgrades
+
+    def transfer_stats(self, card: FootballShopCard) -> tuple[int, int, int] | None:
+        """The rolled stats a visible Transfer offer brings, or None."""
+        return self.transfer_offer_stats.get(card.card_id) if card.transfer else None
+
+    def transfer_player(self, card: FootballShopCard) -> FootballPlayer | None:
+        """The player a visible Transfer offer would bring, with its rolled stats."""
+        stats = self.transfer_stats(card)
+        if card.transfer is None or stats is None:
+            return None
+        return transfer_player(card.transfer.position, card.transfer.tier,
+                               card.transfer.type_id, stats)
+
+    def transfer_loss(self, position: FootballPosition) -> FootballTransferLoss:
+        """The current player at ``position`` and every upgrade that leaves with them."""
+        return transfer_loss(self.roster, position, self.run_purchased_upgrades,
+                             self.pending_player_upgrades)
 
     def section(self, section: FootballShopSection) -> FootballShopSectionState:
         for state in self.sections:
@@ -378,6 +456,7 @@ class FootballShop:
         self._player_offer_purchased: set[str] = set()
         self._owned_coach_upgrades: list[FootballShopCard] = []
         self._future_shop_ap_bonus = 0
+        self._transfer_offer_stats: dict[str, tuple[int, int, int]] = {}
         self._offensive_deck = starting_offensive_deck("human")
         self._defensive_deck = starting_defensive_deck("human")
         self._copy_sequence = 1
@@ -417,6 +496,10 @@ class FootballShop:
             "player_offer_purchased": sorted(self._player_offer_purchased),
             "owned_coach_upgrades": [card.card_id for card in self._owned_coach_upgrades],
             "future_shop_ap_bonus": self._future_shop_ap_bonus,
+            "transfer_offer_stats": {
+                card_id: list(stats)
+                for card_id, stats in sorted(self._transfer_offer_stats.items())
+            },
             "offensive_deck": card_copies_to_save_data(self._offensive_deck),
             "defensive_deck": card_copies_to_save_data(self._defensive_deck),
             "copy_sequence": self._copy_sequence,
@@ -543,6 +626,10 @@ class FootballShop:
                 card(section, card_id) if card_id is not None else None
                 for card_id in slots
             ]
+        shop._transfer_offer_stats = _transfer_stats_from_save_data(
+            optional(data, "transfer_offer_stats", dict, what) or {},
+            shop._offers[FootballShopSection.PLAYER_UPGRADES],
+        )
         return shop
 
     @property
@@ -608,6 +695,7 @@ class FootballShop:
             owned_coach_upgrades=tuple(self._owned_coach_upgrades),
             future_shop_ap_bonus=self._future_shop_ap_bonus,
             pending_player_upgrades=tuple(self._pending_player_upgrades),
+            transfer_offer_stats=MappingProxyType(dict(self._transfer_offer_stats)),
         )
 
     def match_roster(self) -> FootballRoster:
@@ -717,7 +805,10 @@ class FootballShop:
             selected.upgrade is not None
             and selected.upgrade.duration is FootballUpgradeDuration.TEMPORARY
         )
-        updated_roster = self._roster if temporary else selected.effect(self._roster)
+        if selected.transfer is not None:
+            updated_roster = self._sign_transfer(selected)
+        else:
+            updated_roster = self._roster if temporary else selected.effect(self._roster)
         if not isinstance(updated_roster, FootballRoster):
             raise ValueError("Shop card effect must return a FootballRoster.")
         new_copy = None
@@ -858,7 +949,28 @@ class FootballShop:
         self._remaining_ap -= cost
         self._unlocked_slots[section] = slot_number
         self._offers[section].append(new_card)
+        self._roll_transfer_stats(new_card)
         return self.state
+
+    def _sign_transfer(self, card: FootballShopCard) -> FootballRoster:
+        """Replace the position's player and drop every upgrade bought for them."""
+        transfer = card.transfer
+        assert transfer is not None
+        stats = self._transfer_offer_stats.get(card.card_id)
+        if stats is None:
+            raise ValueError("This Transfer offer has no rolled stats.")
+        player = transfer_player(transfer.position, transfer.tier, transfer.type_id, stats)
+        self._run_purchased_upgrades = [
+            upgrade for upgrade in self._run_purchased_upgrades
+            if upgrade.position is not transfer.position
+        ]
+        self._pending_player_upgrades = [
+            upgrade for upgrade in self._pending_player_upgrades
+            if upgrade.position is not transfer.position
+        ]
+        players = dict(self._roster.players)
+        players[transfer.position] = player
+        return replace(self._roster, players=players)
 
     def move_to_next_day(self) -> FootballShopState:
         self._require_open()
@@ -1002,11 +1114,20 @@ class FootballShop:
             section: [None] * self._unlocked_slots[section]
             for section in FootballShopSection
         }
+        self._transfer_offer_stats = {}
         for section in FootballShopSection:
             for slot_index in range(self._unlocked_slots[section]):
                 self._offers[section][slot_index] = self._draw_card(
                     section, self._offers[section]
                 )
+                self._roll_transfer_stats(self._offers[section][slot_index])
+
+    def _roll_transfer_stats(self, card: FootballShopCard | None) -> None:
+        """A drawn Transfer offer rolls its stats right away, on the shop RNG."""
+        if card is not None and card.transfer is not None:
+            self._transfer_offer_stats[card.card_id] = roll_transfer_stats(
+                card.transfer.position, card.transfer.tier, self._rng
+            )
 
     def _mark_play_slot_purchased(self, purchased: FootballShopCard, slot_index: int | None) -> None:
         """Keep the bought play/scheme/bonus card in its slot until the next reroll."""
@@ -1030,6 +1151,10 @@ class FootballShop:
         current_ids = {
             card.card_id for card in current_offer if card is not None
         }
+        transfer_positions = {
+            card.transfer.position for card in current_offer
+            if card is not None and card.transfer is not None
+        }
         eligible = [
             card
             for card in self._catalogs[section]
@@ -1046,6 +1171,8 @@ class FootballShop:
                 section is FootballShopSection.PLAYS_SCHEMES
                 and card.card_id in self._purchased_play_schemes_today
             )
+            # At most one visible Transfer offer per position.
+            and not (card.transfer is not None and card.transfer.position in transfer_positions)
             and self._card_is_available(card)
         ]
         if not eligible:
@@ -1064,8 +1191,8 @@ class FootballShop:
             for rarity in available_rarities:
                 roll -= RARITY_WEIGHTS[rarity]
                 if roll < 0:
-                    return self._rng.choice(by_rarity[rarity])
-            return self._rng.choice(by_rarity[available_rarities[-1]])
+                    return self._choose_entry(by_rarity[rarity])
+            return self._choose_entry(by_rarity[available_rarities[-1]])
 
         roll = self._rng.random() * 100
         for rarity, weight in PLAY_SCHEME_RARITY_WEIGHTS.items():
@@ -1075,6 +1202,20 @@ class FootballShop:
                 return self._rng.choice(rarity_pool) if rarity_pool else None
         return None
 
+    def _choose_entry(self, cards: list[FootballShopCard]) -> FootballShopCard:
+        """Pick uniformly among entries: each non-Transfer card is one entry and all
+        Transfer cards for one position share one entry (then a second pick chooses
+        the type), so a position's Transfer is as likely as one stat card."""
+        singles: list[FootballShopCard | list[FootballShopCard]] = [
+            card for card in cards if card.transfer is None
+        ]
+        groups: dict[FootballPosition, list[FootballShopCard]] = {}
+        for card in cards:
+            if card.transfer is not None:
+                groups.setdefault(card.transfer.position, []).append(card)
+        entry = self._rng.choice(singles + list(groups.values()))
+        return self._rng.choice(entry) if isinstance(entry, list) else entry
+
     def _card_is_available(self, card: FootballShopCard) -> bool:
         if card.is_removal and (
             not self._removable_cards()
@@ -1082,6 +1223,8 @@ class FootballShop:
             # slot unlock) must not offer it again after it was used.
             or (card.section, card.card_id) in self._purchased
         ):
+            return False
+        if card.transfer is not None and self._game_number < TRANSFER_FIRST_GAME:
             return False
         effect = card.coach_upgrade_effect
         if effect is not None:
@@ -1113,7 +1256,9 @@ class FootballShop:
         if unknown:
             raise ValueError(f"Unknown shop catalog sections: {unknown!r}.")
         if FootballShopSection.PLAYER_UPGRADES not in provided:
-            provided[FootballShopSection.PLAYER_UPGRADES] = PLAYER_UPGRADE_CATALOG
+            provided[FootballShopSection.PLAYER_UPGRADES] = (
+                PLAYER_UPGRADE_CATALOG + TRANSFER_CATALOG
+            )
         if FootballShopSection.PLAYS_SCHEMES not in provided:
             provided[FootballShopSection.PLAYS_SCHEMES] = _play_scheme_catalog()
         if FootballShopSection.COACH_UPGRADES not in provided:
@@ -1282,6 +1427,107 @@ def _player_upgrade_catalog() -> tuple[FootballShopCard, ...]:
                     )
                     cards.append(_player_upgrade_card(upgrade))
     return tuple(cards)
+
+
+_TRANSFER_POSITION_NAMES = {
+    FootballPosition.QB: "QB",
+    FootballPosition.RB: "RB",
+    FootballPosition.WR: "WR",
+    FootballPosition.O_LINE: "O-line",
+    FootballPosition.D_LINE: "D-line",
+    FootballPosition.LINEBACKERS: "Linebacker",
+    FootballPosition.CORNERBACKS: "Cornerback",
+    FootballPosition.SAFETIES: "Safety",
+}
+
+
+def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
+    position = transfer.position
+    player_type = player_type_for_id(transfer.type_id)
+    assert player_type.perk is not None
+    tier_name = "Rare" if transfer.tier is FootballTransferTier.RARE else "Very Rare"
+    power, volatility, stamina = TRANSFER_BASE_STATS[position][transfer.tier]
+    position_name = _TRANSFER_POSITION_NAMES[position]
+    return FootballShopCard(
+        card_id=transfer.card_id,
+        name=f"{tier_name} {position_name} Transfer: {player_type.name}",
+        description=(
+            f"{position_name}: {player_type.name} ({player_type.perk.name}) joins for the rest "
+            f"of the run with {tier_name} Transfer stats (about {power} Power, {volatility}% "
+            f"Volatility, {stamina}% Stamina). The current {position_name} leaves with every "
+            f"upgrade bought for that player. One Transfer per position. {transfer.cost} AP."
+        ),
+        section=FootballShopSection.PLAYER_UPGRADES,
+        rarity=(
+            FootballShopRarity.RARE if transfer.tier is FootballTransferTier.RARE
+            else FootballShopRarity.VERY_RARE
+        ),
+        cost=transfer.cost,
+        eligible=lambda roster: roster.players[position].transfer is None,
+        effect=_transfer_needs_stats,
+        transfer=transfer,
+    )
+
+
+def _transfer_needs_stats(roster: FootballRoster) -> FootballRoster:
+    raise ValueError("A Transfer is signed through FootballShop.buy_card with its rolled stats.")
+
+
+def _transfer_catalog() -> tuple[FootballShopCard, ...]:
+    """48 Rare Transfers (one per drafted specialist) and 8 Very Rare ones."""
+    cards: list[FootballShopCard] = []
+    for position in FootballPosition:
+        for player_type in PLAYER_TYPES_BY_POSITION[position]:
+            if player_type.partner_position is not None:
+                cards.append(_transfer_card(FootballTransfer(
+                    position, FootballTransferTier.RARE, player_type.type_id,
+                )))
+        cards.append(_transfer_card(FootballTransfer(
+            position, FootballTransferTier.VERY_RARE,
+            TRANSFER_TYPES_BY_POSITION[position].type_id,
+        )))
+    return tuple(cards)
+
+
+def transfer_loss(
+    roster: FootballRoster,
+    position: FootballPosition,
+    run_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
+    pending_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
+) -> FootballTransferLoss:
+    """The player at ``position`` plus their permanent and still-pending upgrades."""
+    return FootballTransferLoss(
+        player=roster.players[position],
+        permanent_upgrades=tuple(
+            upgrade for upgrade in run_upgrades
+            if upgrade.position is position
+            and upgrade.duration is FootballUpgradeDuration.PERMANENT
+        ),
+        pending_upgrades=tuple(
+            upgrade for upgrade in pending_upgrades if upgrade.position is position
+        ),
+    )
+
+
+def _transfer_stats_from_save_data(
+    data: Mapping[str, Any], offers: list[FootballShopCard | None]
+) -> dict[str, tuple[int, int, int]]:
+    """Every visible Transfer offer has exactly one in-range roll, and nothing else."""
+    transfers = {
+        card.card_id: card.transfer for card in offers
+        if card is not None and card.transfer is not None
+    }
+    if set(data) != set(transfers):
+        raise UnsupportedSave("Transfer offer stats must match the visible Transfer offers.")
+    stats: dict[str, tuple[int, int, int]] = {}
+    for card_id, values in data.items():
+        transfer = transfers[card_id]
+        if not isinstance(values, list) or not transfer_stats_in_range(
+            transfer.position, transfer.tier, tuple(values)
+        ):
+            raise UnsupportedSave(f"Transfer offer {card_id!r} has impossible stats.")
+        stats[card_id] = (values[0], values[1], values[2])
+    return stats
 
 
 def player_upgrade_effect_text(stat: FootballUpgradeStat, amount: float) -> str:
@@ -1576,4 +1822,5 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
 
 
 PLAYER_UPGRADE_CATALOG = _player_upgrade_catalog()
+TRANSFER_CATALOG = _transfer_catalog()
 COACH_UPGRADE_CATALOG = _coach_upgrade_catalog()

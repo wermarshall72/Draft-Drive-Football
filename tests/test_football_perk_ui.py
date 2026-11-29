@@ -268,12 +268,23 @@ _SPECIALISTS_BY_POSITION = {
 
 
 def _specialist_rosters(roster):
-    """Six rosters that together field all 48 specialists, one per position each."""
-    for index in range(6):
+    """Seven rosters that together field all 48 specialists and the 8 transfer-only
+    types, one per position each."""
+    from src.engine.football import FootballTransferTier
+    from src.engine.football_player_catalog import (
+        TRANSFER_BASE_STATS, TRANSFER_TYPE_IDS, transfer_player,
+    )
+
+    very_rare = FootballTransferTier.VERY_RARE
+    for index in range(7):
         players = dict(roster.players)
         for position, types in _SPECIALISTS_BY_POSITION.items():
             player_type = types[index]
-            players[position] = player_from_type(player_type, name=player_type.name)
+            players[position] = (
+                transfer_player(position, very_rare, None, TRANSFER_BASE_STATS[position][very_rare])
+                if player_type.type_id in TRANSFER_TYPE_IDS
+                else player_from_type(player_type, name=player_type.name)
+            )
         yield replace(roster, players=players)
 
 
@@ -299,7 +310,7 @@ PLAYER_TYPES_BY_PERK_ID = {player_type.type_id: player_type for player_type in P
 def test_depth_chart_fronts_show_every_perk_name_in_full_with_each_status(tmp_path: Path, monkeypatch) -> None:
     import src.ui.football_depth_chart as depth_chart
 
-    assert sum(len(types) for types in _SPECIALISTS_BY_POSITION.values()) == 48
+    assert sum(len(types) for types in _SPECIALISTS_BY_POSITION.values()) == 56
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)

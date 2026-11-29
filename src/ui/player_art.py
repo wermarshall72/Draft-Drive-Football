@@ -39,15 +39,88 @@ def _tinted_player(
     return sprite
 
 
+# Transfer gear (docs/transfers-proposal.md §6.3), drawn in code over the normal
+# sprite: a gold helmet stripe and outline and a dark visor over the face opening.
+# Each helmet is an ellipse (center x, center y, x radius, y radius) on the 500x540
+# source art, measured from the sprites; tint layers are opaque grayscale masks.
+TRANSFER_GOLD = (232, 186, 64)
+TRANSFER_VISOR = (8, 10, 20, 236)
+_HELMETS = {
+    "quarterback": (245, 72, 76, 54),
+    "running_back": (240, 72, 80, 54),
+    "wide_receiver": (237, 70, 74, 54),
+    "lineman": (332, 118, 78, 66),
+    "linebacker": (302, 98, 78, 62),
+    "defensive_back": (242, 72, 78, 54),
+    "heisman": (242, 72, 78, 54),
+}
+_RIM = 8  # about one and a half art pixels on the source
+
+
+def _in_helmet(asset_key: str, x: int, y: int) -> bool:
+    cx, cy, rx, ry = _HELMETS[asset_key]
+    return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0
+
+
+def _tinted(layer: pygame.Surface, x: int, y: int) -> bool:
+    """A tint-mask pixel that is tinted (bright and opaque)."""
+    red, _green, _blue, alpha = layer.get_at((x, y))
+    return alpha > 127 and red > 127
+
+
+@lru_cache(maxsize=7)
+def transfer_gear(asset_key: str) -> pygame.Surface:
+    """A same-size overlay with the Transfer gear for one sprite (team colors aside):
+    the helmet stripe in gold, a gold rim on the shell, and a dark visor."""
+    _base, primary, secondary, skin = _player_layers(asset_key)
+    width, height = primary.get_size()
+    cx, cy, rx, ry = _HELMETS[asset_key]
+    overlay = pygame.Surface((width, height), pygame.SRCALPHA)
+
+    def helmet(x: int, y: int) -> bool:
+        return (0 <= x < width and 0 <= y < height and _in_helmet(asset_key, x, y)
+                and (_tinted(primary, x, y) or _tinted(secondary, x, y)))
+
+    def face(x: int, y: int) -> bool:
+        return 0 <= x < width and 0 <= y < height and _tinted(skin, x, y)
+
+    for y in range(max(0, cy - ry), min(height, cy + ry + 1)):
+        for x in range(max(0, cx - rx), min(width, cx + rx + 1)):
+            if not _in_helmet(asset_key, x, y):
+                continue
+            if face(x, y):
+                overlay.set_at((x, y), TRANSFER_VISOR)
+            elif helmet(x, y) and (_tinted(secondary, x, y) or any(
+                not (helmet(x + dx, y + dy) or face(x + dx, y + dy))
+                for dx, dy in ((-_RIM, 0), (_RIM, 0), (0, -_RIM))
+            )):
+                overlay.set_at((x, y), (*TRANSFER_GOLD, 255))
+    return overlay
+
+
+@lru_cache(maxsize=128)
+def _transfer_sprite(
+    primary: tuple[int, int, int],
+    secondary: tuple[int, int, int],
+    skin: tuple[int, int, int],
+    asset_key: str,
+) -> pygame.Surface:
+    sprite = _tinted_player(primary, secondary, skin, asset_key).copy()
+    sprite.blit(transfer_gear(asset_key), (0, 0))
+    return sprite
+
+
 def draw_draft_player(
     surface: pygame.Surface,
     rect: pygame.Rect,
     appearance: FootballPlayerAppearance,
     active: bool = False,
+    transfer: bool = False,
 ) -> None:
-    sprite = _tinted_player(
-        appearance.primary, appearance.secondary, appearance.skin,
-        "heisman" if active else appearance.asset_key,
+    """The pixel player; ``transfer`` adds the Transfer gear (visor, gold trim)."""
+    asset_key = "heisman" if active else appearance.asset_key
+    sprite = (_transfer_sprite if transfer else _tinted_player)(
+        appearance.primary, appearance.secondary, appearance.skin, asset_key,
     )
     scale = min(rect.width / sprite.get_width(), rect.height / sprite.get_height())
     size = (max(1, round(sprite.get_width() * scale)),

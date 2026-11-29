@@ -110,6 +110,7 @@ class TrayPerk:
     position: FootballPosition
     perk: FootballPlayerPerk
     status: str | None  # READY, USED, ARMED, or IDLE; None for always-on perks
+    transfer: bool = False  # the perk's player joined through a shop Transfer
 
     @property
     def key(self) -> tuple[str, str]:
@@ -120,8 +121,9 @@ def tray_perks(match: FootballMatchState, side: FootballTeamSide = FootballTeamS
     """Every perk the team's roster carries, in position order (Basic players have none)."""
     limited = {item.perk.kind: item.status for item in limited_perk_statuses(match, side)}
     order = list(FootballPosition)
+    roster = match.team_a if side is FootballTeamSide.TEAM_A else match.team_b
     return [
-        TrayPerk(position, perk, limited.get(kind))
+        TrayPerk(position, perk, limited.get(kind), roster.players[position].transfer is not None)
         for kind, (position, perk) in sorted(
             team_perks(match, side).items(), key=lambda item: order.index(item[1][0])
         )
@@ -191,7 +193,7 @@ def tray_tooltip_lines(item: TrayPerk) -> tuple[str, str, str]:
     """(perk name, 'QB · WITH RB · 1/DRIVE · READY', card line), all from the wording module."""
     from src.ui.football_player_perks import limit_label, partner_tag, perk_card_line
 
-    meta = [POSITION_SHORT[item.position]]
+    meta = [POSITION_SHORT[item.position]] + (["TRANSFER"] if item.transfer else [])
     meta += [text for text in (partner_tag(item.perk), limit_label(item.perk)) if text]
     meta.append(tray_status_text(item))
     return item.perk.name.upper(), " · ".join(meta), perk_card_line(item.perk)

@@ -439,26 +439,38 @@ def estimate_perk_inputs(
         fire(K.DOWNHILL_FILL, defense_side, perk.value("power"))
 
     # -- counter status: Force & Fold creates one, then Silent Count may cancel ----------
+    # Film Study (Transfer, 1/game) stops the rival's first 3rd-down snap whatever the
+    # call; it is spent even when the call already stopped the play, and Silent Count
+    # neither checks nor spends on that snap, so nothing about the call leaks.
     countered = natural_counter
+    film_study = (
+        has(defense_perks, K.FILM_STUDY) is not None
+        and down == 3
+        and not history.used(K.FILM_STUDY, defense_side, "game")
+    )
     perk = has(defense_perks, K.FORCE_AND_FOLD)
     force_fold = (
         perk is not None
         and family is FootballCardFamily.TOSS_RUN
         and defense_family is FootballCardFamily.SCREEN_PASS
     )
-    if force_fold:
+    if film_study:
         countered = True
-    perk = has(offense_perks, K.SILENT_COUNT)
-    if (
-        perk is not None
-        and down >= 3
-        and countered
-        and not history.used(K.SILENT_COUNT, offense_side, "half")
-    ):
-        countered = False
-        fire(K.SILENT_COUNT, offense_side)
-    elif force_fold:
-        fire(K.FORCE_AND_FOLD, defense_side)
+        fire(K.FILM_STUDY, defense_side)
+    else:
+        if force_fold:
+            countered = True
+        perk = has(offense_perks, K.SILENT_COUNT)
+        if (
+            perk is not None
+            and down >= 3
+            and countered
+            and not history.used(K.SILENT_COUNT, offense_side, "half")
+        ):
+            countered = False
+            fire(K.SILENT_COUNT, offense_side)
+        elif force_fold:
+            fire(K.FORCE_AND_FOLD, defense_side)
     if countered != natural_counter:
         counter = countered
 

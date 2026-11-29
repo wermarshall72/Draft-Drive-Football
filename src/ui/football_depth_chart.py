@@ -26,6 +26,7 @@ from src.ui.football_match_perks import perk_status_for
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.player_art import draw_draft_player
+from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.text import wrap_text_lines
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -215,9 +216,12 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
                          border_radius=2)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
-        draw_draft_player(surface, tile.inflate(-8, -8), appearance)
+        draw_draft_player(surface, tile.inflate(-8, -8), appearance,
+                          transfer=player.transfer is not None)
     else:
         blit_text(surface, plain_font(11), "NO ARTWORK", MATCH_DIM, tile, center=tile.center)
+    if player.transfer is not None:
+        draw_transfer_ribbon(surface, tile, player.transfer)
     _draw_pending_chips(surface, tile, _pending_badges(shop, position))
     y = tile.bottom + 6
     blit_text(surface, plain_font(11), _POSITION_LABELS[position], MATCH_MUTED, inner, topleft=(inner.left, y))
@@ -518,7 +522,11 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
     """Rows on the back of a roster card: upgrades, partnership, and the perk's full rules."""
     shop = state.shop
     player = shop.roster.players[position]
-    rows: list[tuple] = [("head", "UPGRADES")]
+    rows: list[tuple] = []
+    if player.transfer is not None:
+        rows.append(("head", TIER_LABELS[player.transfer]))
+        rows.append(("small", "Joined in the shop for the rest of the run."))
+    rows.append(("head", "UPGRADES"))
     permanent: dict[FootballUpgradeStat, list] = {}
     for upgrade in shop.purchased_upgrades:
         if upgrade.position is position and upgrade.duration is FootballUpgradeDuration.PERMANENT:

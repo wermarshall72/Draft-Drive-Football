@@ -5,12 +5,15 @@ Easy, Standard, and Hard local AI opponents. ``--perks off`` disables every
 player perk (rosters, drafting, and decks are unchanged) so the two runs can be
 compared; with perks on, the report adds how often each perk fires per team
 per game for the teams that carry it, against its intended tier.
+``--transfers QB,O_LINE:very_rare`` gives Team A a Transfer at each listed
+position (Rare unless ``:very_rare``) at the tier's base stats: a Rare Transfer
+keeps the drafted type, a Very Rare one is the position's transfer-only type.
 """
 
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import sqrt
 
 from collections import Counter
@@ -46,7 +49,33 @@ from src.engine.football_simulator import (
     FootballMatchSimulator,
     REGULATION_PERIOD_SECONDS,
 )
-from src.engine.football_player_catalog import player_types_for_position
+from src.engine.football import FootballTransferTier
+from src.engine.football_player_catalog import (
+    TRANSFER_BASE_STATS,
+    player_types_for_position,
+    transfer_player,
+)
+
+# Team A's Transfers for the full-game samples: position -> tier (set by --transfers).
+TEAM_A_TRANSFERS: dict[FootballPosition, FootballTransferTier] = {}
+
+
+def _with_transfers(roster: FootballRoster) -> FootballRoster:
+    if not TEAM_A_TRANSFERS:
+        return roster
+    players = dict(roster.players)
+    for position, tier in TEAM_A_TRANSFERS.items():
+        drafted = players[position]
+        type_id = drafted.player_type_id if tier is FootballTransferTier.RARE else None
+        if tier is FootballTransferTier.RARE and (
+            type_id is None or type_id.startswith("basic_")
+        ):
+            type_id = next(item.type_id for item in player_types_for_position(position)
+                           if item.partner_position is not None)
+        players[position] = transfer_player(
+            position, tier, type_id, TRANSFER_BASE_STATS[position][tier],
+        )
+    return replace(roster, players=players)
 
 
 @dataclass(frozen=True)
@@ -303,6 +332,7 @@ def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tup
         FootballAI(FootballTeamSide.TEAM_B, difficulty, seed + 2, "Team B"),
     )
     rosters = tuple(ai.generate_opponent_roster() for ai in ais)
+    rosters = (_with_transfers(rosters[0]), rosters[1])
     decks = tuple(ai.generate_opponent_decks(1, roster) for ai, roster in zip(ais, rosters))
     state = FootballMatchState(
         team_a=rosters[0],
@@ -378,6 +408,9 @@ INTENDED_TIERS = {
         _K.CONTESTED_CATCH, _K.MOVE_THE_STICKS, _K.PYLON_REACH, _K.PASS_PRO, _K.BREATHING_ROOM,
         _K.HOLD_THE_FRONT, _K.KICK_RUSH, _K.HOLD_THE_LINE, _K.GREEN_DOG, _K.BRACKET,
         _K.BAIT_AND_JUMP, _K.LAST_LINE, _K.TIP_DRILL, _K.RANGE_DENIAL,
+        # Very Rare Transfer perks: big moments, about 0.3-1.0 a game.
+        _K.SHORT_MEMORY, _K.SECOND_GEAR, _K.SPECTACULAR_GRAB, _K.PUSH_THE_PILE,
+        _K.WRECKING_BALL, _K.FILM_STUDY, _K.HOUSE_CALL, _K.ANGLE_TACKLE,
     )},
 }
 # A rate is "far outside" its tier when it leaves these generous bands.
@@ -483,7 +516,19 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20261114)
     parser.add_argument("--perks", choices=("on", "off"), default="on")
     parser.add_argument("--skip-plays", action="store_true", help="Only run the full-game samples.")
+    parser.add_argument(
+        "--transfers", default="",
+        help="Team A Transfers, e.g. QB,O_LINE:very_rare (Rare unless :very_rare).",
+    )
     args = parser.parse_args()
+    for item in filter(None, args.transfers.split(",")):
+        name, _, tier = item.partition(":")
+        try:
+            TEAM_A_TRANSFERS[FootballPosition[name.strip().upper()]] = FootballTransferTier(
+                tier.strip().lower() or "rare"
+            )
+        except (KeyError, ValueError):
+            parser.error(f"Unknown transfer {item!r}; use a position name and rare/very_rare.")
     if args.samples < 1 or args.games < 1:
         parser.error("--samples and --games must be positive.")
     if args.perks == "off":

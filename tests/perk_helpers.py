@@ -18,9 +18,11 @@ from src.engine.football import (
     FootballRoster,
     FootballSpecialTeams,
     FootballTeamSide,
+    FootballTransferTier,
     OffensivePlayAction,
 )
 from src.engine.football_player_catalog import (
+    TRANSFER_TYPE_IDS,
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
     PLAYER_BASE_VOLATILITY,
@@ -55,9 +57,15 @@ def roster(name: str, *kinds: FootballPlayerPerkKind) -> FootballRoster:
         )
     for kind in kinds:
         player_type = PLAYER_TYPES_BY_PERK[kind]
-        players[player_type.position] = player_from_type(
-            player_type, name=f"{name} {player_type.name}", **NEUTRAL_STATS,
-        )
+        if player_type.type_id in TRANSFER_TYPE_IDS:
+            # Transfer-only (Very Rare) types are always flagged as Transfers.
+            player = replace(
+                players[player_type.position], name=f"{name} {player_type.name}",
+                player_type_id=player_type.type_id, transfer=FootballTransferTier.VERY_RARE,
+            )
+        else:
+            player = player_from_type(player_type, name=f"{name} {player_type.name}", **NEUTRAL_STATS)
+        players[player_type.position] = player
     return FootballRoster(name, players, FootballCoach(f"{name} Coach"), FootballSpecialTeams())
 
 

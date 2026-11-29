@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from typing import Any
 from enum import Enum
 
@@ -35,8 +36,11 @@ from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
 from src.engine.football_perk_context import perk_history, team_perks
 from src.engine.football_player_catalog import (
     FootballPlayerType,
+    FootballTransferPick,
     player_type_offer,
     roll_prospect,
+    roll_transfer_stats,
+    transfer_player,
 )
 from src.engine.football_simulator import (
     calculate_blind_play_estimate,
@@ -139,13 +143,21 @@ class FootballAI:
 
     def generate_opponent_roster(
         self, *, team_name: str | None = None, power_bonus: float = 0.0,
+        transfers: tuple[FootballTransferPick, ...] = (),
     ) -> FootballRoster:
         """Create a catalog-based roster with the existing difficulty offset.
 
         Easy, Standard, and Hard apply named offsets of -0.5, 0, and +0.5.
         A playoff opponent passes its bracket ``team_name`` and a ``power_bonus``
-        added to every player's power.
+        added to every player's power. ``transfers`` (unused until AI shopping,
+        Project plan step 6) replaces each listed position's drafted player with a
+        Transfer rolled on the AI's own RNG after the whole draft, so an empty
+        tuple leaves the roster and the RNG stream unchanged.
         """
+        if not isinstance(transfers, tuple) or any(
+            not isinstance(pick, FootballTransferPick) for pick in transfers
+        ) or len({pick.position for pick in transfers}) != len(transfers):
+            raise ValueError("Transfers must be FootballTransferPicks, one per position.")
         if team_name is not None and (not isinstance(team_name, str) or not team_name.strip()):
             raise ValueError("Opponent team name must be a non-empty string.")
         name = team_name if team_name is not None else self.team_name
@@ -168,6 +180,13 @@ class FootballAI:
                 name=f"{name} {selected_type.name}",
                 power_adjustment=power_adjustment,
             )
+        for pick in transfers:
+            player = transfer_player(
+                pick.position, pick.tier, pick.type_id,
+                roll_transfer_stats(pick.position, pick.tier, self._rng),
+                power_adjustment=power_adjustment,
+            )
+            players[pick.position] = replace(player, name=f"{name} {player.name}")
         return FootballRoster(
             team_name=name,
             players=players,

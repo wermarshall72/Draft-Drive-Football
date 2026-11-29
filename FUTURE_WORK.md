@@ -19,7 +19,7 @@ Work through these in order; update the list as steps finish or change.
 4. [x] Play-family rebalance, proposal then build: three runs and three
    passes, about 10% harder offense (Planned features). Before Transfers, so
    their perks fit the final play types.
-5. [ ] Transfers, proposal then build (Planned features).
+5. [x] Transfers, proposal then build (Planned features).
 6. [ ] AI shopping parity, proposal then build, with Transfers included
    (Planned features).
 7. [ ] Measure real run length (15-30 minute goal), then human playtests,
@@ -297,24 +297,37 @@ one run should take 15-30 minutes, so defense stays light.
 
 ## Planned features (2026-11-27)
 
-- [ ] Transfer player upgrades (Rare and Very Rare): a shop player-upgrade
-  offer that brings in a new player at one position and immediately replaces
-  the current one for the rest of the run. Decisions so far:
-  - Stats: Rare is about +15% over a starting player (power 50 -> 57.5,
-    volatility 10% -> 8.5%, stamina 50% -> 57.5%); Very Rare is about +25%.
-  - Perks: Rare brings one of that position's existing strong perks; Very
-    Rare brings a new transfer-only perk (one per position, eight in all).
-  - Cost: Rare 4 AP, Very Rare 6 AP.
-  - The old player leaves with every upgrade bought for him; the shop card
-    warns what will be lost.
-  - One Transfer per position per run; a position with a Transfer is no longer
-    offered one.
-  - Look: the position's current pixel player with a visor, gold helmet
-    stripe/trim, and a small TRANSFER ribbon, built in code.
-  - AI teams can get Transfers too (see the AI shopping item below).
-  - Process: write a proposal doc first (stats, which existing perks Rare
-    Transfers use, the eight new Very Rare perks, partner links, save format)
-    for approval, then build it.
+- [x] Transfer player upgrades (Rare and Very Rare), built from the approved
+  [docs/transfers-proposal.md](docs/transfers-proposal.md) (save format 8):
+  Rare (4 AP) and Very Rare (6 AP) player-upgrade shop cards from the shop
+  before week 4 through the championship shop, one entry per open position in
+  the Rare / Very Rare pools; stats +10% / +20% over the position's best
+  drafted specialist with the draft's spread rolled per offer; a YES/NO popup
+  ("Are you sure you want to replace your QB - Mesh Reader?"); the old player
+  leaves with every upgrade; one Transfer per position per run; Rare brings a
+  specialist type with its perk, Very Rare one of eight new perks (Short
+  Memory, Second Gear, Spectacular Grab, Push the Pile, Wrecking Ball, Film
+  Study, House Call, Angle Tackle); visor, gold helmet trim, and a TRANSFER
+  ribbon drawn in code. Measured with `scripts/measure_football_balance.py
+  --skip-plays` (300 games each, Team A Standard; `--transfers` gives Team A
+  Transfers at their base stats):
+
+  | Team A gets | vs Easy | vs Standard | vs Hard | Points A; B vs Standard |
+  |---|---|---|---|---|
+  | nothing | 0.677 | 0.500 | 0.280 | 16.70; 15.72 |
+  | Rare Transfers at QB, O-line, CB | 0.797 | 0.707 | 0.450 | 20.30; 14.17 |
+  | Very Rare Transfers at QB, O-line, CB | 0.913 | 0.833 | 0.677 | 25.26; 11.85 |
+
+  Very Rare perk fires per game (all eight on Team A, 600 games): Film Study
+  1.00, Second Gear 0.99, Wrecking Ball 0.98, Angle Tackle 0.87, Spectacular
+  Grab 0.37, Short Memory 0.35, House Call 0.30, Push the Pile 0.15. Snaps per
+  game are unchanged (about 83).
+- [ ] Transfer follow-ups: AI teams get no Transfers until AI shopping parity
+  (the hook is `FootballAI.generate_opponent_roster(transfers=)`); Push the
+  Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
+  playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
+  Angle Tackle's 10 are provisional; three Transfers swing a Standard game
+  strongly, so revisit +10% / +20% in difficulty tuning (step 7).
 - [ ] AI shopping parity: AI teams should be able to get everything the human
   can buy (player upgrades, Transfers, coach upgrades, plays, schemes, and
   bonus cards) and make similar shop decisions. Today AI rosters, coaches, and

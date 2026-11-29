@@ -430,6 +430,35 @@ covers extracted interaction state.
   [test_football_ai.py](tests/test_football_ai.py),
   [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py), and
   [test_football_models.py](tests/test_football_models.py).
+- **Transfers** (spec: [docs/transfers-proposal.md](docs/transfers-proposal.md)):
+  the catalog side is in [football_player_catalog.py](src/engine/football_player_catalog.py)
+  (`TRANSFER_PLAYER_TYPES`, the eight never-drafted Very Rare types, kept out of
+  `PLAYER_TYPES_BY_POSITION` but in `PLAYER_TYPES_BY_ID` / `PLAYER_TYPES_BY_PERK`;
+  `TRANSFER_BASE_STATS` with the +10% / +20% rule checked by
+  `_validate_transfer_stats`; `roll_transfer_stats`, `transfer_player`,
+  `FootballTransferPick`) and `FootballPlayer.transfer` / `FootballTransferTier`
+  in [football.py](src/engine/football.py). The shop
+  ([football_shop.py](src/engine/football_shop.py)) holds `TRANSFER_CATALOG` (48
+  Rare + 8 Very Rare cards, `FootballTransfer` on the card), the week-4 gate
+  (`TRANSFER_FIRST_GAME`), the one-entry-per-position draw (`_choose_entry`), each
+  visible offer's rolled stats (`_roll_transfer_stats`, saved as
+  `transfer_offer_stats`), the purchase (`_sign_transfer`), and
+  `FootballShopState.transfer_loss` / `transfer_player`; the controller's
+  `buy_shop_card` makes the signed player the slot's starting player. The
+  eight perks resolve in `estimate_perk_inputs` (Film Study) and
+  `resolve_offensive_play` (the rest). UI:
+  [football_transfer_view.py](src/ui/football_transfer_view.py) (popup wording
+  "Are you sure you want to replace your QB - Mesh Reader?", the ribbon, stat
+  arrows, loss lines, and `draw_transfer_confirm`); the shop view owns the popup
+  state (`open_confirm`, `confirm_open`, `take_focus_request`, which the run
+  screen consumes) and the card face (`_paint_transfer`); `transfer_inspect` in
+  the inspect module (a bought card, `transfer_signed`, reads SIGNED and its panel
+  describes only the player who joined); the gear overlay `transfer_gear` /
+  `draw_draft_player(transfer=)` in [player_art.py](src/ui/player_art.py), also
+  used by the Depth Chart (ribbon and a tier row on the back) and the perk tray
+  tooltip's TRANSFER tag. `FootballAI.generate_opponent_roster(transfers=)` is
+  the unused AI hook. `scripts/measure_football_balance.py --transfers` gives
+  Team A Transfers. See [test_transfers.py](tests/test_transfers.py).
 - **Run progression:** [football_controller.py](src/engine/football_controller.py)
   connects draft, shop, simulator, AI, results, subsequent shops, and the
   playoffs (weeks 11-13). Player-facing labels come from `game_label` in
@@ -479,7 +508,8 @@ placeholder names with catalog `team_ids`; version 5 saves each mid-draft
 prospect's rolled stats in the team builder's `current_offer`; version 7 is the
 play-family rebalance: `_migrate_6_to_7` converts the 12 retired play ids in
 offensive decks, shop offers and purchases, and match events, keeping copy ids,
-and adds the play result's optional `breakaway`). The engine owns
+and adds the play result's optional `breakaway`; version 8 (Transfers) rewrites
+nothing: a player may carry `transfer`, the shop `transfer_offer_stats`). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
 shop, AI, simulator, and match models in [football.py](src/engine/football.py),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).

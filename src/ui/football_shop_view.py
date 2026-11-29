@@ -46,8 +46,18 @@ from src.ui.football_inspect import (
     player_upgrade_inspect,
     removal_inspect,
     scheme_inspect,
+    transfer_inspect,
+)
+from src.ui.football_transfer_view import (
+    SIGNED_TEXT,
+    draw_transfer_confirm,
+    draw_transfer_ribbon,
+    leaves_strip,
+    stat_arrow,
+    transfer_signed,
 )
 from src.ui.football_ui_kit import (
+    MATCH_DANGER,
     MATCH_DIM,
     MATCH_FOCUS,
     MATCH_GOLD,
@@ -163,20 +173,65 @@ class FootballShopView:
         self._run_state: FootballGameControllerState | None = None
         self._shop: FootballShopState | None = None
         self._team_name = "Team"
+        # The Transfer awaiting YES/NO (its card id), the popup's panel, and a
+        # pending keyboard-focus reset for the run screen.
+        self.confirm_card_id: str | None = None
+        self._confirm_rect: pygame.Rect | None = None
+        self._focus_request: int | None = None
 
     # -- input ---------------------------------------------------------------------
 
     def handle_event(self, event: pygame.event.Event) -> bool:
-        """Esc hides a visible inspect panel; True when it did."""
+        """Esc or a click outside closes the Transfer popup; otherwise Esc hides a
+        visible inspect panel. True when the event was used."""
+        if self.confirm_card_id is not None:
+            escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
+            outside = (
+                event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1
+                and self._confirm_rect is not None
+                and not self._confirm_rect.collidepoint(event.pos)
+            )
+            if escape or outside:
+                self.close_confirm()
+                return True
+            return False
         return self.inspect.handle_event(event)
 
     @property
     def inspect_open(self) -> bool:
         return self.inspect.overlay is not None
 
+    @property
+    def confirm_open(self) -> bool:
+        return self.confirm_card_id is not None
+
+    def open_confirm(self, card_id: str) -> None:
+        self.confirm_card_id = card_id
+        self.inspect.reset()
+        self._focus_request = 0  # YES
+
+    def close_confirm(self) -> None:
+        self.confirm_card_id = None
+        self._confirm_rect = None
+        self._focus_request = 0
+
+    def take_focus_request(self) -> int | None:
+        request, self._focus_request = self._focus_request, None
+        return request
+
+    def _confirm_yes(self) -> None:
+        card_id = self.confirm_card_id
+        self.close_confirm()
+        if card_id is not None:
+            self.purchase(FootballShopSection.PLAYER_UPGRADES, card_id, False)
+
     def _buy(self, slot: FootballShopSlotState) -> None:
         card = slot.card
         assert card is not None
+        if card.transfer is not None:
+            # Permanent and it removes a player: confirm with YES/NO first.
+            self.open_confirm(card.card_id)
+            return
         if slot.section is FootballShopSection.PLAYS_SCHEMES and not card.is_removal:
             self._added = (slot.slot_number, card.card_id, self.clock())
         self.purchase(slot.section, card.card_id, card.is_removal)
@@ -228,8 +283,35 @@ class FootballShopView:
 
         buttons.extend(self._footer(surface, content, shop))
 
+        confirm = self._confirm_slot(shop)
+        if confirm is not None:
+            # The cards stay visible under the popup but take no input.
+            for button in buttons:
+                button.focused = False
+                button.draw(surface, self._small_font, self.theme)
+            self.inspect.reset()
+            popup, self._confirm_rect = draw_transfer_confirm(
+                surface, shop, confirm.card, self._confirm_yes, self.close_confirm,
+            )
+            return list(popup)
         self.inspect.prepare(self._inspect_contents, hover_key, focus_key)
         return buttons
+
+    def _confirm_slot(self, shop: FootballShopState) -> FootballShopSlotState | None:
+        """The slot whose Transfer awaits YES/NO, if it can still be bought."""
+        if self.confirm_card_id is None:
+            return None
+        slot = next((
+            slot for slot in shop.section(FootballShopSection.PLAYER_UPGRADES).slots
+            if slot.card is not None and slot.card.card_id == self.confirm_card_id
+        ), None)
+        if (
+            slot is None or slot.purchased or slot.card.cost > shop.remaining_ap
+            or shop.pending_removal is not None or shop.transfer_stats(slot.card) is None
+        ):
+            self.close_confirm()
+            return None
+        return slot
 
     def draw_overlay(self, surface: pygame.Surface) -> None:
         """Paint the inspect panel above the cards (after buttons are drawn)."""
@@ -405,6 +487,9 @@ class FootballShopView:
     def _inspect_content(self, slot: FootballShopSlotState, shop: FootballShopState) -> InspectContent:
         card = slot.card
         assert card is not None
+        if card.transfer is not None:
+            return transfer_inspect(card, shop, self._player_art_painter(card),
+                                    signed=transfer_signed(shop, card, slot.purchased))
         if card.upgrade is not None:
             return player_upgrade_inspect(card, shop, self._player_art_painter(card))
         if card.coach_upgrade_effect is not None:
@@ -422,14 +507,21 @@ class FootballShopView:
         return scheme_inspect(definition, card.rarity, card.cost, painter)
 
     def _player_art_painter(self, card: FootballShopCard):
+        """The position's pixel player; Transfer gear on a Transfer offer or when the
+        current player already is a Transfer."""
         run_state = self._run_state
-        if card.upgrade is None or run_state is None:
+        position = (card.transfer.position if card.transfer is not None
+                    else card.upgrade.position if card.upgrade is not None else None)
+        if position is None or run_state is None:
             return None
-        appearance = run_state.player_appearances.get(card.upgrade.position)
+        appearance = run_state.player_appearances.get(position)
         if appearance is None:
             return None
+        gear = card.transfer is not None or (
+            self._shop is not None and self._shop.roster.players[position].transfer is not None
+        )
         from src.ui.player_art import draw_draft_player
-        return lambda surface, rect: draw_draft_player(surface, rect, appearance)
+        return lambda surface, rect: draw_draft_player(surface, rect, appearance, transfer=gear)
 
     # -- painters ------------------------------------------------------------------
 
@@ -477,8 +569,79 @@ class FootballShopView:
         price = self._price_rect(rect, slot.section)
         self._paint_price(surface, price, slot, button.purchasable, highlighted, pressed)
 
+    def _paint_transfer(self, surface: pygame.Surface, button: ShopCardButton,
+                        slot: FootballShopSlotState, hovered: bool, pressed: bool) -> None:
+        """Portrait in Transfer gear with the ribbon, the type name, the rolled stats
+        (colored against the current player), and who leaves."""
+        rect, highlighted = self._frame(surface, button, slot, hovered, pressed)
+        self._card_base(surface, rect, slot)
+        pygame.draw.rect(surface, MATCH_GOLD, rect.inflate(-6, -6), 1, border_radius=8)
+        card = slot.card
+        transfer = card.transfer
+        shop = self._shop
+        assert transfer is not None and shop is not None
+        tile = pygame.Rect(rect.left + 8, rect.top + 10, rect.width - 16, 96)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, tile, border_radius=7)
+        pygame.draw.rect(surface, team_accent(self.theme.primary),
+                         (tile.left + 10, tile.bottom - 5, tile.width - 20, 3), border_radius=2)
+        painter = self._player_art_painter(card)
+        if painter is not None:
+            painter(surface, tile.inflate(-8, -8))
+        draw_transfer_ribbon(surface, tile, transfer.tier)
+        badge_font = match_font(12, True)
+        from src.ui.football_player_perks import POSITION_SHORT
+
+        label = POSITION_SHORT[transfer.position]
+        badge = pygame.Rect(0, 0, badge_font.size(label)[0] + 10, 20)
+        badge.topright = (tile.right - 4, tile.top + 4)
+        pygame.draw.rect(surface, MATCH_INK, badge, border_radius=6)
+        blit_text(surface, badge_font, label, MATCH_TEXT, badge, center=badge.center)
+        signed = transfer_signed(shop, card, slot.purchased)
+        incoming = shop.transfer_player(card)
+        name = incoming.name if incoming is not None else card.name
+        name_box = pygame.Rect(rect.left + 6, tile.bottom + 4, rect.width - 12, 20)
+        font, lines = fit_wrapped(name, name_box.width, (16, 15, 14, 13, 12), 1)
+        blit_text(surface, font, lines[0], MATCH_TEXT, name_box, midtop=(name_box.centerx, name_box.top))
+        cell = pygame.Rect(rect.left + 8, name_box.bottom + 2, rect.width - 16, 22)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, cell, border_radius=6)
+        if incoming is not None:
+            current = shop.roster.players[transfer.position]
+            values = (
+                ("power", f"{incoming.power:g}", current.power, incoming.power, False),
+                ("volatility", f"{incoming.volatility * 100:.0f}%", current.volatility,
+                 incoming.volatility, True),
+                ("stamina", f"{incoming.stamina * 100:.0f}%", current.stamina, incoming.stamina, False),
+            )
+            # Side by side, the largest size whose three icon + value pairs fit the cell.
+            gap = 5
+            scratch = pygame.Surface(cell.size, pygame.SRCALPHA)
+            for size in (13, 12, 11, 10):
+                widths = [draw_stat_value(scratch, stat, value, scratch.get_rect(), size=size,
+                                          midleft=(0, cell.height // 2)).width
+                          for stat, value, *_rest in values]
+                if sum(widths) + gap * 2 <= cell.width - 6:
+                    break
+            x = cell.centerx - (sum(widths) + gap * 2) // 2
+            for (stat, value, before, after, lower), width in zip(values, widths):
+                color = MATCH_TEXT if signed else stat_arrow(before, after, lower)
+                draw_stat_value(surface, stat, value, cell, size=size, color=color,
+                                midleft=(x, cell.centery))
+                x += width + gap
+        strip = pygame.Rect(rect.left + 6, cell.bottom + 3, rect.width - 12, 16)
+        if signed:
+            # The player has joined: say so, never describe them as leaving.
+            line, ink = SIGNED_TEXT, MATCH_GOLD
+        else:
+            line, ink = leaves_strip(shop.transfer_loss(transfer.position)), MATCH_DANGER
+        small, strip_lines = fit_wrapped(line, strip.width, (11, 10, 9), 1)
+        blit_text(surface, small, strip_lines[0], ink, strip, midtop=(strip.centerx, strip.top))
+        self._finish_card(surface, rect, slot, button, highlighted, pressed)
+
     def _paint_player(self, surface: pygame.Surface, button: ShopCardButton, slot: FootballShopSlotState,
                       hovered: bool, pressed: bool) -> None:
+        if slot.card is not None and slot.card.transfer is not None:
+            self._paint_transfer(surface, button, slot, hovered, pressed)
+            return
         rect, highlighted = self._frame(surface, button, slot, hovered, pressed)
         self._card_base(surface, rect, slot)
         card = slot.card

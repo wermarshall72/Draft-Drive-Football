@@ -335,6 +335,58 @@ _WORDING = {
         lambda v: f"Rival field-goal success is computed as if the kick were {_yd(v['yards'])} "
                   "longer. Every attempt.",
     ),
+    # -- Very Rare Transfer perks (docs/transfers-proposal.md §4) -----------------
+    K.SHORT_MEMORY: (
+        lambda v: "QB play turned over: erased, no gain, you keep it (1/game)",
+        lambda v: "The first time a play your QB is in (Toss Run, Option, or Deep Pass) would "
+                  "be an interception or a lost fumble, the turnover is erased: a pass falls "
+                  "incomplete, a run gains nothing, and you keep the ball as the down advances. "
+                  "Pass Pro is used first if you have it. Not on two-point tries. Once per game.",
+    ),
+    K.SECOND_GEAR: (
+        lambda v: f"RB run of {_n(v['yards'])}+ yards breaks away (1/game)",
+        lambda v: f"When your Toss Run or Inside Run gains {_yd(v['yards'])} or more without a "
+                  "fumble or a tackle for loss and didn't already break away, it breaks away: "
+                  "the gain becomes the larger of the normal gain and a breakaway roll "
+                  "(stopping at the goal line). Rival caps still apply. Once per game.",
+    ),
+    K.SPECTACULAR_GRAB: (
+        lambda v: "3rd/4th-down WR incompletion: caught for a 1st down (1/game)",
+        lambda v: "When a Screen, Play-Action, or Deep Pass falls incomplete on 3rd or 4th down "
+                  "(not goal-to-go), it's caught instead and gains at least the line to gain. "
+                  "The defense's Hold the Line can still stop it short. Once per game.",
+    ),
+    K.PUSH_THE_PILE: (
+        lambda v: f"3rd/4th & {_n(v['distance'])} or less: a short OL play still converts (1/half)",
+        lambda v: f"On 3rd or 4th down with {_yd(v['distance'])} or less to go, when an Option or "
+                  "Inside Run without a fumble, or a completed Play-Action Pass, ends short of "
+                  "the line to gain, the ball is spotted at the line: a first down, or a "
+                  "touchdown when it's goal-to-go. Not after a Wrecking Ball tackle or a sack. "
+                  "Once per half.",
+    ),
+    K.WRECKING_BALL: (
+        lambda v: "Rival's 3rd/4th-down run: tackled for a loss (1/game)",
+        lambda v: "The rival's first run (Toss Run, Option, or Inside Run) on 3rd or 4th down "
+                  "that isn't fumbled is a tackle for loss, whatever your defense call. Keep "
+                  "Read still protects a Toss Run. Not on two-point tries. Once per game.",
+    ),
+    K.FILM_STUDY: (
+        lambda v: "Rival's first 3rd-down snap of the game is stopped",
+        lambda v: "The rival's first 3rd-down snap of the game counts as stopped by your "
+                  "defense call, whatever you called (it is used even if your call already "
+                  "stopped it). Silent Count can't cancel it. Once per game.",
+    ),
+    K.HOUSE_CALL: (
+        lambda v: "Your first interception of the game is a pick-six",
+        lambda v: "Your team's first interception of the game (not on a two-point try) is "
+                  "returned for a touchdown. Once per game.",
+    ),
+    K.ANGLE_TACKLE: (
+        lambda v: f"Rival breakaway: caught after {_n(v['yards'])} yards (1/half)",
+        lambda v: f"When a rival play breaks away for more than {_yd(v['yards'])}, the runner is "
+                  f"caught after {_yd(v['yards'])} (at your 1 if the goal line is closer). "
+                  "Once per half.",
+    ),
 }
 
 _LIMIT_LABELS = {
@@ -433,6 +485,14 @@ def activation_result(activation: FootballPerkActivation) -> str:
         K.TIP_DRILL: lambda: "INT",
         K.SUDDEN_CHANGE: lambda: f"DREW {_n(value or 1)}",
         K.RANGE_DENIAL: lambda: f"+{_n(perk.value('yards'))} YD KICK",
+        K.SHORT_MEMORY: lambda: "TURNOVER ERASED",
+        K.SECOND_GEAR: lambda: "BREAKAWAY",
+        K.SPECTACULAR_GRAB: lambda: "CAUGHT: FIRST DOWN",
+        K.PUSH_THE_PILE: lambda: "PUSHED TO THE LINE",
+        K.WRECKING_BALL: lambda: "TACKLE FOR LOSS",
+        K.FILM_STUDY: lambda: "STOPPED",
+        K.HOUSE_CALL: lambda: "PICK-SIX",
+        K.ANGLE_TACKLE: lambda: f"CAUGHT AFTER {_n(perk.value('yards'))}",
     }[kind]()
     return text
 
@@ -479,6 +539,6 @@ def activation_preview_note(activation: FootballPerkActivation) -> str:
         return f"No inc/INT {name}"
     if kind is K.SILENT_COUNT:
         return f"Not stopped {name}"
-    if kind is K.FORCE_AND_FOLD:
+    if kind in (K.FORCE_AND_FOLD, K.FILM_STUDY):
         return f"Stopped {name}"
     return name

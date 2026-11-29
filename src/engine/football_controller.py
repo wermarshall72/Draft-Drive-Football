@@ -476,6 +476,13 @@ class FootballGameController:
             card.card_id for card in shop.state.owned_coach_upgrades
         }
         shop.buy_card(section, card_id)
+        # A signed Transfer becomes that slot's starting player (the Depth Chart's
+        # STARTING stats show the player as they joined the team).
+        # One Transfer per position, so this happens once, right after the purchase.
+        for position, player in shop.roster.players.items():
+            starting = self._drafted_players.get(position)
+            if player.transfer is not None and (starting is None or starting.transfer is None):
+                self._drafted_players[position] = player
         newly_owned = next(
             (
                 card

@@ -248,7 +248,7 @@ def _mid_match_controller() -> FootballGameController:
 
 
 def test_version_6_saves_convert_retired_plays_and_keep_playing() -> None:
-    assert CURRENT_SCHEMA_VERSION == 7
+    assert CURRENT_SCHEMA_VERSION == 8  # 7 -> 8 (Transfers) rewrites nothing
     controller = _mid_match_controller()
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = copy.deepcopy(current)

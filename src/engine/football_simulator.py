@@ -2353,6 +2353,13 @@ class FootballMatchSimulator:
 
         offense_power = estimate.matchup.offense
         defense_power = estimate.matchup.defense
+        remaining = _drive_yards_remaining(pre.offense_field_position)
+        line_to_gain = max(0.1, min(pre.yards_to_go, remaining))
+        goal_to_go = pre.yards_to_go >= remaining
+        qb_play = FootballPosition.QB in offense_slots
+        no_gain = False  # Short Memory erased a fumble: a no-gain run
+        grab = False  # Spectacular Grab caught an incompletion
+        wrecking = False  # Wrecking Ball forced a tackle for loss
         # Steps 1-2: the estimate already holds every input perk; roll with the match RNG.
         yards = estimate.yards_on_success + self.rng.uniform(
             -estimate.yardage_spread,
@@ -2395,6 +2402,19 @@ class FootballMatchSimulator:
                 catch, swapped = "incomplete", True
                 fire(K.PASS_PRO, offensive_side)
             if (
+                not swapped and catch == "interception" and qb_play
+                and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game")
+            ):
+                catch, swapped = "incomplete", True
+                fire(K.SHORT_MEMORY, offensive_side)
+            if (
+                not swapped and catch == "incomplete" and pre.down >= 3 and not goal_to_go
+                and FootballPosition.WR in offense_slots
+                and unused(offense_perks, K.SPECTACULAR_GRAB, offensive_side, "game")
+            ):
+                catch, swapped, grab = "catch", True, True
+                fire(K.SPECTACULAR_GRAB, offensive_side)
+            if (
                 not swapped
                 and catch == "incomplete"
                 and pre.down >= 3
@@ -2423,15 +2443,21 @@ class FootballMatchSimulator:
                 sack = True
                 yards = -stunt.value("yards")
         elif self.rng.random() < estimate.turnover_probability:
-            turnover = True
-            turnover_type = FootballTurnoverType.FUMBLE
-            yards = min(yards, 0.0)
+            if qb_play and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game"):
+                # Step 4 (offense swap): the lost fumble becomes a no-gain run.
+                no_gain = True
+                yards = 0.0
+                fire(K.SHORT_MEMORY, offensive_side)
+            else:
+                turnover = True
+                turnover_type = FootballTurnoverType.FUMBLE
+                yards = min(yards, 0.0)
 
         completed = (
             family in PASS_FAMILIES
             and not incomplete and not turnover and not sack
         )
-        clean_run = family in RUN_FAMILIES and not turnover
+        clean_run = family in RUN_FAMILIES and not turnover and not no_gain
         # Step 4b: the big-play roll on a clean run or catch (one match-RNG draw):
         # a tackle for loss (runs), else a breakaway, else the normal gain stands.
         breakaway = False
@@ -2444,7 +2470,27 @@ class FootballMatchSimulator:
             elif big_play_roll < loss_chance + breakaway_chance:
                 yards = max(yards, self.rng.uniform(*profile.breakaway_yards))
                 breakaway = True
-        if turnover or incomplete or sack:
+        # Step 4c: Wrecking Ball (defense) wins over Second Gear (offense) on one play;
+        # Keep Read's no-loss Toss Run is protected and keeps Wrecking Ball unspent.
+        if (
+            clean_run and pre.down >= 3 and not estimate.keep_read
+            and unused(defense_perks, K.WRECKING_BALL, defensive_side, "game")
+        ):
+            before = yards
+            yards = min(yards, -self.rng.uniform(1.0, FAMILY_PROFILES[family].max_loss))
+            breakaway, wrecking = False, True
+            fire(K.WRECKING_BALL, defensive_side, before - yards)
+        perk = unused(offense_perks, K.SECOND_GEAR, offensive_side, "game")
+        if (
+            clean_run and not wrecking and not breakaway and perk is not None
+            and family in (FootballCardFamily.TOSS_RUN, FootballCardFamily.INSIDE_RUN)
+            and yards >= perk.value("yards")
+        ):
+            before = yards
+            yards = max(yards, self.rng.uniform(*FAMILY_PROFILES[family].breakaway_yards))
+            breakaway = True
+            fire(K.SECOND_GEAR, offensive_side, min(yards, remaining) - before)
+        if turnover or incomplete or sack or no_gain:
             # Additive-yard perks only pay on a gain.
             activations = [
                 activation for activation in activations
@@ -2462,7 +2508,7 @@ class FootballMatchSimulator:
         perk = unused(offense_perks, K.FALL_FORWARD, offensive_side, "drive")
         if (
             clean_run and family is FootballCardFamily.INSIDE_RUN and perk is not None
-            and yards < perk.value("yards")
+            and not wrecking and yards < perk.value("yards")
         ):
             yards = perk.value("yards")
             fire(K.FALL_FORWARD, offensive_side, yards)
@@ -2482,12 +2528,24 @@ class FootballMatchSimulator:
             yards = perk.value("cap")
             breakaway = False
             fire(K.DEEP_LOCK, defensive_side, yards)
+        # Angle Tackle: the last cap; a surviving breakaway is caught after N yards
+        # (at the 1 when the goal line is that close).
+        perk = unused(defense_perks, K.ANGLE_TACKLE, defensive_side, "half")
+        if breakaway and perk is not None and yards > perk.value("yards"):
+            before = min(yards, remaining)
+            cap = perk.value("yards")
+            yards = cap if remaining > cap else max(0.0, remaining - 1.0)
+            breakaway = False
+            fire(K.ANGLE_TACKLE, defensive_side, before - yards)
 
-        # Step 6: spot. Offense first, then the defense has the last word.
-        remaining = _drive_yards_remaining(pre.offense_field_position)
-        line_to_gain = max(0.1, min(pre.yards_to_go, remaining))
-        goal_to_go = pre.yards_to_go >= remaining
-        if completed:
+        # Step 6: spot. Offense first (one change at most), then the defense has the
+        # last word.
+        offense_spotted = False
+        if grab:
+            # Spectacular Grab's catch gains at least the line to gain.
+            yards = max(yards, line_to_gain)
+            offense_spotted = True
+        elif completed:
             perk = unused(offense_perks, K.MOVE_THE_STICKS, offensive_side, "half")
             pylon = unused(offense_perks, K.PYLON_REACH, offensive_side, "game")
             if (
@@ -2496,6 +2554,7 @@ class FootballMatchSimulator:
                 and line_to_gain - yards <= perk.value("yards")
             ):
                 yards = line_to_gain
+                offense_spotted = True
                 fire(K.MOVE_THE_STICKS, offensive_side)
             elif (
                 pylon is not None and FootballPosition.WR in offense_slots
@@ -2503,7 +2562,20 @@ class FootballMatchSimulator:
                 and pre.offense_field_position + yards >= GOAL_LINE_YARDS - pylon.value("yards")
             ):
                 yards = remaining
+                offense_spotted = True
                 fire(K.PYLON_REACH, offensive_side)
+        perk = unused(offense_perks, K.PUSH_THE_PILE, offensive_side, "half")
+        if (
+            not offense_spotted and perk is not None and not wrecking
+            and pre.down >= 3 and pre.yards_to_go <= perk.value("distance")
+            and (
+                (clean_run and family in (FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN))
+                or (completed and family is FootballCardFamily.PA_PASS)
+            )
+            and yards < line_to_gain
+        ):
+            fire(K.PUSH_THE_PILE, offensive_side, line_to_gain - yards)
+            yards = line_to_gain
         if not turnover and not incomplete:
             perk = unused(defense_perks, K.HOLD_THE_LINE, defensive_side, "half")
             last_line = unused(defense_perks, K.LAST_LINE, defensive_side, "game")
@@ -2611,6 +2683,13 @@ class FootballMatchSimulator:
             )
             if return_yards:
                 perk_effects.append("Ball-Hawk: +10 interception return yards")
+            if (
+                turnover_type is FootballTurnoverType.INTERCEPTION
+                and unused(defense_perks, K.HOUSE_CALL, defensive_side, "game")
+            ):
+                # House Call: the first interception of the game is returned all the way.
+                fire(K.HOUSE_CALL, defensive_side, GOAL_LINE_YARDS - (100.0 - new_position))
+                return_yards = GOAL_LINE_YARDS
             return_field_position = 100.0 - new_position + return_yards
             if return_yards and return_field_position >= GOAL_LINE_YARDS:
                 scoring_team = defensive_side

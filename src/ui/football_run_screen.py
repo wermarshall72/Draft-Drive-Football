@@ -198,6 +198,9 @@ class FootballRunScreen(Screen):
                 return
         self._handle_event(event)
         request = self.pause.take_focus_request()
+        if self._shop_view_instance is not None:
+            shop_request = self._shop_view_instance.take_focus_request()
+            request = shop_request if shop_request is not None else request
         if request is not None:
             self.focus_index = request
             self.buttons = []
@@ -477,13 +480,17 @@ class FootballRunScreen(Screen):
         shop_landing = (
             state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None
         )
-        if not (depth_review and self.shop_review.team_popup):
+        transfer_confirm = (
+            shop_landing and self._shop_view_instance is not None
+            and self._shop_view_instance.confirm_open
+        )
+        if not (depth_review and self.shop_review.team_popup) and not transfer_confirm:
             self.buttons.append(
                 Button(PAUSE_LABEL, self._open_pause, pause_rect, variant=RUN_PAUSE_VARIANT)
             )
         self._set_buttons(self.buttons)
         self._draw_buttons(surface)
-        self._draw_shop_tip(surface, state, shop_landing)
+        self._draw_shop_tip(surface, state, shop_landing and not transfer_confirm)
         if shop_landing and not self.pause.is_open:
             self._shop_view().draw_overlay(surface)
         if playbook_review and not self.pause.is_open:

@@ -116,7 +116,9 @@ def test_each_type_has_the_approved_base_stats() -> None:
         assert player_type.partner_position is not None or player_type.type_id.startswith("basic_")
         assert (player_type.base_power, player_type.base_volatility_pct,
                 player_type.base_stamina_pct) == expected
-    assert set(TABLE) | {item.type_id for item in BASIC_PLAYER_TYPES} == set(PLAYER_TYPES_BY_ID)
+    assert set(TABLE) | {item.type_id for item in BASIC_PLAYER_TYPES} == {
+        item.type_id for item in PLAYER_TYPES
+    }
 
 
 def test_today_score_is_60_and_basic_is_weakest_even_with_the_spread() -> None:
