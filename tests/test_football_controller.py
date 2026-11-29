@@ -3,7 +3,6 @@ import random
 
 import pytest
 
-from src.engine.football_player_catalog import POWER_SPREAD, player_type_for_id
 
 from src.engine.football import (
     DefensiveSchemeAction,
@@ -822,24 +821,19 @@ def test_a_playoff_loss_eliminates_and_regular_season_losses_set_the_seed(monkey
         controller.enter_next_shop()
 
 
-def test_playoff_rivals_get_tougher_each_round(monkeypatch) -> None:
-    from src.engine.football_ai import FootballAI
+def test_each_rival_is_built_from_its_shopping_history(monkeypatch) -> None:
+    """Week N's rival has shopped before weeks 1..N-1 and brings its coach upgrades."""
+    from src.engine import football_controller as controller_module
 
-    calls = []
-    roster = FootballAI.generate_opponent_roster
-    decks = FootballAI.generate_opponent_decks
+    built = []
+    real = controller_module.build_rival
 
-    def spy_roster(self, **kwargs):
-        calls.append(("roster", kwargs.get("power_bonus", 0.0)))
-        return roster(self, **kwargs)
+    def spy(ai_seed, team_id, game_number, difficulty):
+        rival = real(ai_seed, team_id, game_number, difficulty)
+        built.append((game_number, team_id, rival))
+        return rival
 
-    def spy_decks(self, game_number, opponent, **kwargs):
-        offense, defense = decks(self, game_number, opponent, **kwargs)
-        calls.append(("decks", len(offense)))
-        return offense, defense
-
-    monkeypatch.setattr(FootballAI, "generate_opponent_roster", spy_roster)
-    monkeypatch.setattr(FootballAI, "generate_opponent_decks", spy_decks)
+    monkeypatch.setattr(controller_module, "build_rival", spy)
     controller = _controller(difficulty=FootballAIDifficulty.STANDARD)
     _win_regular_season(monkeypatch, controller)
     for _round in FootballPlayoffRound:
@@ -847,17 +841,18 @@ def test_playoff_rivals_get_tougher_each_round(monkeypatch) -> None:
         controller.finish_shop()
         _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
         _complete_forced_match(controller)
-    powers = [value for kind, value in calls if kind == "roster"]
-    sizes = [value for kind, value in calls if kind == "decks"]
-    assert powers[:10] == [0.0] * 10 and powers[10:] == [0.25, 0.5, 0.75]
-    # Standard caps regular-season extras at 3; each round adds one more.
-    assert sizes[9] == 6 + 3 and sizes[10:] == [6 + 4, 6 + 5, 6 + 6]
-    final = controller.state.match.team_b
-    # Each rival player is its type's rolled prospect plus the third round's +0.75.
-    for player in final.players.values():
-        base = player_type_for_id(player.player_type_id).base_power
-        rolled = player.power - 0.75
-        assert rolled == int(rolled) and abs(rolled - base) <= POWER_SPREAD
+    assert [game for game, _team, _rival in built] == list(range(1, 14))
+    assert [rival.shops for _game, _team, rival in built] == list(range(13))
+    schedule = [team.team_id for team in controller.state.regular_season_teams]
+    assert [team for game, team, _rival in built[:10]] == schedule
+    final = controller.state.match
+    championship = built[-1][2]
+    assert final.team_b == championship.roster
+    assert final.team_b_offense_deck.owned == championship.offensive_deck
+    assert final.team_b_defense_deck.owned == championship.defensive_deck
+    assert final.team_b_coach_upgrades == championship.coach_upgrades
+    assert championship.coach_upgrades  # a Standard rival owns some by the championship
+    assert all(c.copy_id.startswith(f"ai:{built[-1][1]}:") for c in championship.offensive_deck)
 
 
 def test_next_shop_resets_ap_and_preserves_upgrades_roster_and_slot_unlocks(

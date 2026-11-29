@@ -34,9 +34,8 @@ PLAYOFF_ROUNDS = 3
 FINAL_GAME_NUMBER = REGULAR_SEASON_GAMES + PLAYOFF_ROUNDS
 
 # Each playoff round adds this much opponent player power (round 1: +0.25 ...
-# championship: +0.75) and one more extra deck card than the difficulty's cap.
+# championship: +0.75), after the rival's simulated shopping.
 PLAYOFF_POWER_STEP = 0.25
-PLAYOFF_EXTRA_CARDS_PER_ROUND = 1
 
 # Round-1 pairings (higher seed first) in bracket order; winners of games
 # (0, 1) and (2, 3) meet in the semifinals.

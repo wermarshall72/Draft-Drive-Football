@@ -29,7 +29,6 @@ from src.engine.football_player_catalog import (
     TRANSFER_PLAYER_TYPES,
     TRANSFER_TYPE_IDS,
     TRANSFER_TYPES_BY_POSITION,
-    FootballTransferPick,
     _transfer_base_from_rule,
     player_type_offer,
     roll_transfer_stats,
@@ -160,31 +159,6 @@ def test_transfer_players_round_trip_through_save_data() -> None:
         FootballPlayer.from_save_data({**data, "transfer": "rare"})
 
 
-def test_ai_hook_is_unused_by_default_and_deterministic() -> None:
-    plain = FootballAI(B, FootballAIDifficulty.HARD, 99, "Rivals")
-    hooked = FootballAI(B, FootballAIDifficulty.HARD, 99, "Rivals")
-    assert plain.generate_opponent_roster() == hooked.generate_opponent_roster(transfers=())
-    assert plain._rng.getstate() == hooked._rng.getstate()
-    picks = (FootballTransferPick(P.QB, VERY_RARE), FootballTransferPick(P.LINEBACKERS, RARE,
-                                                                          "lb_s_green_dog_blitzer"))
-    first = FootballAI(B, FootballAIDifficulty.HARD, 5, "Rivals").generate_opponent_roster(transfers=picks)
-    second = FootballAI(B, FootballAIDifficulty.HARD, 5, "Rivals").generate_opponent_roster(transfers=picks)
-    assert first == second
-    assert first.players[P.QB].player_type_id == "transfer_qb_gunslinger"
-    assert first.players[P.LINEBACKERS].transfer is RARE
-    from src.engine.football_ai import HARD_POWER_ADJUSTMENT
-
-    qb = first.players[P.QB]
-    rolled = (round(qb.power - HARD_POWER_ADJUSTMENT), round(qb.volatility * 100), round(qb.stamina * 100))
-    assert transfer_stats_in_range(P.QB, VERY_RARE, rolled)  # the Hard offset sits on top
-    assert qb.power - HARD_POWER_ADJUSTMENT == pytest.approx(rolled[0])
-    with pytest.raises(ValueError):
-        FootballTransferPick(P.QB, RARE)
-    with pytest.raises(ValueError):
-        FootballAI(B, FootballAIDifficulty.HARD, 5, "R").generate_opponent_roster(
-            transfers=(FootballTransferPick(P.QB, VERY_RARE),) * 2)
-
-
 # -- shop ----------------------------------------------------------------------------
 
 
@@ -303,9 +277,12 @@ def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
 
 
 def test_version_seven_payload_migrates_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 8
+    assert CURRENT_SCHEMA_VERSION == 9
     payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
-    assert migrate_payload(copy.deepcopy(payload), 7) == payload
+    # 7 -> 8 changes nothing; 8 -> 9 only adds the rival builder tag.
+    assert migrate_payload(copy.deepcopy(payload), 7) == {
+        "run": {**payload["run"], "rival_builder": 1}
+    }
 
 
 def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path) -> None:

@@ -13,7 +13,6 @@ from src.engine.football import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardFamily,
-    FootballCardCopy,
     FootballDeckState,
     FootballConversionAction,
     FootballCoach,
@@ -36,11 +35,8 @@ from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
 from src.engine.football_perk_context import perk_history, team_perks
 from src.engine.football_player_catalog import (
     FootballPlayerType,
-    FootballTransferPick,
     player_type_offer,
     roll_prospect,
-    roll_transfer_stats,
-    transfer_player,
 )
 from src.engine.football_simulator import (
     calculate_blind_play_estimate,
@@ -50,14 +46,10 @@ from src.engine.football_simulator import (
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
+    BONUS_CARD_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
-    FootballPlayDefinition,
-    FootballSchemeDefinition,
-    starting_defensive_deck,
-    starting_offensive_deck,
 )
-from src.engine.football_coaches import coaches_for_assignment
-from src.engine.football_player_catalog import player_contribution_modifier
+from src.engine.football import FootballBonusCardAction
 
 
 class FootballAIDifficulty(str, Enum):
@@ -66,10 +58,19 @@ class FootballAIDifficulty(str, Enum):
     HARD = "hard"
 
 
-# Small additive power offsets applied after generating each player's base power.
-EASY_POWER_ADJUSTMENT = -0.5
-STANDARD_POWER_ADJUSTMENT = 0.0
-HARD_POWER_ADJUSTMENT = 0.5
+# Additive power offsets applied to every rival player after its shopping
+# (docs/ai-shopping-proposal.md §6.4, §8 #2): Easy shops loosely and needs no
+# handicap; Standard and Hard shop well enough to end a little weaker. A rival
+# has shopped little early on, so each offset eases in: it starts at the
+# week-1 value and moves linearly to the tuned value by
+# ``POWER_OFFSET_FULL_WEEK`` (``difficulty_power_offset``).
+EASY_POWER_ADJUSTMENT = 0.0
+STANDARD_POWER_ADJUSTMENT = -1.5
+HARD_POWER_ADJUSTMENT = -2.5
+EASY_WEEK_ONE_POWER_ADJUSTMENT = -1.0
+STANDARD_WEEK_ONE_POWER_ADJUSTMENT = -0.5
+HARD_WEEK_ONE_POWER_ADJUSTMENT = -1.0
+POWER_OFFSET_FULL_WEEK = 3
 
 AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY = 0.5
 LATE_GAME_SECONDS = 120
@@ -86,6 +87,71 @@ DRAFT_MUTUAL_WEIGHT = 0.5  # ...and that player is the candidate's own partner t
 DRAFT_DECK_FIT_WEIGHT = 1.0  # the perk's families are among the coach's three best
 # Read Keys: Standard's bonus per revealed rival card a scheme counters.
 READ_KEYS_COUNTER_BONUS = 1.2
+
+DIFFICULTY_POWER_ADJUSTMENTS = {
+    FootballAIDifficulty.EASY: EASY_POWER_ADJUSTMENT,
+    FootballAIDifficulty.STANDARD: STANDARD_POWER_ADJUSTMENT,
+    FootballAIDifficulty.HARD: HARD_POWER_ADJUSTMENT,
+}
+WEEK_ONE_POWER_ADJUSTMENTS = {
+    FootballAIDifficulty.EASY: EASY_WEEK_ONE_POWER_ADJUSTMENT,
+    FootballAIDifficulty.STANDARD: STANDARD_WEEK_ONE_POWER_ADJUSTMENT,
+    FootballAIDifficulty.HARD: HARD_WEEK_ONE_POWER_ADJUSTMENT,
+}
+
+
+def difficulty_power_offset(difficulty: FootballAIDifficulty, game_number: int) -> float:
+    """The power offset for a rival met in week ``game_number``: the week-1
+    value, moving linearly to the tuned value by ``POWER_OFFSET_FULL_WEEK``."""
+    start = WEEK_ONE_POWER_ADJUSTMENTS[difficulty]
+    end = DIFFICULTY_POWER_ADJUSTMENTS[difficulty]
+    progress = min(1.0, max(0.0, (game_number - 1) / (POWER_OFFSET_FULL_WEEK - 1)))
+    return start + (end - start) * progress
+
+
+# Bonus cards the AI plays at its own offensive decisions (never Challenge),
+# only while more than this much time is left in the period.
+AI_BONUS_CARD_MIN_SECONDS = 10
+
+
+def draft_roster(rng: random.Random, team_name: str) -> FootballRoster:
+    """An AI team's draft on ``rng``: a seeded coach pair, then one weighted pick
+    from each position's three-type offer, each rolling the draft spread. No
+    difficulty offset is applied."""
+    if not isinstance(rng, random.Random):
+        raise ValueError("An AI draft requires a random.Random instance.")
+    if not isinstance(team_name, str) or not team_name.strip():
+        raise ValueError("Opponent team name must be a non-empty string.")
+    coach_pair = rng.choice(COACH_PAIR_OFFERS)
+    players = {}
+    drafted: list[FootballPlayerType] = []
+    for position in FootballPosition:
+        offer = player_type_offer(position, rng)
+        weights = [draft_weight(item, drafted, coach_pair) for item in offer]
+        selected_type = rng.choices(offer, weights)[0]
+        drafted.append(selected_type)
+        players[position] = roll_prospect(
+            selected_type, rng, name=f"{team_name} {selected_type.name}",
+        )
+    return FootballRoster(
+        team_name=team_name,
+        players=players,
+        coach=FootballCoach(f"{coach_pair.offense.name} / {coach_pair.defense.name}"),
+        special_teams=FootballSpecialTeams(f"{team_name} Special Teams"),
+        coach_assignment=coach_pair.assignment,
+    )
+
+
+def with_power_bonus(roster: FootballRoster, bonus: float) -> FootballRoster:
+    """Every player's power plus ``bonus`` (difficulty offset, playoff step)."""
+    if not bonus:
+        return roster
+    players = {
+        position: replace(player, power=player.power + bonus)
+        for position, player in roster.players.items()
+    }
+    return replace(roster, players=players)
+
 
 class FootballAI:
     """One local AI identity with a persistent, explicitly seeded random stream.
@@ -143,151 +209,19 @@ class FootballAI:
 
     def generate_opponent_roster(
         self, *, team_name: str | None = None, power_bonus: float = 0.0,
-        transfers: tuple[FootballTransferPick, ...] = (),
     ) -> FootballRoster:
-        """Create a catalog-based roster with the existing difficulty offset.
+        """A drafted roster on this AI's own stream, plus the difficulty offset.
 
-        Easy, Standard, and Hard apply named offsets of -0.5, 0, and +0.5.
-        A playoff opponent passes its bracket ``team_name`` and a ``power_bonus``
-        added to every player's power. ``transfers`` (unused until AI shopping,
-        Project plan step 6) replaces each listed position's drafted player with a
-        Transfer rolled on the AI's own RNG after the whole draft, so an empty
-        tuple leaves the roster and the RNG stream unchanged.
+        Matches build their rivals with ``football_ai_shop.build_rival`` (a draft
+        on the team's own stream and a simulated shopping history); this AI-vs-AI
+        form remains for measurement and tests. ``power_bonus`` is added to every
+        player's power on top of the difficulty offset.
         """
-        if not isinstance(transfers, tuple) or any(
-            not isinstance(pick, FootballTransferPick) for pick in transfers
-        ) or len({pick.position for pick in transfers}) != len(transfers):
-            raise ValueError("Transfers must be FootballTransferPicks, one per position.")
-        if team_name is not None and (not isinstance(team_name, str) or not team_name.strip()):
-            raise ValueError("Opponent team name must be a non-empty string.")
         name = team_name if team_name is not None else self.team_name
-        power_adjustment = {
-            FootballAIDifficulty.EASY: EASY_POWER_ADJUSTMENT,
-            FootballAIDifficulty.STANDARD: STANDARD_POWER_ADJUSTMENT,
-            FootballAIDifficulty.HARD: HARD_POWER_ADJUSTMENT,
-        }[self.difficulty] + power_bonus
-        coach_pair = self._rng.choice(COACH_PAIR_OFFERS)
-        players = {}
-        drafted: list[FootballPlayerType] = []
-        for position in FootballPosition:
-            offer = player_type_offer(position, self._rng)
-            weights = [draft_weight(item, drafted, coach_pair) for item in offer]
-            selected_type = self._rng.choices(offer, weights)[0]
-            drafted.append(selected_type)
-            # The drafted prospect rolls its spread from the AI's own seeded RNG.
-            players[position] = roll_prospect(
-                selected_type, self._rng,
-                name=f"{name} {selected_type.name}",
-                power_adjustment=power_adjustment,
-            )
-        for pick in transfers:
-            player = transfer_player(
-                pick.position, pick.tier, pick.type_id,
-                roll_transfer_stats(pick.position, pick.tier, self._rng),
-                power_adjustment=power_adjustment,
-            )
-            players[pick.position] = replace(player, name=f"{name} {player.name}")
-        return FootballRoster(
-            team_name=name,
-            players=players,
-            coach=FootballCoach(
-                f"{coach_pair.offense.name} / {coach_pair.defense.name}"
-            ),
-            special_teams=FootballSpecialTeams(f"{name} Special Teams"),
-            coach_assignment=coach_pair.assignment,
+        roster = draft_roster(self._rng, name)
+        return with_power_bonus(
+            roster, DIFFICULTY_POWER_ADJUSTMENTS[self.difficulty] + power_bonus
         )
-
-    def generate_opponent_decks(
-        self, game_number: int, roster: FootballRoster, *, bonus_cards: int = 0,
-    ) -> tuple[tuple[FootballCardCopy, ...], tuple[FootballCardCopy, ...]]:
-        """Return deterministic run decks using an RNG separate from AI decisions.
-
-        ``bonus_cards`` (playoff rounds) adds that many extra cards per deck
-        beyond the difficulty's cap.
-        """
-        if isinstance(bonus_cards, bool) or not isinstance(bonus_cards, int) or bonus_cards < 0:
-            raise ValueError("Bonus card count must be a non-negative integer.")
-        if isinstance(game_number, bool) or not isinstance(game_number, int) or game_number < 1:
-            raise ValueError("AI deck game number must be a positive integer.")
-        if not isinstance(roster, FootballRoster):
-            raise ValueError("AI deck generation requires a FootballRoster.")
-        rng = random.Random(self.seed ^ (game_number * 0x9E3779B1))
-        extra_count = min(
-            {
-                FootballAIDifficulty.EASY: 2,
-                FootballAIDifficulty.STANDARD: 3,
-                FootballAIDifficulty.HARD: 4,
-            }[self.difficulty],
-            1 + (game_number - 1) // 3,
-        ) + bonus_cards
-        offense, defense = coaches_for_assignment(roster.coach_assignment)
-        offense_cards = list(starting_offensive_deck(f"ai:{game_number}"))
-        defense_cards = list(starting_defensive_deck(f"ai:{game_number}"))
-
-        def weighted_choice(
-            definitions: (
-                tuple[FootballPlayDefinition, ...]
-                | tuple[FootballSchemeDefinition, ...]
-            ),
-            *,
-            is_offense: bool,
-        ) -> FootballPlayDefinition | FootballSchemeDefinition:
-            by_family: dict[
-                FootballCardFamily,
-                list[FootballPlayDefinition | FootballSchemeDefinition],
-            ] = {}
-            for definition in definitions:
-                by_family.setdefault(definition.family, []).append(definition)
-            scored = []
-            for family, family_cards in by_family.items():
-                positions = family_cards[0].contributors
-                players = tuple(roster.players[position] for position in positions)
-                coach = offense if is_offense else defense
-                strength = sum(
-                    player.power
-                    * player_contribution_modifier(
-                        player,
-                        players,
-                        coach.position_modifiers[player.position]
-                        if coach is not None
-                        else 0.0,
-                    )
-                    for player in players
-                )
-                scored.append((strength, family))
-            scored.sort(key=lambda item: item[0], reverse=True)
-            pool_size = (
-                len(scored)
-                if self.difficulty is FootballAIDifficulty.EASY
-                else min(5, len(scored))
-                if self.difficulty is FootballAIDifficulty.STANDARD
-                else min(3, len(scored))
-            )
-            family = rng.choice(scored[:pool_size])[1]
-            return rng.choice(by_family[family])
-
-        for index in range(extra_count):
-            play = weighted_choice(
-                tuple(OFFENSIVE_PLAY_CATALOG.values()),
-                is_offense=True,
-            )
-            scheme = weighted_choice(
-                tuple(DEFENSIVE_SCHEME_CATALOG.values()),
-                is_offense=False,
-            )
-            offense_cards.append(
-                FootballCardCopy(
-                    f"ai:{game_number}:offense:purchased:{index + 1}",
-                    play.card_id,
-                )
-            )
-            defense_cards.append(
-                FootballCardCopy(
-                    f"ai:{game_number}:defense:purchased:{index + 1}",
-                    scheme.card_id,
-                )
-            )
-        return tuple(offense_cards), tuple(defense_cards)
 
     def choose_action(
         self, state: FootballMatchState
@@ -446,7 +380,10 @@ class FootballAI:
 
     def _hand_plays(self, state: FootballMatchState) -> tuple[OffensivePlayAction, ...]:
         deck = self._deck_for_state(state, offensive=True)
-        return tuple(OFFENSIVE_PLAY_CATALOG[card.card_id].action for card in deck.hand)
+        return tuple(
+            OFFENSIVE_PLAY_CATALOG[card.card_id].action
+            for card in deck.hand if card.card_id in OFFENSIVE_PLAY_CATALOG
+        )
 
     def _hand_schemes(self, state: FootballMatchState) -> tuple[DefensiveSchemeAction, ...]:
         deck = self._deck_for_state(state, offensive=False)
@@ -460,12 +397,12 @@ class FootballAI:
         ):
             raise ValueError("AI can choose a card only for its own conversion.")
         deck = self._deck_for_state(state, offensive=True)
-        if not deck.hand:
+        plays = self._hand_plays(state)
+        if not plays:
             return None
         keep_read = self._keep_read_play(state)
         if keep_read is not None:
             return keep_read
-        plays = tuple(OFFENSIVE_PLAY_CATALOG[card.card_id].action for card in deck.hand)
         play = (
             self._rng.choice(plays)
             if self.difficulty is FootballAIDifficulty.EASY
@@ -474,7 +411,35 @@ class FootballAI:
         return next(
             card.copy_id
             for card in deck.hand
-            if OFFENSIVE_PLAY_CATALOG[card.card_id].action is play
+            if card.card_id in OFFENSIVE_PLAY_CATALOG
+            and OFFENSIVE_PLAY_CATALOG[card.card_id].action is play
+        )
+
+    def choose_bonus_card(self, state: FootballMatchState) -> str | None:
+        """A bonus card to play before this AI's offensive play, or None.
+
+        Each bonus card replaces itself and Draw cards only add choices, so the AI
+        plays any non-Challenge bonus card first (one per call), while more than
+        ``AI_BONUS_CARD_MIN_SECONDS`` remain in the period. Challenge stays a
+        human-only card. No random draws, at every difficulty.
+        """
+        if (
+            state.status is not FootballMatchStatus.IN_PROGRESS
+            or state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
+            or state.possession is not self.team_side
+            or state.game_clock_seconds <= AI_BONUS_CARD_MIN_SECONDS
+            or self.wants_early_field_goal(state)
+        ):
+            return None
+        deck = self._deck_for_state(state, offensive=True)
+        return next(
+            (
+                card.copy_id for card in deck.hand
+                if card.card_id in BONUS_CARD_CATALOG
+                and BONUS_CARD_CATALOG[card.card_id].action
+                is not FootballBonusCardAction.CHALLENGE
+            ),
+            None,
         )
 
     def _deck_for_state(

@@ -11,7 +11,7 @@ import pytest
 
 from src.engine import football_player_catalog as catalog
 from src.engine.football import FootballPosition, FootballTeamSide
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import STANDARD_POWER_ADJUSTMENT, FootballAI, FootballAIDifficulty
 from src.engine.football_controller import FootballGameController, FootballRunPhase
 from src.engine.football_player_catalog import (
     BASIC_PLAYER_TYPES,
@@ -197,7 +197,7 @@ def test_ai_rosters_use_rolled_prospects_and_stay_deterministic() -> None:
     for r in rosters:
         for player in r.players.values():
             base = player_type_for_id(player.player_type_id)
-            assert abs(player.power - base.base_power) <= 2
+            assert abs(player.power - STANDARD_POWER_ADJUSTMENT - base.base_power) <= 2
 
 
 # -- saves --------------------------------------------------------------------------------
@@ -253,7 +253,7 @@ def test_migration_4_to_5_turns_offered_type_ids_into_base_stat_prospects() -> N
     )
     # The coach offer and finished drafts pass through untouched.
     assert migrate_payload({"run": {"builder": {"current_offer": "coach_offer"}}}, 4) == {
-        "run": {"builder": {"current_offer": "coach_offer"}}
+        "run": {"builder": {"current_offer": "coach_offer"}, "rival_builder": 1}
     }
 
 

@@ -1300,6 +1300,11 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
     for upgrades in upgrade_sets:
         live_match = replace(
             match,
+            # No rival perks (a drafted sack or swat would change the scripted rolls).
+            team_b=replace(match.team_b, players={
+                position: replace(player, player_type_id=None)
+                for position, player in match.team_b.players.items()
+            }),
             possession=FootballTeamSide.TEAM_A,
             awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
             current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,

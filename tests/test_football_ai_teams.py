@@ -27,7 +27,7 @@ from src.engine.football_controller import (
     FootballRunPhase,
     FootballSeasonOutcome,
 )
-from src.engine.football_playoffs import PLAYOFF_EXTRA_CARDS_PER_ROUND, FootballPlayoffRound
+
 from src.engine.save_data import UnsupportedSave
 from src.profile import COLOR_BY_ID, validate_team_name
 from tests.football_run_driver import new_controller, step
@@ -148,7 +148,17 @@ def test_every_regular_season_game_faces_its_scheduled_rival() -> None:
     assert faced and all(name == schedule[game - 1].name for game, name in faced.items())
 
 
-def test_playoff_fields_mix_rematches_and_new_teams() -> None:
+def test_playoff_fields_mix_rematches_and_new_teams(monkeypatch) -> None:
+    from dataclasses import replace as _replace
+
+    from src.engine import football_controller as controller_module
+    from src.engine.football_ai import with_power_bonus
+
+    # The field, not the games, is under test: weak rivals let the random
+    # driver reach the bracket in most runs.
+    real = controller_module.build_rival
+    monkeypatch.setattr(controller_module, "build_rival", lambda *args: _replace(
+        (rival := real(*args)), roster=with_power_bonus(rival.roster, -25.0)))
     rematches = fresh = brackets = 0
     for seed in range(60):
         controller = new_controller(seed, FootballAIDifficulty.EASY)
@@ -171,24 +181,6 @@ def test_playoff_fields_mix_rematches_and_new_teams() -> None:
         if brackets >= 4:
             break
     assert brackets >= 4 and rematches and fresh
-
-
-def test_a_playoff_rematch_never_reuses_a_regular_season_deck() -> None:
-    """Playoff decks carry one more card per round than any regular-season deck."""
-    for difficulty in FootballAIDifficulty:
-        ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, 11)
-        roster = ai.generate_opponent_roster(team_name="Herons")
-        regular = [ai.generate_opponent_decks(game, roster) for game in range(1, 11)]
-        largest = max(len(offense) for offense, _defense in regular)
-        for playoff_round in FootballPlayoffRound:
-            offense, defense = ai.generate_opponent_decks(
-                10 + playoff_round.value, roster,
-                bonus_cards=PLAYOFF_EXTRA_CARDS_PER_ROUND * playoff_round.value,
-            )
-            assert len(offense) == len(defense) > largest
-            for old_offense, old_defense in regular:
-                assert [card.card_id for card in offense] != [c.card_id for c in old_offense]
-                assert [card.card_id for card in defense] != [c.card_id for c in old_defense]
 
 
 def test_the_draw_survives_a_save_round_trip() -> None:

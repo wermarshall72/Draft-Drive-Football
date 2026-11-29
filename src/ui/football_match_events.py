@@ -452,7 +452,8 @@ def _base_outcome(
             )
         return Outcome(
             bonus.name.upper(),
-            f"{team_a.upper()} · {bonus_effect(action)} · 10s",
+            # The team that played it: the human, or a rival that bought it.
+            f"{team_name(event.possession, team_a, team_b).upper()} · {bonus_effect(action)} · 10s",
             PlayLineKind.OTHER,
         )
     kicking = previous.possession if previous is not None else event.possession

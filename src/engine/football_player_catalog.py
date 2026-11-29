@@ -669,24 +669,6 @@ def coached_player_power(player: FootballPlayer, coach_modifier: float) -> float
     return player.power * player_contribution_modifier(player, (player,), coach_modifier)
 
 
-@dataclass(frozen=True)
-class FootballTransferPick:
-    """One Transfer on a generated rival (the hook for AI shopping, Project plan
-    step 6): Rare brings a drafted specialist ``type_id``; Very Rare uses the
-    position's transfer-only type (``type_id`` may be None)."""
-
-    position: FootballPosition
-    tier: FootballTransferTier
-    type_id: str | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.position, FootballPosition):
-            raise ValueError("Transfer pick position must be a FootballPosition.")
-        if not isinstance(self.tier, FootballTransferTier):
-            raise ValueError("Transfer pick tier must be a FootballTransferTier.")
-        transfer_player_type(self.position, self.tier, self.type_id)
-
-
 def roll_transfer_stats(
     position: FootballPosition, tier: FootballTransferTier, rng: random.Random
 ) -> tuple[int, int, int]:

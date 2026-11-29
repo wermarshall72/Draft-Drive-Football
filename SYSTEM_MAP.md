@@ -142,7 +142,7 @@ covers extracted interaction state.
   each prospect then rolls its stats once (`roll_prospect`: power ±2, volatility
   ±1 point, stamina ±3 points around the type's `base_power` /
   `base_volatility_pct` / `base_stamina_pct`, from the draft RNG, or the AI's
-  own RNG in `generate_opponent_roster`), and the card, the drafted player, and
+  team's own draft stream in `draft_roster`), and the card, the drafted player, and
   the Depth Chart all show those values. `_validate_catalog` checks at import
   that every specialist's worst roll beats its position's best Basic roll
   (`prospect_score_range`); see [test_draft_prospects.py](tests/test_draft_prospects.py).
@@ -361,7 +361,7 @@ covers extracted interaction state.
   overtime redeal instead (`_reset_for_period_boundary`, which also resolves the
   second-half kickoff by `opening_possession`). Challenge restores
   football state while retaining the post-play clock, card cycling, and event
-  history. AI decks remain limited to named plays and schemes. UI calls use
+  history. A rival may also own bonus cards it bought (never Challenge). UI calls use
   copy IDs, including two-point selections. See
   [test_football_play_catalog.py](tests/test_football_play_catalog.py),
   [test_football_decks.py](tests/test_football_decks.py),
@@ -418,9 +418,16 @@ covers extracted interaction state.
   (helpers in [perk_helpers.py](tests/perk_helpers.py)) and
   [test_football_perk_ui.py](tests/test_football_perk_ui.py), and
   [test_secret_defense.py](tests/test_secret_defense.py) (no reveal anywhere,
-  blind estimate, blind AI offense, the tray). [football_ai.py](src/engine/football_ai.py) generates local
-  opponents and selects actions; AI uses the expanded named catalogs but never
-  receives bonus cards. The controller advances AI turns until a human decision
+  blind estimate, blind AI offense, the tray). [football_ai.py](src/engine/football_ai.py) drafts AI rosters
+  (`draft_roster`; the week-by-week difficulty offsets are `difficulty_power_offset`) and selects actions, including
+  its bought bonus cards (`choose_bonus_card`; `resolve_bonus_card` is
+  side-aware, Challenge human-only). Rivals are built by
+  [football_ai_shop.py](src/engine/football_ai_shop.py): `build_rival` (its
+  draft plus a simulated shopping history through the real `FootballShop`,
+  `deck_owner="ai:<team_id>"`), `FootballAIShopPolicy` (per-difficulty
+  shopping), `stable_seed`, and `RIVAL_BUILDER_VERSION`
+  ([docs/ai-shopping-proposal.md](docs/ai-shopping-proposal.md); tests in
+  [test_ai_shopping.py](tests/test_ai_shopping.py)). The controller advances AI turns until a human decision
   and pauses for an available turnover Challenge before continuing; it routes
   an available touchdown Challenge from conversion decisions through the same
   simulator rollback path. Typed
@@ -456,8 +463,8 @@ covers extracted interaction state.
   describes only the player who joined); the gear overlay `transfer_gear` /
   `draw_draft_player(transfer=)` in [player_art.py](src/ui/player_art.py), also
   used by the Depth Chart (ribbon and a tier row on the back) and the perk tray
-  tooltip's TRANSFER tag. `FootballAI.generate_opponent_roster(transfers=)` is
-  the unused AI hook. `scripts/measure_football_balance.py --transfers` gives
+  tooltip's TRANSFER tag. Rivals sign Transfers in their simulated shopping
+  (`football_ai_shop.py`). `scripts/measure_football_balance.py --transfers` gives
   Team A Transfers. See [test_transfers.py](tests/test_transfers.py).
 - **Run progression:** [football_controller.py](src/engine/football_controller.py)
   connects draft, shop, simulator, AI, results, subsequent shops, and the
@@ -472,9 +479,9 @@ covers extracted interaction state.
   week-10 skip without a fabricated score. The playoff bracket
   ([football_playoffs.py](src/engine/football_playoffs.py): seeding,
   pairings, AI-vs-AI results, `game_label`) is created when the regular
-  season ends and saved with the run; playoff rivals come from
-  `FootballAI.generate_opponent_roster(team_name=, power_bonus=)` and
-  `generate_opponent_decks(bonus_cards=)`. AI team identities (name,
+  season ends and saved with the run; every rival, playoff ones included, comes
+  from `build_rival` in `_start_match` (its roster, decks, and
+  `team_b_coach_upgrades`; the playoff step is added there). AI team identities (name,
   abbreviation, colors) come from the catalog in
   [football_ai_teams.py](src/engine/football_ai_teams.py): the controller draws
   20 teams at run start (`draw_run_ai_teams`; ten scheduled rivals, then ten
@@ -509,7 +516,8 @@ prospect's rolled stats in the team builder's `current_offer`; version 7 is the
 play-family rebalance: `_migrate_6_to_7` converts the 12 retired play ids in
 offensive decks, shop offers and purchases, and match events, keeping copy ids,
 and adds the play result's optional `breakaway`; version 8 (Transfers) rewrites
-nothing: a player may carry `transfer`, the shop `transfer_offer_stats`). The engine owns
+nothing: a player may carry `transfer`, the shop `transfer_offer_stats`;
+version 9 (AI shopping) adds the run's `rival_builder`). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
 shop, AI, simulator, and match models in [football.py](src/engine/football.py),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).
@@ -539,7 +547,10 @@ See [test_cli.py](tests/test_cli.py), [test_application.py](tests/test_applicati
 and full regression tests; [measure_football_balance.py](scripts/measure_football_balance.py)
 measures seeded interactive matchups and games (points, yards per snap,
 turnovers, 20+/40+ gains, breakaways) (`--perks on|off` compares
-player perks; with perks on it reports each perk's fire rate against its tier).
+player perks; with perks on it reports each perk's fire rate against its tier;
+`--season --rivals shopping|legacy --runs N --workers W` plays whole seasons
+with a Standard-shopping human proxy and reports win rates by week bucket,
+rival Transfers and coach upgrades by week, and the week-13 build time).
 Test setup and launch commands
 are in [README.md](README.md).
 

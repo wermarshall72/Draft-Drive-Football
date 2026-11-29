@@ -20,7 +20,7 @@ Work through these in order; update the list as steps finish or change.
    passes, about 10% harder offense (Planned features). Before Transfers, so
    their perks fit the final play types.
 5. [x] Transfers, proposal then build (Planned features).
-6. [ ] AI shopping parity, proposal then build, with Transfers included
+6. [x] AI shopping parity, proposal then build, with Transfers included
    (Planned features).
 7. [ ] Measure real run length (15-30 minute goal), then human playtests,
    then difficulty tuning (playoffs, Hard AI, rare perks).
@@ -322,20 +322,25 @@ one run should take 15-30 minutes, so defense stays light.
   1.00, Second Gear 0.99, Wrecking Ball 0.98, Angle Tackle 0.87, Spectacular
   Grab 0.37, Short Memory 0.35, House Call 0.30, Push the Pile 0.15. Snaps per
   game are unchanged (about 83).
-- [ ] Transfer follow-ups: AI teams get no Transfers until AI shopping parity
-  (the hook is `FootballAI.generate_opponent_roster(transfers=)`); Push the
+- [ ] Transfer follow-ups: (AI rivals now sign Transfers in their simulated
+  shopping; the old `transfers=` hook is retired.) Push the
   Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
   playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
   Angle Tackle's 10 are provisional; three Transfers swing a Standard game
   strongly, so revisit +10% / +20% in difficulty tuning (step 7).
-- [ ] AI shopping parity: AI teams should be able to get everything the human
-  can buy (player upgrades, Transfers, coach upgrades, plays, schemes, and
-  bonus cards) and make similar shop decisions. Today AI rosters, coaches, and
-  decks are generated fresh for each game, with extra deck cards set by
-  difficulty and playoff round. Parity needs a design decision first: persistent
-  AI teams that shop each week, or a seeded "shopping history" simulated when a
-  rival is generated. It must stay deterministic and save-safe and will change
-  difficulty, so measure it and playtest after it lands.
+- [x] AI shopping parity ([docs/ai-shopping-proposal.md](docs/ai-shopping-proposal.md),
+  approved and built, save format 9): each rival is rebuilt at match start from
+  its own seeded draft plus a simulated shopping history through the real shop
+  (shops before weeks 1..N-1), with Easy / Standard / Hard shopping policies
+  and offsets that ease in from -1.0 / -0.5 / -1.0 in week 1 to 0 / -1.5 / -2.5 by
+  week 3 (`difficulty_power_offset`); today's extra deck cards by difficulty and round
+  are gone; rivals play the Draw and Discard cards they buy.
+- [ ] AI shopping follow-ups for difficulty tuning (step 7): the dials are the
+  power offsets and their week-1 values and ramp (`football_ai.py`), the policy thresholds, horizons, Next Day
+  caps, Easy's random-pick and stop chances, and `BONUS_CARD_VALUE_WEIGHT`
+  (`football_ai_shop.py`); Easy never opens coach slots; snaps drop a few per game because rivals play bonus
+  cards (10 s each); the measure is `measure_football_balance.py --season`.
+  Do not ease difficulty from sims alone (a human playtester beat them).
 - [x] Kick menu on any down: on downs 1-3 of the human's offense a KICK
   button on the outcome strip (or K) opens PUNT / KICK FG (live distance and
   make chance); a YES/NO popup ("Are you sure you want to Punt?" / "Are you

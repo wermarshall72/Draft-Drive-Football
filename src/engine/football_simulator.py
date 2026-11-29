@@ -1484,7 +1484,12 @@ class FootballMatchSimulator:
                     | (
                         set(BONUS_CARD_CATALOG)
                         if side is FootballTeamSide.TEAM_A
-                        else set()
+                        # A rival may own bonus cards it bought, but never
+                        # Challenge (a human-only card).
+                        else set(BONUS_CARD_CATALOG) - {
+                            card_id for card_id, definition in BONUS_CARD_CATALOG.items()
+                            if definition.action is FootballBonusCardAction.CHALLENGE
+                        }
                     )
                     if offensive
                     else set(DEFENSIVE_SCHEME_CATALOG)
@@ -1940,7 +1945,14 @@ class FootballMatchSimulator:
     def resolve_bonus_card(self, copy_id: str) -> FootballMatchState:
         if not isinstance(copy_id, str) or not copy_id.strip():
             raise ValueError("Bonus-card selection must be a card copy id.")
-        deck = self._deck_for(FootballTeamSide.TEAM_A, offensive=True)
+        # Team A (the human) plays any bonus card; Team B (the AI) plays its
+        # non-Challenge cards at its own offensive decisions.
+        side = FootballTeamSide.TEAM_A
+        rival_deck = self._deck_for(FootballTeamSide.TEAM_B, offensive=True)
+        if any(card.copy_id == copy_id for card in rival_deck.hand):
+            side = FootballTeamSide.TEAM_B
+        other = _opponent(side)
+        deck = self._deck_for(side, offensive=True)
         selected = next((card for card in deck.hand if card.copy_id == copy_id), None)
         if selected is None or selected.card_id not in BONUS_CARD_CATALOG:
             raise ValueError("Bonus card is not in the current offensive hand.")
@@ -1956,6 +1968,8 @@ class FootballMatchSimulator:
             FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
         )
         if action is FootballBonusCardAction.CHALLENGE:
+            if side is not FootballTeamSide.TEAM_A:
+                raise ValueError("Challenge is a human-only bonus card.")
             if copy_id != self.available_challenge_copy_id:
                 raise ValueError(
                     "Challenge is not available for the current human offensive decision."
@@ -1971,15 +1985,19 @@ class FootballMatchSimulator:
                 excluded_copy_ids=excluded,
             ):
                 raise ValueError("The offensive deck has no card to replace Challenge.")
-        elif self.state.possession is not FootballTeamSide.TEAM_A or (
+        elif self.state.possession is not side or (
             self.state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
         ):
-            raise ValueError("Bonus cards can only be played at a human offensive decision.")
+            raise ValueError(
+                "Bonus cards can only be played at a human offensive decision."
+                if side is FootballTeamSide.TEAM_A
+                else "Bonus cards can only be played at the owner's offensive decision."
+            )
 
         before = self.state
         clock_cost = 0 if action is FootballBonusCardAction.CHALLENGE else 10
         self._cycle_played_card(
-            FootballTeamSide.TEAM_A,
+            side,
             offensive=True,
             card=selected,
             draw_replacement=False,
@@ -1997,19 +2015,19 @@ class FootballMatchSimulator:
             # an empty draw (every other card already in hand) is a no-op.
             own_copy = frozenset((selected.copy_id,))
             self._draw_one_into_hand(
-                FootballTeamSide.TEAM_A,
+                side,
                 offensive=True,
                 excluded_copy_ids=own_copy,
             )
             if action in _OFFENSIVE_EXTRA_DRAW_ACTIONS:
                 self._draw_one_into_hand(
-                    FootballTeamSide.TEAM_A,
+                    side,
                     offensive=True,
                     excluded_copy_ids=own_copy,
                 )
             elif is_defensive_draw:
                 self._draw_one_into_hand(
-                    FootballTeamSide.TEAM_A,
+                    side,
                     offensive=False,
                 )
         if action in (
@@ -2017,11 +2035,11 @@ class FootballMatchSimulator:
             FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
             FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
         ):
-            opponent_deck = self._deck_for(FootballTeamSide.TEAM_B, offensive=False)
+            opponent_deck = self._deck_for(other, offensive=False)
             if opponent_deck.hand:
                 discarded = self.rng.choice(opponent_deck.hand)
                 self._set_deck(
-                    FootballTeamSide.TEAM_B,
+                    other,
                     offensive=False,
                     deck=FootballDeckState(
                         owned=opponent_deck.owned,

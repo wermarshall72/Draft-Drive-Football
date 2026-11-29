@@ -425,7 +425,10 @@ class FootballShop:
             FootballShopSection, tuple[FootballShopCard, ...]
         ] | None = None,
         unlocked_slots: Mapping[FootballShopSection, int] | None = None,
+        deck_owner: str = "human",
     ) -> None:
+        if not isinstance(deck_owner, str) or not deck_owner.strip():
+            raise ValueError("Shop deck owner must be a non-empty string.")
         if not isinstance(roster, FootballRoster):
             raise ValueError("Shop requires a FootballRoster.")
         if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
@@ -457,8 +460,11 @@ class FootballShop:
         self._owned_coach_upgrades: list[FootballShopCard] = []
         self._future_shop_ap_bonus = 0
         self._transfer_offer_stats: dict[str, tuple[int, int, int]] = {}
-        self._offensive_deck = starting_offensive_deck("human")
-        self._defensive_deck = starting_defensive_deck("human")
+        # Card copy ids start with the owner: "human" for the player's shop,
+        # "ai:<team_id>" for a rival's simulated shop (football_ai_shop.py).
+        self._deck_owner = deck_owner
+        self._offensive_deck = starting_offensive_deck(deck_owner)
+        self._defensive_deck = starting_defensive_deck(deck_owner)
         self._copy_sequence = 1
         self._pending_removal: FootballShopCard | None = None
         self._pending_removal_slot: int | None = None
@@ -503,6 +509,7 @@ class FootballShop:
             "offensive_deck": card_copies_to_save_data(self._offensive_deck),
             "defensive_deck": card_copies_to_save_data(self._defensive_deck),
             "copy_sequence": self._copy_sequence,
+            **({"deck_owner": self._deck_owner} if self._deck_owner != "human" else {}),
             "pending_removal": (
                 self._pending_removal.card_id if self._pending_removal is not None else None
             ),
@@ -606,6 +613,7 @@ class FootballShop:
             required(data, "defensive_deck", list, what), "Defensive deck"
         )
         shop._copy_sequence = required(data, "copy_sequence", int, what)
+        shop._deck_owner = optional(data, "deck_owner", str, what) or "human"
         pending = optional(data, "pending_removal", str, what)
         shop._pending_removal = (
             card(FootballShopSection.PLAYS_SCHEMES, pending) if pending is not None else None
@@ -814,7 +822,7 @@ class FootballShop:
         new_copy = None
         if selected.football_card is not None or selected.bonus_card is not None:
             new_copy = FootballCardCopy(
-                f"human:purchased:{self._copy_sequence}",
+                f"{self._deck_owner}:purchased:{self._copy_sequence}",
                 (
                     selected.football_card.card_id
                     if selected.football_card is not None
@@ -1074,6 +1082,15 @@ class FootballShop:
         if card.is_removal and not self._removable_cards():
             return "Both decks are at the 4-card minimum."
         return None
+
+    def unlock_availability(
+        self, section: FootballShopSection, slot_number: int
+    ) -> tuple[bool, str | None]:
+        """Whether the slot can be unlocked now, and why not."""
+        return self._unlock_availability(section, slot_number)
+
+    def unlock_cost(self, section: FootballShopSection, slot_number: int) -> int | None:
+        return self._UNLOCK_COSTS.get((section, slot_number))
 
     def _unlock_availability(
         self,

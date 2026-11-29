@@ -23,8 +23,6 @@ from src.engine import football_ai as football_ai_module
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
-    STARTING_DEFENSIVE_ACTIONS,
-    STARTING_OFFENSIVE_ACTIONS,
 )
 from src.engine.football_ai import (
     EASY_POWER_ADJUSTMENT,
@@ -130,9 +128,9 @@ def test_generated_roster_is_complete_valid_and_keeps_non_player_slots_separate(
     assert set(roster.players) == set(FootballPosition)
     assert len(roster.players) == 8
     adjustment = {
-        FootballAIDifficulty.EASY: -0.5,
-        FootballAIDifficulty.STANDARD: 0.0,
-        FootballAIDifficulty.HARD: 0.5,
+        FootballAIDifficulty.EASY: 0.0,
+        FootballAIDifficulty.STANDARD: -1.5,
+        FootballAIDifficulty.HARD: -2.5,
     }[difficulty]
     for position, player in roster.players.items():
         assert player.position is position
@@ -160,9 +158,10 @@ def test_roster_generation_is_reproducible_and_seeded_differently() -> None:
 
 
 def test_difficulty_applies_only_the_documented_small_power_adjustment() -> None:
-    assert EASY_POWER_ADJUSTMENT == -0.5
-    assert STANDARD_POWER_ADJUSTMENT == 0.0
-    assert HARD_POWER_ADJUSTMENT == 0.5
+    # docs/ai-shopping-proposal.md §6.4: shopping rivals start a little weaker.
+    assert EASY_POWER_ADJUSTMENT == 0.0
+    assert STANDARD_POWER_ADJUSTMENT == -1.5
+    assert HARD_POWER_ADJUSTMENT == -2.5
     rosters = {
         difficulty: _ai(difficulty, seed=7).generate_opponent_roster()
         for difficulty in FootballAIDifficulty
@@ -172,7 +171,7 @@ def test_difficulty_applies_only_the_documented_small_power_adjustment() -> None
     assert (
         rosters[FootballAIDifficulty.HARD].players[position].power
         - rosters[FootballAIDifficulty.STANDARD].players[position].power
-        == pytest.approx(HARD_POWER_ADJUSTMENT)
+        == pytest.approx(HARD_POWER_ADJUSTMENT - STANDARD_POWER_ADJUSTMENT)
     )
 
 
@@ -612,33 +611,6 @@ def test_easy_ai_random_stream_is_independent_from_match_simulator_stream() -> N
     ai.choose_action(state)
 
     assert simulator.rng.getstate() == match_rng.getstate()
-
-
-@pytest.mark.parametrize(
-    ("difficulty", "game_number", "expected_extra"),
-    [
-        (FootballAIDifficulty.EASY, 1, 1),
-        (FootballAIDifficulty.EASY, 10, 2),
-        (FootballAIDifficulty.STANDARD, 10, 3),
-        (FootballAIDifficulty.HARD, 10, 4),
-    ],
-)
-def test_ai_decks_scale_reproducibly_without_consuming_decision_rng(
-    difficulty, game_number, expected_extra
-) -> None:
-    first = _ai(difficulty, seed=201)
-    replay = _ai(difficulty, seed=201)
-    roster = first.generate_opponent_roster()
-    replay_roster = replay.generate_opponent_roster()
-    decision_rng = first._rng.getstate()
-
-    offense, defense = first.generate_opponent_decks(game_number, roster)
-    replay_decks = replay.generate_opponent_decks(game_number, replay_roster)
-
-    assert len(offense) == len(STARTING_OFFENSIVE_ACTIONS) + expected_extra
-    assert len(defense) == len(STARTING_DEFENSIVE_ACTIONS) + expected_extra
-    assert (offense, defense) == replay_decks
-    assert first._rng.getstate() == decision_rng
 
 
 def test_ai_uses_only_its_hand_or_basic_fallback() -> None:

@@ -22,7 +22,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 8
+CURRENT_SCHEMA_VERSION = 9
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -401,10 +401,24 @@ def _migrate_7_to_8(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _migrate_8_to_9(payload: dict[str, Any]) -> dict[str, Any]:
+    """AI shopping (version 9, docs/ai-shopping-proposal.md §7).
+
+    The run records ``rival_builder`` (1: rivals built from a simulated shopping
+    history). Nothing else is stored: a match in progress keeps the rival it
+    already has, and later rivals are built the new way.
+    """
+    run = payload.get("run")
+    if isinstance(run, dict):
+        run["rival_builder"] = 1
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
     5: _migrate_5_to_6, 6: _migrate_6_to_7, 7: _migrate_7_to_8,
+    8: _migrate_8_to_9,
 }
 
 

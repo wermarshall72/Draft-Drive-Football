@@ -26,6 +26,7 @@ from src.engine.football import (
 from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai_shop import RIVAL_BUILDER_VERSION, build_rival
 from src.engine.football_ai_teams import (
     SCHEDULED_AI_TEAMS,
     FootballAITeam,
@@ -57,8 +58,6 @@ from src.engine.save_data import (
 )
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER,
-    PLAYOFF_EXTRA_CARDS_PER_ROUND,
-    PLAYOFF_POWER_STEP,
     FootballPlayoffBracket,
     FootballPlayoffBracketState,
     FootballPlayoffRound,
@@ -235,7 +234,10 @@ class FootballGameController:
     # Saved: every attribute set in ``__init__`` and the shop and simulator once
     # they exist, including all random streams (builder, shared shop RNG, AI,
     # match-seed stream, and the simulator's play and deck RNGs), so a restored
-    # run continues exactly like an uninterrupted one. Rebuilt: the shop
+    # run continues exactly like an uninterrupted one. Rivals are not saved
+    # between weeks: ``build_rival`` rebuilds each one at match start from the
+    # AI seed, the team list, the week, and the difficulty; ``rival_builder``
+    # records which builder that is (a match in progress keeps its rival). Rebuilt: the shop
     # catalogs, which come from the current game (or ``shop_catalogs``). The
     # team name is the builder's; difficulty is the AI's. The human's primary
     # color is used only for the opening AI-team draw, which is saved.
@@ -248,6 +250,7 @@ class FootballGameController:
             "match_seed_rng": rng_to_data(self._match_seed_rng),
             "difficulty": self._difficulty.value,
             "ai_teams": list(self._ai_teams),
+            "rival_builder": RIVAL_BUILDER_VERSION,
             "shop": (
                 self._shop.to_save_data(include_rng=False)
                 if self._shop is not None else None
@@ -306,6 +309,9 @@ class FootballGameController:
         controller._difficulty = enum_value(
             FootballAIDifficulty, required(data, "difficulty", str, what), "difficulty"
         )
+        builder_version = required(data, "rival_builder", int, what)
+        if builder_version != RIVAL_BUILDER_VERSION:
+            raise UnsupportedSave(f"Unknown rival builder {builder_version!r}.")
         controller._ai_teams = tuple(
             team.team_id
             for team in validate_run_ai_teams(
@@ -666,24 +672,13 @@ class FootballGameController:
             or self._shop.game_number != self._game_number
         ):
             raise ValueError("The pre-match shop must be finished before a match.")
-        playoff_round = playoff_round_for_game(self._game_number)
-        if playoff_round is None:
-            opponent = self._ai.generate_opponent_roster(
-                team_name=self._current_opponent().name
-            )
-            bonus_cards = 0
-        else:
-            rival = self._require_playoffs().human_opponent(playoff_round)
-            opponent = self._ai.generate_opponent_roster(
-                team_name=rival.name,
-                power_bonus=PLAYOFF_POWER_STEP * playoff_round.value,
-            )
-            bonus_cards = PLAYOFF_EXTRA_CARDS_PER_ROUND * playoff_round.value
-        opponent_offense, opponent_defense = self._ai.generate_opponent_decks(
-            self._game_number,
-            opponent,
-            bonus_cards=bonus_cards,
+        # The rival is rebuilt from its own seeded draft and simulated shopping
+        # history (football_ai_shop.py); no saved stream is read or advanced.
+        rival = build_rival(
+            self._ai.seed, self._current_opponent().team_id, self._game_number, self._difficulty,
         )
+        opponent = rival.roster
+        opponent_offense, opponent_defense = rival.offensive_deck, rival.defensive_deck
         match_seed = self._match_seed_rng.getrandbits(64)
         match_state = FootballMatchState(
             team_a=self._shop.match_roster(),
@@ -708,6 +703,7 @@ class FootballGameController:
                 for card in self._require_shop().state.owned_coach_upgrades
                 if card.coach_upgrade_effect is not None
             ),
+            team_b_coach_upgrades=rival.coach_upgrades,
         )
         self._simulator = FootballMatchSimulator(match_state)
         self._challenge_prompt = False
@@ -723,6 +719,10 @@ class FootballGameController:
             awaited = simulator.state.awaited_action
             if awaited is FootballAwaitedAction.GREEN_DOG_DECISION:
                 simulator.resolve_green_dog(self._ai.choose_green_dog(simulator.state))
+                continue
+            bonus = self._ai.choose_bonus_card(simulator.state)
+            if bonus is not None:
+                simulator.resolve_bonus_card(bonus)  # a bought Draw/Discard card first
                 continue
             action = self._ai.choose_action(simulator.state)
             if awaited is FootballAwaitedAction.DEFENSIVE_SCHEME:

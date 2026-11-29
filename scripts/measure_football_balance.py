@@ -8,6 +8,13 @@ per game for the teams that carry it, against its intended tier.
 ``--transfers QB,O_LINE:very_rare`` gives Team A a Transfer at each listed
 position (Rare unless ``:very_rare``) at the tier's base stats: a Rare Transfer
 keeps the drafted type, a Very Rare one is the position's transfer-only type.
+
+``--season`` plays a whole schedule instead (docs/ai-shopping-proposal.md §6.1):
+a human proxy that drafts and shops like the Standard AI meets each week's
+rival in weeks 1-13, either today's built rival (``--rivals shopping``, the
+simulated shopping history) or the pre-shopping ``legacy`` rival (no shopping,
+difficulty extra deck cards, the old -0.5 / 0 / +0.5 offsets), with the same
+proxy and match seeds for both.
 """
 
 from __future__ import annotations
@@ -40,7 +47,19 @@ from src.engine.football import (
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+import random
+import time
+
+from src.engine.football_ai import FootballAI, FootballAIDifficulty, draft_roster, with_power_bonus
+from src.engine.football_ai_shop import FootballAIShopPolicy, build_rival, stable_seed
+from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
+from src.engine.football_coaches import coaches_for_assignment
+from src.engine.football_decks import starting_defensive_deck, starting_offensive_deck
+from src.engine.football_player_catalog import player_contribution_modifier
+from src.engine.football_playoffs import (
+    FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
+)
+from src.engine.football_shop import FootballShop
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
@@ -326,32 +345,59 @@ def measure_plays(samples: int, seed: int) -> None:
             )
 
 
-def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tuple[object, object]]:
-    ais = (
-        FootballAI(FootballTeamSide.TEAM_A, FootballAIDifficulty.STANDARD, seed + 1, "Team A"),
-        FootballAI(FootballTeamSide.TEAM_B, difficulty, seed + 2, "Team B"),
-    )
-    rosters = tuple(ai.generate_opponent_roster() for ai in ais)
-    rosters = (_with_transfers(rosters[0]), rosters[1])
-    decks = tuple(ai.generate_opponent_decks(1, roster) for ai, roster in zip(ais, rosters))
-    state = FootballMatchState(
-        team_a=rosters[0],
-        team_b=rosters[1],
-        random_seed=seed,
-        team_a_score=0,
-        team_b_score=0,
-        possession=FootballTeamSide.TEAM_A,
-        down=1,
-        yards_to_go=10.0,
-        offense_field_position=25.0,
-        game_clock_seconds=REGULATION_PERIOD_SECONDS,
-        period=1,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-        team_a_offense_deck=FootballDeckState(decks[0][0]),
-        team_a_defense_deck=FootballDeckState(decks[0][1]),
-        team_b_offense_deck=FootballDeckState(decks[1][0]),
-        team_b_defense_deck=FootballDeckState(decks[1][1]),
-    )
+def legacy_opponent_decks(
+    ai: FootballAI, game_number: int, roster: FootballRoster, *, bonus_cards: int = 0,
+) -> tuple[tuple[FootballCardCopy, ...], tuple[FootballCardCopy, ...]]:
+    """The pre-shopping rival decks (retired from matches by AI shopping): the
+    six basics plus difficulty extras (2/3/4, growing every 3 weeks) and
+    ``bonus_cards`` more per deck, chosen from the coach's strongest families."""
+    rng = random.Random(ai.seed ^ (game_number * 0x9E3779B1))
+    extra_count = min(
+        {FootballAIDifficulty.EASY: 2, FootballAIDifficulty.STANDARD: 3,
+         FootballAIDifficulty.HARD: 4}[ai.difficulty],
+        1 + (game_number - 1) // 3,
+    ) + bonus_cards
+    offense, defense = coaches_for_assignment(roster.coach_assignment)
+    offense_cards = list(starting_offensive_deck(f"ai:{game_number}"))
+    defense_cards = list(starting_defensive_deck(f"ai:{game_number}"))
+
+    def weighted_choice(definitions, *, is_offense: bool):
+        by_family: dict = {}
+        for definition in definitions:
+            by_family.setdefault(definition.family, []).append(definition)
+        scored = []
+        for family, family_cards in by_family.items():
+            players = tuple(roster.players[position] for position in family_cards[0].contributors)
+            coach = offense if is_offense else defense
+            strength = sum(
+                player.power * player_contribution_modifier(
+                    player, players,
+                    coach.position_modifiers[player.position] if coach is not None else 0.0,
+                )
+                for player in players
+            )
+            scored.append((strength, family))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        pool_size = (
+            len(scored) if ai.difficulty is FootballAIDifficulty.EASY
+            else min(5, len(scored)) if ai.difficulty is FootballAIDifficulty.STANDARD
+            else min(3, len(scored))
+        )
+        family = rng.choice(scored[:pool_size])[1]
+        return rng.choice(by_family[family])
+
+    for index in range(extra_count):
+        play = weighted_choice(tuple(OFFENSIVE_PLAY_CATALOG.values()), is_offense=True)
+        scheme = weighted_choice(tuple(DEFENSIVE_SCHEME_CATALOG.values()), is_offense=False)
+        offense_cards.append(FootballCardCopy(
+            f"ai:{game_number}:offense:purchased:{index + 1}", play.card_id))
+        defense_cards.append(FootballCardCopy(
+            f"ai:{game_number}:defense:purchased:{index + 1}", scheme.card_id))
+    return tuple(offense_cards), tuple(defense_cards)
+
+
+def _play_out(state: FootballMatchState, ais) -> FootballMatchState:
+    """Both teams AI-controlled, bonus cards included (never Challenge)."""
     simulator = FootballMatchSimulator(state)
     actions = 0
     while simulator.state.status is FootballMatchStatus.IN_PROGRESS:
@@ -363,6 +409,11 @@ def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tup
         if current.awaited_action is FootballAwaitedAction.GREEN_DOG_DECISION:
             defender = 1 if current.possession is FootballTeamSide.TEAM_A else 0
             simulator.resolve_green_dog(ais[defender].choose_green_dog(current))
+            actions += 1
+            continue
+        bonus = ais[actor].choose_bonus_card(current)
+        if bonus is not None:
+            simulator.resolve_bonus_card(bonus)
             actions += 1
             continue
         action = ais[actor].choose_action(current)
@@ -385,9 +436,178 @@ def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tup
         else:
             raise RuntimeError(f"Unexpected action state: {current.awaited_action!r}")
         actions += 1
-        if actions > 1000:
-            raise RuntimeError("A seeded game exceeded 1,000 actions.")
-    return simulator.state, (ais[0], ais[1])
+        if actions > 1500:
+            raise RuntimeError("A seeded game exceeded 1,500 actions.")
+    return simulator.state
+
+
+def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_upgrades=()):
+    return FootballMatchState(
+        team_a=team_a,
+        team_b=team_b,
+        random_seed=seed,
+        team_a_score=0,
+        team_b_score=0,
+        possession=FootballTeamSide.TEAM_A,
+        down=1,
+        yards_to_go=10.0,
+        offense_field_position=25.0,
+        game_clock_seconds=REGULATION_PERIOD_SECONDS,
+        period=1,
+        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+        team_a_offense_deck=FootballDeckState(a_decks[0]),
+        team_a_defense_deck=FootballDeckState(a_decks[1]),
+        team_b_offense_deck=FootballDeckState(b_decks[0]),
+        team_b_defense_deck=FootballDeckState(b_decks[1]),
+        team_a_coach_upgrades=a_upgrades,
+        team_b_coach_upgrades=b_upgrades,
+    )
+
+
+def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tuple[object, object]]:
+    """Two freshly drafted AI teams (current offsets) with week-1 legacy decks."""
+    ais = (
+        FootballAI(FootballTeamSide.TEAM_A, FootballAIDifficulty.STANDARD, seed + 1, "Team A"),
+        FootballAI(FootballTeamSide.TEAM_B, difficulty, seed + 2, "Team B"),
+    )
+    rosters = tuple(ai.generate_opponent_roster() for ai in ais)
+    rosters = (_with_transfers(rosters[0]), rosters[1])
+    decks = tuple(legacy_opponent_decks(ai, 1, roster) for ai, roster in zip(ais, rosters))
+    state = _new_match(rosters[0], rosters[1], seed, a_decks=decks[0], b_decks=decks[1])
+    return _play_out(state, ais), (ais[0], ais[1])
+
+
+# -- season mode (docs/ai-shopping-proposal.md §6.1) -------------------------------------
+
+LEGACY_POWER_OFFSETS = {
+    FootballAIDifficulty.EASY: -0.5, FootballAIDifficulty.STANDARD: 0.0,
+    FootballAIDifficulty.HARD: 0.5,
+}
+WEEK_BUCKETS = (("1-3", range(1, 4)), ("4-6", range(4, 7)), ("7-10", range(7, 11)),
+                ("11-13", range(11, 14)))
+
+
+def _proxy_weeks(seed: int):
+    """The human proxy after each of its 13 shops: (roster, decks, coach upgrades)."""
+    roster = draft_roster(random.Random(stable_seed(seed, "proxy", "draft")), "Proxy")
+    shop = FootballShop(roster, rng=random.Random(stable_seed(seed, "proxy", "shop")))
+    policy = FootballAIShopPolicy(
+        FootballAIDifficulty.STANDARD, random.Random(stable_seed(seed, "proxy", "policy"))
+    )
+    weeks = {}
+    for week in range(1, FINAL_GAME_NUMBER + 1):
+        if week > 1:
+            shop.complete_match()
+            shop.open_next_visit(week)
+        policy.shop_visit(shop)
+        weeks[week] = (
+            shop.match_roster(), (shop.offensive_deck, shop.defensive_deck),
+            tuple(card.coach_upgrade_effect for card in shop.state.owned_coach_upgrades),
+        )
+    return weeks
+
+
+def _season_rival(seed: int, week: int, difficulty: FootballAIDifficulty, rivals: str):
+    ai_seed = stable_seed(seed, "ai") & 0xFFFFFFFF
+    teams = draw_run_ai_teams(random.Random(ai_seed), "Proxy")
+    team_id = (
+        teams[week - 1] if week <= REGULAR_SEASON_GAMES
+        else random.Random(stable_seed(seed, "bracket", week)).choice(teams)
+    )
+    playoff = playoff_round_for_game(week)
+    if rivals == "shopping":
+        rival = build_rival(ai_seed, team_id, week, difficulty)
+        return rival.roster, (rival.offensive_deck, rival.defensive_deck), rival.coach_upgrades
+    ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, ai_seed)
+    roster = with_power_bonus(
+        draft_roster(ai._rng, ai_team(team_id).name),
+        LEGACY_POWER_OFFSETS[difficulty] + (PLAYOFF_POWER_STEP * playoff.value if playoff else 0.0),
+    )
+    decks = legacy_opponent_decks(ai, week, roster, bonus_cards=playoff.value if playoff else 0)
+    return roster, decks, ()
+
+
+def _season_run(args):
+    seed, difficulty, rivals = args
+    proxy = _proxy_weeks(seed)
+    rows = []
+    for week in range(1, FINAL_GAME_NUMBER + 1):
+        team_b, b_decks, b_upgrades = _season_rival(seed, week, difficulty, rivals)
+        team_a, a_decks, a_upgrades = proxy[week]
+        match_seed = stable_seed(seed, "match", week) & 0xFFFFFFFF
+        ais = (
+            FootballAI(FootballTeamSide.TEAM_A, FootballAIDifficulty.STANDARD, match_seed + 1),
+            FootballAI(FootballTeamSide.TEAM_B, difficulty, match_seed + 2),
+        )
+        state = _play_out(_new_match(
+            team_a, team_b, match_seed, a_decks=a_decks, b_decks=b_decks,
+            a_upgrades=a_upgrades, b_upgrades=b_upgrades,
+        ), ais)
+        result = state.final_result
+        snaps = {side: [event.play_result.yards_gained for event in state.match_events
+                        if event.play_result is not None
+                        and isinstance(event.action, OffensivePlayAction)
+                        and event.possession is side] for side in FootballTeamSide}
+        rows.append(dict(
+            week=week, win=result.winner is FootballTeamSide.TEAM_A,
+            points=(result.team_a_score, result.team_b_score),
+            yards=tuple(sum(v) / max(1, len(v)) for v in snaps.values()),
+            snaps=sum(len(v) for v in snaps.values()),
+            transfers=sum(player.transfer is not None for player in team_b.players.values()),
+            coach=len(b_upgrades),
+        ))
+    return difficulty, rows
+
+
+def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
+    from multiprocessing import Pool
+
+    print(f"\nSEASON SAMPLES: Standard-shopping proxy vs {rivals} rivals, "
+          f"{runs} runs x 13 weeks per difficulty")
+    jobs = [(seed + run, difficulty, rivals) for difficulty in FootballAIDifficulty
+            for run in range(runs)]
+    if workers > 1:
+        with Pool(workers) as pool:
+            results = pool.map(_season_run, jobs, chunksize=2)
+    else:
+        results = [_season_run(job) for job in jobs]
+    by_difficulty: dict = {}
+    for difficulty, rows in results:
+        by_difficulty.setdefault(difficulty, []).extend(rows)
+    print("rival | games | win rate | " + " | ".join(f"weeks {n}" for n, _ in WEEK_BUCKETS)
+          + " | points proxy; rival | yards/snap proxy; rival | snaps/game")
+    for difficulty in FootballAIDifficulty:
+        rows = by_difficulty[difficulty]
+        n = len(rows)
+
+        def rate(subset):
+            return sum(row["win"] for row in subset) / max(1, len(subset))
+
+        print(f"{difficulty.value} | {n} | {rate(rows):.3f} | " + " | ".join(
+            f"{rate([r for r in rows if r['week'] in weeks]):.3f}" for _, weeks in WEEK_BUCKETS)
+            + f" | {sum(r['points'][0] for r in rows) / n:.1f}; {sum(r['points'][1] for r in rows) / n:.1f}"
+            + f" | {sum(r['yards'][0] for r in rows) / n:.2f}; {sum(r['yards'][1] for r in rows) / n:.2f}"
+            + f" | {sum(r['snaps'] for r in rows) / n:.1f}")
+    print("\nrival Transfers (share with 1+ / mean) and coach upgrades (mean), by week")
+    print("rival | " + " | ".join(f"W{week}" for week in range(1, FINAL_GAME_NUMBER + 1)))
+    for difficulty in FootballAIDifficulty:
+        cells = []
+        for week in range(1, FINAL_GAME_NUMBER + 1):
+            rows = [r for r in by_difficulty[difficulty] if r["week"] == week]
+            cells.append(f"{sum(r['transfers'] > 0 for r in rows) / len(rows):.0%}/"
+                         f"{sum(r['transfers'] for r in rows) / len(rows):.1f}/"
+                         f"{sum(r['coach'] for r in rows) / len(rows):.1f}")
+        print(f"{difficulty.value} | " + " | ".join(cells))
+    if rivals == "shopping":
+        print("\nweek-13 rival build time (ms, 20 builds): median | worst")
+        for difficulty in FootballAIDifficulty:
+            times = []
+            for index in range(20):
+                start = time.perf_counter()
+                build_rival(seed + index, "herons", FINAL_GAME_NUMBER, difficulty)
+                times.append(1000 * (time.perf_counter() - start))
+            times.sort()
+            print(f"{difficulty.value} | {times[10]:.0f} | {times[-1]:.0f}")
 
 
 _K = FootballPlayerPerkKind
@@ -516,6 +736,11 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=20261114)
     parser.add_argument("--perks", choices=("on", "off"), default="on")
     parser.add_argument("--skip-plays", action="store_true", help="Only run the full-game samples.")
+    parser.add_argument("--season", action="store_true",
+                        help="Play whole seasons with the Standard-shopping human proxy.")
+    parser.add_argument("--rivals", choices=("shopping", "legacy"), default="shopping")
+    parser.add_argument("--runs", type=int, default=100, help="Season runs per difficulty.")
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument(
         "--transfers", default="",
         help="Team A Transfers, e.g. QB,O_LINE:very_rare (Rare unless :very_rare).",
@@ -533,6 +758,9 @@ def main() -> None:
         parser.error("--samples and --games must be positive.")
     if args.perks == "off":
         disable_player_perks()
+    if args.season:
+        measure_season(args.runs, args.seed, args.rivals, args.workers)
+        return
     if not args.skip_plays:
         measure_plays(args.samples, args.seed)
     measure_games(args.games, args.seed, perks=args.perks == "on")
