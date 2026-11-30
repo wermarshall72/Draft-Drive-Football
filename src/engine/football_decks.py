@@ -553,22 +553,22 @@ BONUS_CARD_CATALOG = MappingProxyType(
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OPPONENT_DISCARD,
                 "Opponent Discard",
-                "Randomly discard one card from the opposing hand. Costs 10 seconds.",
+                "The opponent discards a random defense call. Their hand stays one short until halftime. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
                 "Offensive Draw & Discard",
-                "Draw one extra offensive card and randomly discard one opposing hand card. Costs 10 seconds.",
+                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
                 "Defensive Draw & Discard",
-                "Draw one extra defensive scheme and randomly discard one opposing hand card. Costs 10 seconds.",
+                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.CHALLENGE,
                 "Challenge",
-                "Restore the last human offensive play's football state without refunding clock.",
+                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. The clock is not refunded.",
             ),
         )
     }

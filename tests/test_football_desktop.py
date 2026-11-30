@@ -1057,7 +1057,7 @@ def test_playoff_bracket_leads_each_round_to_its_shop_and_the_title_returns_to_m
     assert controller.state.phase is FootballRunPhase.CHAMPION
     desktop.router.draw(_surface())
     labels = [button.label for button in desktop.run_screen.buttons]
-    assert labels == ["RETURN TO MAIN MENU", "VIEW BRACKET"]
+    assert labels == ["CONTINUE", "VIEW BRACKET"]
     assert not desktop.run_screen.resumable
     _activate(desktop, "VIEW BRACKET")
     desktop.router.draw(_surface())
@@ -1065,6 +1065,17 @@ def test_playoff_bracket_leads_each_round_to_its_shop_and_the_title_returns_to_m
     # Esc on an ended run's bracket goes back to its result.
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
     assert not desktop.run_screen.bracket_open
+    # CONTINUE opens the celebration; its buttons end the run or show the bracket.
+    _activate(desktop, "CONTINUE", keyboard=True)
+    assert desktop.run_screen.celebration_open
+    desktop.router.draw(_surface())
+    assert [button.label for button in desktop.run_screen.buttons] == [
+        "RETURN TO MAIN MENU", "VIEW BRACKET",
+    ]
+    _activate(desktop, "VIEW BRACKET")
+    assert desktop.run_screen.bracket_open
+    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
+    assert not desktop.run_screen.bracket_open and desktop.run_screen.celebration_open
     _activate(desktop, "RETURN TO MAIN MENU")
     assert desktop.router.current is not desktop.run_screen
     assert desktop.football_controller is None

@@ -1661,8 +1661,9 @@ def test_two_point_attempt_uses_basic_run_when_the_hand_is_empty() -> None:
 
     assert event.points_scored == 2
     assert "two-point rb run successful" in event.description.lower()
-    # The try ends the scoring drive, so the empty hand refills from the discard.
-    assert result.team_a_offense_deck == FootballDeckState((basic_run,), hand=(basic_run,))
+    # The try ends the scoring drive; a short hand is trimmed only, never topped
+    # up, so the empty hand stays empty (the next snap's fallback draws a card).
+    assert result.team_a_offense_deck == FootballDeckState((basic_run,), discard_pile=(basic_run,))
 
 
 def test_two_point_turnover_without_a_return_scores_no_points() -> None:

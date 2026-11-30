@@ -37,6 +37,57 @@ Work through these in order; update the list as steps finish or change.
      Confirm or rule it out with the playtest log first. The sim proxy in weeks
      1-3 scores on about 44% / 44% / 39% of drives against Easy / Standard /
      Hard, with about 40% of snaps gaining 6-14 yards.
+   - Strategy proposal, waiting for approval:
+     [docs/strategy-proposal.md](docs/strategy-proposal.md). The first full
+     playtest (Standard, CHAMPION 8-1, 59 active minutes, 1.9 s per play call,
+     62% vs 21% scoring drives) felt like "click the biggest number". It
+     proposes six linked ideas (the rival learns your habits and re-sets its
+     call each first down, a one-line explanation per play, bigger stop
+     swings, setup plays, a trait per card, per-player fatigue) plus
+     10-minute halves, with seeded measurements, a build order, and 15 open
+     questions. Throwaway prototype: `scripts/prototype_strategy.py`.
+   - Bonus cards after the trim-only hand rule (2026-11-29; a drive's end
+     trims hands to 3 / 2 but never tops them up, so a discarded defense call
+     stays gone until halftime). Seeded AI-vs-AI games: a Standard-shopping
+     proxy vs shopping Standard rivals in weeks 3/7/11/13 (600 games); each
+     card added twice to a week-4 deck vs the same deck without it (500 paired
+     games per card); and every played card replayed from the same moment
+     with the card doing nothing and the random streams kept in step (750
+     plays per card). Findings, for tuning:
+     - Fixed: the AI chained Draw cards. With two Draw cards and most plays
+       already in hand, each drew the other back, 10 s per play, until the
+       clock ran out (up to 220 bonus plays in one game, 30 a game on
+       average). The AI now plays at most one bonus card per snap, none when
+       trailing late, and a discard first while the opponent holds a call. A
+       human can still chain two Draw cards the same way; consider a cap.
+     - Clock: 16-23 bonus plays a game between both teams (8-12 each), 160-230
+       s, 9-13% of the 1,800-second game (the first playtest: about 16 a game
+       for the human alone, about 160 s).
+     - Hand sizes: offense averages 3.5 cards at each snap; defense 2.1-2.6 at
+       each call. Before the rule no call was made from 1 or 0 cards; now,
+       with rivals valuing discards (`OPPONENT_DISCARD_VALUE` 0.2 -> 1.5 yards),
+       9-15% of calls come from one card and 10-14% from an empty hand (the
+       basic Inside Run stop, which then draws one card); 67-83% of games
+       have a one-card call and 52-61% an empty-hand call.
+     - Drive outcomes changed by one card (current drive / score by halftime):
+       Offensive Draw 35% / 75%, Defensive Draw 4% / 39% (it helps the next
+       defensive drive), Opponent Discard 27% / 66%, Offensive Draw & Discard
+       43% / 82%, Defensive Draw & Discard 26% / 70%. These mostly reshuffle
+       luck: the average swing in the score by halftime is +0.0, -0.2, +0.3,
+       +0.2, +0.5 points (each about +-0.5), and the old refill rule measured
+       the same within noise.
+     - Two copies in a deck vs none, final margin: Offensive Draw -0.7,
+       Defensive Draw -0.2, Opponent Discard +0.6, Offensive Draw & Discard
+       -1.4, Defensive Draw & Discard +0.6 points (each +-1.3). None is clearly
+       too strong. Offensive Draw and Offensive Draw & Discard are slightly
+       negative for the AI (10 s of clock, a card slot, and blind estimates
+       that gain little from one more choice); whether they feel useless to
+       a human is a playtest question.
+     - Watch: empty-hand calls are now common in AI-vs-AI games; if forced
+       basic calls feel bad in playtests, cap discards per drive or let the
+       fallback pick any basic call. Bracket (C4) also now lasts until
+       halftime instead of the drive (its text says so; the perk spec in
+       docs/player-perks-proposal.md still says "until its drive ends").
 8. [ ] Audio: the looping song and sound effects, once the files exist.
 9. [ ] Visual polish: card art, halftime moment, temporary vs permanent
    upgrade look, result-screen bar colors, coach pairs sharing a coach.

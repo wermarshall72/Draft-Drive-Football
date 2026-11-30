@@ -93,6 +93,9 @@ SAFETY_POINTS = 2
 INCOMPLETE_PASS_CLOCK_SECONDS = 5
 PUNT_CLOCK_SECONDS = 10
 FIELD_GOAL_CLOCK_SECONDS = 5
+# Appended to a discard bonus card's event description when the opponent's
+# defensive hand was already empty (the strip then says so).
+NOTHING_TO_DISCARD = "Nothing to discard."
 KICKOFF_CLOCK_SECONDS = 10
 KICKOFF_GROSS_YARDS = 65.0
 PUNT_GROSS_MEAN_YARDS = 43.0
@@ -1786,7 +1789,9 @@ class FootballMatchSimulator:
         return True
 
     def _normalize_hand(self, side: FootballTeamSide, *, offensive: bool) -> None:
-        """Trim a hand to its deal size at random (deck RNG), or refill it by drawing."""
+        """Trim a hand above its deal size at random (deck RNG). A short hand is
+        never topped up: a discarded card stays gone until the halftime or
+        overtime redeal (played cards still replace themselves)."""
         size = 3 if offensive else 2
         deck = self._deck_for(side, offensive=offensive)
         if len(deck.hand) > size:
@@ -1797,10 +1802,6 @@ class FootballMatchSimulator:
                 hand=tuple(card for card in deck.hand if card not in extras),
                 discard_pile=deck.discard_pile + tuple(extras),
             ))
-            return
-        for _ in range(size - len(deck.hand)):
-            if not self._draw_one_into_hand(side, offensive=offensive):
-                break
 
     def _end_drive(
         self,
@@ -1810,7 +1811,7 @@ class FootballMatchSimulator:
         touchdown_scored: bool,
         redeal: bool,
     ) -> list[FootballPerkActivation]:
-        """End-of-drive card work: Hold the Front, then both hands back to 3 and 2.
+        """End-of-drive card work: Hold the Front, then both hands trimmed to 3 and 2.
 
         Halftime and overtime redeal every hand instead, so they skip it.
         """
@@ -1995,6 +1996,7 @@ class FootballMatchSimulator:
             )
 
         before = self.state
+        discard_note = ""
         clock_cost = 0 if action is FootballBonusCardAction.CHALLENGE else 10
         self._cycle_played_card(
             side,
@@ -2036,6 +2038,8 @@ class FootballMatchSimulator:
             FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
         ):
             opponent_deck = self._deck_for(other, offensive=False)
+            if not opponent_deck.hand:
+                discard_note = f" {NOTHING_TO_DISCARD}"
             if opponent_deck.hand:
                 discarded = self.rng.choice(opponent_deck.hand)
                 self._set_deck(
@@ -2102,7 +2106,7 @@ class FootballMatchSimulator:
             ):
                 self._challenge_snapshot = None
                 self._challenge_play_copy_id = None
-            description = definition.description
+            description = definition.description + discard_note
         self.state = _record_event(
             updated,
             action=action,
@@ -3297,6 +3301,7 @@ class FootballMatchSimulator:
     ) -> FootballMatchState:
         previous_period = self.state.period
         state = self.state
+        before_kick = self.state
         points = 0
         scoring_team: FootballTeamSide | None = None
         distance: float | None = None
@@ -3470,6 +3475,29 @@ class FootballMatchSimulator:
         ):
             self.state = self._resolve_kickoff(self.state, scoring_team)
         self._reset_for_period_boundary(previous_period, kicking_team)
-        self._challenge_snapshot = None
+        # The human may Challenge their own failed kick: a missed or blocked
+        # field goal, or a blocked punt (a blocked kick returned for a touchdown
+        # too). Made field goals and normal punts stay final. No card was
+        # played, so nothing is excluded from Challenge's replacement draw.
+        challengeable = (
+            kicking_team is FootballTeamSide.TEAM_A
+            and (
+                blocked
+                or (decision is FootballFourthDownAction.FIELD_GOAL and scoring_team is not kicking_team)
+            )
+            and self.state.status is FootballMatchStatus.IN_PROGRESS
+            and self.state.period == previous_period
+        )
+        self._challenge_snapshot = before_kick if challengeable else None
         self._challenge_play_copy_id = None
         return self.state
+
+    @property
+    def kick_challenge_pending(self) -> bool:
+        """True right after a human kick that a Challenge card in hand could overturn."""
+        events = self.state.match_events
+        return (
+            bool(events)
+            and events[-1].action in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL)
+            and self.available_challenge_copy_id is not None
+        )

@@ -282,8 +282,14 @@ def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:
         "Draw one extra defensive scheme. Costs 10 seconds."
     )
     assert text[FootballBonusCardAction.OPPONENT_DISCARD] == (
-        "Randomly discard one card from the opposing hand. Costs 10 seconds."
+        "The opponent discards a random defense call. Their hand stays one short "
+        "until halftime. Costs 10 seconds."
     )
+    for action in (FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+                   FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD):
+        assert "until halftime" in text[action]
+    assert "field goal" in text[FootballBonusCardAction.CHALLENGE]
+    assert "blocked punt" in text[FootballBonusCardAction.CHALLENGE]
     assert "extra offensive card" in text[FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD]
     assert "extra defensive scheme" in text[FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD]
     assert len(set(text.values())) == len(text)

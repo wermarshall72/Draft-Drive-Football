@@ -641,7 +641,11 @@ class FootballGameController:
         if not isinstance(action, FootballFourthDownAction):
             raise ValueError("Action must be a FootballFourthDownAction.")
         self._require_decision(FootballHumanDecision.FOURTH_DOWN)
-        self._require_simulator().resolve_fourth_down(action)
+        simulator = self._require_simulator()
+        simulator.resolve_fourth_down(action)
+        if action is not FootballFourthDownAction.GO_FOR_IT and simulator.kick_challenge_pending:
+            self._challenge_prompt = True  # a missed or blocked kick may be challenged
+            return self.state
         self._advance_match()
         return self.state
 
@@ -652,7 +656,11 @@ class FootballGameController:
         if action not in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL):
             raise ValueError("An early kick must be a punt or a field goal.")
         self._require_decision(FootballHumanDecision.OFFENSIVE_PLAY)
-        self._require_simulator().resolve_early_kick(action)
+        simulator = self._require_simulator()
+        simulator.resolve_early_kick(action)
+        if simulator.kick_challenge_pending:
+            self._challenge_prompt = True  # a missed or blocked kick may be challenged
+            return self.state
         self._advance_match()
         return self.state
 

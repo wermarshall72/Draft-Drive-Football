@@ -17,6 +17,7 @@ from src.engine.football_playoffs import game_label
 from src.engine.football_shop import FootballShopSection
 from src import playtest_recorder as playtest
 from src.ui.coach_fonts import staff_font
+from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
 from src.ui.football_review_view import FootballReviewView
@@ -120,11 +121,16 @@ class FootballRunScreen(Screen):
         self._result_view = FootballResultView(
             self._open_next_shop, self._quit_run, self._open_pause,
             open_bracket=self._open_bracket,
+            open_celebration=self._open_celebration,
         )
         self._bracket_view = FootballPlayoffBracketView()
+        self._champion_view = FootballChampionView(self._quit_run, self._open_bracket, clock=clock)
         # The playoff bracket is a UI step between a result and the next playoff
         # shop (or, once the run has ended, a look back from the final result).
         self.bracket_open = False
+        # The national-championship celebration, reached from the title result
+        # (presentation only; the run has ended and leaving it discards the run).
+        self.celebration_open = False
 
     def begin(self, controller: FootballGameController) -> None:
         self.controller = controller
@@ -141,6 +147,7 @@ class FootballRunScreen(Screen):
         self.shop_review = ShopReviewInteraction()
         self._shop_view_instance = None
         self.bracket_open = False
+        self.celebration_open = False
 
     def restore(self, controller: FootballGameController) -> None:
         """Start the UI on a run loaded from disk, settled on its saved decision."""
@@ -281,7 +288,9 @@ class FootballRunScreen(Screen):
             if self._current_state().phase not in ENDED_PHASES:
                 self._open_pause()
             elif self.bracket_open:
-                self._close_bracket()
+                self._close_bracket()  # back to the result, or to the celebration
+            elif self.celebration_open:
+                self._quit_run()  # leaving the celebration goes to the menu
             return
         previous_focus = self.focus_index
         super().handle_event(event)
@@ -585,6 +594,11 @@ class FootballRunScreen(Screen):
             self._set_buttons(buttons)
             self._draw_buttons(surface)
             return
+        if self.celebration_open and state.phase is FootballRunPhase.CHAMPION:
+            buttons = self._champion_view.draw(surface, state, self.theme)
+            self._set_buttons(buttons)
+            self._draw_buttons(surface)
+            return
         buttons = self._result_view.draw(surface, state, self.theme, error=self.last_error)
         self._set_buttons(buttons)
         self._draw_buttons(surface)
@@ -811,6 +825,13 @@ class FootballRunScreen(Screen):
         if self._current_state().playoffs is None:
             return
         self.bracket_open = True
+        self._reset_controls()
+
+    def _open_celebration(self) -> None:
+        if self._current_state().phase is not FootballRunPhase.CHAMPION:
+            return
+        self.celebration_open = True
+        self._champion_view.reset()
         self._reset_controls()
 
     def _close_bracket(self) -> None:

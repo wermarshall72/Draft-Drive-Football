@@ -983,14 +983,14 @@ def test_drive_end_trims_oversized_hands_at_random_into_the_discard() -> None:
     assert snap(again, "deep_pass", randoms=(0.46,)).team_a_offense_deck == offense  # seeded
 
 
-def test_drive_end_refills_short_hands_and_draws_nothing_when_nothing_is_left() -> None:
+def test_drive_end_never_tops_up_a_short_hand() -> None:
     from tests.perk_helpers import deck
 
-    tiny = deck("a:o", ("rb_run", "deep_pass"), 1)
+    tiny = deck("a:o", ("rb_run", "deep_pass", "screen_pass"), 1)
     sim = simulator(scheme="rb_run", a_decks={"offense": tiny, "defense": deck("a:d", ("rb_run",), 1)})
     state = snap(sim, "rb_run", randoms=(0.0,))  # fumble
-    # One card was played and replaced; the refill takes the only other card left.
-    assert len(state.team_a_offense_deck.hand) == 2 and not state.team_a_offense_deck.draw_pile
+    # The played card replaced itself; the short hand is trimmed only, never refilled.
+    assert len(state.team_a_offense_deck.hand) == 1 and len(state.team_a_offense_deck.draw_pile) == 1
 
 
 def test_conversion_ends_the_scoring_drive_and_normalizes_both_hands() -> None:

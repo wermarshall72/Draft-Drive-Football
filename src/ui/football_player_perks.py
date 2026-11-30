@@ -286,8 +286,8 @@ _WORDING = {
     K.BRACKET: (
         lambda v: "Screen incompletion: rival discards a play (1/game)",
         lambda v: "When a rival Screen Pass falls incomplete while your cornerbacks contribute, "
-                  "the rival discards a random offensive card with no replacement until its "
-                  "drive ends. Once per game.",
+                  "the rival discards a random offensive card with no replacement; its hand "
+                  "stays one short until halftime. Once per game.",
     ),
     K.DEEP_LOCK: (
         lambda v: f"Your Deep schemes: rival catches gain at most {_n(v['cap'])}",

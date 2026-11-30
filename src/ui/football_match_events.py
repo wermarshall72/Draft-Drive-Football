@@ -31,7 +31,7 @@ from src.engine.football import (
     OffensivePlayAction,
 )
 from src.engine.football_perk_context import scheme_keyed_defense
-from src.engine.football_simulator import SCHEME_KEYED_COACH_EFFECT_PREFIXES
+from src.engine.football_simulator import NOTHING_TO_DISCARD, SCHEME_KEYED_COACH_EFFECT_PREFIXES
 from src.ui.football_player_perks import activation_callout, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -351,6 +351,11 @@ def outcome(
 ) -> Outcome:
     """Outcome-strip headline, detail, and perk callouts for one recorded event."""
     base = _base_outcome(event, previous, team_a, team_b)
+    ended = _clock_end_label(event, previous)
+    if ended is not None:
+        # The half (or regulation) ran out on this snap: say so, so a turnover
+        # followed by the second-half kickoff reads as halftime, not a wrong spot.
+        base = replace(base, detail=f"{base.detail} · {ended}" if base.detail else ended)
     callouts = perk_callouts(event)
     return replace(base, callouts=callouts) if callouts else base
 
@@ -450,10 +455,23 @@ def _base_outcome(
                 PlayLineKind.OTHER,
                 OutcomeEmphasis.TURNOVER,
             )
+        player = team_name(event.possession, team_a, team_b).upper()
+        if action in DISCARD_ACTIONS:
+            # Only that a defense call was discarded, never which one.
+            victim = team_name(opponent(event.possession), team_a, team_b).upper()
+            drew = {
+                FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: "+1 PLAY · ",
+                FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · ",
+            }.get(action, "")
+            if NOTHING_TO_DISCARD in (event.description or ""):
+                return Outcome(bonus.name.upper(), f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · 10s",
+                               PlayLineKind.OTHER)
+            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · 10s",
+                           PlayLineKind.OTHER)
         return Outcome(
             bonus.name.upper(),
             # The team that played it: the human, or a rival that bought it.
-            f"{team_name(event.possession, team_a, team_b).upper()} · {bonus_effect(action)} · 10s",
+            f"{player} · {bonus_effect(action)} · 10s",
             PlayLineKind.OTHER,
         )
     kicking = previous.possession if previous is not None else event.possession
@@ -629,13 +647,20 @@ def _conversion_outcome(
     return Outcome("2-PT FAILED", f"{detail} · {format_yards(event.gross_yards or 0.0)}", kind)
 
 
+DISCARD_ACTIONS = frozenset((
+    FootballBonusCardAction.OPPONENT_DISCARD,
+    FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
+))
+
+
 def bonus_effect(action: FootballBonusCardAction) -> str:
     return {
         FootballBonusCardAction.OFFENSIVE_DRAW: "+1 EXTRA PLAY",
         FootballBonusCardAction.DEFENSIVE_DRAW: "+1 EXTRA SCHEME",
-        FootballBonusCardAction.OPPONENT_DISCARD: "OPP DISCARDS 1",
-        FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: "+1 PLAY · OPP DISCARDS",
-        FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · OPP DISCARDS",
+        FootballBonusCardAction.OPPONENT_DISCARD: "RIVAL -1 CALL TILL HALF",
+        FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: "+1 PLAY · RIVAL -1 CALL TILL HALF",
+        FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · RIVAL -1 CALL TILL HALF",
         FootballBonusCardAction.CHALLENGE: "UNDO YOUR LAST PLAY",
     }[action]
 
@@ -831,10 +856,16 @@ def rival_drive_start(events: tuple[FootballMatchEvent, ...], index: int) -> int
     return start
 
 
-def _clock_headline(event: FootballMatchEvent, previous: FootballMatchEvent) -> str | None:
+def period_end_label(
+    event: FootballMatchEvent, previous: FootballMatchEvent | None
+) -> str | None:
+    """'HALFTIME', 'END OF REGULATION', 'END OF OVERTIME', or 'END OF GAME' when
+    ``event`` (recorded after the period advanced) ends a period or the match."""
     if event.status is FootballMatchStatus.COMPLETED:
+        if previous is not None and previous.status is FootballMatchStatus.COMPLETED:
+            return None
         return "END OF GAME"
-    if event.period == previous.period:
+    if previous is None or event.period == previous.period:
         return None
     if event.period == 2:
         return "HALFTIME"
@@ -871,6 +902,14 @@ def rival_drive_end(
 
         def ends(hold: int, headline: str, detail: str, button: str) -> RivalDriveEnd:
             hold = min(hold, total)
+            # A drive ending on the snap (or conversion) that also ends a period:
+            # keep the outcome, name the period end, and say what happens next
+            # (the second-half kickoff, or overtime's untimed start).
+            last = _last_drive_event(events, index, hold)
+            ended = _clock_end_label(events[last], previous)
+            if ended is not None and ended != headline:
+                detail = f"{detail} · {ended}" if detail else ended
+                button = KICKOFF_BUTTON if events[last].period == 2 else CONTINUE_BUTTON
             if hold >= total or events[-1].status is FootballMatchStatus.COMPLETED:
                 button = CONTINUE_BUTTON
             return RivalDriveEnd(
@@ -914,10 +953,32 @@ def rival_drive_end(
                 return ends(kickoff_after(index + 1), f"{rival} FIELD GOAL", "", KICKOFF_BUTTON)
             return ends(index, f"{rival} MISSED FIELD GOAL",
                         "BLOCKED" if event.blocked else "", TAKE_BALL_BUTTON)
-        clock = _clock_headline(event, previous)
+        clock = period_end_label(event, previous)
         if clock is not None:
-            return ends(index + 1, clock, "", CONTINUE_BUTTON)
+            button = KICKOFF_BUTTON if clock == "HALFTIME" else CONTINUE_BUTTON
+            return ends(index + 1, clock, "", button)
     return None
+
+
+def _clock_end_label(
+    event: FootballMatchEvent, previous: FootballMatchEvent | None
+) -> str | None:
+    """``period_end_label`` for a period the clock ended (not an overtime walk-off score)."""
+    if event.status is FootballMatchStatus.COMPLETED and event.game_clock_seconds > 0:
+        return None
+    return period_end_label(event, previous)
+
+
+def _last_drive_event(events: tuple[FootballMatchEvent, ...], index: int, hold: int) -> int:
+    """The snap at ``index``, or its touchdown conversion when that follows it."""
+    following = index + 1
+    if (
+        following < len(events)
+        and following < max(hold, index + 2)
+        and isinstance(events[following].action, FootballConversionAction)
+    ):
+        return following
+    return index
 
 
 def rival_replay(events: tuple[FootballMatchEvent, ...], origin: int, target: int) -> bool:

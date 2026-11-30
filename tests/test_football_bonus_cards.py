@@ -12,6 +12,7 @@ from src.engine.football import (
     FootballCoach,
     FootballConversionAction,
     FootballDeckState,
+    FootballFourthDownAction,
     FootballMatchState,
     FootballPlayer,
     FootballPosition,
@@ -919,3 +920,128 @@ def test_draw_cards_replay_deterministically_for_a_seed() -> None:
         simulator.resolve_bonus_card(bonus.copy_id)
         results.append(simulator.resolve_offensive_play(plays[0].copy_id))
     assert results[0] == results[1]
+
+
+# -- end-of-drive hands: trimmed, never topped up -------------------------------------------
+
+
+def _discard_drive(action=FootballBonusCardAction.OPPONENT_DISCARD):
+    """Team A plays a discard card on offense; the rival's defense hand drops to one."""
+    bonus, play, reserve = _owned_bonus_and_plays(action)
+    extra = FootballCardCopy("human:play:deep", OffensivePlayAction.DEEP_PASS.value)
+    offense = _deck((bonus, play, reserve, extra), (bonus, play, reserve), (extra,))
+    opponent_cards = starting_defensive_deck("ai")
+    opponent = _deck(opponent_cards, opponent_cards[:2], opponent_cards[2:])
+    own_defense_cards = starting_defensive_deck("human")
+    own_defense = _deck(own_defense_cards, own_defense_cards[:2], own_defense_cards[2:])
+    state = replace(
+        _match_state(offense, defense=own_defense, opponent_defense=opponent),
+        team_b_offense_deck=_deck(
+            tuple(FootballCardCopy(f"ai:o:{a.value}", a.value) for a in OffensivePlayAction)[:6],
+            tuple(FootballCardCopy(f"ai:o:{a.value}", a.value) for a in OffensivePlayAction)[:3],
+            tuple(FootballCardCopy(f"ai:o:{a.value}", a.value) for a in OffensivePlayAction)[3:6],
+        ),
+    )
+    simulator = FootballMatchSimulator(state)
+    simulator.resolve_bonus_card(bonus.copy_id)
+    assert len(simulator.state.team_b_defense_deck.hand) == 1
+    return simulator, play
+
+
+def _end_drive_with_turnover(simulator, play) -> None:
+    simulator.rng = _TurnoverRng(4)
+    simulator.resolve_offensive_play(play.copy_id)
+    assert simulator.state.possession is FootballTeamSide.TEAM_B
+
+
+def test_drive_end_trims_but_never_tops_up_the_discarded_hand() -> None:
+    simulator, play = _discard_drive()
+    _end_drive_with_turnover(simulator, play)
+    # Team A's drive ended: its offense hand is back to three by trimming, and the
+    # rival's defense hand stays one short instead of refilling to two.
+    assert len(simulator.state.team_a_offense_deck.hand) == 3
+    assert len(simulator.state.team_b_defense_deck.hand) == 1
+
+
+@pytest.mark.parametrize("action", (
+    FootballBonusCardAction.OPPONENT_DISCARD,
+    FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
+))
+def test_a_discarded_defense_call_stays_gone_for_the_rivals_next_defensive_drive(action) -> None:
+    simulator, play = _discard_drive(action)
+    _end_drive_with_turnover(simulator, play)
+    # The rival's own drive: Team A sets a defense; the rival punts it away.
+    simulator.rng = _NoTurnoverRng(5)
+    simulator.select_defensive_scheme(None if not simulator.state.team_a_defense_deck.hand
+                                      else simulator.state.team_a_defense_deck.hand[0].copy_id)
+    simulator.state = replace(simulator.state, down=4,
+                              awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION)
+    simulator.resolve_fourth_down(FootballFourthDownAction.PUNT)
+    assert simulator.state.possession is FootballTeamSide.TEAM_A
+    assert simulator.state.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
+    # The rival picks its next call from one card; playing it replaces it, so one remains.
+    hand = simulator.state.team_b_defense_deck.hand
+    assert len(hand) == 1
+    simulator.select_defensive_scheme(hand[0].copy_id)
+    assert len(simulator.state.team_b_defense_deck.hand) == 1
+
+
+def test_an_emptied_defense_hand_uses_the_basic_run_fit_and_draws_one() -> None:
+    from src.engine.football import DefensiveSchemeAction
+
+    simulator, play = _discard_drive()
+    deck = simulator.state.team_b_defense_deck
+    simulator.state = replace(simulator.state, team_b_defense_deck=replace(
+        deck, hand=(), discard_pile=deck.discard_pile + deck.hand))
+    _end_drive_with_turnover(simulator, play)
+    simulator.state = replace(
+        simulator.state, possession=FootballTeamSide.TEAM_A,
+        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+        current_drive_defensive_scheme=None,
+    )
+    assert simulator.state.team_b_defense_deck.hand == ()
+    state = simulator.select_defensive_scheme(None)  # the empty-hand fallback
+    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.RB_RUN
+    assert state.match_events[-1].card_copy_id is None
+    # No card was played, but the fallback still draws one into the empty hand.
+    assert len(state.team_b_defense_deck.hand) == 1
+
+
+def test_halftime_redeal_restores_full_hands_after_a_discard() -> None:
+    simulator, play = _discard_drive()
+    simulator.state = replace(simulator.state, game_clock_seconds=5)
+    simulator.rng = _NoTurnoverRng(6)
+    simulator.resolve_offensive_play(play.copy_id)  # the clock runs out: halftime
+    state = simulator.state
+    assert state.period == 2
+    for side in ("team_a", "team_b"):
+        assert len(getattr(state, f"{side}_offense_deck").hand) == 3
+        assert len(getattr(state, f"{side}_defense_deck").hand) == 2
+
+
+def test_a_short_hand_survives_save_and_load_mid_drive() -> None:
+    import json
+
+    simulator, play = _discard_drive()
+    data = json.loads(json.dumps(simulator.to_save_data()))
+    restored = FootballMatchSimulator.from_save_data(data)
+    assert restored.state.team_b_defense_deck == simulator.state.team_b_defense_deck
+    assert len(restored.state.team_b_defense_deck.hand) == 1
+    for sim in (simulator, restored):
+        sim.rng = _TurnoverRng(4)
+        sim.resolve_offensive_play(play.copy_id)
+    assert restored.to_save_data() == simulator.to_save_data()
+    assert len(restored.state.team_b_defense_deck.hand) == 1
+
+
+def test_the_strip_says_a_defense_call_was_discarded_but_never_which() -> None:
+    from src.ui.football_match_events import outcome
+
+    simulator, _ = _discard_drive()
+    events = simulator.state.match_events
+    result = outcome(events[-1], events[-2] if len(events) > 1 else None, "Owls", "Hawks")
+    assert result.detail == "HAWKS DISCARDED A DEFENSE CALL · 10s"
+    discarded = simulator.state.team_b_defense_deck.discard_pile[-1]
+    name = DEFENSIVE_SCHEME_CATALOG[discarded.card_id].name.upper()
+    assert name not in result.headline and name not in result.detail

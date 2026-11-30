@@ -90,7 +90,17 @@ VERY_RARE_PERK_POWER = 3.0
 RARE_FROM_BASIC_PERK_POWER = 2.0
 FUTURE_AP_VALUE_PER_SHOP = 10.0
 BONUS_CARD_VALUE_WEIGHT = 0.5  # keeps rival Draw cards (10 s of clock each) in check
-OPPONENT_DISCARD_VALUE = 0.2
+# Yards per play of a discard (Opponent Discard, and the discard half of the Draw &
+# Discard cards). A discarded defense call stays gone until halftime, so the
+# rival picks its later calls from one card instead of the best of two: the value
+# model puts that at about 0.3 yards per rival defensive snap, or about 3.6 yards
+# over the roughly twelve rival defensive snaps left in a typical half. Seeded
+# paired games found about half of discards land on a hand already down to one
+# card or empty (taking the last card is worth little: the empty-hand fallback
+# draws a fresh one), so a discard is valued at half that. The measured effect
+# (+0.3 points per discard, +-0.5) agrees but cannot pin it down. It was 0.2
+# when hands refilled at every drive's end.
+OPPONENT_DISCARD_VALUE = 1.5
 # Value per later shop of one more offer slot (section, slot number).
 UNLOCK_VALUE_PER_SHOP = {
     (FootballShopSection.COACH_UPGRADES, 1): 25.0,

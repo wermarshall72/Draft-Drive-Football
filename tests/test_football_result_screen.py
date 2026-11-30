@@ -120,6 +120,7 @@ def _draw(state, *, clock=None, color="navy", error=None):
     view = FootballResultView(
         lambda: calls.append("shop"), lambda: calls.append("menu"), lambda: calls.append("exit"),
         open_bracket=lambda: calls.append("bracket"),
+        open_celebration=lambda: calls.append("celebration"),
         clock=clock,
     )
     theme = Theme.from_profile(new_team_profile("Test Owls", color, "gold" if color != "gold" else "navy"))
@@ -211,7 +212,7 @@ def test_each_variant_has_its_banner_and_primary_action(finished) -> None:
             "SEMIFINAL LOSS  ·  RUN OVER  ·  #3 SEED  ·  REGULAR SEASON 8-2",
         ),
         ResultVariant.CHAMPION: (
-            "CHAMPIONS", RETURN_TO_MENU, "menu",
+            "CHAMPIONS", "CONTINUE", "celebration",
             "CHAMPIONSHIP WON  ·  #3 SEED  ·  REGULAR SEASON 8-2",
         ),
     }

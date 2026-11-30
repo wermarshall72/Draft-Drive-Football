@@ -133,14 +133,14 @@ def test_defensive_touchdown_is_the_last_play_and_nothing_is_held() -> None:
     assert (drive.headline, drive.button) == ("DEFENSIVE TOUCHDOWN", CONTINUE_BUTTON)
 
 
-def test_halftime_and_end_of_game_end_the_drive_with_continue() -> None:
+def test_halftime_holds_the_kickoff_and_end_of_game_continues() -> None:
     half = _drive_opening() + [
         replace(_snap(5, RUN, B, 25.0, 4.0), period=2),  # the snapshot is already the second half
         _event(6, FootballAutomaticAction.KICKOFF, A, 25.0, period=2),
     ]
     drive = rival_drive_end(tuple(half), 1, "Hawks")
     assert drive is not None and drive.headline == "HALFTIME" and drive.hold == 5
-    assert drive.button == CONTINUE_BUTTON
+    assert drive.button == KICKOFF_BUTTON  # the second-half kickoff comes next
     final = _drive_opening() + [
         replace(_snap(5, RUN, B, 47.0, 4.0), status=FootballMatchStatus.COMPLETED),
     ]
@@ -326,3 +326,94 @@ def test_chart_rows_stack_top_to_bottom_and_compress_to_fit_the_field(count) -> 
     rows, _spacing = chart_rows(geometry, count)
     assert len(rows) == count and rows == sorted(rows)
     assert geometry.turf.top < rows[0] and rows[-1] < geometry.turf.bottom
+
+
+# -- a possession change on the snap that also ends a period ---------------------------
+
+
+def _halftime(last, *, period: int = 2, following=None) -> tuple:
+    """The rival's drive ends on the half's last snap; the recorded event is already period 2."""
+    tail = following if following is not None else [
+        _event(6, FootballAutomaticAction.KICKOFF, B, 25.0, period=period),
+    ]
+    return tuple(_drive_opening() + [replace(last, period=period)] + tail)
+
+
+@pytest.mark.parametrize(
+    ("last", "headline", "detail"),
+    [
+        (_snap(5, PASS, A, 25.0, 3.0, turnover=True, possession_changed=True,
+               turnover_type=FootballTurnoverType.INTERCEPTION),
+         "HAWKS TURNOVER", "INTERCEPTION · HALFTIME"),
+        (_snap(5, RUN, A, 25.0, 2.0, turnover_on_downs=True, possession_changed=True),
+         "HAWKS TURNOVER ON DOWNS", "HALFTIME"),
+        (_event(5, FootballFourthDownAction.PUNT, A, 25.0, gross_yards=40.0),
+         "HAWKS PUNT", "HALFTIME"),
+        (_event(5, FootballFourthDownAction.FIELD_GOAL, A, 25.0, field_goal_distance=50.0),
+         "HAWKS MISSED FIELD GOAL", "HALFTIME"),
+        (_event(5, FootballFourthDownAction.FIELD_GOAL, A, 25.0, field_goal_distance=40.0,
+                blocked=True),
+         "HAWKS MISSED FIELD GOAL", "BLOCKED · HALFTIME"),
+    ],
+)
+def test_a_halftime_possession_change_keeps_its_outcome_and_kicks_off(last, headline, detail) -> None:
+    events = _halftime(last)
+    drive = rival_drive_end(events, 1, "Hawks")
+    assert drive is not None
+    assert (drive.headline, drive.detail) == (headline, detail)
+    # Not TAKE THE BALL: the half is over and the second-half kickoff comes next.
+    assert drive.button == KICKOFF_BUTTON
+    assert drive.hold == 4  # the snap is held, then it and the kickoff play as one step
+
+
+def test_end_of_regulation_turnover_goes_to_overtime_with_continue() -> None:
+    last = _snap(5, PASS, A, 25.0, 3.0, turnover=True, possession_changed=True,
+                 turnover_type=FootballTurnoverType.INTERCEPTION)
+    opening = [replace(event, period=2) for event in _drive_opening()]
+    events = tuple(opening + [
+        replace(last, period=3),
+        _event(6, DefensiveSchemeAction.RB_RUN, A, 25.0, period=3),
+    ])
+    drive = rival_drive_end(events, 1, "Hawks")
+    assert drive is not None
+    assert (drive.headline, drive.detail) == ("HAWKS TURNOVER", "INTERCEPTION · END OF REGULATION")
+    assert drive.button == CONTINUE_BUTTON  # overtime starts at the 25 with no kickoff
+
+
+def test_the_strip_and_play_log_say_the_half_ended_on_the_turnover() -> None:
+    from src.ui.football_match_events import outcome
+
+    events = _halftime(_snap(5, PASS, A, 25.0, 3.0, turnover=True, possession_changed=True,
+                             turnover_type=FootballTurnoverType.INTERCEPTION))
+    result = outcome(events[4], events[3], "Owls", "Hawks")
+    assert result.headline.startswith("INTERCEPTION")
+    assert result.detail.endswith("· HALFTIME")
+    kickoff = outcome(events[5], events[4], "Owls", "Hawks")
+    assert "HALFTIME" not in kickoff.detail  # the kickoff itself is in the second half
+
+
+def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
+    """Seeded AI-vs-AI games: every rival possession change on the half's last snap
+    is announced with KICKOFF and a HALFTIME detail, and the kickoff follows."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from measure_football_balance import _full_game
+    from src.engine.football_ai import FootballAIDifficulty
+
+    checked = 0
+    for seed in (15, 72):  # seeds known to end a half on a rival turnover
+        state, _ = _full_game(seed, FootballAIDifficulty.STANDARD)
+        events = state.match_events
+        for index in range(1, len(events) - 1):
+            previous, event = events[index - 1], events[index]
+            if previous.period != 1 or event.period != 2 or previous.possession is not B:
+                continue
+            drive = rival_drive_end(events[:index + 2], index, "Hawks")
+            if drive is None or drive.hold != index:
+                continue
+            assert events[index + 1].action is FootballAutomaticAction.KICKOFF
+            assert drive.button == KICKOFF_BUTTON and drive.detail.endswith("HALFTIME")
+            assert drive.button != TAKE_BALL_BUTTON
+            checked += 1
+    assert checked == 2

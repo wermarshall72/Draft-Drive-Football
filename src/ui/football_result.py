@@ -63,6 +63,7 @@ OPEN_NEXT_SHOP = "OPEN NEXT WEEK SHOP"
 VIEW_PLAYOFF_BRACKET = "VIEW PLAYOFF BRACKET"
 VIEW_BRACKET = "VIEW BRACKET"
 RETURN_TO_MENU = "RETURN TO MAIN MENU"
+CONTINUE = "CONTINUE"
 SECONDARY_RECT = pygame.Rect(FOOTER.left, FOOTER.top, 220, 48)
 
 
@@ -146,10 +147,12 @@ class FootballResultView:
         request_exit: Callable[[], None],
         *,
         open_bracket: Callable[[], None] = lambda: None,
+        open_celebration: Callable[[], None] = lambda: None,
         clock: Callable[[], int] | None = pygame.time.get_ticks,
     ) -> None:
         self.open_next_shop = open_next_shop
         self.open_bracket = open_bracket
+        self.open_celebration = open_celebration
         self.return_to_menu = return_to_menu
         self.request_exit = request_exit
         self.clock = clock
@@ -205,6 +208,12 @@ class FootballResultView:
                            variant="kit-primary"),
                 Button("PAUSE", self.request_exit, PAUSE_RECT, variant="run-pause"),
             ]
+        elif variant is ResultVariant.CHAMPION:
+            # The title leads to the full-screen celebration (football_champion.py).
+            buttons = [kit_button(CONTINUE, self.open_celebration, PRIMARY_RECT,
+                                  variant="kit-primary")]
+            if not error:
+                buttons.append(kit_button(VIEW_BRACKET, self.open_bracket, SECONDARY_RECT))
         else:
             buttons = [kit_button(RETURN_TO_MENU, self.return_to_menu, PRIMARY_RECT,
                                   variant="kit-primary")]

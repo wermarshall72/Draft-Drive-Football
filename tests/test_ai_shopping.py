@@ -435,3 +435,37 @@ def test_a_mid_match_save_keeps_its_rival() -> None:
         if not moved:
             break
     assert restored.to_save_data() == controller.to_save_data()
+
+
+def test_the_ai_plays_at_most_one_bonus_card_per_snap() -> None:
+    sim = _rival_offense_state(["offensive_draw", "offensive_draw", "rb_run"])
+    ai = FootballAI(B, D.STANDARD, 3)
+    sim.resolve_bonus_card(ai.choose_bonus_card(sim.state))
+    # The other Draw card is still in hand, but two would chain each other forever.
+    assert any(c.card_id == "offensive_draw" for c in sim.state.team_b_offense_deck.hand)
+    assert ai.choose_bonus_card(sim.state) is None
+    sim.resolve_offensive_play(ai.choose_action(sim.state))
+    if sim.state.possession is B and sim.state.awaited_action.value == "offensive_play":
+        assert ai.choose_bonus_card(sim.state) is not None  # the next snap may play one
+
+
+def test_the_ai_keeps_the_clock_when_trailing_late() -> None:
+    from dataclasses import replace as _replace
+
+    sim = _rival_offense_state(["offensive_draw", "rb_run"])
+    ai = FootballAI(B, D.STANDARD, 3)
+    late = _replace(sim.state, period=2, game_clock_seconds=100, team_a_score=7)
+    assert ai.choose_bonus_card(late) is None
+    assert ai.choose_bonus_card(_replace(late, team_a_score=0, team_b_score=7)) is not None
+
+
+def test_the_ai_plays_a_discard_first_while_the_opponent_holds_a_call() -> None:
+    from dataclasses import replace as _replace
+
+    sim = _rival_offense_state(["offensive_draw", "opponent_discard", "rb_run"])
+    ai = FootballAI(B, D.STANDARD, 3)
+    assert ai.choose_bonus_card(sim.state).endswith("opponent_discard")
+    empty = _replace(sim.state, team_a_defense_deck=_replace(
+        sim.state.team_a_defense_deck, hand=(),
+        discard_pile=sim.state.team_a_defense_deck.discard_pile + sim.state.team_a_defense_deck.hand))
+    assert ai.choose_bonus_card(empty).endswith("offensive_draw")

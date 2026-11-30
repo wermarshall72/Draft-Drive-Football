@@ -265,7 +265,10 @@ covers extracted interaction state.
   stops before the possession change (`rival_drive_end` in the events module:
   kickoff after a score, punt, turnover, failed fourth down, missed field goal;
   none for halftime, the end of the game, or a defensive touchdown) and opens
-  the drive result box (`box_open`); `release` plays the held events as one
+  the drive result box (`box_open`). A possession change on the snap that ends
+  a period keeps its headline, adds the period end (`period_end_label`) to the
+  detail, and shows KICKOFF at halftime or CONTINUE into overtime, never TAKE
+  THE BALL; `outcome` adds the same "· HALFTIME" to the strip and Play Log; `release` plays the held events as one
   step, and the drive chart (`chart_range`, built from every event since the
   drive began, so Green Dog splits are included; `drive_chart_lines`) stays
   until the human's next play. The field's bottom-right SKIP button (SKIP TO
@@ -318,7 +321,14 @@ covers extracted interaction state.
   PLAYOFFS, BYE WEEK, ADVANCES, ELIMINATED, or CHAMPIONS), team stats, the
   10-week season tracker (WK1-WK10 tiles) with the 3-strike loss meter (the playoff path once
   the bracket exists), and the primary action plus PAUSE [ESC] while the run
-  continues; ended playoff runs add VIEW BRACKET. An injectable clock drives a
+  continues; ended playoff runs add VIEW BRACKET. The CHAMPION result's primary button is
+  CONTINUE, which opens [football_champion.py](src/ui/football_champion.py)
+  (`FootballChampionView`, `playoff_path`; the run screen's `celebration_open`
+  UI flag, `_open_celebration`): NATIONAL CHAMPIONS, helmet, drawn trophy,
+  confetti and streamers on an injectable clock, record, seed, and playoff
+  path, with RETURN TO MAIN MENU and VIEW BRACKET (Esc on its bracket returns to
+  it; Esc on the celebration goes to the menu). See
+  [test_champion_screen.py](tests/test_champion_screen.py). An injectable clock drives a
   score count-up that never blocks the button; the Bye Week week-10 result
   never shows the retained previous match.
   [football_ai_team_colors.py](src/ui/football_ai_team_colors.py) turns an AI
@@ -358,12 +368,18 @@ covers extracted interaction state.
   bonus effects in `resolve_bonus_card`). Every card replaces itself in its own
   hand; Draw bonus cards add one extra offensive or defensive card with no
   hand-size cap, and the hand UI shrinks then scrolls to fit. Each drive's end
-  trims or refills the offense's offensive hand to three and the defense's
-  defensive hand to two (`_end_drive`, `_normalize_hand`); halftime and
+  trims (never tops up) the offense's offensive hand to three and the defense's
+  defensive hand to two (`_end_drive`, `_normalize_hand`), so a discarded
+  defense call stays gone until the redeal (`NOTHING_TO_DISCARD` marks a
+  discard with nothing to take); halftime and
   overtime redeal instead (`_reset_for_period_boundary`, which also resolves the
   second-half kickoff by `opening_possession`). Challenge restores
   football state while retaining the post-play clock, card cycling, and event
-  history. A rival may also own bonus cards it bought (never Challenge). UI calls use
+  history; it also covers the human's own missed/blocked field goals and
+  blocked punts (`_resolve_kick` keeps the pre-kick snapshot,
+  `kick_challenge_pending`; the controller's `choose_fourth_down` /
+  `choose_early_kick` open the prompt; tests in
+  [test_kick_challenge.py](tests/test_kick_challenge.py)). A rival may also own bonus cards it bought (never Challenge). UI calls use
   copy IDs, including two-point selections. See
   [test_football_play_catalog.py](tests/test_football_play_catalog.py),
   [test_football_decks.py](tests/test_football_decks.py),
@@ -422,8 +438,9 @@ covers extracted interaction state.
   [test_secret_defense.py](tests/test_secret_defense.py) (no reveal anywhere,
   blind estimate, blind AI offense, the tray). [football_ai.py](src/engine/football_ai.py) drafts AI rosters
   (`draft_roster`; the week-by-week difficulty offsets are `difficulty_power_offset`) and selects actions, including
-  its bought bonus cards (`choose_bonus_card`; `resolve_bonus_card` is
-  side-aware, Challenge human-only). Rivals are built by
+  its bought bonus cards (`choose_bonus_card`: one per snap, none when trailing
+  late, discard cards first while the opponent holds a call;
+  `resolve_bonus_card` is side-aware, Challenge human-only). Rivals are built by
   [football_ai_shop.py](src/engine/football_ai_shop.py): `build_rival` (its
   draft plus a simulated shopping history through the real `FootballShop`,
   `deck_owner="ai:<team_id>"`), `FootballAIShopPolicy` (per-difficulty
