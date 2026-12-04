@@ -543,32 +543,32 @@ BONUS_CARD_CATALOG = MappingProxyType(
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OFFENSIVE_DRAW,
                 "Offensive Draw",
-                "Draw one extra offensive card. Costs 10 seconds.",
+                "Draw one extra offensive card. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.DEFENSIVE_DRAW,
                 "Defensive Draw",
-                "Draw one extra defensive scheme. Costs 10 seconds.",
+                "Draw one extra defensive scheme. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OPPONENT_DISCARD,
                 "Opponent Discard",
-                "The opponent discards a random defense call. Their hand stays one short until halftime. Costs 10 seconds.",
+                "The opponent discards a random defense call. Their hand stays one short until halftime. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
                 "Offensive Draw & Discard",
-                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Costs 10 seconds.",
+                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
                 "Defensive Draw & Discard",
-                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Costs 10 seconds.",
+                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.CHALLENGE,
                 "Challenge",
-                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. The clock is not refunded.",
+                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. Once per half. The clock is not refunded.",
             ),
         )
     }

@@ -1,6 +1,9 @@
 # Strategy: Proposal
 
-Status: **proposal, waiting for approval** (2026-11-29). No game code has
+Status: **approved, not yet built** (2026-11-29). Every question in §18 is
+answered; three answers differ from the first draft's recommendation (no
+draw-pile look at a re-set, YDS LIVE includes the rival's keying, Green Dog
+unchanged), and the sections below are updated to match. No game code has
 changed. Every number in §13 comes from a throwaway prototype,
 `scripts/prototype_strategy.py`, which patches the engine in memory (never on
 disk) and plays seeded seasons the way `scripts/measure_football_balance.py
@@ -59,7 +62,7 @@ today (about 56 minutes, §12). That needs fewer weeks or faster shops
 **Nothing about the secret call changes**: the rival's call, its family, its
 traits and its tired defenders are never shown (§3.3, §11). Save format 10
 adds one new event (the rival's re-set); everything else is rebuilt from the
-match events (§14). Decisions are numbered in §18; the build order is §16.
+match events (§14). Decisions are recorded in §18; the build order is §16.
 
 ## 1. The problem, measured
 
@@ -158,9 +161,9 @@ call in its options that stops the best guess:
 Hard also knows the setup chains (§5): after your snap, it adds 0.15 to the
 guess for the families that snap sets up (after a run, Play-Action).
 
-At a re-set the rival also looks at the top card of its defensive draw pile
-(it may draw and play it), so it has up to four options instead of three.
-The rival is still limited by what it holds. Even a perfect read stops
+At a re-set the rival chooses only from what it holds: keep the current call
+or play one of its two hand cards (decision 2; it does not look at its draw
+pile). The rival is still limited by what it holds. Even a perfect read stops
 you only when it holds the right card, so a deck's make-up (the scouting line)
 still matters, and Defensive Draw cards matter more.
 
@@ -183,7 +186,7 @@ still matters, and Defensive Draw cards matter more.
 | Perk | Today | With this proposal |
 |---|---|---|
 | Read Keys (L4) | The owner sees the rival's offensive hand while choosing a call | **Your owner:** unchanged (you choose once per drive). **AI owner:** its guess counts only the families in your hand, at the drive start and at every re-set, so an AI Read Keys gets stronger. |
-| Green Dog (L6) | After a rival 3rd/4th-down conversion, the owner may swap its call (1/game) | The conversion is a first down, so Standard and Hard re-set then anyway. **Recommended:** Green Dog becomes "draw 1 defense call, then you may swap" for every owner, so it stays worth having (decision 4). Its card line: "Rival converts 3rd/4th: draw 1, may swap (1/game)" (49 characters). |
+| Green Dog (L6) | After a rival 3rd/4th-down conversion, the owner may swap its call (1/game) | **Unchanged** (decision 4). The conversion is a first down, so a Standard or Hard AI owner gets a re-set then anyway; Green Dog stays your one mid-drive swap and is still worth having for an Easy owner. |
 | Hot Route (W1) | At the drive start, swaps your weakest stopped card | Unchanged: it reads the opening call only. |
 | Release Read (W6) | A Play-Action of 8+ yards makes the rival swap a random call | Unchanged; it is a forced random re-set. |
 | Film Study, Silent Count | Stop / ignore a stop | Unchanged. |
@@ -577,7 +580,7 @@ How they support each other:
 
 | Idea | AI on offense | AI on defense |
 |---|---|---|
-| 1. Habits | Easy: random calls (unchanged). Standard: unchanged. Hard: subtracts the chance that you are keying on a family × the stop cost (it mixes on purpose). | §2.2: Easy weight 0.25, Standard 0.60, Hard 0.90; re-sets (with a look at the top draw-pile card): Easy never, Standard each first down, Hard each first down and after a stop. |
+| 1. Habits | Easy: random calls (unchanged). Standard: unchanged. Hard: subtracts the chance that you are keying on a family × the stop cost (it mixes on purpose). | §2.2: Easy weight 0.25, Standard 0.60, Hard 0.90; re-sets (hand cards only): Easy never, Standard each first down, Hard each first down and after a stop. |
 | 2. Explanations | — (text only) | — |
 | 3. Swings | Hard sees them through its estimate; Standard unchanged. | Hard weighs which stop hurts most (§2.2). |
 | 4. Setups | Standard adds 0.35 × the setup or repeat yards to its play score; Hard sees them in its estimate. | Hard adds 0.15 to the guess for the families your last snap sets up. |
@@ -600,7 +603,7 @@ Fourth-down and early-kick rules are unchanged.
 | Pocket Presence (Q5: QB +5 from snap 5) | Offsets QB fatigue on long drives. | No. |
 | Silent Count, Film Study | Their effect (ignore or force a stop) is bigger now that stops are bigger. | No; re-measure fire value in the build. |
 | Keep Read (R2) | Toss Run on 3rd/4th: no loss, no fumble; now worth more against a stopped Toss. | No. |
-| Read Keys (L4), Green Dog (L6), Hot Route (W1), Release Read (W6) | §2.4. | Green Dog: decision 4. |
+| Read Keys (L4), Green Dog (L6), Hot Route (W1), Release Read (W6) | §2.4. | No (Green Dog unchanged, decision 4). |
 | Contain, Deep Lock, Angle Tackle, Last Line | Caps still win; the prevent and Alley Fill traits overlap. | No. |
 | Stunt Sack (D6) | A stopped pass's new sack and Stunt Sack's incompletion sack can't both happen on one snap (a sack is not an incompletion). | No. |
 
@@ -643,8 +646,17 @@ unchanged. Re-measure the eight fire rates in the build (decision 9).
 - **The rival's defenders count as fully rested in any blind estimate**
   (yours and the AI's): their real energy depends on their past calls and
   would leak them through YDS LIVE. Resolution uses real energy.
-- YDS LIVE does **not** include the rival's memory of your habits; the KEYED
-  tag and warning carry that (decision 3).
+- **YDS LIVE includes the rival's keying** (decision 3). The blind average
+  weights each owned call by its deck share × the rival's guess for the
+  family it stops (§2.2, with the rival difficulty's public weight *w*), then
+  rescales the weights to add to 1. It uses only your calls, the situation and
+  the rival's whole owned deck, never its hand or active call, so it reveals
+  nothing; Read Keys is not applied (it is the rival's private view). A keyed
+  card therefore shows lower YDS LIVE, and the KEYED tag and warning say
+  why. Every AI offense uses the same blind estimate, so the AI's keying risk
+  is counted the same way. With this rule the biggest number already
+  accounts for habits, so the "biggest number" stand-in of §13 behaves more
+  like the mixer; re-measure in build step 6.
 
 ## 11. Secret defense checks
 
@@ -734,10 +746,13 @@ difficulty work stays with step 7's existing dials (decision 13).
   numbers will move. The baseline rows
   reproduce the earlier `--season` reference (77% / 66% / 50%).
 - Match stats use the playtest log's definitions (`football_match_stats.py`).
-- "After" is all six ideas with the values in this proposal, the AI in §9 and
-  the rival's re-set look at its top draw-pile call (§2.2). Not prototyped:
-  Green Dog's draw, the sack rolled before the throw, per-card blind
-  weighting, and "trait before perk" (all small).
+- "After" is all six ideas with the values in this proposal and the AI in
+  §9. Differences from the approved design: the prototype's re-set also
+  looked at the rival's top draw-pile call (dropped by decision 2; the
+  variant without it measured the same within noise: biggest number vs
+  Standard 66.7% vs 63.3%, 40 seasons each), and its YDS LIVE ignored keying
+  (changed by decision 3). Not prototyped: the sack rolled before the throw,
+  per-card blind weighting, and "trait before perk" (all small).
 
 ### 13.2 Win rates by week bucket
 
@@ -832,7 +847,6 @@ events, like perk history, so it needs no stored state.
 | Card and call traits | no | catalog data keyed by the stable card IDs |
 | WHY lines | no | derived from events when drawn |
 | **A rival re-set** | **yes** | a new event action kind (for example `FootballDefenseReset` holding the new call and its card copy). It must not be a `DefensiveSchemeAction` event, because those mark drive starts (`_drive_events_for_state`, `match_team_stats`). The AI deck states that change with it are already saved. This is why the version bumps. |
-| Green Dog's extra draw (if approved) | no | the deck states are saved |
 
 A match in progress from format 9 continues under the new rules from the
 next snap: energy and habits are rebuilt from its events (so its players may
@@ -852,7 +866,7 @@ as an uninterrupted one.
 | Match: pause-menu Depth Chart | an energy bar and FRESH / WINDED / TIRED label per player |
 | Match: rival drive chart and result box | no change |
 | Shop, Playbook, card inspect panels | each play and call card shows its trait line (one more text line on the shared card face) |
-| Shop: coach upgrades | Fourth-Quarter Conditioning and Iron Lungs text ("your players tire slower"); Green Dog's perk text if decision 4 |
+| Shop: coach upgrades | Fourth-Quarter Conditioning and Iron Lungs text ("your players tire slower") |
 | Depth Chart (shop) | stamina's description: "how fast this player tires" |
 | How to Play | "Offense vs defense" gains the habits sentence (§2.5), one sentence on setups ("What you just called can set up your next play; repeating the same kind gets weaker"), one on fatigue ("Players tire when you call them and rest when you don't") |
 | Tips (`football_tips.py`) | three one-time tips: first SET UP tag, first keying warning, first TIRED player |
@@ -872,8 +886,8 @@ updates AGENTS.md, SYSTEM_MAP.md and FUTURE_WORK.md as it lands.
    you tell why a play went well or badly?
 2. **The rival learns your habits.** Memory and guess (§2.1-2.2), re-sets with
    the new saved event (save format 10, §14), YOUR LAST 6, the warning and
-   KEYED tag, the reset lines, the scouting line's LAST 6, Green Dog if
-   decision 4. *Playtest:* do you change your calls because of the warning?
+   KEYED tag, keying in YDS LIVE (§10.4), the reset lines, the scouting
+   line's LAST 6. *Playtest:* do you change your calls because of the warning?
 3. **Setups and repeats.** The six rules (§5), SET UP / REPEAT tags, tooltip
    and WHY reasons, Standard and Hard AI use, How to Play and tip.
    *Playtest:* do you plan a two-snap sequence with your hand?
@@ -917,8 +931,8 @@ questioned:
 10. **The rival's defenders count as rested in every blind estimate,** and
     their energy is never shown; their real energy would reveal past calls
     (§10.4).
-11. **YDS LIVE does not include the rival's keying**; the KEYED tag and
-    warning carry it (decision 3 asks to confirm).
+11. **YDS LIVE includes the rival's keying** (decision 3), built from your
+    calls and the rival's whole deck only (§10.4).
 12. **The rival's defense traits are secret like the call** and join
     `scheme_keyed_defense` (§3.3).
 13. **The re-set is a new saved event, not a `DefensiveSchemeAction`,** so
@@ -926,55 +940,33 @@ questioned:
 14. **All numbers were measured against a clean copy of commit 70a65e4,**
     because the working tree changed during the work (§13.1).
 
-## 18. Open questions
+## 18. Decisions (answered 2026-11-29)
 
-Each has a recommendation; approve it or pick the alternative.
-
-1. **Habit memory.** *Recommended: your last 6 calls this game.*
-   Alternatives: this drive only (weaker), or the whole game with older calls
-   fading.
-2. **Re-set cadence.** *Recommended:* Easy never, Standard at each first
-   down, Hard at each first down and after each stop, each re-set also seeing
-   the top card of its defense draw pile. Alternatives: every snap (strongest
-   guessing game, stops tell you nothing), or no draw-pile look.
-3. **YDS LIVE and keying.** *Recommended: YDS LIVE ignores the rival's habit
-   lean* (tag and warning show it). Alternative: lower YDS LIVE for keyed
-   cards, which makes the biggest number "know" about habits.
-4. **Green Dog (L6).** *Recommended: "Rival converts 3rd/4th: draw 1, may
-   swap (1/game)" for every owner.* Alternative: leave it; it becomes nearly
-   useless for Standard and Hard AI owners.
-5. **Swing values (§4.1).** *Recommended: approve as measured.* Softer
-   alternative: keep today's stopped yards and only add the loss and sack
-   chances.
-6. **Setup rules and sizes (§5).** *Recommended: the five setups at +1.5 to
-   +2 yards and the −1.5 repeat penalty.* Alternative: setups +1 and repeat
-   −1 (gentler), or drop rule 5 (Inside → Outside) for five rules in all.
-7. **Traits (§6).** *Recommended: approve the 60 lines,* including the
-   "Fundamental" traits for the twelve basic cards. Alternative: basic cards
-   have no trait.
-8. **Coach stop perks** (Run Stop −2, Coverage +5 pp, Pressure / Blitz +5 pp)
-   now stack with bigger stops. *Recommended: keep them; the clamps hold.*
-   Alternative: halve them.
-9. **Transfers' Very Rare perks** (Film Study, Wrecking Ball, Short Memory get
-   stronger). *Recommended: no change now; re-measure fire rates in build
-   step 6.*
-10. **Fatigue numbers (§7.1):** cost 2 + 14 × (1 − stamina) a snap, rest +5,
-    +20 at each drive, up to −30% power. *Recommended: approve.* Alternative:
-    up to −20% (gentler) or −40% (harsher).
-11. **Halves: 15 → 10 minutes.** *Recommended: yes* (32% fewer snaps, win
-    rates unchanged within noise). Alternatives: 12 minutes (about 20% fewer),
-    or keep 15.
-12. **Result screen "STOPPED N TIMES"** line. *Recommended: yes*, it makes the
-    habit system visible after the game.
-13. **Difficulty.** The six ideas make Standard and Hard harder but not Easy,
-    and Hard stays close to Standard (§13.2). *Recommended: build the six,
-    playtest, then retune step 7's existing dials* (difficulty power offsets,
-    shop policies) with the new stand-ins, aiming for the biggest-number
-    stand-in to win about 75% / 60% / 45% against Easy / Standard / Hard.
-    Alternative: name different targets now.
-14. **Run length.** Even with 10-minute halves a run stays about 56 minutes.
-    *Recommended: decide separately* between fewer weeks (for example a
-    7-week season, about 43 minutes), faster replays, and faster shops; or
-    revise the 15-30 minute goal.
-15. **Your defense.** *Recommended: keep one call per drive.* Alternative:
-    let you also re-set at each rival first down (more decisions, more time).
+1. **Habit memory:** your last 6 calls this game. *As recommended.*
+2. **Re-set cadence:** Easy never; Standard at each first down; Hard at each
+   first down and after each stop. **No draw-pile look:** a re-set chooses
+   from the current call and the two hand cards only. *Differs from the
+   recommendation* (which added a look at the top draw-pile card).
+3. **YDS LIVE and keying:** **YDS LIVE is lowered for keyed cards** (§10.4),
+   so the biggest number knows about habits; the KEYED tag and warning stay.
+   *Differs from the recommendation.*
+4. **Green Dog (L6): unchanged.** Rivals still do not change their call every
+   down, so the swap keeps its value. *Differs from the recommendation.*
+5. **Swing values (§4.1):** as measured.
+6. **Setups (§5):** the five setups at +1.5 to +2 yards and the −1.5 repeat
+   penalty.
+7. **Traits (§6):** the 60 lines, with "Fundamental" traits on the twelve
+   basic cards.
+8. **Coach stop perks** (Run Stop, Coverage, Pressure / Blitz): kept as they
+   are; the clamps hold.
+9. **Transfers' Very Rare perks:** no change now; re-measure their fire
+   rates in build step 6.
+10. **Fatigue (§7.1):** as proposed, up to −30% power.
+11. **Halves:** 15 → **10 minutes**.
+12. **Result screen:** add the "STOPPED N TIMES" line.
+13. **Difficulty:** build the six, playtest, then retune step 7's existing
+    dials toward the biggest-number stand-in winning about 75% / 60% / 45%
+    against Easy / Standard / Hard.
+14. **Run length:** decided separately, outside this proposal (fewer weeks,
+    faster replays, faster shops, or a revised goal).
+15. **Your defense:** one call per drive (plus Green Dog).

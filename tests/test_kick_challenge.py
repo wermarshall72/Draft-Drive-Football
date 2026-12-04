@@ -243,3 +243,61 @@ def test_challenge_card_text_names_kicks() -> None:
 
     text = BONUS_CARD_CATALOG[FootballBonusCardAction.CHALLENGE.value].description
     assert "field goal" in text and "blocked punt" in text
+
+
+# -- the end-of-drive trim never eats a Challenge the human could use -------------------
+
+
+class _TurnoverRng(random.Random):
+    def random(self) -> float:
+        super().random()
+        return 0.0
+
+    def uniform(self, low: float, high: float) -> float:
+        return (low + high) / 2
+
+
+def _big_hand(seed: int, down: int, position: float, **overrides) -> FootballMatchSimulator:
+    """Six plays plus Challenge in hand, so a drive's end must trim four cards."""
+    plays = tuple(FootballCardCopy(f"test:offense:{card_id}", card_id) for card_id in OFFENSIVE_PLAY_CATALOG)
+    deck = FootballDeckState(plays + (CHALLENGE,), draw_pile=plays[6:], hand=plays[:6] + (CHALLENGE,))
+    awaited = (FootballAwaitedAction.FOURTH_DOWN_DECISION if down == 4
+               else FootballAwaitedAction.OFFENSIVE_PLAY)
+    return FootballMatchSimulator(_match_state(
+        random_seed=seed, down=down, yards_to_go=6.0, offense_field_position=position,
+        awaited_action=awaited, team_a_offense_deck=deck, **overrides,
+    ))
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_trim_keeps_a_challenge_after_a_failed_kick(seed) -> None:
+    simulator = _big_hand(seed, 4, 60.0)
+    simulator.rng = SequenceRNG((0.99, 0.99))  # not blocked, then missed
+    simulator.resolve_fourth_down(FG)
+    hand = simulator.state.team_a_offense_deck.hand
+    assert len(hand) == 3 and CHALLENGE in hand
+    assert simulator.kick_challenge_pending
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_trim_keeps_a_challenge_after_a_turnover(seed) -> None:
+    from src.engine.football import DefensiveSchemeAction
+
+    simulator = _big_hand(seed, 2, 40.0, current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS)
+    simulator.rng = _TurnoverRng(seed)
+    state = simulator.resolve_offensive_play(simulator.state.team_a_offense_deck.hand[0].copy_id)
+    assert state.match_events[-1].play_result.turnover and state.possession is B
+    hand = state.team_a_offense_deck.hand
+    assert len(hand) == 3 and CHALLENGE in hand
+    assert simulator.available_challenge_copy_id == CHALLENGE.copy_id
+
+
+def test_other_drive_end_trims_stay_random() -> None:
+    # A normal punt cannot be challenged, so its trim may still discard Challenge.
+    trimmed = 0
+    for seed in range(20):
+        simulator = _big_hand(seed, 4, 30.0)
+        simulator.rng = SequenceRNG((0.99, 0.99, 0.99))
+        simulator.resolve_fourth_down(PUNT)
+        trimmed += CHALLENGE not in simulator.state.team_a_offense_deck.hand
+    assert 0 < trimmed < 20

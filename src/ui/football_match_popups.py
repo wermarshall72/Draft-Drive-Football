@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 
 import pygame
 
-from src.engine.football import FootballMatchState
+from src.engine.football import FootballMatchState, FootballTeamSide
+from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_controller import FootballGameControllerState
 from src.ui.football_card_art import draw_card_art
 from src.ui.football_depth_chart import draw_depth_chart
@@ -29,6 +30,10 @@ from src.ui.football_match_palette import (
     MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, match_font, plain_font,
 )
 from src.ui.football_match_piles import card_label, pile_cards
+
+# A bonus card played this half sits in the discard pile until the halftime
+# redeal; it is left out of every reshuffle until then.
+USED_TAG = "USED · BACK AT HALFTIME"
 from src.ui.football_match_scoreboard import clock_text
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.football_ui_kit import draw_popup_button, draw_popup_panel, draw_veil  # noqa: F401  (re-exported)
@@ -246,10 +251,17 @@ def draw_pile_popup(
     side = "OFFENSE" if offensive else "DEFENSE"
     draw = pile_id.endswith("_draw")
     title = f"{side} {'DRAW PILE' if draw else 'DISCARD'}"
+    used = (
+        used_bonus_copies(match, FootballTeamSide.TEAM_A)
+        if offensive and not draw else frozenset()
+    )
+    used_count = sum(card.copy_id in used for card in cards)
     subtitle = (
         f"{len(cards)} cards · listed A–Z so the draw order stays hidden · read only"
         if draw
-        else f"{len(cards)} cards · most recent first · read only"
+        else f"{len(cards)} cards · most recent first"
+        + (f" · {used_count} used, back at halftime" if used_count else "")
+        + " · read only"
     )
     rect = pygame.Rect(0, 0, 860, 560)
     rect.center = (surface.get_width() // 2, surface.get_height() // 2)
@@ -279,7 +291,20 @@ def draw_pile_popup(
         name_surface = name_font.render(fit_text(name.upper(), name_font, card_rect.width - 10), True, MATCH_TEXT)
         surface.blit(name_surface, name_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 110)))
         family_font = plain_font(11, False)
-        family_surface = family_font.render(fit_text(family, family_font, card_rect.width - 10), True, MATCH_MUTED)
+        family_color = MATCH_MUTED
+        if card.copy_id in used:
+            # Played this half: out of the reshuffle until halftime.
+            art_rect = pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92)
+            veil = pygame.Surface(art_rect.size, pygame.SRCALPHA)
+            veil.fill((*MATCH_CANVAS[:3], 150))
+            surface.blit(veil, art_rect.topleft)
+            tag_font = plain_font(13)
+            tag = tag_font.render(USED_TAG.split(" · ")[0], True, MATCH_TEXT)
+            plate = tag.get_rect(center=art_rect.center).inflate(12, 6)
+            pygame.draw.rect(surface, MATCH_INK, plate, border_radius=4)
+            surface.blit(tag, tag.get_rect(center=plate.center))
+            family, family_color = USED_TAG.split(" · ")[1], MATCH_GOLD
+        family_surface = family_font.render(fit_text(family, family_font, card_rect.width - 10), True, family_color)
         surface.blit(family_surface, family_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 132)))
     if not cards:
         empty = match_font(16).render("This pile is empty.", True, MATCH_MUTED)

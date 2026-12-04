@@ -365,11 +365,17 @@ covers extracted interaction state.
   repeatable owned copies and removes explicitly selected copies. The
   controller passes those decks into the simulator, which deals and cycles
   match hands (`_deal_deck`, `_cycle_played_card`, `_draw_one_into_hand`;
-  bonus effects in `resolve_bonus_card`). Every card replaces itself in its own
+  bonus effects in `resolve_bonus_card`). Each bonus-card copy is once per half
+  (overtime is one half): `used_bonus_copies` in
+  [football_perk_context.py](src/engine/football_perk_context.py) rebuilds the
+  uses from events, `used_bonus_copy_ids` keeps played copies in the discard
+  pile and out of every draw and reshuffle, and the discard-pile popup tags them
+  (`USED_TAG` in [football_match_popups.py](src/ui/football_match_popups.py);
+  tests in [test_bonus_card_half_limit.py](tests/test_bonus_card_half_limit.py)). Every card replaces itself in its own
   hand; Draw bonus cards add one extra offensive or defensive card with no
   hand-size cap, and the hand UI shrinks then scrolls to fit. Each drive's end
   trims (never tops up) the offense's offensive hand to three and the defense's
-  defensive hand to two (`_end_drive`, `_normalize_hand`), so a discarded
+  defensive hand to two (`_end_drive`, `_normalize_hand`; a challengeable human drive end keeps one Challenge card), so a discarded
   defense call stays gone until the redeal (`NOTHING_TO_DISCARD` marks a
   discard with nothing to take); halftime and
   overtime redeal instead (`_reset_for_period_boundary`, which also resolves the
@@ -438,8 +444,10 @@ covers extracted interaction state.
   [test_secret_defense.py](tests/test_secret_defense.py) (no reveal anywhere,
   blind estimate, blind AI offense, the tray). [football_ai.py](src/engine/football_ai.py) drafts AI rosters
   (`draft_roster`; the week-by-week difficulty offsets are `difficulty_power_offset`) and selects actions, including
-  its bought bonus cards (`choose_bonus_card`: one per snap, none when trailing
-  late, discard cards first while the opponent holds a call;
+  its bought bonus cards (`choose_bonus_card`: one per snap, each copy once per
+  half, none when trailing late; discards early while the opponent holds a
+  call, Offensive Draw on 3rd down or inside the 40, Defensive Draw when its
+  defense hand is short, held Draws spent in the last 300 s of a half;
   `resolve_bonus_card` is side-aware, Challenge human-only). Rivals are built by
   [football_ai_shop.py](src/engine/football_ai_shop.py): `build_rival` (its
   draft plus a simulated shopping history through the real `FootballShop`,

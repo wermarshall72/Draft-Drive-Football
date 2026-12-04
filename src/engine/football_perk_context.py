@@ -13,7 +13,9 @@ Rules this module encodes (see docs/player-perks-proposal.md §2):
 * An event's own half is the period *before* it (its recorded snapshot is the
   state after it, which can already be the next period).
 * Uses and charge consumption count every event, including plays later
-  reversed by a Challenge (perk uses are never refunded). Football history
+  reversed by a Challenge (perk uses are never refunded). Bonus-card uses
+  (``used_bonus_copies``: each copy once per half) count the same way, and a
+  Challenge's own event is a use. Football history
   (snap index, previous snap, families used, charge creation) ignores reversed
   plays, because the Challenge restored the football state.
 """
@@ -27,6 +29,7 @@ from src.engine.football import (
     DEFENSIVE_SCHEME_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
+    FootballBonusCardAction,
     FootballCardFamily,
     FootballMatchEvent,
     FootballMatchState,
@@ -248,6 +251,37 @@ def _history(
         current_half=half_of(period),
         drive_start_index=drive_start,
     )
+
+
+
+def used_bonus_copies(state: FootballMatchState, side: FootballTeamSide) -> frozenset[str]:
+    """Copy ids of the bonus cards ``side`` has played this half (each copy is once per half).
+
+    A play's team is the owner of its card copy (a Challenge can come while
+    the rival has the ball). Every bonus event counts: a Challenge's own event,
+    and a bonus card played before a play that a Challenge later reversed.
+    """
+    deck = state.team_a_offense_deck if side is FootballTeamSide.TEAM_A else state.team_b_offense_deck
+    owned = frozenset(card.copy_id for card in deck.owned) if deck is not None else frozenset()
+    return _used_bonus_copies(state.match_events, owned, half_of(state.period))
+
+
+@lru_cache(maxsize=64)
+def _used_bonus_copies(
+    events: tuple[FootballMatchEvent, ...],
+    owned_copy_ids: frozenset[str],
+    half: int,
+) -> frozenset[str]:
+    used = set()
+    for index, event in enumerate(events):
+        if not isinstance(event.action, FootballBonusCardAction):
+            continue
+        if event.card_copy_id not in owned_copy_ids:
+            continue
+        pre_period = events[index - 1].period if index else 1
+        if half_of(pre_period) == half:
+            used.add(event.card_copy_id)
+    return frozenset(used)
 
 
 # Perks whose firing depends on the defense's active call (its family or which

@@ -117,6 +117,16 @@ AI_DISCARD_ACTIONS = frozenset((
     FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
     FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
 ))
+AI_OFFENSIVE_DRAW_ACTIONS = frozenset((
+    FootballBonusCardAction.OFFENSIVE_DRAW,
+    FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+))
+# A Draw card (each copy once per half) is held for a moment that matters and
+# spent anyway once this little of the period remains: unused, it is wasted at
+# halftime. Overtime is one half with no refresh, so it never holds there.
+AI_BONUS_HOLD_UNTIL_SECONDS = 300
+# Offensive Draw's moment: 3rd down, or inside the rival's 40.
+AI_OFFENSIVE_DRAW_FIELD_POSITION = 60.0
 
 
 def draft_roster(rng: random.Random, team_name: str) -> FootballRoster:
@@ -423,15 +433,25 @@ class FootballAI:
     def choose_bonus_card(self, state: FootballMatchState) -> str | None:
         """A bonus card to play before this AI's offensive play, or None.
 
-        Each bonus card replaces itself and Draw cards only add choices, so the AI
-        plays a non-Challenge bonus card before a snap while more than
-        ``AI_BONUS_CARD_MIN_SECONDS`` remain in the period, but at most one per
-        snap: two Draw cards would otherwise draw each other back and chain, 10 s
-        each, until the clock ran out. It keeps the clock (plays none) when
-        trailing late in the game. With several in hand it plays first the one
-        that takes a defense call away while the opponent still holds one (a
-        discarded call now stays gone until halftime), then a Draw card.
-        Challenge stays a human-only card. No random draws, at every difficulty.
+        Each bonus-card copy is once per half (a played copy is out until
+        halftime), so the AI times each one.
+        It plays at most one per snap, none with ``AI_BONUS_CARD_MIN_SECONDS`` or
+        less left in the period, and none when trailing late in the game (it
+        keeps the clock). For the bonus cards in its hand:
+
+        * A discard card (Opponent Discard, either Draw & Discard) goes as early
+          in the half as possible while the opponent holds a defense call: the
+          lost call stays gone until halftime, so early lasts longest.
+        * Offensive Draw (and an Offensive Draw & Discard with nothing to
+          discard) waits for a moment that matters in a drive (its extra card
+          lasts only that drive): 3rd down or inside the rival's 40.
+        * Defensive Draw (and a Defensive Draw & Discard with nothing to discard)
+          waits until its own defense hand is short (a lost call to replace).
+        * Any held Draw is spent once ``AI_BONUS_HOLD_UNTIL_SECONDS`` or less
+          remain in the half, and always in overtime: unused, it is wasted.
+
+        Discards come first, then offensive, then defensive draws. Challenge
+        stays a human-only card. No random draws, at every difficulty.
         """
         if (
             state.status is not FootballMatchStatus.IN_PROGRESS
@@ -450,23 +470,33 @@ class FootballAI:
         ):
             return None  # one bonus card per snap
         deck = self._deck_for_state(state, offensive=True)
+        own_defense = self._deck_for_state(state, offensive=False)
         opponent_defense = getattr(state, f"{self._opponent(self.team_side).value}_defense_deck")
         can_discard = isinstance(opponent_defense, FootballDeckState) and bool(opponent_defense.hand)
-        playable = [
-            card for card in deck.hand
-            if card.card_id in BONUS_CARD_CATALOG
-            and BONUS_CARD_CATALOG[card.card_id].action is not FootballBonusCardAction.CHALLENGE
-        ]
-        if not playable:
-            return None
+        spend_now = state.period >= 3 or state.game_clock_seconds <= AI_BONUS_HOLD_UNTIL_SECONDS
+        offense_moment = (
+            state.down >= 3
+            or state.offense_field_position >= AI_OFFENSIVE_DRAW_FIELD_POSITION
+        )
+        defense_short = len(own_defense.hand) < 2
 
-        def priority(card) -> int:
+        def priority(card) -> int | None:
             action = BONUS_CARD_CATALOG[card.card_id].action
-            if action in AI_DISCARD_ACTIONS:
-                return 0 if can_discard else 2
-            return 1
+            if action is FootballBonusCardAction.CHALLENGE:
+                return None
+            if action in AI_DISCARD_ACTIONS and can_discard:
+                return 0
+            if action in AI_OFFENSIVE_DRAW_ACTIONS:
+                return 1 if offense_moment or spend_now else None
+            return 2 if defense_short or spend_now else None
 
-        return min(playable, key=priority).copy_id
+        ranked = [
+            (rank, index, card)
+            for index, card in enumerate(deck.hand)
+            if card.card_id in BONUS_CARD_CATALOG
+            and (rank := priority(card)) is not None
+        ]
+        return min(ranked)[2].copy_id if ranked else None
 
     def _deck_for_state(
         self, state: FootballMatchState, *, offensive: bool

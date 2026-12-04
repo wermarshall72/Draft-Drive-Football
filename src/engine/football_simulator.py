@@ -70,6 +70,7 @@ from src.engine.football_perk_context import (
     perk_history,
     scheme_keyed_defense,
     team_perks,
+    used_bonus_copies,
 )
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -1638,30 +1639,26 @@ class FootballMatchSimulator:
         draw_replacement: bool = True,
     ) -> None:
         deck = self._deck_for(side, offensive=offensive)
-        hand = list(deck.hand)
-        discard = list(deck.discard_pile)
         if card is not None:
+            hand = list(deck.hand)
             hand.remove(card)
-            discard.append(card)
-        rng = self._deck_rngs[
-            f"{side.value}_{'offense' if offensive else 'defense'}"
-        ]
-        draw_pile = list(deck.draw_pile)
-        if draw_replacement and not draw_pile and discard:
-            rng.shuffle(discard)
-            draw_pile, discard = discard, []
-        if draw_replacement and draw_pile:
-            hand.append(draw_pile.pop(0))
-        self._set_deck(
-            side,
-            offensive=offensive,
-            deck=FootballDeckState(
-                owned=deck.owned,
-                draw_pile=tuple(draw_pile),
+            self._set_deck(side, offensive=offensive, deck=replace(
+                deck,
                 hand=tuple(hand),
-                discard_pile=tuple(discard),
-            ),
-        )
+                discard_pile=deck.discard_pile + (card,),
+            ))
+        if draw_replacement:
+            self._draw_one_into_hand(side, offensive=offensive)
+
+    def used_bonus_copy_ids(self, side: FootballTeamSide) -> frozenset[str]:
+        """Copy ids of the bonus cards ``side`` already played this half.
+
+        Each copy is once per half: a played copy stays in the discard pile and
+        is left out of every draw and reshuffle until the halftime or overtime
+        redeal. Other discarded cards (bonus copies trimmed unplayed included)
+        reshuffle as usual.
+        """
+        return used_bonus_copies(self.state, side)
 
     def _draw_one_into_hand(
         self,
@@ -1670,6 +1667,14 @@ class FootballMatchSimulator:
         offensive: bool,
         excluded_copy_ids: frozenset[str] = frozenset(),
     ) -> bool:
+        """Draw one card, reshuffling the discard pile when the draw pile is empty.
+
+        ``excluded_copy_ids`` (and, for offense, every bonus copy the team
+        already played this half) are kept out of the draw and stay in the
+        discard pile. With nothing drawable this is a no-op.
+        """
+        if offensive:
+            excluded_copy_ids = excluded_copy_ids | self.used_bonus_copy_ids(side)
         deck = self._deck_for(side, offensive=offensive)
         draw_pile = [
             card
@@ -1720,6 +1725,8 @@ class FootballMatchSimulator:
         offensive: bool,
         excluded_copy_ids: frozenset[str] = frozenset(),
     ) -> bool:
+        if offensive:
+            excluded_copy_ids = excluded_copy_ids | self.used_bonus_copy_ids(side)
         deck = self._deck_for(side, offensive=offensive)
         return any(
             card.copy_id not in excluded_copy_ids
@@ -1788,15 +1795,27 @@ class FootballMatchSimulator:
             )
         return True
 
-    def _normalize_hand(self, side: FootballTeamSide, *, offensive: bool) -> None:
+    def _normalize_hand(
+        self, side: FootballTeamSide, *, offensive: bool, keep_challenge: bool = False
+    ) -> None:
         """Trim a hand above its deal size at random (deck RNG). A short hand is
         never topped up: a discarded card stays gone until the halftime or
-        overtime redeal (played cards still replace themselves)."""
+        overtime redeal (played cards still replace themselves).
+
+        ``keep_challenge`` keeps one Challenge card out of the trim, so a drive
+        the human just lost to a challengeable play still offers the Challenge.
+        """
         size = 3 if offensive else 2
         deck = self._deck_for(side, offensive=offensive)
         if len(deck.hand) > size:
             rng = self._deck_rngs[f"{side.value}_{'offense' if offensive else 'defense'}"]
-            extras = rng.sample(deck.hand, len(deck.hand) - size)
+            kept = next(
+                (card for card in deck.hand
+                 if card.card_id == FootballBonusCardAction.CHALLENGE.value),
+                None,
+            ) if keep_challenge else None
+            candidates = [card for card in deck.hand if card != kept]
+            extras = rng.sample(candidates, len(deck.hand) - size)
             self._set_deck(side, offensive=offensive, deck=replace(
                 deck,
                 hand=tuple(card for card in deck.hand if card not in extras),
@@ -1810,10 +1829,14 @@ class FootballMatchSimulator:
         *,
         touchdown_scored: bool,
         redeal: bool,
+        challengeable: bool = False,
     ) -> list[FootballPerkActivation]:
         """End-of-drive card work: Hold the Front, then both hands trimmed to 3 and 2.
 
-        Halftime and overtime redeal every hand instead, so they skip it.
+        Halftime and overtime redeal every hand instead, so they skip it. When
+        the human's own drive ended on a play it may Challenge (a turnover, a
+        turnover on downs, a missed or blocked kick), the trim keeps a Challenge
+        card so the prompt can follow.
         """
         if redeal:
             return []
@@ -1838,7 +1861,11 @@ class FootballMatchSimulator:
                 activations.append(FootballPerkActivation(
                     FootballPlayerPerkKind.HOLD_THE_FRONT, defensive_side,
                 ))
-        self._normalize_hand(offensive_side, offensive=True)
+        self._normalize_hand(
+            offensive_side,
+            offensive=True,
+            keep_challenge=challengeable and offensive_side is FootballTeamSide.TEAM_A,
+        )
         self._normalize_hand(defensive_side, offensive=False)
         return activations
 
@@ -1959,6 +1986,10 @@ class FootballMatchSimulator:
             raise ValueError("Bonus card is not in the current offensive hand.")
         definition = BONUS_CARD_CATALOG[selected.card_id]
         action = definition.action
+        if selected.copy_id in self.used_bonus_copy_ids(side):
+            raise ValueError(
+                f"This {definition.name} card was already played this half (once per half)."
+            )
         if (
             self.state.status is FootballMatchStatus.COMPLETED
             and action is not FootballBonusCardAction.CHALLENGE
@@ -2852,6 +2883,7 @@ class FootballMatchSimulator:
             activations.extend(self._end_drive(
                 offensive_side, scheme, touchdown_scored=False,
                 redeal=_redeals_hands(previous_period, next_state.period),
+                challengeable=turnover or turnover_on_downs,
             ))
 
         result = FootballPlayResult(
@@ -3451,6 +3483,10 @@ class FootballMatchSimulator:
                 kicking_team, self.state.current_drive_defensive_scheme,
                 touchdown_scored=False,
                 redeal=_redeals_hands(previous_period, state.period),
+                challengeable=blocked or (
+                    decision is FootballFourthDownAction.FIELD_GOAL
+                    and scoring_team is not kicking_team
+                ),
             ))
             state = self._with_current_decks(state)
         self.state = _record_event(

@@ -268,7 +268,7 @@ pieces are the game's own numbers:
 | Bye Week, Challenge | never | §1.6. |
 | Play | gain in the offense's expected-best-of-three × 42 × horizon | Strong families gain; a 4th copy of one family gains little. |
 | Scheme | gain in the defense's expected-best-of-two × 0.6 × 42 × horizon | |
-| Offensive / Defensive Draw (and & Discard) | the gain of one extra card in hand for the rest of that drive × how often it is drawn, divided by (1 + bonus cards already owned) | Diminishing, so a deck does not fill up with draws. Opponent Discard alone is nearly worthless (§3). |
+| Offensive / Defensive Draw (and & Discard) | the gain of one extra card in hand for the rest of that drive (or a rival call lost until halftime) × the plays a game the copy adds (each copy is once per half, so at most two), with each card already owned with the same effect dividing the next one's share by 1 + that count; discards valued low so the human normally keeps two defense calls | Superseded 2026-11-29 by the once-per-half limit (was: × how often it is drawn, divided by (1 + bonus cards already owned)); see `bonus_plays_per_game`. |
 | Remove One Card | the deck-value gain of removing its weakest named card | Never removes a family's last card (keeps a lean scoutable but not one-dimensional); bonus cards are never removed. |
 | Slot unlock | a fixed value per later shop (coach slot 1: 25, coach slot 2: 15, player slot 4: 6, play slots 5/6: 3/2) × up to 6 shops | Easy never unlocks. |
 | Next Day | used when nothing left is worth buying and at least 4 AP remain | Hard up to 2 a visit, Standard 1, Easy never. |

@@ -89,18 +89,48 @@ HARD_STAT_WEIGHTS = (1.0, None, 10.0)
 VERY_RARE_PERK_POWER = 3.0
 RARE_FROM_BASIC_PERK_POWER = 2.0
 FUTURE_AP_VALUE_PER_SHOP = 10.0
-BONUS_CARD_VALUE_WEIGHT = 0.5  # keeps rival Draw cards (10 s of clock each) in check
+# Bonus cards (each copy once per half: a played copy is out until halftime). A
+# copy is worth at most two plays a game, one per half: ``bonus_plays_per_game``.
+# A team sees about BONUS_HALF_CARDS_SEEN offensive cards a half (its deal plus
+# one per snap), so in a deck that small or smaller every copy reaches the hand
+# each half. Each card already owned with the same effect (offensive draw,
+# defensive draw, discard) divides the next one's share of that effect by
+# 1 + that count (``bonus_value``): one discard already leaves the rival short,
+# and an extra card on top of an extra card adds less. Without it, rivals valued
+# every copy fully and stacked Draw cards (up to 14 bonus cards in a deck, 46
+# plays and 460 s of clock in one game).
+BONUS_HALF_CARDS_SEEN = 24
+# Discounts each play for its 10 s of clock and the hand slot until it is drawn.
+# The limit caps the clock a copy can cost (20 s a game), so this rose from 0.5
+# (which also had to stop Draw cards chaining).
+BONUS_CARD_VALUE_WEIGHT = 0.75
 # Yards per play of a discard (Opponent Discard, and the discard half of the Draw &
-# Discard cards). A discarded defense call stays gone until halftime, so the
-# rival picks its later calls from one card instead of the best of two: the value
-# model puts that at about 0.3 yards per rival defensive snap, or about 3.6 yards
-# over the roughly twelve rival defensive snaps left in a typical half. Seeded
-# paired games found about half of discards land on a hand already down to one
-# card or empty (taking the last card is worth little: the empty-hand fallback
-# draws a fresh one), so a discard is valued at half that. The measured effect
-# (+0.3 points per discard, +-0.5) agrees but cannot pin it down. It was 0.2
-# when hands refilled at every drive's end.
-OPPONENT_DISCARD_VALUE = 1.5
+# Discard cards). Set by the design goal, not the value model: the human should
+# normally pick a defense call from at least two cards. A discarded call stays
+# gone until halftime, so every rival discard leaves the human choosing from
+# one card for the rest of the half. In seeded games (a Standard-shopping proxy
+# vs shopping Standard rivals, weeks 3/7/11/13), the proxy picked from 2+ cards on
+# 74% of its calls at 2.0 yards with no discount for extra discards, 86% at 1.0
+# with the discount, and 91.5% at 0.5 (1-card 8%, empty 0.3%; 68% of rivals own
+# no discard card). The value model alone puts a discard near 2 yards (0.3 yards
+# per rival defensive snap over about 15 snaps left in the half, less when the
+# hand is already short); the measured effect of owning one discard card is small
+# (+0.3 to +0.5 points a game, each +-1.4). It was 2.0 before this goal, 1.5 with
+# unlimited bonus cards, and 0.2 when hands refilled at every drive's end.
+OPPONENT_DISCARD_VALUE = 0.5
+OFFENSIVE_DRAW_BONUS_ACTIONS = frozenset((
+    FootballBonusCardAction.OFFENSIVE_DRAW,
+    FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+))
+DEFENSIVE_DRAW_BONUS_ACTIONS = frozenset((
+    FootballBonusCardAction.DEFENSIVE_DRAW,
+    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
+))
+DISCARD_BONUS_ACTIONS = frozenset((
+    FootballBonusCardAction.OPPONENT_DISCARD,
+    FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
+    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
+))
 # Value per later shop of one more offer slot (section, slot number).
 UNLOCK_VALUE_PER_SHOP = {
     (FootballShopSection.COACH_UPGRADES, 1): 25.0,
@@ -228,6 +258,16 @@ def _snap_value(estimate) -> float:
         1.0 - estimate.incomplete_probability if estimate.family in PASS_FAMILIES else 1.0
     )
     return estimate.expected_yards - TURNOVER_YARDS * turnover
+
+
+def bonus_plays_per_game(copies: int, deck_size: int) -> float:
+    """Expected plays a game of ``copies`` copies of one bonus card.
+
+    Each copy is once per half, so at most two plays a game, and reaches the
+    hand in a half with chance ``BONUS_HALF_CARDS_SEEN / deck_size`` (capped at 1).
+    """
+    seen = min(1.0, BONUS_HALF_CARDS_SEEN / max(1, deck_size))
+    return 2.0 * seen * max(0, copies)
 
 
 def expected_best(values: list[float], hand: int) -> float:
@@ -444,16 +484,32 @@ class _TeamValues:
         )
         # An extra offensive card helps for the rest of the drive (about 3
         # snaps); an extra scheme for the next defensive drive (about 6).
+        # Each card already owned with the same effect halves, thirds, ... the
+        # next one's share of it: after one discard the rival's hand is already
+        # short, and an extra card on top of an extra card adds less.
+        def owned_with(actions: frozenset[FootballBonusCardAction]) -> int:
+            return sum(
+                1 for c in self.shop.offensive_deck
+                if c.card_id in BONUS_CARD_CATALOG
+                and BONUS_CARD_CATALOG[c.card_id].action in actions
+            )
+
+        offense_draw = 3 * extra_offense / (1 + owned_with(OFFENSIVE_DRAW_BONUS_ACTIONS))
+        defense_draw = 6 * extra_defense / (1 + owned_with(DEFENSIVE_DRAW_BONUS_ACTIONS))
+        discard = OPPONENT_DISCARD_VALUE / (1 + owned_with(DISCARD_BONUS_ACTIONS))
         value = {
-            FootballBonusCardAction.OFFENSIVE_DRAW: 3 * extra_offense,
-            FootballBonusCardAction.DEFENSIVE_DRAW: 6 * extra_defense,
-            FootballBonusCardAction.OPPONENT_DISCARD: OPPONENT_DISCARD_VALUE,
-            FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: 3 * extra_offense + OPPONENT_DISCARD_VALUE,
-            FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: 6 * extra_defense + OPPONENT_DISCARD_VALUE,
+            FootballBonusCardAction.OFFENSIVE_DRAW: offense_draw,
+            FootballBonusCardAction.DEFENSIVE_DRAW: defense_draw,
+            FootballBonusCardAction.OPPONENT_DISCARD: discard,
+            FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: offense_draw + discard,
+            FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: defense_draw + discard,
         }[action]
-        draws_per_game = SNAPS_PER_GAME / max(1, len(self.shop.offensive_deck))
-        owned = sum(1 for c in self.shop.offensive_deck if c.card_id in BONUS_CARD_CATALOG)
-        return draws_per_game * value / (1 + owned) * BONUS_CARD_VALUE_WEIGHT
+        deck_size = len(self.shop.offensive_deck) + 1  # with the offered copy
+        owned = sum(1 for c in self.shop.offensive_deck if c.card_id == action.value)
+        extra_plays = (
+            bonus_plays_per_game(owned + 1, deck_size) - bonus_plays_per_game(owned, deck_size)
+        )
+        return value * extra_plays * BONUS_CARD_VALUE_WEIGHT
 
     def best_removal(self) -> tuple[str, float] | None:
         """(copy id, value gain per game) of the best named card to remove.

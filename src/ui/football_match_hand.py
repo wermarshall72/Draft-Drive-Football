@@ -593,8 +593,9 @@ class HandView:
                 ey += effect_font.get_height() - 3
             cost_font = plain_font(11)
             options = (
-                ("NO TIME",) if bonus.action is FootballBonusCardAction.CHALLENGE
-                else ("10s · NO SNAP", "10s COST", "10s")
+                ("1/HALF · NO TIME", "1/HALF", "NO TIME")
+                if bonus.action is FootballBonusCardAction.CHALLENGE
+                else ("10s · 1/HALF", "10s 1/HALF", "10s")
             )
             cost = next((text for text in options if cost_font.size(text)[0] <= stats.width - 6), options[-1])
             blit_text(surface, cost_font, cost, MATCH_GOLD, stats,

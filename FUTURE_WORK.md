@@ -37,57 +37,64 @@ Work through these in order; update the list as steps finish or change.
      Confirm or rule it out with the playtest log first. The sim proxy in weeks
      1-3 scores on about 44% / 44% / 39% of drives against Easy / Standard /
      Hard, with about 40% of snaps gaining 6-14 yards.
-   - Strategy proposal, waiting for approval:
-     [docs/strategy-proposal.md](docs/strategy-proposal.md). The first full
-     playtest (Standard, CHAMPION 8-1, 59 active minutes, 1.9 s per play call,
-     62% vs 21% scoring drives) felt like "click the biggest number". It
-     proposes six linked ideas (the rival learns your habits and re-sets its
-     call each first down, a one-line explanation per play, bigger stop
-     swings, setup plays, a trait per card, per-player fatigue) plus
-     10-minute halves, with seeded measurements, a build order, and 15 open
-     questions. Throwaway prototype: `scripts/prototype_strategy.py`.
-   - Bonus cards after the trim-only hand rule (2026-11-29; a drive's end
-     trims hands to 3 / 2 but never tops them up, so a discarded defense call
-     stays gone until halftime). Seeded AI-vs-AI games: a Standard-shopping
-     proxy vs shopping Standard rivals in weeks 3/7/11/13 (600 games); each
-     card added twice to a week-4 deck vs the same deck without it (500 paired
-     games per card); and every played card replayed from the same moment
-     with the card doing nothing and the random streams kept in step (750
-     plays per card). Findings, for tuning:
-     - Fixed: the AI chained Draw cards. With two Draw cards and most plays
-       already in hand, each drew the other back, 10 s per play, until the
-       clock ran out (up to 220 bonus plays in one game, 30 a game on
-       average). The AI now plays at most one bonus card per snap, none when
-       trailing late, and a discard first while the opponent holds a call. A
-       human can still chain two Draw cards the same way; consider a cap.
-     - Clock: 16-23 bonus plays a game between both teams (8-12 each), 160-230
-       s, 9-13% of the 1,800-second game (the first playtest: about 16 a game
-       for the human alone, about 160 s).
-     - Hand sizes: offense averages 3.5 cards at each snap; defense 2.1-2.6 at
-       each call. Before the rule no call was made from 1 or 0 cards; now,
-       with rivals valuing discards (`OPPONENT_DISCARD_VALUE` 0.2 -> 1.5 yards),
-       9-15% of calls come from one card and 10-14% from an empty hand (the
-       basic Inside Run stop, which then draws one card); 67-83% of games
-       have a one-card call and 52-61% an empty-hand call.
-     - Drive outcomes changed by one card (current drive / score by halftime):
-       Offensive Draw 35% / 75%, Defensive Draw 4% / 39% (it helps the next
-       defensive drive), Opponent Discard 27% / 66%, Offensive Draw & Discard
-       43% / 82%, Defensive Draw & Discard 26% / 70%. These mostly reshuffle
-       luck: the average swing in the score by halftime is +0.0, -0.2, +0.3,
-       +0.2, +0.5 points (each about +-0.5), and the old refill rule measured
-       the same within noise.
-     - Two copies in a deck vs none, final margin: Offensive Draw -0.7,
-       Defensive Draw -0.2, Opponent Discard +0.6, Offensive Draw & Discard
-       -1.4, Defensive Draw & Discard +0.6 points (each +-1.3). None is clearly
-       too strong. Offensive Draw and Offensive Draw & Discard are slightly
-       negative for the AI (10 s of clock, a card slot, and blind estimates
-       that gain little from one more choice); whether they feel useless to
-       a human is a playtest question.
-     - Watch: empty-hand calls are now common in AI-vs-AI games; if forced
-       basic calls feel bad in playtests, cap discards per drive or let the
-       fallback pick any basic call. Bracket (C4) also now lasts until
-       halftime instead of the drive (its text says so; the perk spec in
-       docs/player-perks-proposal.md still says "until its drive ends").
+   - [ ] Strategy proposal, approved 2026-11-29, not yet built:
+     [docs/strategy-proposal.md](docs/strategy-proposal.md) (decisions in its
+     §18, build order in §16). The first full playtest (Standard, CHAMPION
+     8-1, 59 active minutes, 1.9 s per play call, 62% vs 21% scoring drives)
+     felt like "click the biggest number". Six linked ideas: the rival learns
+     your last 6 calls and re-sets its call each first down (hand cards only),
+     with YDS LIVE counting that keying; a one-line explanation per play;
+     bigger stop swings; setup plays and a repeat penalty; a trait per card;
+     per-player fatigue. Plus 10-minute halves and a "STOPPED N TIMES" result
+     line; Green Dog unchanged. Run length (still about 56 minutes) is a
+     separate decision. Throwaway prototype: `scripts/prototype_strategy.py`.
+   - Bonus cards once per half (2026-11-29; rival discard shopping retuned
+     2026-12-04). Each bonus-card copy can be played once per half (overtime
+     is one half); a played copy stays in the discard pile, out of every
+     reshuffle, until halftime, and a second copy of the same card is its own
+     use. Goal: the human normally picks a defense call from at least two
+     cards. Measured with seeded AI-vs-AI games, old rules (unlimited,
+     trim-only hands) vs now: a Standard-shopping proxy vs shopping Standard
+     rivals in weeks 3/7/11/13 (600 games each); and a week-4 proxy deck with
+     one or two copies of a card added vs none (500 paired games per cell).
+     - Plays: 22.1 -> 3.6 bonus-card plays a game between both teams (12.1 /
+       10.0 -> 1.9 / 1.7 per team; most in one game 50 -> 11). Clock: 221 s
+       (12.3% of the 1,800-second game) -> 36 s (2.0%). A copy is played 2.0
+       times a game, two copies 4.0. Two Draw cards can no longer chain.
+     - Defense calls (both teams): from two or more cards 77% -> 91.3%, from
+       one card 12.0% -> 8.5%, from an empty hand 11.3% -> 0.2%; games with an
+       empty-hand call 55% -> 1%. The proxy (the human's stand-in) picks from
+       2+ cards on 91.5% of its calls (1 card 8.1%, empty 0.3%; 16% of games
+       have a one-card call). Discards 12.9 -> 1.5 a game.
+     - Ownership: rivals own 0.9 bonus cards (0.35 discard cards; 68% own
+       none), down from 3.0 when every copy was valued fully.
+     - Steps on the way, proxy calls from 2+ cards: per-copy rule with every
+       copy valued fully 74%; discard value 1.0 with a discount for extra
+       discards 86%; 0.5 91.5%. A one-per-type rule was 6.8% empty-hand calls.
+     - Final margin from owning the card (one copy / two copies vs none; each
+       +-1.4 points). Old: Offensive Draw -1.5 / -2.6, Defensive Draw -1.3 /
+       -0.8, Opponent Discard -0.5 / -0.8, Offensive Draw & Discard -1.2 /
+       -2.9, Defensive Draw & Discard -0.9 / -0.9. Now: -0.4 / +0.7, -0.2 /
+       -0.7, +0.3 / +0.9, +0.3 / +0.0, +0.5 / -0.1. None is clearly helpful or
+       harmful.
+     - AI shop values (`football_ai_shop.py`): each copy is worth up to two
+       plays a game (`bonus_plays_per_game`); each card already owned with the
+       same effect (offensive draw, defensive draw, discard) divides the next
+       one's share by 1 + that count (without it rivals stacked Draw cards: up
+       to 14 in a deck, 46 plays in one game); `BONUS_CARD_VALUE_WEIGHT` 0.5 ->
+       0.75; `OPPONENT_DISCARD_VALUE` 1.5 -> 0.5 yards, set by the two-card
+       goal rather than the value model (which says about 2), so rivals rarely
+       buy Opponent Discard and get discards mostly from the Draw & Discard
+       cards.
+     - AI timing (`FootballAI.choose_bonus_card`): discards as early in the
+       half as possible while the opponent holds a call; Offensive Draw on 3rd
+       down or inside the rival's 40; Defensive Draw when its own defense hand
+       is short; any held Draw in the last 300 s of a half, or in overtime.
+     - Watch: rivals now rarely play bonus cards at all (about 1.7 a game); if
+       the cards feel like a human-only edge, raise the Draw values before the
+       discard value. Bracket (C4) also lasts until halftime instead of the
+       drive (its text says so; the perk spec in docs/player-perks-proposal.md
+       still says "until its drive ends").
 8. [ ] Audio: the looping song and sound effects, once the files exist.
 9. [ ] Visual polish: card art, halftime moment, temporary vs permanent
    upgrade look, result-screen bar colors, coach pairs sharing a coach.
@@ -119,6 +126,11 @@ Work through these in order; update the list as steps finish or change.
 - [ ] Balance follow-up for the least frequent rare perks (proposal §8): Kick
   Rush (D5), Range Denial (S6), Pass Pro (O1), Fall Forward (R6), and Hold the
   Front (D1). Revisit after human playtesting; values are unchanged.
+- [x] Limit bonus cards to once per half: each copy once per half (overtime
+  is one half), Challenge included; a played copy stays in the discard pile,
+  tagged USED · BACK AT HALFTIME, out of every reshuffle until the redeal.
+  Uses are rebuilt from events, so nothing new is saved. Measurements are
+  under Project plan step 7.
 - [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
   Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
 - [ ] Decide whether the AI should read Read Keys during a Green Dog swap too
@@ -460,6 +472,11 @@ one run should take 15-30 minutes, so defense stays light.
 
 ## Known bugs
 
+- [x] The end-of-drive trim could discard the human's Challenge card right
+  after a turnover or a failed kick, so the CHALLENGE THE LAST PLAY? prompt
+  silently never appeared. When the human's drive ends on a challengeable play,
+  the trim now keeps one Challenge card (2026-12-04; tests in
+  tests/test_kick_challenge.py).
 - [x] Opponent Discard (Rare) and Offensive Draw & Discard (Very Rare) resolved
   identically. Fixed by the independent-hand rules: every card replaces itself,
   and Draw bonus cards add one extra card, so Offensive Draw & Discard now also

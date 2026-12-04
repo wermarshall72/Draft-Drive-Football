@@ -276,14 +276,14 @@ def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:
     ]
     text = {action: BONUS_CARD_CATALOG[action.value].description for action in FootballBonusCardAction}
     assert text[FootballBonusCardAction.OFFENSIVE_DRAW] == (
-        "Draw one extra offensive card. Costs 10 seconds."
+        "Draw one extra offensive card. Once per half. Costs 10 seconds."
     )
     assert text[FootballBonusCardAction.DEFENSIVE_DRAW] == (
-        "Draw one extra defensive scheme. Costs 10 seconds."
+        "Draw one extra defensive scheme. Once per half. Costs 10 seconds."
     )
     assert text[FootballBonusCardAction.OPPONENT_DISCARD] == (
         "The opponent discards a random defense call. Their hand stays one short "
-        "until halftime. Costs 10 seconds."
+        "until halftime. Once per half. Costs 10 seconds."
     )
     for action in (FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
                    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD):
@@ -292,4 +292,5 @@ def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:
     assert "blocked punt" in text[FootballBonusCardAction.CHALLENGE]
     assert "extra offensive card" in text[FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD]
     assert "extra defensive scheme" in text[FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD]
+    assert all("Once per half." in line for line in text.values())
     assert len(set(text.values())) == len(text)

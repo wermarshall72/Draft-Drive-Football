@@ -120,7 +120,9 @@ def test_round_trip_at_every_phase_and_decision() -> None:
 
 
 def test_round_trip_preserves_challenge_snapshot_and_rng_state() -> None:
-    for seed in range(64):
+    # Random runs rarely own and hold a Challenge at a turnover; search enough
+    # seeds that a rival-shopping change does not leave none.
+    for seed in range(128):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while step(controller, rng):

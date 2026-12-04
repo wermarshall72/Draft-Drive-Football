@@ -237,7 +237,8 @@ def test_team_b_may_own_bonus_cards_but_never_challenge() -> None:
 ])
 def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, defense_extra,
                                                          discards) -> None:
-    sim = _rival_offense_state([card, "rb_run", "pa_pass"])
+    # 300 s left in the half: the AI spends even the Draw cards it holds for a moment.
+    sim = _rival_offense_state([card, "rb_run", "pa_pass"], clock=300)
     ai = FootballAI(B, D.STANDARD, 3)
     before = sim.state
     copy_id = ai.choose_bonus_card(before)
@@ -254,7 +255,7 @@ def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, de
 def test_a_rival_bonus_card_is_credited_to_the_rival() -> None:
     from src.ui.football_match_events import outcome
 
-    sim = _rival_offense_state(["offensive_draw", "rb_run"])
+    sim = _rival_offense_state(["offensive_draw", "rb_run"], clock=300)
     sim.resolve_bonus_card(FootballAI(B, D.STANDARD, 1).choose_bonus_card(sim.state))
     events = sim.state.match_events
     result = outcome(events[-1], events[-2], "Owls", "Herons")
@@ -438,10 +439,10 @@ def test_a_mid_match_save_keeps_its_rival() -> None:
 
 
 def test_the_ai_plays_at_most_one_bonus_card_per_snap() -> None:
-    sim = _rival_offense_state(["offensive_draw", "offensive_draw", "rb_run"])
+    sim = _rival_offense_state(["opponent_discard", "offensive_draw", "rb_run"], clock=300)
     ai = FootballAI(B, D.STANDARD, 3)
     sim.resolve_bonus_card(ai.choose_bonus_card(sim.state))
-    # The other Draw card is still in hand, but two would chain each other forever.
+    # The Draw card is still in hand and playable, but not before this snap.
     assert any(c.card_id == "offensive_draw" for c in sim.state.team_b_offense_deck.hand)
     assert ai.choose_bonus_card(sim.state) is None
     sim.resolve_offensive_play(ai.choose_action(sim.state))
@@ -468,4 +469,30 @@ def test_the_ai_plays_a_discard_first_while_the_opponent_holds_a_call() -> None:
     empty = _replace(sim.state, team_a_defense_deck=_replace(
         sim.state.team_a_defense_deck, hand=(),
         discard_pile=sim.state.team_a_defense_deck.discard_pile + sim.state.team_a_defense_deck.hand))
-    assert ai.choose_bonus_card(empty).endswith("offensive_draw")
+    # With nothing to discard, Offensive Draw waits for its moment (3rd down here).
+    assert ai.choose_bonus_card(empty) is None
+    assert ai.choose_bonus_card(_replace(empty, down=3)).endswith("offensive_draw")
+
+
+def test_each_bonus_copy_plays_twice_a_game_and_like_effects_diminish() -> None:
+    from src.engine.football_ai_shop import _TeamValues, bonus_plays_per_game
+
+    # Each copy is once per half: two plays a game when it is seen every half
+    # (decks of 24 cards or fewer), fewer in a bigger deck.
+    assert bonus_plays_per_game(0, 12) == 0.0
+    assert bonus_plays_per_game(1, 12) == 2.0 and bonus_plays_per_game(2, 12) == 4.0
+    assert bonus_plays_per_game(1, 48) == 1.0
+    shop = FootballShop(draft_roster(random.Random(4), "Herons"), seed=4, deck_owner="ai:herons")
+    values = _TeamValues(shop, D.STANDARD)
+    discard = FootballBonusCardAction.OPPONENT_DISCARD
+    first = values.bonus_value(discard)
+    draw = values.bonus_value(FootballBonusCardAction.DEFENSIVE_DRAW)
+    shop._offensive_deck = shop.offensive_deck + (FootballCardCopy("ai:herons:x", discard.value),)
+    values.rescore()
+    # A second discard card (any of the three) is worth half; a draw is untouched.
+    assert first > 0 and values.bonus_value(discard) == pytest.approx(first / 2)
+    assert values.bonus_value(FootballBonusCardAction.DEFENSIVE_DRAW) == pytest.approx(draw)
+    shop._offensive_deck = shop.offensive_deck + (
+        FootballCardCopy("ai:herons:y", FootballBonusCardAction.DEFENSIVE_DRAW.value),)
+    values.rescore()
+    assert values.bonus_value(FootballBonusCardAction.DEFENSIVE_DRAW) == pytest.approx(draw / 2)
