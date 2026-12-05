@@ -18,6 +18,7 @@ from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_match_events import (
     OutcomeEmphasis,
     outcome,
+    why_line,
     overturned_sequences,
     perk_log_text,
     shown_perk_effects,
@@ -150,7 +151,7 @@ def draw_log_popup(
         if period != last_period:
             rows.append(("period", period))
             last_period = period
-        rows.append(("event", (event, previous)))
+        rows.append(("event", (event, previous, index)))
     def row_height(kind: str, payload) -> int:
         if kind == "period":
             return 30
@@ -179,8 +180,8 @@ def draw_log_popup(
                              (viewport.right - 8, y + 16))
             y += height
             continue
-        event, previous = payload
-        result = outcome(event, previous, team_a, team_b)
+        event, previous, index = payload
+        result = outcome(event, previous, team_a, team_b, why=why_line(match, index))
         row = pygame.Rect(viewport.left, y + 2, viewport.width - 12, height - 4)
         pygame.draw.rect(surface, MATCH_PANEL, row, border_radius=7)
         struck = event.sequence in overturned
@@ -214,6 +215,8 @@ def draw_log_popup(
         effects = shown_perk_effects(event, previous)
         if effects:
             detail = f"{detail} · {'; '.join(effects)}" if detail else "; ".join(effects)
+        if result.why:
+            detail = f"{detail} · {result.why}" if detail else result.why
         detail_surface = detail_font.render(fit_text(detail, detail_font, text_width), True, MATCH_MUTED)
         surface.blit(detail_surface, (text_left, row.top + 23))
         perks = perk_log_text(event)

@@ -273,7 +273,7 @@ def _ball_hawk_interception_simulator(
     )
     simulator = FootballMatchSimulator(state)
     if fixed_rolls:
-        simulator.rng = SequenceRNG((0.515,), (0.0,))
+        simulator.rng = SequenceRNG((0.99, 0.56), (0.0,))  # no sack, then an interception
     simulator.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
     return simulator, interception_card
 
@@ -540,14 +540,15 @@ def test_matching_scheme_changes_power_but_mismatching_scheme_does_not(play):
 def test_normal_run_and_completed_pass_advance_clock_and_down():
     run = _sim_with_scheme(rng=SequenceRNG((0.99,), (0.0,)))
     run_state = run.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    assert run_state.offense_field_position == pytest.approx(30.8)  # Inside Run base 5.8
+    # Inside Run base 5.8, +0.25 because the call does not stop it (open-play bonus).
+    assert run_state.offense_field_position == pytest.approx(31.05)
     assert run_state.down == 2
-    assert run_state.yards_to_go == pytest.approx(4.2)
+    assert run_state.yards_to_go == pytest.approx(3.95)
     assert run_state.game_clock_seconds == 900 - OFFENSIVE_PLAY_CATALOG["rb_run"].clock_seconds
 
     pass_sim = _sim_with_scheme(rng=SequenceRNG((0.99,), (0.0,)))
     pass_state = pass_sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
-    assert pass_state.offense_field_position == pytest.approx(36.2)
+    assert pass_state.offense_field_position == pytest.approx(36.95)  # 11.2 + 0.75 open
     assert pass_state.down == 1
     assert pass_state.game_clock_seconds == 872
 
@@ -592,7 +593,7 @@ def test_first_down_and_goal_to_go_use_the_shorter_distance():
     )
     first_down = first_down_sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert first_down.down == 1
-    assert first_down.offense_field_position == pytest.approx(36.2)  # Deep Pass base 11.2
+    assert first_down.offense_field_position == pytest.approx(36.95)  # Deep base 11.2 + 0.75 open
     assert first_down.yards_to_go == 10.0
 
     goal_sim = _sim_with_scheme(
@@ -609,8 +610,8 @@ def test_first_down_and_goal_to_go_use_the_shorter_distance():
 def test_negative_yardage_increases_distance_and_turnover_flips_field_position():
     negative_sim = _sim_with_scheme(rng=SequenceRNG((0.99,), (-10.0,)))
     negative = negative_sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    assert negative.offense_field_position == pytest.approx(20.8)
-    assert negative.yards_to_go == pytest.approx(14.2)
+    assert negative.offense_field_position == pytest.approx(21.05)
+    assert negative.yards_to_go == pytest.approx(13.95)
     assert negative.down == 2
 
     turnover_sim = _sim_with_scheme(
@@ -645,7 +646,7 @@ def test_turnover_inside_ten_starts_first_and_goal(kind: str) -> None:
                 current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
             )
         )
-        simulator.rng = SequenceRNG((0.99,), (-5.8,))
+        simulator.rng = SequenceRNG((0.99,), (-6.05,))  # cancels base 5.8 + 0.25 open
         simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
         result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
         assert result.match_events[-1].play_result.turnover_on_downs
@@ -663,15 +664,15 @@ def test_long_yardage_requires_the_actual_distance_on_later_downs() -> None:
     )
     negative = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert negative.down == 2
-    assert negative.yards_to_go == pytest.approx(14.2)
+    assert negative.yards_to_go == pytest.approx(13.95)
 
-    simulator.rng = SequenceRNG((0.99,), (3.95,))
+    simulator.rng = SequenceRNG((0.99,), (5.2,))  # +1.5 cancels the repeat penalty
     short = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     result = short.match_events[-1].play_result
     assert result is not None
     assert result.yards_gained == pytest.approx(9.75)
     assert short.down == 3
-    assert short.yards_to_go == pytest.approx(4.45)
+    assert short.yards_to_go == pytest.approx(4.2)
 
 
 @pytest.mark.parametrize(
@@ -690,7 +691,7 @@ def test_fourth_and_fifteen_requires_fifteen_yards(
             current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
         )
     )
-    simulator.rng = SequenceRNG((0.99,), (gain - 5.8,))
+    simulator.rng = SequenceRNG((0.99,), (gain - 6.05,))  # base 5.8 + 0.25 open
     simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     state = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     result = state.match_events[-1].play_result
@@ -789,7 +790,7 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
             **deck_override,
         )
     )
-    simulator.rng = SequenceRNG((0.515,), (0.0,))
+    simulator.rng = SequenceRNG((0.99, 0.56), (0.0,))  # no sack, then an interception
     if down == 1:
         simulator.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
     else:
@@ -932,7 +933,7 @@ def test_ball_hawk_interception_touchdown_is_seeded_and_reproducible() -> None:
     for _ in range(2):
         simulator, _ = _ball_hawk_interception_simulator(
             field_position=2.0,
-            random_seed=74,
+            random_seed=10,  # a seed whose stopped Deep Pass is intercepted
             fixed_rolls=False,
         )
         state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
@@ -957,7 +958,7 @@ def test_ball_hawk_interception_touchdown_is_seeded_and_reproducible() -> None:
 
 def test_negative_yardage_from_goal_to_go_uses_actual_line_to_gain():
     sim = _sim_with_scheme(
-        rng=SequenceRNG((0.99,), (-10.2,)),
+        rng=SequenceRNG((0.99,), (-10.7,)),  # base 6.7 + 0.5 open - 10.7 = -3.5
         offense_field_position=95.0,
         yards_to_go=10.0,
     )
@@ -969,7 +970,7 @@ def test_negative_yardage_from_goal_to_go_uses_actual_line_to_gain():
 def test_incomplete_play_at_goal_line_does_not_score_without_positive_gain():
     incomplete = _sim_with_scheme(
         scheme=DefensiveSchemeAction.SCREEN_PASS,
-        rng=SequenceRNG((0.0,), (0.0,)),
+        rng=SequenceRNG((0.99, 0.0), (0.0,)),  # no sack, then incomplete
         offense_field_position=100.0,
     )
     incomplete_state = incomplete.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
@@ -1167,7 +1168,7 @@ def test_fourth_down_failure_turns_over_at_play_spot_and_incomplete_pass_uses_no
             current_drive_defensive_scheme=DefensiveSchemeAction.SCREEN_PASS,
         )
     )
-    incomplete.rng = SequenceRNG((0.0,), (0.0,))
+    incomplete.rng = SequenceRNG((0.99, 0.0), (0.0,))  # no sack, then incomplete
     incomplete.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     stopped = incomplete.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
     result = stopped.match_events[-1].play_result
@@ -1188,7 +1189,7 @@ def test_fourth_down_turnover_and_touchdown_follow_normal_play_resolution():
             current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
         )
     )
-    interception.rng = SequenceRNG((0.515,), (0.0,))
+    interception.rng = SequenceRNG((0.99, 0.56), (0.0,))  # no sack, then an interception
     interception.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     turned = interception.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     result = turned.match_events[-1].play_result

@@ -22,6 +22,7 @@ from src.ui.football_match_events import (
     drive_chart_lines,
     latest_play_line,
     outcome,
+    why_line,
     kickoff_pending,
     period_banner,
     replay_label,
@@ -557,7 +558,8 @@ class FootballMatchScreen:
         )
         current_outcome = (
             outcome(events[told], events[told - 1] if told > 0 else None,
-                    match.team_a.team_name, match.team_b.team_name)
+                    match.team_a.team_name, match.team_b.team_name,
+                    why=why_line(match, told))
             if events else None
         )
         kick_rect = kick_button_rect(STRIP_RECT)

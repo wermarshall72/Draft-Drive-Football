@@ -311,10 +311,38 @@ def draw_outcome_strip(
         blit_text(surface, callout_font, fit_text(callout, callout_font, pill.width - 14), MATCH_GOLD,
                   pill, center=pill.center)
     if detail_width:
-        detail = fit_text(outcome.detail, detail_font, detail_width)
-        blit_text(surface, detail_font, detail, MATCH_MUTED, headline_box,
-                  topleft=(left + 1, rect.bottom - 23))
+        _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 23, detail_width)
     return button_rects
+
+
+def _draw_detail(
+    surface: pygame.Surface,
+    outcome: Outcome,
+    font: pygame.font.Font,
+    box: pygame.Rect,
+    x: int,
+    y: int,
+    width: int,
+) -> None:
+    """The detail row, with the WHY reason after it in brighter text.
+
+    The detail gives way first: when both don't fit, it shrinks (to no less than
+    about 60px) and then disappears, so the reason stays readable.
+    """
+    why = outcome.why
+    if not why:
+        blit_text(surface, font, fit_text(outcome.detail, font, width), MATCH_MUTED, box, topleft=(x, y))
+        return
+    separator = " · "
+    why_width = font.size(why)[0]
+    room = width - why_width - font.size(separator)[0]
+    if outcome.detail and room >= min(60, font.size(outcome.detail)[0]):
+        drawn = blit_text(surface, font, fit_text(outcome.detail, font, room), MATCH_MUTED, box,
+                          topleft=(x, y))
+        drawn = blit_text(surface, font, separator, MATCH_MUTED, box, topleft=(drawn.right, y))
+        blit_text(surface, font, why, MATCH_TEXT, box, topleft=(drawn.right, y))
+    else:
+        blit_text(surface, font, fit_text(why, font, width), MATCH_TEXT, box, topleft=(x, y))
 
 
 def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str, pygame.font.Font, pygame.Color]]:

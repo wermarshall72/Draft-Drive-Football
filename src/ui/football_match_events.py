@@ -87,6 +87,8 @@ class Outcome:
     kind: PlayLineKind
     emphasis: OutcomeEmphasis = OutcomeEmphasis.NORMAL
     callouts: tuple[str, ...] = ()  # player perks that fired, e.g. "PYLON REACH · Boundary Route · TD"
+    # One short reason the snap went as it did (docs/strategy-proposal.md §3), or "".
+    why: str = ""
 
 
 def opponent(side: FootballTeamSide) -> FootballTeamSide:
@@ -348,9 +350,12 @@ def outcome(
     previous: FootballMatchEvent | None,
     team_a: str,
     team_b: str,
+    why: str = "",
 ) -> Outcome:
-    """Outcome-strip headline, detail, and perk callouts for one recorded event."""
+    """Outcome-strip headline, detail, perk callouts, and WHY line for one event."""
     base = _base_outcome(event, previous, team_a, team_b)
+    if why:
+        base = replace(base, why=why)
     ended = _clock_end_label(event, previous)
     if ended is not None:
         # The half (or regulation) ran out on this snap: say so, so a turnover
@@ -358,6 +363,37 @@ def outcome(
         base = replace(base, detail=f"{base.detail} · {ended}" if base.detail else ended)
     callouts = perk_callouts(event)
     return replace(base, callouts=callouts) if callouts else base
+
+
+def why_line(match: FootballMatchState, index: int) -> str:
+    """One short reason for an offensive snap, or "" (docs/strategy-proposal.md §3).
+
+    The game never judges matchups for you, and whether the rival's call stopped
+    your play stays secret, so your snaps get no reason. On the rival's snaps you
+    know your own call, so a stop is named: "RAN INTO YOUR CALL". Two-point tries
+    get no reason.
+    """
+    events = match.match_events
+    if not 0 <= index < len(events):
+        return ""
+    event = events[index]
+    result = event.play_result
+    if (
+        not isinstance(event.action, OffensivePlayAction)
+        or result is None
+        or result.conversion_attempt
+    ):
+        return ""
+    previous = events[index - 1] if index else None
+    if offense_side(event, previous) is not RIVAL_SIDE:
+        return ""
+    kinds = {activation.kind for activation in event.perk_activations}
+    stopped = (
+        result.defensive_scheme is not None
+        and result.offensive_play in DEFENSIVE_SCHEME_CATALOG[result.defensive_scheme.value].counters
+        and FootballPlayerPerkKind.SILENT_COUNT not in kinds
+    ) or FootballPlayerPerkKind.FILM_STUDY in kinds
+    return "RAN INTO YOUR CALL" if stopped else ""
 
 
 def shown_activations(event: FootballMatchEvent) -> tuple:
@@ -721,6 +757,9 @@ def active_scheme(
             scheme = DefensiveSchemeAction(event.card_id)
             continue
         previous = events[index - 1] if index else None
+        if event.defense_reset is not None:
+            # Only a rival defense resets; the human never sees its call anyway.
+            scheme = DefensiveSchemeAction(event.defense_reset[0])
         if (
             previous is not None
             and event.possession is not previous.possession

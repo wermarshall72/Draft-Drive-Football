@@ -22,7 +22,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 10
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -414,11 +414,21 @@ def _migrate_8_to_9(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _migrate_9_to_10(payload: dict[str, Any]) -> dict[str, Any]:
+    """The rival learns your habits (version 10, docs/strategy-proposal.md §14).
+
+    A snap event may now carry ``defense_reset`` (the call a Hard rival switched to
+    after that snap's first down). Older events never have one, so nothing is
+    rewritten; habits are rebuilt from the events already saved.
+    """
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
     5: _migrate_5_to_6, 6: _migrate_6_to_7, 7: _migrate_7_to_8,
-    8: _migrate_8_to_9,
+    8: _migrate_8_to_9, 9: _migrate_9_to_10,
 }
 
 

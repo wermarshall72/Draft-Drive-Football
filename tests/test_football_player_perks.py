@@ -201,7 +201,8 @@ def test_checkdown_adds_two_yards_to_the_next_rb_play_after_a_qb_incompletion() 
     sim = simulator((K.CHECKDOWN,), scheme="rb_run")
     snap(sim, "deep_pass", randoms=(0.0,))
     estimate = _estimate(sim, "screen_pass")
-    assert estimate.yards_on_success - _no_perk_estimate(sim, "screen_pass").yards_on_success == pytest.approx(2.0)
+    # +2 from Checkdown and +2 from the Deep -> Screen setup (strategy step 3).
+    assert estimate.yards_on_success - _no_perk_estimate(sim, "screen_pass").yards_on_success == pytest.approx(4.0)
     assert not _estimate(sim, "pa_pass").player_perks  # no RB on a Screen
     state = snap(sim, "screen_pass", yards=6.0)
     assert last_play(state).play_result.yards_gained == pytest.approx(6.0)
@@ -622,7 +623,8 @@ def test_deep_lock_caps_completions_after_offensive_bonuses() -> None:
     other = simulator((), (K.DEEP_LOCK,), scheme="medium_pass")
     assert last_play(snap(other, "deep_pass", yards=14.0)).play_result.yards_gained == pytest.approx(14.0)
     breakaway = simulator((), (K.DEEP_LOCK,), scheme="deep_pass", offense_field_position=20.0)
-    result = last_play(snap(breakaway, "deep_pass", randoms=(0.99, 0.0), yards=9.0)).play_result
+    # A stopped Deep Pass: no sack, a catch, then the big-play roll breaks away.
+    result = last_play(snap(breakaway, "deep_pass", randoms=(0.99, 0.99, 0.0), yards=9.0)).play_result
     assert result.yards_gained == pytest.approx(8.0) and not result.breakaway
 
 

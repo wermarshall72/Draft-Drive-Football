@@ -45,7 +45,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "There are three kinds of runs and three kinds of passes. Any play can break "
         "loose for a big gain; deep passes do it most.",
         "Your defense picks one kind of play to stop. If the offense calls that kind, "
-        "it's stopped and gains less.",
+        "it's stopped: it often loses yards, passes can be sacked, and turnovers "
+        "rise. Guess right and the play gains a little extra.",
         "On defense you pick one defense call per drive. It stays until they score, "
         "punt, or turn it over. The rival's call is secret: learn what works from "
         "the yards you gain.",

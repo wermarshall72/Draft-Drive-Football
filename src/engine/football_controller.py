@@ -730,6 +730,11 @@ class FootballGameController:
     def _advance_match(self) -> None:
         simulator = self._require_simulator()
         while simulator.state.status is FootballMatchStatus.IN_PROGRESS:
+            # A Hard rival may silently change its call once per drive, right after
+            # the human's first down (before the human's next choice).
+            reset = self._ai.choose_defense_reset(simulator.state)
+            if reset is not None:
+                simulator.reset_defense(reset)
             if self._human_decision(simulator.state) is not None:
                 return
 

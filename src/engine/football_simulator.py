@@ -72,6 +72,7 @@ from src.engine.football_perk_context import (
     team_perks,
     used_bonus_copies,
 )
+from src.engine.football_setups import NO_SETUP, setup_effect
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     DEFENSIVE_SCHEME_CATALOG,
@@ -163,7 +164,9 @@ class FootballFamilyProfile:
     ``breakaway_yards``. When the defense call stops the family, the normal gain
     drops by ``stopped_yards``, turnovers rise by ``stopped_turnover``, losses by
     ``stopped_loss``, and the breakaway chance is multiplied by
-    ``stopped_breakaway``.
+    ``stopped_breakaway``; a stopped pass is sacked with ``stopped_sack`` before
+    the throw (1 to ``max_sack`` yards). When the call does not stop the family
+    the normal gain rises by ``open_yards`` (docs/strategy-proposal.md §4).
     """
 
     spread: float
@@ -179,6 +182,12 @@ class FootballFamilyProfile:
     stopped_turnover: float = 0.005
     stopped_loss: float = 0.0
     stopped_breakaway: float = 0.5
+    open_yards: float = 0.0
+    stopped_sack: float = 0.0
+    max_sack: float = 0.0
+
+    def sack_probability(self, stopped: bool) -> float:
+        return self.stopped_sack if stopped else 0.0
 
     def loss_probability(self, stopped: bool) -> float:
         return self.loss_chance + (self.stopped_loss if stopped else 0.0)
@@ -190,28 +199,36 @@ class FootballFamilyProfile:
 FAMILY_PROFILES = MappingProxyType({
     FootballCardFamily.TOSS_RUN: FootballFamilyProfile(
         spread=2.5, breakaway_chance=0.04, breakaway_yards=(15.0, 50.0),
-        fumble=0.015, loss_chance=0.08, max_loss=5.0, stopped_loss=0.08,
+        fumble=0.015, loss_chance=0.08, max_loss=5.0, open_yards=0.5,
+        stopped_yards=2.0, stopped_turnover=0.015, stopped_loss=0.17, stopped_breakaway=0.4,
     ),
     FootballCardFamily.OPTION: FootballFamilyProfile(
         spread=3.0, breakaway_chance=0.04, breakaway_yards=(15.0, 55.0),
-        fumble=0.02, loss_chance=0.08, max_loss=5.0,
-        stopped_yards=2.5, stopped_turnover=0.03, stopped_loss=0.20, stopped_breakaway=0.3,
+        fumble=0.02, loss_chance=0.08, max_loss=5.0, open_yards=0.5,
+        stopped_yards=3.0, stopped_turnover=0.035, stopped_loss=0.24, stopped_breakaway=0.25,
     ),
     FootballCardFamily.INSIDE_RUN: FootballFamilyProfile(
         spread=1.5, breakaway_chance=0.025, breakaway_yards=(15.0, 45.0),
-        fumble=0.012, loss_chance=0.06, max_loss=4.0, stopped_loss=0.06,
+        fumble=0.012, loss_chance=0.06, max_loss=4.0, open_yards=0.25,
+        stopped_yards=1.5, stopped_turnover=0.01, stopped_loss=0.12, stopped_breakaway=0.5,
     ),
     FootballCardFamily.SCREEN_PASS: FootballFamilyProfile(
         spread=3.0, breakaway_chance=0.035, breakaway_yards=(15.0, 50.0),
-        incomplete=0.14, interception=0.012,
+        incomplete=0.14, interception=0.012, open_yards=0.5,
+        stopped_yards=2.0, stopped_incomplete=0.06, stopped_turnover=0.015,
+        stopped_breakaway=0.4, stopped_sack=0.16, max_sack=5.0,
     ),
     FootballCardFamily.PA_PASS: FootballFamilyProfile(
         spread=3.0, breakaway_chance=0.05, breakaway_yards=(20.0, 55.0),
-        incomplete=0.30, interception=0.025,
+        incomplete=0.30, interception=0.025, open_yards=0.5,
+        stopped_yards=1.5, stopped_incomplete=0.08, stopped_turnover=0.02,
+        stopped_breakaway=0.4, stopped_sack=0.09, max_sack=7.0,
     ),
     FootballCardFamily.DEEP_PASS: FootballFamilyProfile(
         spread=5.0, breakaway_chance=0.09, breakaway_yards=(25.0, 75.0),
-        incomplete=0.45, interception=0.045,
+        incomplete=0.45, interception=0.045, open_yards=0.75,
+        stopped_yards=2.0, stopped_incomplete=0.08, stopped_turnover=0.03,
+        stopped_breakaway=0.3, stopped_sack=0.05, max_sack=8.0,
     ),
 })
 
@@ -481,13 +498,17 @@ class FootballPlayEstimate:
     # Player perks that shaped this estimate (power, counters, yards, odds).
     player_perks: tuple[FootballPerkActivation, ...] = ()
     keep_read: bool = False
+    # A stopped pass is sacked before the throw with this chance (never on a 2-pt try).
+    sack_probability: float = 0.0
+    # Setups (docs/strategy-proposal.md §5) multiply the breakaway chance.
+    breakaway_scale: float = 1.0
 
     def big_play_chances(self) -> tuple[float, float]:
         """(loss chance, breakaway chance) on a clean run or catch."""
         profile = FAMILY_PROFILES[self.family]
         stopped = self.matchup.scheme_matches_play
         loss = 0.0 if self.keep_read else profile.loss_probability(stopped)
-        return loss, profile.breakaway_probability(stopped)
+        return loss, min(1.0 - loss, profile.breakaway_probability(stopped) * self.breakaway_scale)
 
     @property
     def clean_yards(self) -> float:
@@ -504,11 +525,13 @@ class FootballPlayEstimate:
     @property
     def expected_yards(self) -> float:
         if self.family in PASS_FAMILIES:
-            return (
+            thrown = (
                 self.clean_yards
                 * (1.0 - self.incomplete_probability)
                 * (1.0 - self.turnover_probability)
             )
+            sack_yards = -(1.0 + FAMILY_PROFILES[self.family].max_sack) / 2.0
+            return (1.0 - self.sack_probability) * thrown + self.sack_probability * sack_yards
         lower = self.yards_on_success - self.yardage_spread
         upper = self.yards_on_success + self.yardage_spread
         if upper <= 0:
@@ -542,7 +565,7 @@ class FootballPlayEstimate:
             (1.0 - loss - breakaway) * normal_probability
             + breakaway * max(normal_probability, breakaway_probability)
         )
-        return yardage_probability * (
+        return (1.0 - self.sack_probability) * yardage_probability * (
             1.0
             - self.incomplete_probability
             - (1.0 - self.incomplete_probability) * self.turnover_probability
@@ -787,6 +810,8 @@ def calculate_play_estimate(
     ) + FAMILY_PROFILES[OFFENSIVE_PLAY_CATALOG[play.value].family].spread
     offensive_family = OFFENSIVE_PLAY_CATALOG[play.value].family
     defensive_family = DEFENSIVE_SCHEME_FAMILIES[scheme]
+    # Setups and repeats from this drive's previous snap (§5); never on a 2-pt try.
+    setup = NO_SETUP if is_conversion else setup_effect(drive_events, play)
     family_yardage_delta = coach_upgrade_magnitude(
         offense_coach_upgrades,
         FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
@@ -806,12 +831,13 @@ def calculate_play_estimate(
         - (
             FAMILY_PROFILES[offensive_family].stopped_yards
             if matchup.scheme_matches_play
-            else 0.0
+            else -FAMILY_PROFILES[offensive_family].open_yards
         )
         + yardage_bonus
         + completion_bonus
         + contextual_yardage_bonus
         + perk_inputs.yards
+        + setup.yards
     )
     family_yardage_multiplier = _clamp(
         1.0 + (
@@ -831,7 +857,7 @@ def calculate_play_estimate(
     incomplete, conditional_turnover = _play_risk_probabilities(
         play,
         matchup,
-        incomplete_bonus=incomplete_bonus + perk_inputs.incomplete,
+        incomplete_bonus=incomplete_bonus + perk_inputs.incomplete + setup.incomplete,
         turnover_bonus=turnover_bonus + perk_inputs.interception,
         interception_risk_reduction=interception_risk_reduction,
         keep_read=perk_inputs.keep_read,
@@ -847,6 +873,11 @@ def calculate_play_estimate(
         active_perks,
         perk_inputs.activations,
         perk_inputs.keep_read,
+        sack_probability=(
+            0.0 if is_conversion
+            else FAMILY_PROFILES[offensive_family].sack_probability(matchup.scheme_matches_play)
+        ),
+        breakaway_scale=setup.breakaway,
     )
 
 
@@ -906,6 +937,14 @@ def _drive_events_for_state(
         ):
             return state.match_events[index + 1 :]
     return ()
+
+
+def current_drive_events(
+    state: FootballMatchState, side: FootballTeamSide,
+) -> tuple[FootballMatchEvent, ...]:
+    """The events of ``side``'s drive in progress since its defense call (none
+    while a new drive's call is awaited)."""
+    return _drive_events_for_state(state, side)
 
 
 def calculate_match_play_estimate(
@@ -987,6 +1026,10 @@ class FootballBlindPlayEstimate:
     @property
     def turnover_probability(self) -> float:
         return self._average(lambda estimate: estimate.turnover_probability)
+
+    @property
+    def sack_probability(self) -> float:
+        return self._average(lambda estimate: estimate.sack_probability)
 
     def first_down_probability(self, yards_to_go: float) -> float:
         return self._average(lambda estimate: estimate.first_down_probability(yards_to_go))
@@ -1102,6 +1145,72 @@ def _play_perk_effect_messages(
         if FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS in active:
             effects.append("Option / Spread: +1 yard on a fourth-down play")
     return tuple(effects)
+
+
+def _swapped_scheme(event: FootballMatchEvent) -> DefensiveSchemeAction | None:
+    """The call an event put in force mid-drive: Green Dog's swap or a Hard reset."""
+    if event.defense_reset is not None:
+        return DEFENSIVE_SCHEME_CATALOG[event.defense_reset[0]].action
+    if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
+        return DEFENSIVE_SCHEME_CATALOG[event.card_id].action
+    return None
+
+
+def active_scheme_copy_id(state: FootballMatchState) -> str | None:
+    """The card copy of the call in force: its drive's call, a Green Dog swap, or a
+    Hard rival's reset, whichever came last."""
+    for event in reversed(state.match_events):
+        if event.defense_reset is not None:
+            return event.defense_reset[1]
+        if event.action is FootballPerkDecision.GREEN_DOG_SWAP:
+            return event.card_copy_id
+        if isinstance(event.action, DefensiveSchemeAction):
+            return event.card_copy_id
+    return None
+
+
+def defense_reset_allowed(state: FootballMatchState) -> bool:
+    """Can the defense change its call now (docs/strategy-proposal.md §2.3)?
+
+    Only right after an offensive snap of this drive that left the offense on a
+    new first down (no score, turnover, or period change), while it chooses its
+    next play with clock left; once per drive; and only when the call in force is
+    a card sitting in the defense's discard pile, so the swap leaves every count
+    unchanged. Who may use it (Hard AI rivals only) is the AI's rule.
+    """
+    events = state.match_events
+    if (
+        state.status is not FootballMatchStatus.IN_PROGRESS
+        or state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
+        or state.game_clock_seconds <= 0
+        or state.down != 1
+        or state.current_drive_defensive_scheme is None
+        or not events
+    ):
+        return False
+    last = events[-1]
+    result = last.play_result
+    if (
+        not isinstance(last.action, OffensivePlayAction)
+        or result is None
+        or result.conversion_attempt
+        or result.turnover
+        or result.points_scored
+        or last.possession is not state.possession
+        or last.period != state.period
+        or last.defense_reset is not None
+    ):
+        return False
+    for event in reversed(events):
+        if event.defense_reset is not None:
+            return False  # already used this drive
+        if isinstance(event.action, DefensiveSchemeAction):
+            break
+    defense = state.team_b_defense_deck if state.possession is FootballTeamSide.TEAM_A else state.team_a_defense_deck
+    if not isinstance(defense, FootballDeckState) or not defense.hand:
+        return False
+    active = active_scheme_copy_id(state)
+    return any(card.copy_id == active for card in defense.discard_pile)
 
 
 def _adjusted_player_power(
@@ -1870,13 +1979,44 @@ class FootballMatchSimulator:
         return activations
 
     def _active_scheme_copy_id(self) -> str | None:
-        """The card copy of the scheme in force (its drive's scheme event or Green Dog swap)."""
-        for event in reversed(self.state.match_events):
-            if event.action is FootballPerkDecision.GREEN_DOG_SWAP:
-                return event.card_copy_id
-            if isinstance(event.action, DefensiveSchemeAction):
-                return event.card_copy_id
-        return None
+        return active_scheme_copy_id(self.state)
+
+    def reset_defense(self, copy_id: str) -> FootballMatchState:
+        """A Hard AI's one silent change of call per drive (docs/strategy-proposal.md §2.3).
+
+        Allowed right after an offensive snap that left the offense on a new first
+        down, before its next choice. The chosen card leaves the defense's hand and
+        the call in force goes back into the hand in its place, so hand, draw and
+        discard counts never change and nothing draws. The change is recorded on
+        that snap's event (``defense_reset``), never as an event of its own, so
+        the human's strip, Play Log, and replays show nothing.
+        """
+        self._require_action(FootballAwaitedAction.OFFENSIVE_PLAY)
+        if not defense_reset_allowed(self.state):
+            raise ValueError("A defense reset needs a fresh first down and one unused per drive.")
+        defensive_side = _opponent(self.state.possession)
+        deck = self._deck_for(defensive_side, offensive=False)
+        card = next((card for card in deck.hand if card.copy_id == copy_id), None)
+        if card is None:
+            raise ValueError("A defense reset can only use a call from the defense's hand.")
+        old_id = active_scheme_copy_id(self.state)
+        old = next((item for item in deck.discard_pile if item.copy_id == old_id), None)
+        if old is None:
+            raise ValueError("The call in force must be in the discard pile to swap back.")
+        self._set_deck(defensive_side, offensive=False, deck=replace(
+            deck,
+            hand=tuple(old if item is card else item for item in deck.hand),
+            discard_pile=tuple(card if item is old else item for item in deck.discard_pile),
+        ))
+        events = self.state.match_events
+        self.state = replace(
+            self.state,
+            current_drive_defensive_scheme=DEFENSIVE_SCHEME_CATALOG[card.card_id].action,
+            match_events=events[:-1] + (
+                replace(events[-1], defense_reset=(card.card_id, card.copy_id)),
+            ),
+        )
+        return self.state
 
     def _offer_green_dog(
         self,
@@ -2101,11 +2241,12 @@ class FootballMatchSimulator:
             )
             # Card moves stay after a Challenge, and a Green Dog swap is one: the
             # swapped-in scheme stays active for the restored drive.
+            # A Hard rival's silent change of call is a card move too.
             swapped_scheme = next(
                 (
-                    DEFENSIVE_SCHEME_CATALOG[event.card_id].action
+                    scheme
                     for event in reversed(self.state.match_events[len(snapshot.match_events):])
-                    if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id
+                    if (scheme := _swapped_scheme(event)) is not None
                 ),
                 None,
             )
@@ -2437,10 +2578,15 @@ class FootballMatchSimulator:
                     return "interception"
                 return "catch"
 
-            catch = roll_catch()
+            # Step 2b: a stopped pass may be sacked before the throw (no catch roll,
+            # no completion reroll or swaps; docs/strategy-proposal.md §4).
+            if estimate.sack_probability and self.rng.random() < estimate.sack_probability:
+                catch = "stop_sack"
+            else:
+                catch = roll_catch()
             # Step 3: completion reroll.
             if (
-                catch != "catch"
+                catch not in ("catch", "stop_sack")
                 and family is FootballCardFamily.DEEP_PASS
                 and unused(offense_perks, K.CONTESTED_CATCH, offensive_side, "game")
             ):
@@ -2495,6 +2641,9 @@ class FootballMatchSimulator:
             elif catch == "sack":
                 sack = True
                 yards = -stunt.value("yards")
+            elif catch == "stop_sack":
+                sack = True
+                yards = -self.rng.uniform(1.0, FAMILY_PROFILES[family].max_sack)
         elif self.rng.random() < estimate.turnover_probability:
             if qb_play and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game"):
                 # Step 4 (offense swap): the lost fumble becomes a no-gain run.

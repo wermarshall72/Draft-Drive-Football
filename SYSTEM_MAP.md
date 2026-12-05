@@ -256,7 +256,10 @@ covers extracted interaction state.
   other grey; incomplete X, turnover/return, blocked, scoring end-zone flash),
   outcome-strip wording, period banners, and display snapshots, including a
   kickoff-pending view in place of the placeholder drive the simulator records
-  between a score and its automatic kickoff.
+  between a score and its automatic kickoff. `why_line(match, index)` gives a
+  snap's WHY reason (`Outcome.why`), drawn after the detail on the strip
+  (`_draw_detail` in [football_match_outcome.py](src/ui/football_match_outcome.py))
+  and in the Play Log row.
   [football_match_playback.py](src/ui/football_match_playback.py) replays
   multi-event updates one event per second, blocks input until done or skipped,
   and always replays a match's final events before the result screen; its
@@ -404,6 +407,26 @@ covers extracted interaction state.
   `FootballFourthDownAction` during a play call. Tests:
   [test_early_kicks.py](tests/test_early_kicks.py); families, big plays, and the
   version 7 migration: [test_play_rebalance.py](tests/test_play_rebalance.py).
+  Strategy build step 1 (docs/strategy-proposal.md §4): each
+  `FootballFamilyProfile` also holds `open_yards` and the stopped pass's
+  `stopped_sack` / `max_sack`; the estimate's `sack_probability` (0 on two-point
+  tries) is rolled before the catch in `resolve_offensive_play`. Tests:
+  [test_strategy_swings.py](tests/test_strategy_swings.py). Step 2 (§2): the
+  rival's memory of the offense's last 6 snaps is
+  [football_habits.py](src/engine/football_habits.py) (`recent_families`,
+  `habit_shares`, `blend_guess`); `FootballAI.offense_guess` and
+  `_choose_defensive_scheme` use it for every drive-start call, and a Hard AI's
+  one silent mid-drive change is `choose_defense_reset` →
+  `FootballMatchSimulator.reset_defense` (allowed by `defense_reset_allowed`;
+  recorded as the snap event's `defense_reset`; `active_scheme_copy_id` and the
+  perk context read it), called from the controller's `_advance_match` and the
+  measurement script's `_play_out`. Tests:
+  [test_rival_habits.py](tests/test_rival_habits.py). Step 3 (§5): setups and the
+  repeat penalty are [football_setups.py](src/engine/football_setups.py)
+  (`SETUP_RULES`, `setup_effect`, `set_up_families`), applied in
+  `calculate_play_estimate` from its drive events (`current_drive_events`);
+  the AI uses them in `_setup_play_bonus` (Standard) and `offense_guess`
+  (Hard's chain bonus). Tests: [test_setups.py](tests/test_setups.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
   `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and
@@ -544,7 +567,9 @@ play-family rebalance: `_migrate_6_to_7` converts the 12 retired play ids in
 offensive decks, shop offers and purchases, and match events, keeping copy ids,
 and adds the play result's optional `breakaway`; version 8 (Transfers) rewrites
 nothing: a player may carry `transfer`, the shop `transfer_offer_stats`;
-version 9 (AI shopping) adds the run's `rival_builder`). The engine owns
+version 9 (AI shopping) adds the run's `rival_builder`; version 10 (the
+rival learns your habits) rewrites nothing: a snap event may carry
+`defense_reset`). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
 shop, AI, simulator, and match models in [football.py](src/engine/football.py),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).

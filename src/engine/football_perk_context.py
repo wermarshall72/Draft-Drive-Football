@@ -237,6 +237,8 @@ def _history(
             ))
         if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
             scheme = DefensiveSchemeAction(event.card_id)
+        if event.defense_reset is not None:
+            scheme = DefensiveSchemeAction(event.defense_reset[0])
         for activation in event.perk_activations:
             activations.append((index, half_of(pre_period), max(drive, 0), activation))
     current_drive = max(drive, 0)

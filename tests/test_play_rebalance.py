@@ -119,13 +119,13 @@ def test_a_breakaway_passes_the_25_yard_cap_and_stops_at_the_goal_line() -> None
 def test_a_breakaway_keeps_the_larger_of_the_normal_gain_and_its_roll() -> None:
     sim = _sim_with_scheme(scheme=DefensiveSchemeAction.RB_RUN, rng=SequenceRNG((0.99, 0.0), (5.0, 10.0)))
     state = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
-    assert state.match_events[-1].play_result.yards_gained == pytest.approx(16.2)  # 11.2 + 5
+    assert state.match_events[-1].play_result.yards_gained == pytest.approx(16.95)  # 11.2 + 0.75 open + 5
 
 
 def test_a_high_roll_leaves_the_normal_gain() -> None:
     sim = _sim_with_scheme(scheme=DefensiveSchemeAction.RB_RUN, rng=SequenceRNG((0.99, 0.99), (0.0,)))
     result = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS).match_events[-1].play_result
-    assert result.yards_gained == pytest.approx(11.2) and not result.breakaway
+    assert result.yards_gained == pytest.approx(11.95) and not result.breakaway  # 11.2 + 0.75 open
 
 
 def test_incompletions_and_fumbles_take_no_big_play_roll() -> None:
@@ -150,7 +150,7 @@ def test_the_option_is_big_when_open_and_bad_when_stopped() -> None:
     stopped = calculate_match_play_estimate(stopped_sim.state, play)
     assert not open_estimate.matchup.scheme_matches_play and stopped.matchup.scheme_matches_play
     assert open_estimate.big_play_chances() == pytest.approx((0.08, 0.04))
-    assert stopped.big_play_chances() == pytest.approx((0.28, 0.012))
+    assert stopped.big_play_chances() == pytest.approx((0.32, 0.01))  # 8% + 24 pp; 4% x 0.25
     assert stopped.turnover_probability >= open_estimate.turnover_probability + 0.03
     assert open_estimate.yards_on_success - stopped.yards_on_success > 2.5
     assert open_estimate.expected_yards > 6.0 and stopped.expected_yards < 2.5
@@ -248,7 +248,7 @@ def _mid_match_controller() -> FootballGameController:
 
 
 def test_version_6_saves_convert_retired_plays_and_keep_playing() -> None:
-    assert CURRENT_SCHEMA_VERSION == 9  # 7 -> 8 rewrites nothing; 8 -> 9 adds rival_builder
+    assert CURRENT_SCHEMA_VERSION == 10  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder
     controller = _mid_match_controller()
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = copy.deepcopy(current)

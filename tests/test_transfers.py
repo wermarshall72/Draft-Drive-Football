@@ -277,7 +277,7 @@ def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
 
 
 def test_version_seven_payload_migrates_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 9
+    assert CURRENT_SCHEMA_VERSION == 10
     payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
     # 7 -> 8 changes nothing; 8 -> 9 only adds the rival builder tag.
     assert migrate_payload(copy.deepcopy(payload), 7) == {
@@ -466,7 +466,8 @@ def test_angle_tackle_catches_a_breakaway_after_ten_yards() -> None:
     near = last_play(snap(goal, "deep_pass", randoms=(0.99, 0.0), yards=3.0))
     assert near.play_result.yards_gained == pytest.approx(7.0) and not near.points_scored
     lock = simulator((), (K.DEEP_LOCK, K.ANGLE_TACKLE), scheme="deep_pass", offense_field_position=20.0)
-    capped = last_play(snap(lock, "deep_pass", randoms=(0.99, 0.0), yards=9.0))
+    # Stopped by the Deep call: no sack, a catch, then the breakaway roll.
+    capped = last_play(snap(lock, "deep_pass", randoms=(0.99, 0.99, 0.0), yards=9.0))
     assert capped.play_result.yards_gained == pytest.approx(8.0) and not fired(capped, K.ANGLE_TACKLE)
     gear = simulator((K.SECOND_GEAR,), (K.ANGLE_TACKLE,), scheme="deep_pass", offense_field_position=20.0)
     both = last_play(snap(gear, "rb_run", yards=9.0))

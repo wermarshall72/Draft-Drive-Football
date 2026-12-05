@@ -1,6 +1,10 @@
 # Strategy: Proposal
 
-Status: **approved, not yet built** (2026-11-29). Every question in §18 is
+Status: **approved; build steps 1-3 done** (2026-11-29; steps 1-3 built
+2026-12-04, see §16). Decisions 16-25 (§18) came during the build and
+override the sections they name: stops on your own snaps stay secret, no
+"outmatched" WHY text, no "STOPPED N TIMES" line, only Hard changes its call
+(once per drive), no on-screen habit hints, and setups shown only through YDS LIVE. Every question in §18 is
 answered; three answers differ from the first draft's recommendation (no
 draw-pile look at a re-set, YDS LIVE includes the rival's keying, Green Dog
 unchanged), and the sections below are updated to match. No game code has
@@ -29,7 +33,8 @@ This is part of Project plan step 7 in [FUTURE_WORK.md](../FUTURE_WORK.md)
   from your own calls, never their call.
 - **Every play explains itself (idea 2).** One tag on each card before the
   snap ("SET UP +2", "WR TIRED", "KEYED") and one short WHY line after it
-  ("STOPPED: THEIR CALL STOPS DEEP PASS", "SET UP BY YOUR RUN (+2)").
+  ("YOUR QB + WR OUTMATCHED THEM", "SET UP BY YOUR RUN (+2)"). Whether
+  their call stopped your play stays secret (decision 16).
 - **Guessing matters more (idea 3).** A stopped play now loses yards a
   quarter to half the time (passes get sacked) and turns the ball over a bit
   more; an open play gains about half a yard more. The gap between a right
@@ -86,10 +91,12 @@ Why the biggest number wins today:
 - **The rival never learns.** It picks one call per drive from its two-card
   hand by down and distance only (`_likely_offensive_play_score`), with no
   memory of what you have called.
-- **One stop tells you the call.** You see every stop you run into, and the
-  call lasts the whole drive, so after one stop you simply avoid that family.
-  In the prototype a player who does exactly this is stopped on only
-  **8%** of snaps.
+- **A stop is easy to read.** The game never says your play was stopped,
+  but a stopped play gains about 3 yards instead of 6.5 and the call lasts
+  the whole drive, so one short gain is a strong hint and you avoid that
+  family. In the prototype a player who knows every stop and does exactly
+  this is stopped on only **8%** of snaps (an upper bound: a real player only
+  guesses).
 - **Being stopped is cheap.** A stopped play averages about 3 yards instead of
   about 6.5 (§4), and rarely loses yards or the ball.
 - **Fatigue barely exists.** `_adjusted_player_power` costs at most
@@ -116,6 +123,14 @@ Both shop like the Standard AI. Today, "biggest number" scores on
 Standard-AI stand-in and you.
 
 ## 2. Idea 1: the defense learns your habits
+
+> **As built (decisions 19-21):** every rival leans its drive-start call on
+> your habits as below, but only **Hard** changes its call mid-drive, **once
+> per drive**, right after one of your first downs, by silently swapping the
+> call in force with a hand card. Hard keeps its matchup scoring with the
+> habit-blended guess in place of its down-and-distance term (the
+> guess × stop-cost rule below measured weaker than today's Hard). Nothing in
+> §2.5 or §2.6 is shown; a later tutorial teaches it.
 
 **In short.** The rival remembers your last 6 play calls and leans toward
 stopping what you call most. Standard and Hard rivals also re-set their call
@@ -203,7 +218,7 @@ difficulty, so it says nothing about the rival's hand or call.
 | | "THEY'RE KEYING ON YOUR TOSS RUN" (any family) | 3+ of your last 6 are one family; this wins over runs/passes |
 | Hand cards | a **KEYED** tag (red) on cards of the keyed family or type | while the warning shows |
 | Outcome strip after your first down | "NEW SET OF DOWNS · THEY MAY RESET THEIR CALL" | every first down vs Standard and Hard |
-| Outcome strip after a stop | "STOPPED · THEY MAY RESET THEIR CALL" | every stop vs Hard |
+| ~~Outcome strip after a stop~~ | ~~"STOPPED · THEY MAY RESET THEIR CALL"~~ | dropped by decision 16 (it would reveal the stop) |
 | How to Play, "Offense vs defense" | "Rivals remember your last 6 calls. Mix it up: the more you repeat a kind of play, the more likely they are waiting for it." | always |
 
 Never shown: their call, its family, whether a re-set changed anything, or
@@ -246,8 +261,8 @@ Run "EDGE RUN", Option "BOOM-OR-BUST RUN", Screen "SAFE THROW", Play-Action
 
 | Reason | Text (examples) | Shown when |
 |---|---|---|
-| Stopped | "STOPPED: THEIR CALL STOPS DEEP PASS" | your play was stopped (you see this today) |
-| Turnover | "INTERCEPTED", "FUMBLE" (plus "· STOPPED" when it was) | a turnover |
+| Ran into your call | "RAN INTO YOUR CALL" | **rival snaps only**: your call stopped their play (you know your own call). Your own snaps never say STOPPED (decision 16). |
+| Turnover | "INTERCEPTED", "FUMBLE" | a turnover |
 | Breakaway | "BREAKAWAY" | as today |
 | Setup | "SET UP BY YOUR RUN (+2)" | a setup applied |
 | Tired | "YOUR WR WAS TIRED (−14%)" | a contributor below 75% energy |
@@ -259,9 +274,10 @@ Run "EDGE RUN", Option "BOOM-OR-BUST RUN", Screen "SAFE THROW", Play-Action
 
 - Before the snap everything comes from the blind estimate (§10.4) and your
   own state; YDS LIVE already works this way.
-- After the snap the only call information is "STOPPED", which you see today.
-  An open play adds nothing new: not being stopped already shows as the
-  absence of STOPPED.
+- After your snap nothing names their call or says whether it stopped you
+  (decision 16): a sack on a stopped pass shows as a plain loss ("−6
+  YARDS"), the same kind of hint a stopped Option's loss already gives. On the
+  rival's snaps "RAN INTO YOUR CALL" is fine: you know your own call.
 - **Never shown:** the rival's defense trait (§6.2) and the energy of the
   rival's defenders (both would reveal which call they made), and any reason
   that depends on the call beyond the stop. The rival's defense traits join
@@ -287,17 +303,18 @@ guessing right and wrong grows from 3.7 yards a snap to 5.7.
 | Toss Run | +0.5 | 0.5 → **2.0** | 8 pp → **17 pp** | 0.5 → **1.5 pp** | — | 0.5 → **0.4** |
 | Option | +0.5 | 2.5 → **3.0** | 20 pp → **24 pp** | 3.0 → **3.5 pp** | — | 0.3 → **0.25** |
 | Inside Run | +0.25 | 0.5 → **1.5** | 6 pp → **12 pp** | 0.5 → **1.0 pp** | — | 0.5 (same) |
-| Screen Pass | +0.5 | 0.5 → **2.0** | 0 → **20 pp** (blown up, up to 5 yds) | 0.5 → **1.5 pp** | 4 → **6 pp** | 0.5 → **0.4** |
-| Play-Action Pass | +0.5 | 0.5 → **1.5** | 0 → **15 pp** (sacked, up to 7 yds) | 0.5 → **2.0 pp** | 4 → **8 pp** | 0.5 → **0.4** |
-| Deep Pass | +0.75 | 0.5 → **2.0** | 0 → **10 pp** (sacked, up to 8 yds) | 0.5 → **3.0 pp** | 4 → **8 pp** | 0.5 → **0.3** |
+| Screen Pass | +0.5 | 0.5 → **2.0** | 0 → **16% sack** before the throw (1-5 yds) | 0.5 → **1.5 pp** | 4 → **6 pp** | 0.5 → **0.4** |
+| Play-Action Pass | +0.5 | 0.5 → **1.5** | 0 → **9% sack** (1-7 yds) | 0.5 → **2.0 pp** | 4 → **8 pp** | 0.5 → **0.4** |
+| Deep Pass | +0.75 | 0.5 → **2.0** | 0 → **5% sack** (1-8 yds) | 0.5 → **3.0 pp** | 4 → **8 pp** | 0.5 → **0.3** |
 
 The open bonus is added like any additive perk yard (before the coach family
 multiplier and the −5 to 25 cap). The prototype first tried twice these
 bonuses (+1 yard; +1.5 Deep): good guesses then paid back so much that the
 greedy player lost almost nothing (§13.4), so they were halved. **Build note:** the prototype modeled a pass sack as
-a loss rolled on a completed pass; the build rolls the sack before the throw
-(a stopped pass: sack chance, then the catch roll), which reads correctly
-("SACKED, −6") and has about the same average.
+a loss rolled on a completed pass (20 / 15 / 10 pp of completions); the build
+rolls the sack before the throw (a stopped pass: sack chance, then the catch
+roll), so the chances are per attempt (16% / 9% / 5%) to keep the same
+average. Two-point tries are never sacked. The sack shows only as a loss.
 
 ### 4.2 Before and after, single snaps
 
@@ -795,7 +812,8 @@ Reading it:
 
 You are stopped two and a half times as often, and a stop now costs about 6
 yards, but your scoring barely falls: the open-play bonus and the setups give
-much of it back, and you still see the stop you run into. Most of the extra
+much of it back, and the stand-in still dodges a family it saw stopped (a
+real player can only guess, decision 16). Most of the extra
 difficulty comes from the **rival's** offense scoring more (34% → 38%
 against Standard), because your one-call-per-drive defense now faces bigger
 open-play gains, setups and traits too.
@@ -879,17 +897,37 @@ No new screens.
 Each step is small enough to playtest on its own, keeps the suite green, and
 updates AGENTS.md, SYSTEM_MAP.md and FUTURE_WORK.md as it lands.
 
-1. **Bigger swings + the WHY line (first version).** New `FAMILY_PROFILES`
-   values and the open-play bonus (§4); the pass sack rolled before the throw;
-   the WHY sub-line and Play Log text with the reasons that exist today
-   (STOPPED, BREAKAWAY, EDGE). *Playtest:* does guessing wrong hurt, and can
-   you tell why a play went well or badly?
-2. **The rival learns your habits.** Memory and guess (§2.1-2.2), re-sets with
-   the new saved event (save format 10, §14), YOUR LAST 6, the warning and
-   KEYED tag, keying in YDS LIVE (§10.4), the reset lines, the scouting
-   line's LAST 6. *Playtest:* do you change your calls because of the warning?
-3. **Setups and repeats.** The six rules (§5), SET UP / REPEAT tags, tooltip
-   and WHY reasons, Standard and Hard AI use, How to Play and tip.
+1. **Bigger swings + the WHY line (first version). Built 2026-12-04.** New
+   `FAMILY_PROFILES` values and the open-play bonus (§4); the pass sack
+   rolled before the throw (per attempt: 16% / 9% / 5%); the WHY reason after
+   the detail on the strip and in the Play Log: the blind players' edge on
+   your snaps (`blind_matchup_edge`), "RAN INTO YOUR CALL" or the real edge on
+   the rival's (decision 16 keeps your own stops secret). No save change (a
+   sack is not stored as one). Measured with
+   `measure_football_balance.py --season` (Standard-AI proxy, 40 seasons per
+   difficulty): wins 80.0 / 68.7 / 55.8% → 82.9 / 70.6 / 56.7% vs Easy /
+   Standard / Hard (within noise), loss-of-yards snaps 5.3% → 7.2%; on its
+   own this step does not make the game harder (§13.4). *Playtest:* does
+   guessing wrong hurt, and can you tell why a play went well or badly?
+2. **The rival learns your habits. Built 2026-12-04.** Memory and guess
+   (§2.1-2.2, `football_habits.py`) for every rival's drive-start call; Hard's
+   one silent change per drive after your first down, stored on that snap's
+   event as `defense_reset` rather than as its own event, so the strip, Play
+   Log and replays are untouched (save format 10). No hints (decision 21).
+   Measured with `measure_football_balance.py --season` (Standard-AI proxy,
+   40 seasons per difficulty), after steps 1-2: 81.0 / 70.8 / 53.1% wins vs
+   Easy / Standard / Hard (step 1 alone: 82.9 / 70.6 / 56.7%). That proxy
+   calls by down and distance, so a predictable human should feel it more. *Playtest:* do you change your calls because of the warning?
+3. **Setups and repeats. Built 2026-12-04.** The six rules (§5) in
+   `football_setups.py`, applied inside the play estimate, so YDS LIVE shows
+   them exactly and nothing else does (decision 22); the repeat penalty is
+   uncapped (decision 23) and basic cards are not exempt until step 5
+   (decision 24); Standard and Hard AI use them as proposed (decision 25).
+   Measured (Standard-AI proxy, 40 seasons per difficulty): wins 81.7 / 68.1 /
+   54.8% vs Easy / Standard / Hard (after step 2: 81.0 / 70.8 / 53.1%), but
+   scoring rose for both sides (proxy 6.44 → 6.98 yards a snap, scoring
+   drives 48% → 53% vs Standard, rival 34% → 40%) because every offense
+   chains; retune in step 6.
    *Playtest:* do you plan a two-snap sequence with your hand?
 4. **Tired players.** Energy (§7), removal of the old fatigue, card energy
    bars, Depth Chart bars, TIRED tag and WHY reason, stamina upgrade text, the
@@ -970,3 +1008,33 @@ questioned:
 14. **Run length:** decided separately, outside this proposal (fewer weeks,
     faster replays, faster shops, or a revised goal).
 15. **Your defense:** one call per drive (plus Green Dog).
+16. **Stops on your own snaps stay secret** (asked during build step 1,
+    2026-12-04). The game never said your play was stopped, and it still
+    doesn't: no "STOPPED" WHY reason and no "SACKED" word on your snaps (a
+    sack reads as a loss). The WHY line on your snaps names only the
+    players' edge for now; setups, repeats, fatigue and traits join it in
+    later steps. Your call stopping a rival play is still shown ("RAN INTO
+    YOUR CALL"). *The draft had recommended showing the stop.* Step 2's reset
+    lines still apply ("NEW SET OF DOWNS · THEY MAY RESET THEIR CALL" after a
+    first down); Hard's "STOPPED · THEY MAY RESET" line is dropped, because it
+    would reveal the stop.
+17. **No matchup judgement in the WHY line** (2026-12-04): the
+    "OUTMATCHED" reasons are removed, because the game should not tell you
+    what is better. The only WHY reason is "RAN INTO YOUR CALL" on a rival
+    snap your call stopped.
+18. **No "STOPPED N TIMES" result line** (replaces decision 12).
+19. **Only Hard changes its call mid-drive, once per drive** (replaces
+    decision 2): right after one of your first downs; Easy and Standard keep
+    one call per drive but still lean their drive-start call on your habits.
+20. **YDS LIVE and the scouting line stay as they are** (replaces decision
+    3): no keying in YDS LIVE and no LAST 6 on the scouting line.
+21. **No on-screen habit hints** (replaces §2.5): no last-6 ticks, keying
+    warning, KEYED tag, or reset lines. Teach it in a later first-run
+    tutorial (FUTURE_WORK).
+22. **Setups and repeats are shown only through YDS LIVE** (replaces the §5
+    tags and §3 reasons): the numbers on your cards include them, but no tag,
+    tooltip line, or WHY text names them.
+23. **The repeat penalty has no cap** (−1.5 per straight repeat).
+24. **Basic cards' repeat exemption waits for the step-5 traits.**
+25. **Rivals use setups as proposed** (Standard's offense nudge, Hard's
+    estimate, Hard's defense reading your chains).

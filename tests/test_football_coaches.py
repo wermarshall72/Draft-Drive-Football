@@ -313,7 +313,8 @@ def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive(
     first_result = first.match_events[-1].play_result
     second_result = second.match_events[-1].play_result
     assert first_result is not None and second_result is not None
-    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(3.0)
+    # +3 Ground and Pound on the first run; the second also repeats it (-1.5).
+    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(4.5)
     assert first_result.perk_effects
     assert not second_result.perk_effects
 
@@ -471,7 +472,7 @@ def test_contextual_pass_estimate_matches_defensive_completion_and_turnover(
             1.0 - estimate.incomplete_probability
         ) * estimate.turnover_probability / 2
 
-    simulator.rng = FixedRNG((roll,), (0.0,))
+    simulator.rng = FixedRNG((0.99, roll), (0.0,))  # no sack on the stopped pass, then the catch roll
     result_state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     result = result_state.match_events[-1].play_result
     assert result is not None
@@ -621,7 +622,7 @@ def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
         (OffensivePlayAction.RB_RUN, (0.99,), (9.0,), 15.0, True),
         (OffensivePlayAction.SCREEN_PASS, (0.99,), (7.0,), 15.0, True),
         (OffensivePlayAction.SCREEN_PASS, (0.0,), (7.0,), 0.0, False),
-        (OffensivePlayAction.DEEP_PASS, (0.35,), (9.0,), 0.0, False),
+        (OffensivePlayAction.DEEP_PASS, (0.99, 0.35), (9.0,), 0.0, False),  # no sack, incomplete
         (OffensivePlayAction.RB_RUN, (0.0,), (9.0,), 0.0, False),
     ],
 )
@@ -689,7 +690,7 @@ def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score()
     no_perk.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     failed = no_perk.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert failed.match_events[-1].play_result is not None
-    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(12.8)
+    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(13.05)  # 5.8 + 0.25 open + 7
     assert failed.match_events[-1].play_result.turnover_on_downs
 
 
@@ -721,7 +722,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
     pressure = _simulator(
         defense_assignment=_assignment("balanced_offense", "pressure_blitz"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.52,),  # inside the interception band of a stopped Deep pass
+        rolls=(0.99, 0.57),  # no sack, then inside the interception band of a stopped Deep pass
     )
     intercepted = pressure.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert intercepted.match_events[-1].play_result is not None
@@ -731,7 +732,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
     coverage = _simulator(
         defense_assignment=_assignment("balanced_offense", "coverage"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.36,),
+        rolls=(0.99, 0.36),  # no sack, then incomplete
     )
     incomplete = coverage.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert incomplete.match_events[-1].play_result is not None
@@ -741,7 +742,7 @@ def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers()
     ball_hawk = _simulator(
         defense_assignment=_assignment("balanced_offense", "ball_hawk"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.51,),
+        rolls=(0.99, 0.56),  # no sack, then intercepted
     )
     returned = ball_hawk.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert returned.possession is FootballTeamSide.TEAM_B

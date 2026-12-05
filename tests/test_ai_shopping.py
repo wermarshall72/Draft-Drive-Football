@@ -399,7 +399,7 @@ def test_the_run_records_its_rival_builder_and_rejects_unknown_ones() -> None:
 
 
 def test_version_8_runs_migrate_to_the_shopping_builder() -> None:
-    assert CURRENT_SCHEMA_VERSION == 9
+    assert CURRENT_SCHEMA_VERSION == 10
     controller = new_controller(5)
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = json.loads(json.dumps(current))

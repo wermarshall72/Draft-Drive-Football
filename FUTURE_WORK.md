@@ -37,17 +37,36 @@ Work through these in order; update the list as steps finish or change.
      Confirm or rule it out with the playtest log first. The sim proxy in weeks
      1-3 scores on about 44% / 44% / 39% of drives against Easy / Standard /
      Hard, with about 40% of snaps gaining 6-14 yards.
-   - [ ] Strategy proposal, approved 2026-11-29, not yet built:
+   - [ ] Strategy proposal, approved 2026-11-29, building:
      [docs/strategy-proposal.md](docs/strategy-proposal.md) (decisions in its
      §18, build order in §16). The first full playtest (Standard, CHAMPION
      8-1, 59 active minutes, 1.9 s per play call, 62% vs 21% scoring drives)
-     felt like "click the biggest number". Six linked ideas: the rival learns
-     your last 6 calls and re-sets its call each first down (hand cards only),
-     with YDS LIVE counting that keying; a one-line explanation per play;
-     bigger stop swings; setup plays and a repeat penalty; a trait per card;
-     per-player fatigue. Plus 10-minute halves and a "STOPPED N TIMES" result
-     line; Green Dog unchanged. Run length (still about 56 minutes) is a
-     separate decision. Throwaway prototype: `scripts/prototype_strategy.py`.
+     felt like "click the biggest number". Steps 1-3 are built (2026-12-04,
+     not yet playtested; Standard-AI proxy, 40 seasons per difficulty):
+     - Step 1, bigger swings: stopped plays lose yards far more often and
+       stopped passes can be sacked; open plays gain a little extra. Stops on
+       your own snaps stay secret (a sack is a plain loss); the WHY line names
+       only a rival snap your call stopped ("RAN INTO YOUR CALL"); the game
+       never says who "outmatched" whom. Alone: 80/69/56% -> 83/71/57% wins vs
+       Easy/Standard/Hard (noise).
+     - Step 2, habits: every rival leans its drive-start call toward your
+       last 6 snaps (Easy barely, Hard strongly); only Hard may change its
+       call mid-drive, once, right after your first down, silently (save
+       format 10). No on-screen hints. Wins after steps 1-2: 81/71/53%.
+     - Step 3, setups: the previous snap of the drive sets up the next call
+       (run -> Play-Action, Play-Action -> Deep, Deep -> Screen, outside ->
+       inside, inside -> outside) and repeating a family costs 1.5 yards per
+       straight repeat, uncapped; shown only through accurate YDS LIVE. Rivals
+       chain too, so scoring rose for both sides (proxy 6.44 -> 6.98 yards a
+       snap; about 34 -> 38 combined points vs Standard); wins 82/68/55%.
+       Retune in step 6 (setup sizes or the global offense dial).
+     - Still to do: steps 4-6 (fatigue, traits, 10-minute halves and
+       retune). Dropped: the "STOPPED N TIMES" result line, the habit hints
+       (last-6 ticks, keying warning, KEYED tag, reset lines, YDS LIVE
+       keying, scouting LAST 6).
+     - [ ] Teach habits and stops in a first-run tutorial (the user wants a
+       training piece, not on-screen hints).
+     Throwaway prototype: `scripts/prototype_strategy.py`.
    - Bonus cards once per half (2026-11-29; rival discard shopping retuned
      2026-12-04). Each bonus-card copy can be played once per half (overtime
      is one half); a played copy stays in the discard pile, out of every

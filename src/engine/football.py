@@ -975,9 +975,22 @@ class FootballMatchEvent:
     # The down (1-3) of an early punt or field goal from the KICK menu; None for
     # every other event, fourth-down kicks included.
     kick_down: int | None = None
+    # (card id, card copy id) of the defense call a Hard AI switched to, silently,
+    # right after this offensive snap gave the offense a first down (once per
+    # drive; docs/strategy-proposal.md §2.3). Never shown to the human.
+    defense_reset: tuple[str, str] | None = None
 
     def __post_init__(self) -> None:
         _validate_activations(self.perk_activations)
+        if self.defense_reset is not None:
+            if (
+                not isinstance(self.defense_reset, tuple)
+                or len(self.defense_reset) != 2
+                or not isinstance(self.action, OffensivePlayAction)
+            ):
+                raise ValueError("A defense reset is a (card id, copy id) pair on a snap.")
+            _validate_name(self.defense_reset[0], "Defense reset card identifier")
+            _validate_name(self.defense_reset[1], "Defense reset card-copy identifier")
         _validate_nonnegative_int(self.sequence, "Event sequence")
         if self.sequence == 0:
             raise ValueError("Event sequence must be positive.")
@@ -1421,6 +1434,7 @@ _EVENT_DEFAULTS = MappingProxyType({
     "description": None, "gross_yards": None, "return_yards": None,
     "blocked": False, "card_id": None, "card_copy_id": None,
     "reverses_event_sequences": [], "perk_activations": [], "kick_down": None,
+    "defense_reset": None,
 })
 
 
@@ -1455,6 +1469,7 @@ def match_event_to_save_data(event: FootballMatchEvent) -> dict[str, Any]:
         "reverses_event_sequences": list(event.reverses_event_sequences),
         "perk_activations": activations_to_save_data(event.perk_activations),
         "kick_down": event.kick_down,
+        "defense_reset": list(event.defense_reset) if event.defense_reset is not None else None,
     }, _EVENT_DEFAULTS)
 
 
@@ -1496,7 +1511,16 @@ def match_event_from_save_data(data: Any, sequence: int) -> FootballMatchEvent:
             optional(data, "perk_activations", list, what, [])
         ),
         kick_down=optional(data, "kick_down", int, what),
+        defense_reset=_defense_reset_from_save_data(optional(data, "defense_reset", list, what)),
     ))
+
+
+def _defense_reset_from_save_data(data: list | None) -> tuple[str, str] | None:
+    if data is None:
+        return None
+    if len(data) != 2 or not all(isinstance(item, str) for item in data):
+        raise UnsupportedSave("A defense reset must be [card_id, copy_id].")
+    return (data[0], data[1])
 
 
 def match_result_to_save_data(result: FootballMatchResult) -> dict[str, Any]:

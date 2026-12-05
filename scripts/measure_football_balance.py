@@ -405,6 +405,10 @@ def _play_out(state: FootballMatchState, ais) -> FootballMatchState:
     simulator = FootballMatchSimulator(state)
     actions = 0
     while simulator.state.status is FootballMatchStatus.IN_PROGRESS:
+        defender = 1 if simulator.state.possession is FootballTeamSide.TEAM_A else 0
+        reset = ais[defender].choose_defense_reset(simulator.state)  # Hard only
+        if reset is not None:
+            simulator.reset_defense(reset)
         current = simulator.state
         if current.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
             actor = 1 if current.possession is FootballTeamSide.TEAM_A else 0

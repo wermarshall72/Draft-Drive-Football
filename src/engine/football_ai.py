@@ -38,9 +38,13 @@ from src.engine.football_player_catalog import (
     player_type_offer,
     roll_prospect,
 )
+from src.engine.football_habits import blend_guess, habit_shares, recent_families
+from src.engine.football_setups import set_up_families, setup_effect
 from src.engine.football_simulator import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
+    current_drive_events,
+    defense_reset_allowed,
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
 )
@@ -56,6 +60,23 @@ class FootballAIDifficulty(str, Enum):
     EASY = "easy"
     STANDARD = "standard"
     HARD = "hard"
+
+
+# How strongly a defense leans on the offense's last 6 calls rather than the
+# situation (docs/strategy-proposal.md §2.2): Easy barely, Hard strongly.
+HABIT_WEIGHTS = {
+    FootballAIDifficulty.EASY: 0.25,
+    FootballAIDifficulty.STANDARD: 0.60,
+    FootballAIDifficulty.HARD: 0.90,
+}
+# Easy picks at random, weighted by its guess plus this floor.
+EASY_GUESS_FLOOR = 0.15
+# Hard's defense knows the setup chains: this much guess goes to the families the
+# offense's previous snap sets up (docs/strategy-proposal.md §2.2, §5).
+HARD_CHAIN_GUESS = 0.15
+# Standard's offense nudges its play score toward set-up plays (and away from
+# repeats) by this much per yard-equivalent of setup (Hard sees it in its estimate).
+STANDARD_SETUP_WEIGHT = 0.35
 
 
 # Additive power offsets applied to every rival player after its shopping
@@ -85,8 +106,6 @@ DRAFT_BASIC_WEIGHT = 0.6
 DRAFT_PARTNER_WEIGHT = 1.5  # the candidate is the partner of an already-drafted player
 DRAFT_MUTUAL_WEIGHT = 0.5  # ...and that player is the candidate's own partner too
 DRAFT_DECK_FIT_WEIGHT = 1.0  # the perk's families are among the coach's three best
-# Read Keys: Standard's bonus per revealed rival card a scheme counters.
-READ_KEYS_COUNTER_BONUS = 1.2
 
 DIFFICULTY_POWER_ADJUSTMENTS = {
     FootballAIDifficulty.EASY: EASY_POWER_ADJUSTMENT,
@@ -265,8 +284,6 @@ class FootballAI:
             schemes = self._hand_schemes(state)
             if not schemes:
                 return DefensiveSchemeAction.RB_RUN
-            if self.difficulty is FootballAIDifficulty.EASY:
-                return self._rng.choice(schemes)
             return self._choose_defensive_scheme(state, schemes)
 
         if awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY:
@@ -520,8 +537,19 @@ class FootballAI:
         return max(
             plays,
             key=lambda play: self._situational_play_score(state, play)
-            + self._perk_play_bonus(state, play),
+            + self._perk_play_bonus(state, play)
+            + self._setup_play_bonus(state, play),
         )
+
+    def _setup_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """Standard's nudge toward a play its previous snap set up (and away from a
+        repeat), in yard-equivalents: yards, -8 per point of incompletion, +2 per
+        extra breakaway multiple. No setups on a two-point try."""
+        if state.awaited_action is FootballAwaitedAction.CONVERSION:
+            return 0.0
+        effect = setup_effect(current_drive_events(state, self.team_side), play)
+        value = effect.yards - 8.0 * effect.incomplete + 2.0 * (effect.breakaway - 1.0)
+        return STANDARD_SETUP_WEIGHT * value
 
     def _perk_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
         """Standard's nudge toward plays its own perks improve (Hard sees them in the estimate).
@@ -614,35 +642,108 @@ class FootballAI:
             + clock_value
         )
 
+    def offense_guess(self, state: FootballMatchState) -> dict[FootballCardFamily, float]:
+        """How likely the rival offense is to call each family next (§2.2).
+
+        Blends the down-and-distance guess (``_likely_offensive_play_score``) with
+        the rival's last 6 snaps, by this difficulty's ``HABIT_WEIGHTS``. With Read
+        Keys only the families in the rival's revealed hand count.
+        """
+        situation = {
+            family: self._situation_score(state, family) for family in FootballCardFamily
+        }
+        rival = self._opponent(self.team_side)
+        habits = habit_shares(recent_families(state.match_events, rival))
+        revealed = self.revealed_rival_plays(state)
+        allowed = (
+            frozenset(OFFENSIVE_PLAY_CATALOG[play.value].family for play in revealed)
+            if revealed else None
+        )
+        bonus = None
+        if self.difficulty is FootballAIDifficulty.HARD:
+            chained = set_up_families(current_drive_events(state, rival))
+            if chained:
+                bonus = {family: HARD_CHAIN_GUESS / len(chained) for family in chained}
+        return blend_guess(situation, habits, HABIT_WEIGHTS[self.difficulty], allowed, bonus)
+
+    def _call_value(
+        self,
+        state: FootballMatchState,
+        guess: dict[FootballCardFamily, float],
+        scheme: DefensiveSchemeAction,
+    ) -> float:
+        """How good ``scheme`` is for the rival's next snap.
+
+        Easy and Standard: the guess for the family it stops. Hard keeps its
+        matchup scoring (``_hard_defensive_scheme_score``) with the down-and-
+        distance term replaced by the habit-blended guess, scaled to the same size
+        (with no habit weight it is exactly the old Hard score).
+        """
+        family = DEFENSIVE_SCHEME_FAMILIES[scheme]
+        if self.difficulty is not FootballAIDifficulty.HARD:
+            return guess[family]
+        scale = sum(self._situation_score(state, item) for item in FootballCardFamily)
+        offense = self._roster_for_side(state, self._opponent(self.team_side))
+        defense = self._roster_for_side(state, self.team_side)
+        return self._hard_defensive_scheme_score(
+            state, scheme, offense, defense, likely=scale * guess[family],
+        )
+
     def _choose_defensive_scheme(
         self,
         state: FootballMatchState,
         schemes: tuple[DefensiveSchemeAction, ...],
     ) -> DefensiveSchemeAction:
-        if self.difficulty is FootballAIDifficulty.STANDARD:
-            revealed = self.revealed_rival_plays(state) or ()
+        """The drive's call: the hand call that stops the most likely family.
 
-            def standard_score(scheme: DefensiveSchemeAction) -> float:
-                _, counters = matchup_for_scheme(scheme)
-                read = READ_KEYS_COUNTER_BONUS * sum(play in counters for play in revealed)
-                return self._likely_offensive_play_score(state, scheme) + read
+        Easy picks at random, weighted by its guess (plus a floor); Standard takes
+        the highest guess; Hard its matchup score with the habit-blended guess
+        (``_call_value``). Ties keep the earlier hand card.
+        """
+        guess = self.offense_guess(state)
+        if self.difficulty is FootballAIDifficulty.EASY:
+            weights = [
+                guess[DEFENSIVE_SCHEME_FAMILIES[scheme]] + EASY_GUESS_FLOOR for scheme in schemes
+            ]
+            return self._rng.choices(schemes, weights=weights)[0]
+        values = [self._call_value(state, guess, scheme) for scheme in schemes]
+        return schemes[values.index(max(values))]
 
-            return max(schemes, key=standard_score)
+    def choose_defense_reset(self, state: FootballMatchState) -> str | None:
+        """Hard only: the one silent change of call per drive, after a rival first down.
 
-        offense = self._roster_for_side(state, self._opponent(self.team_side))
-        defense = self._roster_for_side(state, self.team_side)
-        return max(
-            schemes,
-            key=lambda scheme: self._hard_defensive_scheme_score(
-                state, scheme, offense, defense
-            ),
-        )
+        Returns the hand card's copy id to switch to (``reset_defense``) when it
+        beats the call in force for the rival's next snap, else None. No random
+        draws. Easy and Standard never change their call mid-drive.
+        """
+        if (
+            self.difficulty is not FootballAIDifficulty.HARD
+            or state.possession is self.team_side
+            or not defense_reset_allowed(state)
+        ):
+            return None
+        active = state.current_drive_defensive_scheme
+        deck = self._deck_for_state(state, offensive=False)
+        guess = self.offense_guess(state)
+        current = self._call_value(state, guess, active)
+        values = [
+            self._call_value(state, guess, DEFENSIVE_SCHEME_CATALOG[card.card_id].action)
+            for card in deck.hand
+        ]
+        best = max(values)
+        if best <= current + 1e-9:
+            return None
+        return deck.hand[values.index(best)].copy_id
 
     def _likely_offensive_play_score(
         self, state: FootballMatchState, scheme: DefensiveSchemeAction
     ) -> float:
+        return self._situation_score(state, DEFENSIVE_SCHEME_FAMILIES[scheme])
+
+    @staticmethod
+    def _situation_score(state: FootballMatchState, family: FootballCardFamily) -> float:
+        """Down-and-distance odds that the offense calls ``family`` (unscaled)."""
         F = FootballCardFamily
-        family = DEFENSIVE_SCHEME_FAMILIES[scheme]
         short_yardage = (F.INSIDE_RUN, F.OPTION)
         long_yardage = (F.PA_PASS, F.DEEP_PASS)
         score = 1.0
@@ -662,7 +763,14 @@ class FootballAI:
         scheme: DefensiveSchemeAction,
         offense: FootballRoster,
         defense: FootballRoster,
+        *,
+        likely: float | None = None,
     ) -> float:
+        """Hard's matchup score for a call; ``likely`` replaces the down-and-distance
+        term (``_likely_offensive_play_score``) when given. Green Dog uses the
+        plain form."""
+        if likely is None:
+            likely = self._likely_offensive_play_score(state, scheme)
         _, counters = matchup_for_scheme(scheme)
         revealed = (
             self.revealed_rival_plays(state)
@@ -681,11 +789,9 @@ class FootballAI:
                     - 12.0 * estimate.turnover_probability
                 )
 
-            return self._likely_offensive_play_score(state, scheme) - max(
-                rival_value(play) for play in revealed
-            )
+            return likely - max(rival_value(play) for play in revealed)
         if not counters:
-            return self._likely_offensive_play_score(state, scheme)
+            return likely
         play = max(
             counters,
             key=lambda action: (
@@ -700,7 +806,7 @@ class FootballAI:
             offense_side=self._opponent(self.team_side),
         )
         return (
-            self._likely_offensive_play_score(state, scheme)
+            likely
             - 1.2 * estimate.expected_yards
             - 8.0 * estimate.first_down_probability(state.yards_to_go)
             + 12.0 * estimate.turnover_probability
