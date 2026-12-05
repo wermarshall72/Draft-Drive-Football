@@ -63,6 +63,7 @@ from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
 )
 from src.engine.football_shop import FootballShop
+from src.engine.football_fatigue import energy_before_events, is_tired
 from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -106,7 +107,6 @@ class Scenario:
     name: str
     offense_power: float
     defense_power: float
-    prior_plays: int = 0
     stamina: float = 0.75
     coach_and_partnership: bool = False
 
@@ -117,7 +117,7 @@ SCENARIOS = (
     Scenario("offense +30% / defense +10%", 65.0, 55.0),
     Scenario("same edge, countered", 65.0, 55.0),
     Scenario("offense -20% / defense +20%", 40.0, 60.0),
-    Scenario("equal, late fatigue", 50.0, 50.0, prior_plays=30, stamina=0.5),
+    Scenario("equal, low stamina", 50.0, 50.0, stamina=0.5),
     Scenario("Ground and Pound + Run Stop + RB/O-line partners", 50.0, 50.0, coach_and_partnership=True),
 )
 
@@ -558,6 +558,7 @@ def _season_run(args):
                         and event.possession is side] for side in FootballTeamSide}
         drive_stats = match_team_stats(state.match_events)
         rows.append(dict(
+            tired=_tired_snaps(state),
             drive_stats=(drive_stats[FootballTeamSide.TEAM_A], drive_stats[FootballTeamSide.TEAM_B]),
             week=week, win=result.winner is FootballTeamSide.TEAM_A,
             points=(result.team_a_score, result.team_b_score),
@@ -567,6 +568,26 @@ def _season_run(args):
             coach=len(b_upgrades),
         ))
     return difficulty, rows
+
+
+def _tired_snaps(state: FootballMatchState) -> dict:
+    """Per side: (snaps whose played card had a TIRED contributor, snaps), energy as
+    it was at each snap (strategy step 4)."""
+    history = energy_before_events(state)
+    counts = {side: [0, 0] for side in FootballTeamSide}
+    offense = None
+    for index, event in enumerate(state.match_events):
+        if isinstance(event.action, DefensiveSchemeAction):
+            offense = event.possession
+            continue
+        result = event.play_result
+        if (not isinstance(event.action, OffensivePlayAction) or result is None
+                or result.conversion_attempt or offense is None):
+            continue
+        positions = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].contributors
+        counts[offense][1] += 1
+        counts[offense][0] += any(is_tired(history[index][(offense, p)]) for p in positions)
+    return counts
 
 
 def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
@@ -598,6 +619,15 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
             + f" | {sum(r['points'][0] for r in rows) / n:.1f}; {sum(r['points'][1] for r in rows) / n:.1f}"
             + f" | {sum(r['yards'][0] for r in rows) / n:.2f}; {sum(r['yards'][1] for r in rows) / n:.2f}"
             + f" | {sum(r['snaps'] for r in rows) / n:.1f}")
+    print("\nplayed cards with a TIRED contributor (energy at the snap): proxy; rival")
+    for difficulty in FootballAIDifficulty:
+        rows = by_difficulty[difficulty]
+        shares = []
+        for side in FootballTeamSide:
+            tired = sum(r["tired"][side][0] for r in rows)
+            snaps = sum(r["tired"][side][1] for r in rows)
+            shares.append(f"{tired / max(1, snaps):.1%}")
+        print(f"{difficulty.value} | " + "; ".join(shares))
     print_season_drive_stats(by_difficulty)
     print("\nrival Transfers (share with 1+ / mean) and coach upgrades (mean), by week")
     print("rival | " + " | ".join(f"W{week}" for week in range(1, FINAL_GAME_NUMBER + 1)))

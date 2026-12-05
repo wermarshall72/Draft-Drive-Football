@@ -1,7 +1,7 @@
 # Strategy: Proposal
 
-Status: **approved; build steps 1-3 done** (2026-11-29; steps 1-3 built
-2026-12-04, see §16). Decisions 16-25 (§18) came during the build and
+Status: **approved; build steps 1-4 done** (2026-11-29; steps 1-4 built
+2026-12-04, see §16). Decisions 16-33 (§18) came during the build and
 override the sections they name: stops on your own snaps stay secret, no
 "outmatched" WHY text, no "STOPPED N TIMES" line, only Hard changes its call
 (once per drive), no on-screen habit hints, and setups shown only through YDS LIVE. Every question in §18 is
@@ -503,6 +503,12 @@ the perk's use is not spent.
 
 ## 7. Idea 6: tired players
 
+> **Superseded (2026-12-05):** energy is now four bars (−1 bar a snap, −½ for
+> the call's defenders, +½ resting, full every drive, stamina sets the power
+> lost per bar); see
+> [card-energy-redesign-proposal.md](card-energy-redesign-proposal.md) §2.
+> The numbers below are the step-4 build as first made.
+
 **In short.** Each player has energy, 100% at kickoff. Every snap they are in
 costs energy (less with more stamina); every snap their side runs without them
 gives some back, and so does each new drive. A tired player loses up to 30% of
@@ -929,10 +935,17 @@ updates AGENTS.md, SYSTEM_MAP.md and FUTURE_WORK.md as it lands.
    drives 48% → 53% vs Standard, rival 34% → 40%) because every offense
    chains; retune in step 6.
    *Playtest:* do you plan a two-snap sequence with your hand?
-4. **Tired players.** Energy (§7), removal of the old fatigue, card energy
-   bars, Depth Chart bars, TIRED tag and WHY reason, stamina upgrade text, the
-   blind estimate's rested defenders. *Playtest:* do you rest your best
-   player?
+4. **Tired players. Built 2026-12-04.** Energy (§7) in
+   `football_fatigue.py`, rebuilt from match events (no save change); the old
+   team fatigue removed everywhere (simulator, AI shop, shop Depth Chart);
+   card energy bars, the TIRED tag, the tooltip line, Depth Chart bars, the
+   "THEIR RB TIRED" WHY reason, stamina upgrade text, and the blind estimate's
+   rested defenders (decisions 26-33). Measured (Standard-AI proxy, 40
+   seasons per difficulty): wins 82.5 / 65.4 / 61.0% vs Easy / Standard / Hard
+   (step 3: 81.7 / 68.1 / 54.8%); proxy 6.88 yards a snap and 51.5% scoring
+   drives vs Standard (6.98, 52.9%); a played card had a TIRED contributor on
+   0.4-0.7% of the proxy's snaps and 0.3-2.5% of the rivals'. *Playtest:* do
+   you rest your best player?
 5. **Card traits.** The 60 trait lines (§6), per-card blind weighting
    (`defense_call_weights`), hidden AI call traits in `scheme_keyed_defense`,
    trait lines on card faces and inspect panels. *Playtest:* does a named card
@@ -1038,3 +1051,27 @@ questioned:
 24. **Basic cards' repeat exemption waits for the step-5 traits.**
 25. **Rivals use setups as proposed** (Standard's offense nudge, Hard's
     estimate, Hard's defense reading your chains).
+26. **Basic defense calls tire their defenders at a quarter of the offense
+    cost from step 4** (replaces waiting for the step-5 "Fundamental" trait;
+    the same rate the trait promised: half of the defense's half).
+27. **Your players' energy is shown** (bars on hand cards for offense and
+    defense-call cards, a "QB TIRED" tag in orange, a tooltip line under 75%,
+    and Depth Chart bars), unlike the habit hints of decision 21; the rival's
+    energy never appears on cards or in the Depth Chart.
+28. **The WHY line names a tired rival contributor** ("THEIR RB TIRED") on a
+    rival snap your call did not stop; "RAN INTO YOUR CALL" comes first. A
+    rival defender's energy is never shown anywhere.
+29. **Stamina's description** ("how fast this player tires") goes on the back
+    of each Depth Chart player card and in How to Play ("Stamina is how fast a
+    player tires."), because the shop Depth Chart had no stamina description;
+    its footer now says power excludes "partnership, energy, and scheme".
+30. **The hand tooltip grows a third column** when the energy line makes a
+    fifth line, so "Rival call: secret" stays last and visible.
+31. **A Challenge-overturned snap costs no energy** (it never happened).
+32. **The AI shop values stamina (Hard) from an average-drive model**
+    (`average_drive_energy`: every other snap of a six-snap drive from fresh),
+    replacing the old fatigue ramp; Easy and Standard keep the draft's
+    overall-score weight.
+33. **Defenders rest only on their side's defensive snaps** and offensive
+    players only on offensive snaps; nobody rests while the other unit plays,
+    except through each new drive's +20.

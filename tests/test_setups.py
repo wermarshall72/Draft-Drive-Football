@@ -30,8 +30,11 @@ from src.engine.football_simulator import (
     FootballMatchSimulator,
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
+    calculate_play_estimate,
     current_drive_events,
+    defense_call_weights,
 )
+from src.engine.football_fatigue import team_energy
 
 from test_football_simulator import SequenceRNG, _match_state, _roster, _sim_with_scheme
 
@@ -52,8 +55,17 @@ def _after(plays: tuple[P, ...], scheme: D = D.SCREEN_PASS, *, power: float = 40
     return sim
 
 
-def _fresh(scheme: D = D.SCREEN_PASS, *, power: float = 40.0):
-    return _after((), scheme, power=power)
+def _without_setup(state, play: P, *, scheme: D | None = None, rested: bool = False,
+                   conversion: bool = False):
+    """The same moment (same players' energy, down and distance) with the drive's
+    earlier snaps forgotten, so only the setup differs. Test rosters carry no perks
+    or coach upgrades."""
+    defense = None if rested else team_energy(state, B)
+    return calculate_play_estimate(
+        state.team_a, state.team_b, play, scheme or state.current_drive_defensive_scheme,
+        offense_energy=team_energy(state, A), defense_energy=defense, down=state.down,
+        is_conversion=conversion,
+    )
 
 
 def test_the_five_setups_and_the_repeat() -> None:
@@ -84,18 +96,12 @@ def test_the_five_setups_and_the_repeat() -> None:
 def test_a_setup_changes_the_next_estimate(
     first: P, then: P, yards: float, incomplete: float, breakaway: float,
 ) -> None:
-    set_up = calculate_match_play_estimate(_after((first,), D.SHORT_PASS).state, then)
-    plain = calculate_match_play_estimate(_fresh(D.SHORT_PASS).state, then)
-    # The same down and distance for both, so only the setup differs.
-    plain_state = replace(_fresh(D.SHORT_PASS).state, down=_after((first,), D.SHORT_PASS).state.down,
-                          yards_to_go=_after((first,), D.SHORT_PASS).state.yards_to_go)
-    plain = calculate_match_play_estimate(plain_state, then)
-    # 0.02 of slack: one more snap played adds a sliver of today's team fatigue.
-    assert set_up.yards_on_success - plain.yards_on_success == pytest.approx(yards, abs=0.02)
+    state = _after((first,), D.SHORT_PASS).state
+    set_up = calculate_match_play_estimate(state, then)
+    plain = _without_setup(state, then)
+    assert set_up.yards_on_success - plain.yards_on_success == pytest.approx(yards)
     if then in (P.PA_PASS, P.DEEP_PASS, P.SCREEN_PASS):
-        assert set_up.incomplete_probability - plain.incomplete_probability == pytest.approx(
-            incomplete, abs=0.002
-        )
+        assert set_up.incomplete_probability - plain.incomplete_probability == pytest.approx(incomplete)
     assert set_up.breakaway_scale == breakaway
     assert set_up.big_play_chances()[1] == pytest.approx(
         min(1.0, plain.big_play_chances()[1] * breakaway)
@@ -140,19 +146,19 @@ def test_setups_end_with_the_drive() -> None:
 
 
 def test_setups_are_in_yds_live_and_never_depend_on_the_call() -> None:
-    sim = _after((P.RB_RUN,))
-    set_up_state = sim.state
-    plain_state = replace(_fresh().state, down=set_up_state.down, yards_to_go=set_up_state.yards_to_go)
-    deltas = {
-        scheme: calculate_match_play_estimate(set_up_state, P.PA_PASS, scheme=scheme).yards_on_success
-        - calculate_match_play_estimate(plain_state, P.PA_PASS, scheme=scheme).yards_on_success
-        for scheme in D
-    }
-    assert all(delta == pytest.approx(2.0, abs=0.02) for delta in deltas.values())
-    blind = calculate_blind_play_estimate(set_up_state, P.PA_PASS)
-    plain_blind = calculate_blind_play_estimate(plain_state, P.PA_PASS)
-    assert blind.yards_on_success - plain_blind.yards_on_success == pytest.approx(2.0, abs=0.02)
-    assert blind.expected_yards > plain_blind.expected_yards
+    state = _after((P.RB_RUN,)).state
+    for scheme in D:
+        delta = (
+            calculate_match_play_estimate(state, P.PA_PASS, scheme=scheme).yards_on_success
+            - _without_setup(state, P.PA_PASS, scheme=scheme).yards_on_success
+        )
+        assert delta == pytest.approx(2.0)
+    blind = calculate_blind_play_estimate(state, P.PA_PASS)
+    plain_blind = sum(
+        weight * _without_setup(state, P.PA_PASS, scheme=scheme, rested=True).yards_on_success
+        for scheme, weight in defense_call_weights(state, B)
+    )
+    assert blind.yards_on_success - plain_blind == pytest.approx(2.0)
 
 
 def test_two_point_tries_take_no_setup() -> None:
@@ -162,12 +168,8 @@ def test_two_point_tries_take_no_setup() -> None:
         offense_field_position=98.0, yards_to_go=2.0,
     )
     with_history = calculate_match_play_estimate(state, P.PA_PASS, is_conversion=True)
-    plain = calculate_match_play_estimate(
-        replace(_fresh().state, awaited_action=FootballAwaitedAction.CONVERSION, conversion_team=A,
-                offense_field_position=98.0, yards_to_go=2.0),
-        P.PA_PASS, is_conversion=True,
-    )
-    assert with_history.yards_on_success == pytest.approx(plain.yards_on_success, abs=0.02)
+    plain = _without_setup(state, P.PA_PASS, conversion=True)
+    assert with_history.yards_on_success == pytest.approx(plain.yards_on_success)
     assert with_history.breakaway_scale == 1.0
 
 
@@ -175,9 +177,11 @@ def test_resolution_uses_the_setup() -> None:
     sim = _after((P.RB_RUN,), power=10.0)
     before = sim.state.offense_field_position
     after = sim.resolve_offensive_play(P.PA_PASS)
-    # base 6.7 + 0.5 open + 2 setup, every roll at the centre
-    assert after.match_events[-1].play_result.yards_gained == pytest.approx(9.2)
-    assert after.offense_field_position == pytest.approx(before + 9.2)
+    # base 6.7 + 0.5 open + 2 setup, every roll at the centre; the O-line ran the
+    # first snap, so it plays a bar down (a tenth of a yard at this power).
+    gained = after.match_events[-1].play_result.yards_gained
+    assert gained == pytest.approx(9.1, abs=0.05)
+    assert after.offense_field_position == pytest.approx(before + gained)
 
 
 # -- the AI --------------------------------------------------------------------------------

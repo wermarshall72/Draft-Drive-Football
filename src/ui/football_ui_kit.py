@@ -15,7 +15,6 @@ from pathlib import Path
 import pygame
 
 from src.ui.coach_fonts import staff_font
-from src.ui.football_card_art import draw_card_art
 from src.ui.stat_icons import StatIconFont, stat_icon, without_stat_icons
 from src.ui.text import fit_text, wrap_text_lines
 
@@ -129,6 +128,12 @@ def text_audit() -> Iterator[list[tuple[str, pygame.Rect, pygame.Rect]]]:
         yield records
     finally:
         _TEXT_AUDIT = previous
+
+
+def audit_text(text: str, rect: pygame.Rect, container: pygame.Rect) -> None:
+    """Record text drawn without ``blit_text`` (for example squeezed) for tests."""
+    if _TEXT_AUDIT is not None:
+        _TEXT_AUDIT.append((text, pygame.Rect(rect), pygame.Rect(container)))
 
 
 def blit_text(
@@ -367,37 +372,6 @@ def draw_kit_button(
 
 
 # -- portrait card shell -------------------------------------------------------------
-
-def draw_card_shell(
-    surface: pygame.Surface,
-    rect: pygame.Rect,
-    *,
-    art: str | None,
-    band: pygame.Color | None,
-    fill: pygame.Color,
-    edge: pygame.Color,
-    border: int,
-    tile_height: int,
-    stats_height: int,
-    stats_bottom_gap: int,
-    radius: int = 9,
-    art_drawer=None,
-) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect]:
-    """Shadow, frame, colored band, and art tile; returns (inner, tile, stats)."""
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=radius)
-    pygame.draw.rect(surface, fill, rect, border_radius=radius)
-    pygame.draw.rect(surface, edge, rect, border, border_radius=radius)
-    if band is not None:
-        pygame.draw.rect(surface, band, (rect.left + border + 4, rect.top + border + 1,
-                                         rect.width - 2 * border - 8, 4), border_radius=2)
-    inner = rect.inflate(-12, 0)
-    tile = pygame.Rect(inner.left, rect.top + 12, inner.width, tile_height)
-    if art is not None:
-        (art_drawer or draw_card_art)(surface, art, tile)
-    stats = pygame.Rect(inner.left - 2, rect.bottom - stats_bottom_gap - stats_height,
-                        inner.width + 4, stats_height)
-    return inner, tile, stats
-
 
 def draw_two_cells(
     surface: pygame.Surface,

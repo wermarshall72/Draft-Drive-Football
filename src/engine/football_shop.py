@@ -1677,8 +1677,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "fourth_quarter_conditioning",
             "Fourth-Quarter Conditioning",
-            "Your offensive contributors gain +0.10 effective stamina after "
-            "player training. Bonuses stack to +0.30; each player's total is "
+            "Your offensive players lose less power when tired: +0.10 effective stamina for each "
+            "offensive player. Bonuses stack to +0.30; each player's total is "
             "capped at 1.00.",
             FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST,
             0.10,
@@ -1688,8 +1688,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "iron_lungs",
             "Iron Lungs",
-            "Your defensive contributors gain +0.10 effective stamina after "
-            "player training. Bonuses stack to +0.30; each player's total is "
+            "Your defensive players lose less power when tired: +0.10 effective stamina for each "
+            "defensive player. Bonuses stack to +0.30; each player's total is "
             "capped at 1.00.",
             FootballCoachUpgradeKind.DEFENSE_STAMINA_BOOST,
             0.10,

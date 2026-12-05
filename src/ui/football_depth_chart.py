@@ -39,11 +39,13 @@ from src.ui.football_ui_kit import (
 )
 from src.ui.stat_icons import stat_icon
 from src.ui.text import fit_text
+from src.ui.football_match_energy import draw_energy_row, human_energy
 
 
 
 def modified_player_stats(state: FootballGameControllerState, position: FootballPosition) -> tuple[float, float, float]:
-    """Return no-fatigue contribution power and effective volatility/stamina."""
+    """Return coached contribution power (fresh: no energy loss) and effective
+    volatility/stamina."""
     shop = state.shop
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
@@ -225,6 +227,10 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     _draw_pending_chips(surface, tile, _pending_badges(shop, position))
     y = tile.bottom + 6
     blit_text(surface, plain_font(11), _POSITION_LABELS[position], MATCH_MUTED, inner, topleft=(inner.left, y))
+    if in_match and state.match is not None:
+        # Your player's energy this match (the rival's is never shown).
+        draw_energy_row(surface, pygame.Rect(inner.left, y, inner.width, 14),
+                        human_energy(state.match)[position])
     name_font = plain_font(16)
     blit_text(surface, name_font, fit_text(player.name.upper(), name_font, inner.width), MATCH_TEXT, inner,
               topleft=(inner.left, y + 14))
@@ -526,6 +532,7 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
     if player.transfer is not None:
         rows.append(("head", TIER_LABELS[player.transfer]))
         rows.append(("small", "Joined in the shop for the rest of the run."))
+    rows.append(("small", "Stamina: how much power this player keeps when tired."))
     rows.append(("head", "UPGRADES"))
     permanent: dict[FootballUpgradeStat, list] = {}
     for upgrade in shop.purchased_upgrades:
@@ -764,7 +771,7 @@ def draw_depth_chart(
         *(button for button in flips if body.contains(button.rect)),
     ]
     hint = ("WHEEL / PAGE UP / PAGE DOWN TO SCROLL" if interaction.depth_max_scroll else
-            "FLIP A CARD FOR ITS UPGRADES AND PERKS  ·  MODIFIED POWER EXCLUDES PARTNERSHIP, FATIGUE, AND SCHEME")
+            "FLIP A CARD FOR ITS UPGRADES AND PERKS  ·  MODIFIED POWER EXCLUDES PARTNERSHIP, ENERGY, AND SCHEME")
     hint_font = plain_font(11)
     hint_box = pygame.Rect(content.left + 340, footer_y, content.right - back_width - 10 - content.left - 340, 42)
     if error:

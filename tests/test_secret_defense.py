@@ -264,10 +264,10 @@ def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
     match_state = controller.state.match
     for card_id in ("deep_pass", "screen_pass", "rb_run"):
         blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG[card_id].action)
-        assert f"~{blind.expected_yards:.1f}" in texts
+        assert f"{blind.expected_yards:.1f}" in texts
     real = calculate_match_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass"].action)
     blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass"].action)
-    assert f"~{real.expected_yards:.1f}" != f"~{blind.expected_yards:.1f}"
+    assert f"{real.expected_yards:.1f}" != f"{blind.expected_yards:.1f}"
 
 
 # -- the AI's offense is blind ----------------------------------------------------------------

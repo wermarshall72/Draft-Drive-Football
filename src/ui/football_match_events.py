@@ -30,9 +30,10 @@ from src.engine.football import (
     FootballTurnoverType,
     OffensivePlayAction,
 )
+from src.engine.football_fatigue import is_tired, team_energy
 from src.engine.football_perk_context import scheme_keyed_defense
 from src.engine.football_simulator import NOTHING_TO_DISCARD, SCHEME_KEYED_COACH_EFFECT_PREFIXES
-from src.ui.football_player_perks import activation_callout, activation_log_text
+from src.ui.football_player_perks import POSITION_SHORT, activation_callout, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     DEFENSIVE_SCHEME_CATALOG,
@@ -365,13 +366,31 @@ def outcome(
     return replace(base, callouts=callouts) if callouts else base
 
 
+# (id of the events tuple, index) -> (that tuple, text); keeping the tuple stops id reuse.
+_WHY_CACHE: dict[tuple[int, int], tuple[tuple, str]] = {}
+
+
 def why_line(match: FootballMatchState, index: int) -> str:
+    events = match.match_events
+    key = (id(events), index)
+    cached = _WHY_CACHE.get(key)
+    if cached is not None and cached[0] is events:
+        return cached[1]
+    text = _why_line(match, index)
+    if len(_WHY_CACHE) > 2000:
+        _WHY_CACHE.clear()
+    _WHY_CACHE[key] = (events, text)
+    return text
+
+
+def _why_line(match: FootballMatchState, index: int) -> str:
     """One short reason for an offensive snap, or "" (docs/strategy-proposal.md §3).
 
     The game never judges matchups for you, and whether the rival's call stopped
     your play stays secret, so your snaps get no reason. On the rival's snaps you
-    know your own call, so a stop is named: "RAN INTO YOUR CALL". Two-point tries
-    get no reason.
+    know your own call, so a stop is named first ("RAN INTO YOUR CALL"); else a
+    rival contributor who was TIRED at the snap ("THEIR RB TIRED"). Two-point
+    tries get no reason.
     """
     events = match.match_events
     if not 0 <= index < len(events):
@@ -393,7 +412,16 @@ def why_line(match: FootballMatchState, index: int) -> str:
         and result.offensive_play in DEFENSIVE_SCHEME_CATALOG[result.defensive_scheme.value].counters
         and FootballPlayerPerkKind.SILENT_COUNT not in kinds
     ) or FootballPlayerPerkKind.FILM_STUDY in kinds
-    return "RAN INTO YOUR CALL" if stopped else ""
+    if stopped:
+        return "RAN INTO YOUR CALL"
+    # A tired rival ball carrier or receiver (their offense only: a defender's
+    # energy would reveal their past calls). Energy as it was at the snap.
+    energy = team_energy(replace(match, match_events=events[:index]), RIVAL_SIDE)
+    contributors = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].contributors
+    position = min(contributors, key=lambda item: (energy[item], contributors.index(item)))
+    if is_tired(energy[position]):
+        return f"THEIR {POSITION_SHORT[position]} TIRED"
+    return ""
 
 
 def shown_activations(event: FootballMatchEvent) -> tuple:

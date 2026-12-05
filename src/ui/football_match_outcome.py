@@ -10,7 +10,6 @@ import pygame
 from collections import Counter
 
 from src.engine.football import (
-    FootballBonusCardAction,
     FootballCardFamily,
     FootballConversionAction,
     FootballFourthDownAction,
@@ -18,7 +17,6 @@ from src.engine.football import (
 from src.engine.football_controller import FootballGameControllerState, FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_simulator import field_goal_distance_for_position
-from src.ui.football_card_art import bonus_card_art, draw_card_art
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, PlayLineKind
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_palette import (
@@ -359,7 +357,7 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
 
 def _action_width(action: StripAction) -> int:
     font = match_font(16)
-    extra = 44 if action.variant == "strip-challenge" else 0
+    extra = 0
     return max(118, font.size(action.label)[0] + 36 + extra)
 
 
@@ -388,17 +386,13 @@ def draw_strip_button(
     pygame.draw.rect(surface, fill, rect, border_radius=8)
     pygame.draw.rect(surface, edge, rect, 2, border_radius=8)
     label_left = rect.left + 14
-    if button.variant == "strip-challenge":
-        art = pygame.Rect(rect.left + 8, rect.top + 6, 34, rect.height - 12)
-        draw_card_art(surface, bonus_card_art(FootballBonusCardAction.CHALLENGE), art)
-        label_left = art.right + 8
+    if button.variant == "strip-challenge" and button.enabled:
+        # The bonus card's gold, in place of the old card picture.
+        pygame.draw.rect(surface, MATCH_GOLD, rect, 2, border_radius=8)
     font = match_font(16)
     width = rect.right - label_left - 10
     text = fit_text(button.label, font, width)
-    if button.variant == "strip-challenge":
-        blit_text(surface, font, text, ink, rect, midleft=(label_left, rect.centery))
-    else:
-        blit_text(surface, font, text, ink, rect, center=rect.center)
+    blit_text(surface, font, text, ink, rect, center=rect.center)
     if shortcut is not None and button.enabled:
         key = match_font(10).render(str(shortcut), True, ink if primary else MATCH_MUTED)
         surface.blit(key, (rect.right - key.get_width() - 5, rect.top + 2))

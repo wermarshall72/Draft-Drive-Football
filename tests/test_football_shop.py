@@ -195,11 +195,11 @@ def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
     assert shop.roster == original
     defense = _roster("Defense")
     play, scheme = OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.SCREEN_PASS
-    before = calculate_play_estimate(original, defense, play, scheme, prior_plays=30)
-    after = calculate_play_estimate(effective, defense, play, scheme, prior_plays=30)
+    before = calculate_play_estimate(original, defense, play, scheme)
+    after = calculate_play_estimate(effective, defense, play, scheme)
     assert after.yardage_spread < before.yardage_spread
-    before_power = calculate_matchup_power(original, defense, play, scheme, prior_plays=30)
-    after_power = calculate_matchup_power(effective, defense, play, scheme, prior_plays=30)
+    before_power = calculate_matchup_power(original, defense, play, scheme)
+    after_power = calculate_matchup_power(effective, defense, play, scheme)
     assert after_power.offense > before_power.offense
 
 
@@ -315,16 +315,14 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
              else apply_player_upgrade(before, card.upgrade))
     play, scheme = OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.RB_RUN
 
-    def estimate(team, prior_plays):
+    def estimate(team):
         return calculate_play_estimate(
             team if offense else other, other if offense else team, play, scheme,
-            prior_plays=prior_plays,
             offense_coach_upgrades=effects if offense else (),
             defense_coach_upgrades=effects if not offense else (),
         )
 
-    prior = 30 if stat is FootballUpgradeStat.STAMINA else 0
-    first, second = estimate(before, prior), estimate(after, prior)
+    first, second = estimate(before), estimate(after)
     if stat is FootballUpgradeStat.VOLATILITY:
         contributors = (OFFENSIVE_PLAY_CATALOG[play.value].contributors if offense
                         else DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors)
@@ -334,8 +332,13 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
         second_power = second.matchup.offense if offense else second.matchup.defense
         actual_change = second_power - first_power
         if stat is FootballUpgradeStat.STAMINA:
-            baseline_power = state.coached_player_stats(before, position)[0]
-            actual_change /= baseline_power * 0.1
+            # Stamina works through energy (power lost per tired bar), not power at
+            # rest: the effective change is the coached stamina itself.
+            assert actual_change == pytest.approx(0.0)
+            actual_change = (
+                state.coached_player_stats(after, position)[2]
+                - state.coached_player_stats(before, position)[2]
+            )
     assert preview.effective_next_match.change == pytest.approx(actual_change)
     assert state.roster == roster and state.pending_player_upgrades == (pending,)
 
@@ -381,11 +384,11 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     offense = position is FootballPosition.QB
     result = calculate_play_estimate(
         roster, roster, OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.RB_RUN,
-        prior_plays=30, offense_coach_upgrades=effects if offense else (),
+        offense_coach_upgrades=effects if offense else (),
         defense_coach_upgrades=effects if not offense else (),
     )
     matchup = result.matchup.offense if offense else result.matchup.defense
-    assert matchup == pytest.approx(2 * power * (1 - 0.1 * (1 - stamina)))
+    assert matchup == pytest.approx(2 * power)  # fresh players: stamina only slows tiring
     # Players' volatility spread plus Deep Pass's fixed family spread.
     assert result.yardage_spread == pytest.approx((0.14 + 0.2) * 6 + 5.0)
 

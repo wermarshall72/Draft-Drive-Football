@@ -27,11 +27,7 @@ from src.engine.football_decks import (
 )
 from src.engine.football_perk_context import opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
-from src.ui.football_card_art import (
-    bonus_card_art, draw_card_art, play_card_art, scheme_card_art,
-)
-from src.ui.football_match_events import play_family_kind
-from src.ui.football_match_field import PLAY_LINE_COLORS
+from src.ui.football_card_faces import card_identity, draw_mini_face
 from src.ui.football_ui_kit import (
     MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_GOOD, MATCH_INK, MATCH_MUTED, MATCH_PANEL,
     MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT,
@@ -276,37 +272,9 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
 
 def _mini_card(surface: pygame.Surface, rect: pygame.Rect, card_id: str, *, offensive: bool,
                caption: str | None = None, highlight: bool = False) -> None:
-    """A small card face: band, art tile, and name (plus an optional caption above)."""
-    if offensive and card_id in BONUS_CARD_CATALOG:
-        name, band, art = BONUS_CARD_CATALOG[card_id].name, MATCH_GOLD, bonus_card_art(
-            BONUS_CARD_CATALOG[card_id].action)
-    elif offensive:
-        definition = OFFENSIVE_PLAY_CATALOG[card_id]
-        name, band, art = definition.name, PLAY_LINE_COLORS[play_family_kind(definition.family)], \
-            play_card_art(definition.family)
-    else:
-        definition = DEFENSIVE_SCHEME_CATALOG[card_id]
-        name, band, art = definition.name, PLAY_LINE_COLORS[play_family_kind(definition.family)], \
-            scheme_card_art(definition.family)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=8)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=8)
-    pygame.draw.rect(surface, MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, rect,
-                     3 if highlight else 2, border_radius=8)
-    pygame.draw.rect(surface, band, (rect.left + 6, rect.top + 5, rect.width - 12, 3), border_radius=2)
-    tile = pygame.Rect(rect.left + 8, rect.top + 12, rect.width - 16, max(30, rect.height - 46))
-    draw_card_art(surface, art, tile)
-    font = plain_font(11)
-    blit_text(surface, font, fit_text(name.upper(), font, rect.width - 8), MATCH_TEXT, rect,
-              midtop=(rect.centerx, tile.bottom + 5))
-    if offensive and card_id in OFFENSIVE_PLAY_CATALOG:
-        family = OFFENSIVE_PLAY_CATALOG[card_id].family.label.upper()
-    elif not offensive:
-        family = f"STOPS {DEFENSIVE_SCHEME_CATALOG[card_id].family.label.upper()}"
-    else:
-        family = "BONUS CARD"
-    small = plain_font(9, False)
-    blit_text(surface, small, fit_text(family, small, rect.width - 8), MATCH_MUTED, rect,
-              midtop=(rect.centerx, tile.bottom + 20))
+    """A small card face: band, positions, and name (plus an optional caption above)."""
+    draw_mini_face(surface, rect, card_identity(card_id, offensive),
+                   edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=3 if highlight else 2)
     if caption:
         tag_font = plain_font(9)
         tag = pygame.Rect(0, 0, tag_font.size(caption)[0] + 12, 15)

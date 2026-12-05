@@ -27,8 +27,7 @@ from src.engine.football_playoffs import game_label
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_ai_team_colors import opponent_colors
 from src.ui.football_match_scoreboard import _helmet_sprite
-from src.ui.football_card_art import draw_card_art
-from src.ui.football_card_faces import card_art_name, draw_play_card_face
+from src.ui.football_card_faces import definition_identity, draw_identity_tile, draw_play_card_face
 from src.ui.football_coach_upgrade_details import (
     DEFENSE_KINDS as _DEFENSE_KINDS,
     OFFENSE_KINDS as _OFFENSE_KINDS,
@@ -494,8 +493,8 @@ class FootballShopView:
             return player_upgrade_inspect(card, shop, self._player_art_painter(card))
         if card.coach_upgrade_effect is not None:
             return coach_upgrade_inspect(card, lambda surface, rect, c=card: self._coach_art(surface, rect, c))
-        art = self._card_art_name(card)
-        painter = lambda surface, rect, name=art: draw_card_art(surface, name, rect)  # noqa: E731
+        identity = definition_identity(None if card.is_removal else (card.bonus_card or card.football_card))
+        painter = lambda surface, rect, ident=identity: draw_identity_tile(surface, rect, ident)  # noqa: E731
         definition = card.football_card
         if card.is_removal:
             return removal_inspect(card, slot.disabled_reason, painter)
@@ -696,10 +695,6 @@ class FootballShopView:
             blit_text(surface, font, text, MATCH_TEXT, cell, midtop=(cell.centerx, y))
             y += font.get_height()
         self._finish_card(surface, rect, slot, button, highlighted, pressed)
-
-    @staticmethod
-    def _card_art_name(card: FootballShopCard) -> str:
-        return card_art_name(None if card.is_removal else (card.bonus_card or card.football_card))
 
     def _paint_play(self, surface: pygame.Surface, button: ShopCardButton, slot: FootballShopSlotState,
                     hovered: bool, pressed: bool) -> None:

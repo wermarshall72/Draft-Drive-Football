@@ -43,10 +43,10 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("Offense vs defense", (
         "There are three kinds of runs and three kinds of passes. Any play can break "
-        "loose for a big gain; deep passes do it most.",
+        "loose; deep passes do it most. Players tire when you call them and rest when "
+        "you don't.",
         "Your defense picks one kind of play to stop. If the offense calls that kind, "
-        "it's stopped: it often loses yards, passes can be sacked, and turnovers "
-        "rise. Guess right and the play gains a little extra.",
+        "it's stopped and often loses yards; guess right and it gains a little extra.",
         "On defense you pick one defense call per drive. It stays until they score, "
         "punt, or turn it over. The rival's call is secret: learn what works from "
         "the yards you gain.",
@@ -59,7 +59,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("Players", (
         "Power is strength. Volatility is how swingy results are; lower is steadier.",
-        "Stamina is how well they hold up over a game. Partners get +10% when both "
+        "Stamina is how much power a tired player keeps. Partners get +10% when both "
         "play a part.",
     )),
     ("Coaches", (

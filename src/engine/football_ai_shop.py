@@ -62,11 +62,13 @@ from src.engine.football_shop import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
+from src.engine.football_fatigue import average_drive_power
 from src.engine.football_simulator import (
-    MAX_FATIGUE_POWER_REDUCTION,
     POWER_YARDAGE_MULTIPLIER,
     calculate_play_estimate,
     coach_power_multiplier,
+    coach_stamina_bonus,
+    effective_player_stamina,
 )
 
 # Saved with the run (save format 9): which rival builder made this run's rivals.
@@ -78,12 +80,13 @@ TURNOVER_YARDS = 25.0
 DEFENSE_WEIGHT = 0.6  # a call lasts a drive and stops only one family
 OFFENSE_HAND = 3
 DEFENSE_HAND = 2
-FATIGUE_AVERAGE_RAMP = 0.8
-ESTIMATE_PRIOR_PLAYS = 20
+# Hard values stamina by how much power it protects over an average drive
+# (``football_fatigue.average_drive_power``), measured over this much stamina.
+STAMINA_VALUE_STEP = 0.10
 NAMED_CARD_YARDS_WEIGHT = 0.75  # a named card's base-yard edge over its family's first card
 # Stat weights in power per unit: (power, stamina per 1.0, volatility per 1.0).
 # Easy and Standard use the draft's overall score; Hard the simulator's real
-# effect (stamina by the fatigue rule, volatility only lightly).
+# effect (stamina by the power it protects, volatility only lightly).
 SCORE_STAT_WEIGHTS = (1.0, 40.0, 100.0)
 HARD_STAT_WEIGHTS = (1.0, None, 10.0)
 VERY_RARE_PERK_POWER = 3.0
@@ -300,8 +303,7 @@ class _TeamValues:
             offense[family] = sum(
                 _snap_value(calculate_play_estimate(
                     self.roster, REFERENCE_ROSTER, _REPRESENTATIVE_PLAY[family],
-                    _REPRESENTATIVE_SCHEME[other], prior_plays=ESTIMATE_PRIOR_PLAYS,
-                    offense_coach_upgrades=upgrades,
+                    _REPRESENTATIVE_SCHEME[other], offense_coach_upgrades=upgrades,
                 ))
                 for other in _FAMILIES
             ) / len(_FAMILIES)
@@ -316,8 +318,7 @@ class _TeamValues:
             family: -sum(
                 _snap_value(calculate_play_estimate(
                     REFERENCE_ROSTER, self.roster, _REPRESENTATIVE_PLAY[other],
-                    _REPRESENTATIVE_SCHEME[family], prior_plays=ESTIMATE_PRIOR_PLAYS,
-                    defense_coach_upgrades=upgrades,
+                    _REPRESENTATIVE_SCHEME[family], defense_coach_upgrades=upgrades,
                 ))
                 for other in _FAMILIES
             ) / len(_FAMILIES)
@@ -390,11 +391,26 @@ class _TeamValues:
         weights = HARD_STAT_WEIGHTS if self.difficulty is _D.HARD else SCORE_STAT_WEIGHTS
         stamina_weight = weights[1]
         if stamina_weight is None:
-            stamina_weight = (
-                FATIGUE_AVERAGE_RAMP * MAX_FATIGUE_POWER_REDUCTION
-                * self.roster.players[position].power
-            )
+            stamina_weight = self.stamina_power_per_point(position)
         return weights[0] * power + stamina_weight * stamina + weights[2] * volatility
+
+    def stamina_power_per_point(self, position: FootballPosition) -> float:
+        """Power one full point of stamina is worth to this player (Hard's weight).
+
+        From the energy model: the average power the player keeps over a typical
+        drive (``average_drive_power``) at their effective stamina and
+        ``STAMINA_VALUE_STEP`` more, scaled to a full point of stamina.
+        """
+        player = self.roster.players[position]
+        stamina = effective_player_stamina(
+            player,
+            coach_stamina_bonus(self.coach_effects(), offense=position in OFFENSIVE_POSITIONS),
+        )
+        higher = min(1.0, stamina + STAMINA_VALUE_STEP)
+        if higher <= stamina:
+            return 0.0
+        gain = average_drive_power(higher) - average_drive_power(stamina)
+        return player.power * gain / (higher - stamina)
 
     def yards_per_game(self, position: FootballPosition, power_equivalent: float) -> float:
         return (

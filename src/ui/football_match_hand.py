@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -26,22 +26,17 @@ from src.engine.football_simulator import (
     adjusted_offensive_play_clock_seconds,
     calculate_blind_play_estimate,
 )
-from src.ui.football_card_art import (
-    bonus_card_art,
-    draw_card_art,
-    play_card_art,
-    scheme_card_art,
-)
-from src.ui.football_match_events import bonus_effect, play_family_kind
-from src.ui.football_match_field import PLAY_LINE_COLORS
+from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
+from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, scheme_face
+from src.ui.football_match_energy import human_energy, tooltip_energy_line
 from src.ui.football_match_interaction import MatchInteraction
 from src.ui.football_match_palette import (
     MATCH_CANVAS, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK, MATCH_MUTED,
     MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
     MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, match_font, mix, plain_font,
 )
-from src.ui.football_ui_kit import draw_card_shell, draw_two_cells, fit_wrapped  # noqa: F401
-from src.ui.text import fit_text, wrap_text_lines
+from src.ui.football_ui_kit import fit_wrapped  # noqa: F401
+from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
 GROUP_LABEL_HEIGHT = 22
@@ -66,8 +61,11 @@ class CardPreview:
     clock: str
     live: bool
     notes: tuple[str, ...] = ()  # player perks the live estimate includes
-    # Compact tooltip lines: expected yards, miss/fumble chance, clock, secret call.
+    # Compact tooltip lines: expected yards, miss/fumble chance, clock, energy, perk,
+    # secret call.
     tooltip: tuple[str, ...] = ()
+    # Your contributors whose perk is in the estimate: a gold star on their row.
+    perk_positions: frozenset = frozenset()
 
 
 def _percent(probability: float) -> str:
@@ -88,8 +86,12 @@ def preview_is_live(match: FootballMatchState) -> bool:
     return match.possession is FootballTeamSide.TEAM_A
 
 
-def tooltip_lines(match: FootballMatchState, estimate, seconds: int | None) -> tuple[str, ...]:
-    """One short line each: expected yards, miss or fumble chance, clock, secret call.
+def tooltip_lines(
+    match: FootballMatchState, estimate, seconds: int | None, energy_line: str | None = None,
+    perk_line: str | None = None,
+) -> tuple[str, ...]:
+    """One short line each: expected yards, miss or fumble chance, clock, then a tired
+    contributor (under 75% energy) when there is one, then the secret call.
 
     ``estimate`` is the blind estimate: it never says whether the rival's call
     stops the card.
@@ -100,7 +102,12 @@ def tooltip_lines(match: FootballMatchState, estimate, seconds: int | None) -> t
         else f"~{_percent(estimate.incomplete_probability)} incomplete"
     )
     clock = f"{seconds}s clock" if seconds is not None else "No clock on a 2-pt try"
-    return (f"~{estimate.expected_yards:.1f} yds expected", risk, clock, SECRET_DEFENSE_LINE)
+    lines = (f"~{estimate.expected_yards:.1f} yds expected", risk, clock)
+    if energy_line:
+        lines += (energy_line,)
+    if perk_line:
+        lines += (perk_line,)
+    return lines + (SECRET_DEFENSE_LINE,)
 
 
 @dataclass(frozen=True)
@@ -435,7 +442,7 @@ class HandView:
         """Live expected yards and clock for an offensive card, or printed base values."""
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         if not preview_is_live(match):
-            return CardPreview(f"{definition.base_yards:.0f}", f"{definition.clock_seconds}s", False)
+            return CardPreview(f"{definition.base_yards:.1f}", f"{definition.clock_seconds}s", False)
         key = (id(match), match.match_events[-1].sequence if match.match_events else 0, card_id)
         if self._estimate_cache is None or len(self._estimate_cache) > 64:
             self._estimate_cache = {}
@@ -459,9 +466,25 @@ class HandView:
                 key=lambda activation: activation.team is not FootballTeamSide.TEAM_A,
             )
             notes = tuple(activation_preview_note(activation) for activation in ordered)
+            own = {
+                PLAYER_TYPES_BY_PERK[activation.kind].position
+                for activation in estimate.player_perks
+                if activation.team is FootballTeamSide.TEAM_A and activation.kind in PLAYER_TYPES_BY_PERK
+            }
+            # A perk held by a non-contributor (for example a coach-like team effect)
+            # stars the card's first player.
+            perk_positions = frozenset(
+                position if position in definition.contributors else definition.contributors[0]
+                for position in own
+            )
+            perk_line = notes[0] + (f" (+{len(notes) - 1})" if len(notes) > 1 else "") if notes else None
             cached = (match, CardPreview(
-                f"~{estimate.expected_yards:.1f}", f"{seconds or 0}s", True, notes,
-                tooltip=tooltip_lines(match, estimate, seconds),
+                f"{estimate.expected_yards:.1f}", f"{seconds or 0}s", True, notes,
+                tooltip=tooltip_lines(
+                    match, estimate, seconds,
+                    tooltip_energy_line(match, definition.contributors), perk_line,
+                ),
+                perk_positions=perk_positions,
             ))
             self._estimate_cache[key] = cached
         return cached[1]
@@ -518,121 +541,28 @@ class HandView:
         fallback: bool = False,
     ) -> None:
         bonus = BONUS_CARD_CATALOG.get(card.card_id) if group == OFFENSE else None
+        energy = human_energy(match)
         if bonus is not None:
-            band = MATCH_GOLD
-            art = bonus_card_art(bonus.action)
-            family_label = "BONUS CARD"
+            face = bonus_face(bonus)
         elif group == OFFENSE:
             definition = OFFENSIVE_PLAY_CATALOG[card.card_id]
-            band = PLAY_LINE_COLORS[play_family_kind(definition.family)]
-            art = play_card_art(definition.family)
-            family_label = definition.family.label.upper()
+            preview = self.card_preview(match, card.card_id)
+            face = play_face(
+                definition,
+                cells=((preview.yards, "EST YDS" if preview.live else "BASE YDS"),
+                       (preview.clock, "CLOCK" if preview.live else "BASE CLOCK")),
+                bars={position: energy[position] for position in definition.contributors},
+                perk_positions=preview.perk_positions if not fallback else frozenset(),
+                band_text="FALLBACK" if fallback else None,
+            )
         else:
             definition = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-            band = PLAY_LINE_COLORS[play_family_kind(definition.family)]
-            art = scheme_card_art(definition.family)
-            family_label = "DEFENSE CALL"
-        fill = MATCH_PANEL_HIGH if bonus is None else mix(MATCH_PANEL_HIGH, MATCH_GOLD, 0.12)
+            face = scheme_face(definition, bars={position: energy[position] for position in definition.contributors})
+            if fallback:
+                face = replace(face, band_text="FALLBACK", band_color=MATCH_FOCUS)
         edge = MATCH_FOCUS if highlighted or active_slot else (
             MATCH_GOLD if bonus is not None else MATCH_PANEL_EDGE)
-        border = 3 if highlighted or active_slot else 2
-        inner, tile, stats = draw_card_shell(
-            surface, rect, art=art, band=band, fill=fill, edge=edge, border=border,
-            tile_height=min(round((rect.width - 12) * 0.78), 90), stats_height=42,
-            stats_bottom_gap=6,
-            art_drawer=lambda target, name, tile_rect: draw_card_art(target, name, tile_rect),
-        )
-        text_box = pygame.Rect(inner.left, tile.bottom, inner.width, stats.top - tile.bottom)
-        y = tile.bottom + 5
-        name = self._card_name(card, group).upper()
-        # 9 and 8 only apply to the narrowest (scrolling) cards, so long words
-        # such as QUARTERBACK never split mid-word.
-        name_font, lines = fit_wrapped(name, inner.width, (14, 13, 12, 11, 10, 9, 8), 2)
-        for line in lines:
-            blit_text(surface, name_font, line, MATCH_TEXT, text_box, midtop=(rect.centerx, y))
-            y += name_font.get_height() - 1
-        family_color = MATCH_MUTED
-        if fallback:
-            family_label, family_color = "BASIC FALLBACK", MATCH_FOCUS
-        family_font = next(
-            (plain_font(size, False) for size in (11, 10, 9)
-             if plain_font(size, False).size(family_label)[0] <= inner.width),
-            None,
-        )
-        if family_font is None:
-            family_label = {
-                "DEFENSE CALL": "DEFENSE", "BONUS CARD": "BONUS", "BASIC FALLBACK": "FALLBACK",
-            }.get(
-                family_label, family_label
-            )
-            family_font = plain_font(10, False)
-        notes = (
-            self.card_preview(match, card.card_id).notes
-            if group == OFFENSE and bonus is None and not fallback else ()
-        )
-        if notes:
-            # Perk preview notes take the family line (the art and name already show
-            # the family): the first note, plus a count of any others, in up to two lines.
-            extra = f" (+{len(notes) - 1})" if len(notes) > 1 else ""
-            room = stats.top - (y + 1)
-            lines_allowed = 2 if room >= 2 * plain_font(9).get_height() else 1
-            note_font, note_lines = fit_wrapped(notes[0] + extra, inner.width, (10, 9), lines_allowed)
-            for line in note_lines:
-                blit_text(surface, note_font, line, MATCH_GOLD, text_box, midtop=(rect.centerx, y + 1))
-                y += note_font.get_height() - 1
-        else:
-            blit_text(surface, family_font, fit_text(family_label, family_font, inner.width),
-                      family_color, text_box, midtop=(rect.centerx, y + 1))
-
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, stats, border_radius=6)
-        if bonus is not None:
-            effect_font, effect_lines = fit_wrapped(bonus_effect(bonus.action), stats.width - 8, (11, 10, 9), 2)
-            ey = stats.top + 3
-            for line in effect_lines:
-                blit_text(surface, effect_font, line, MATCH_TEXT, stats, midtop=(stats.centerx, ey))
-                ey += effect_font.get_height() - 3
-            cost_font = plain_font(11)
-            options = (
-                ("1/HALF · NO TIME", "1/HALF", "NO TIME")
-                if bonus.action is FootballBonusCardAction.CHALLENGE
-                else ("10s · 1/HALF", "10s 1/HALF", "10s")
-            )
-            cost = next((text for text in options if cost_font.size(text)[0] <= stats.width - 6), options[-1])
-            blit_text(surface, cost_font, cost, MATCH_GOLD, stats,
-                      midbottom=(stats.centerx, stats.bottom - 1))
-        elif group == OFFENSE:
-            preview = self.card_preview(match, card.card_id)
-            rows = (
-                (preview.yards, "YDS LIVE" if preview.live else "BASE YDS"),
-                (preview.clock, "CLOCK" if preview.live else "BASE CLOCK"),
-            )
-            if stats.width >= 84:
-                draw_two_cells(surface, stats, rows)
-            else:
-                # Narrow cards stack the two values as rows.
-                for index, (value, caption) in enumerate(rows):
-                    cell = pygame.Rect(stats.left + 4, stats.top + 2 + index * 19, stats.width - 8, 19)
-                    value_font = plain_font(14)
-                    value_rect = blit_text(surface, value_font, value, MATCH_TEXT, cell,
-                                           midleft=(cell.left, cell.centery))
-                    caption_font = plain_font(8)
-                    caption_box = pygame.Rect(value_rect.right + 2, cell.top,
-                                              max(1, cell.right - value_rect.right - 2), cell.height)
-                    short = caption.replace("BASE ", "").replace(" LIVE", "")
-                    blit_text(surface, caption_font, fit_text(short, caption_font, caption_box.width),
-                              MATCH_MUTED, caption_box, midright=(cell.right, cell.centery))
-        else:
-            blit_text(surface, plain_font(9), "STOPS", MATCH_MUTED, stats,
-                      midtop=(stats.centerx, stats.top + 4))
-            counter_label = definition.family.label.upper()
-            counter_font, counter_lines = fit_wrapped(counter_label, stats.width - 6, (13, 12, 11, 10), 1)
-            if counter_font.size(counter_lines[0])[0] > stats.width - 6 or counter_lines[0].endswith("..."):
-                counter_font, counter_lines = fit_wrapped(counter_label, stats.width - 6, (11, 10), 2)
-            line_height = counter_font.get_height() - 2
-            bottom = stats.bottom - 3
-            for line in reversed(counter_lines):
-                blit_text(surface, counter_font, line, band, stats, midbottom=(stats.centerx, bottom))
-                bottom -= line_height
+        layout = draw_card_face(surface, rect, face, edge=edge, border=3 if highlighted or active_slot else 2)
 
         if not selectable and not active_slot:
             veil = pygame.Surface(rect.size, pygame.SRCALPHA)
@@ -647,7 +577,7 @@ class HandView:
                 line_height = font.get_height()
                 plate = pygame.Rect(0, 0, max(font.size(line)[0] for line in reason_lines) + 8,
                                     line_height * len(reason_lines) + 4)
-                plate.center = (rect.centerx, tile.centery)
+                plate.center = (rect.centerx, layout.middle.centery)
                 pygame.draw.rect(surface, MATCH_INK, plate, border_radius=4)
                 for index, line in enumerate(reason_lines):
                     blit_text(surface, font, line, MATCH_TEXT, rect,

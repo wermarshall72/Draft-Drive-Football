@@ -41,7 +41,7 @@ Work through these in order; update the list as steps finish or change.
      [docs/strategy-proposal.md](docs/strategy-proposal.md) (decisions in its
      §18, build order in §16). The first full playtest (Standard, CHAMPION
      8-1, 59 active minutes, 1.9 s per play call, 62% vs 21% scoring drives)
-     felt like "click the biggest number". Steps 1-3 are built (2026-12-04,
+     felt like "click the biggest number". Steps 1-4 are built (2026-12-04,
      not yet playtested; Standard-AI proxy, 40 seasons per difficulty):
      - Step 1, bigger swings: stopped plays lose yards far more often and
        stopped passes can be sacked; open plays gain a little extra. Stops on
@@ -60,8 +60,27 @@ Work through these in order; update the list as steps finish or change.
        chain too, so scoring rose for both sides (proxy 6.44 -> 6.98 yards a
        snap; about 34 -> 38 combined points vs Standard); wins 82/68/55%.
        Retune in step 6 (setup sizes or the global offense dial).
-     - Still to do: steps 4-6 (fatigue, traits, 10-minute halves and
-       retune). Dropped: the "STOPPED N TIMES" result line, the habit hints
+     - Step 4, tired players (built, not playtested): per-player energy
+       rebuilt from match events replaces the old team fatigue; basic defense
+       calls cost a quarter; your players' energy shows as card bars, a "QB
+       TIRED" tag, a tooltip line, and Depth Chart bars; rival snaps can say
+       "THEIR RB TIRED". Wins 82.5/65.4/61.0% vs Easy/Standard/Hard (step 3:
+       81.7/68.1/54.8%; Hard about 6 points easier, near the noise edge);
+       proxy 6.88 yards a snap and 51.5% scoring drives vs Standard (step 3:
+       6.98, 52.9%). Played cards with a TIRED contributor are rare in AI games
+       (proxy 0.4-0.7%, rivals 0.3-2.5%): AIs mix their calls and each drive's
+       +20 refills energy, so fatigue mostly bites a player who leans on one
+       pair. Revisit in step 6 (cost, rest, or breather sizes; Hard's edge).
+     - Four-bar energy and new cards (2026-12-05, built, not playtested;
+       docs/card-energy-redesign-proposal.md): −1 bar a snap, −½ for the
+       call's defenders (¼ basic), +½ resting, full every drive and half,
+       stamina sets the power lost per bar; one card face everywhere, no card
+       pictures. Measured (40 seasons each): wins 88.5/69.2/62.1% vs
+       Easy/Standard/Hard (step 4: 82.5/65.4/61.0%); proxy 6.98 yards a snap
+       and 52.9% scoring drives vs Standard (step 4: 6.88, 51.5%); a TIRED
+       player is on 19-25% of played cards (step 4: under 3%). The rivals
+       handle hard fatigue worse than the proxy; retune in step 6.
+     - Still to do: steps 5-6 (traits, 10-minute halves and retune). Dropped: the "STOPPED N TIMES" result line, the habit hints
        (last-6 ticks, keying warning, KEYED tag, reset lines, YDS LIVE
        keying, scouting LAST 6).
      - [ ] Teach habits and stops in a first-run tutorial (the user wants a
@@ -115,7 +134,7 @@ Work through these in order; update the list as steps finish or change.
        drive (its text says so; the perk spec in docs/player-perks-proposal.md
        still says "until its drive ends").
 8. [ ] Audio: the looping song and sound effects, once the files exist.
-9. [ ] Visual polish: card art, halftime moment, temporary vs permanent
+9. [ ] Visual polish: halftime moment, temporary vs permanent
    upgrade look, result-screen bar colors, coach pairs sharing a coach.
 10. [ ] More content: plays and schemes, coach upgrades, group upgrades,
     saving AP between shops.
@@ -363,8 +382,8 @@ one run should take 15-30 minutes, so defense stays light.
 - [ ] Visual polish: (done: the Settings/profile screen now uses the navy
   stadium style, with a helmet preview and a Help tips row; the main menu,
   fallback header, and window title say "Draft Drive Football"; the main
-  menu's "FOCUS" tag is gone) play and bonus card art is text codes
-  ("OL+RB", "OFF DRAW").
+  menu's "FOCUS" tag is gone; card pictures were replaced by one text card
+  face everywhere, 2026-12-05).
 - [ ] Measure real run length against the 15-30 minute goal (Project plan
   step 7). A match now has about 64-72 offensive snaps between both teams
   (`--season`), so roughly 32-36 human calls, about 6 defensive calls, and

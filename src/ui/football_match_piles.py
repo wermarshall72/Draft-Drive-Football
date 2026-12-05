@@ -13,14 +13,13 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.ui.football_card_art import bonus_card_art, draw_card_art, play_card_art, scheme_card_art
+from src.ui.football_card_faces import card_identity, draw_mini_face
 from src.ui.football_match_palette import (
     MATCH_DIM, MATCH_FOCUS, MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT,
     blit_text, match_font, mix, plain_font,
 )
 from src.ui.football_match_scoreboard import draw_football_icon
-from src.ui.text import fit_text
 from src.ui.widgets import Button
 
 PILE_IDS = ("offense_draw", "offense_discard", "defense_draw", "defense_discard")
@@ -42,16 +41,16 @@ def pile_counts(deck: FootballDeckState) -> PileCounts:
     return PileCounts(len(deck.hand), len(deck.draw_pile), len(deck.discard_pile), len(deck.owned))
 
 
-def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str, str]:
-    """(name, family/kind label, art filename) for one owned copy."""
+def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str, tuple]:
+    """(name, family/kind label, card identity for the new faces) for one owned copy."""
+    identity = card_identity(card.card_id, offensive)
     if offensive and card.card_id in BONUS_CARD_CATALOG:
-        bonus = BONUS_CARD_CATALOG[card.card_id]
-        return bonus.name, "BONUS CARD", bonus_card_art(bonus.action)
+        return BONUS_CARD_CATALOG[card.card_id].name, "BONUS CARD", identity
     if offensive:
         play = OFFENSIVE_PLAY_CATALOG[card.card_id]
-        return play.name, play.family.label.upper(), play_card_art(play.family)
+        return play.name, play.family.label.upper(), identity
     scheme = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-    return scheme.name, f"VS {scheme.family.label.upper()}", scheme_card_art(scheme.family)
+    return scheme.name, f"VS {scheme.family.label.upper()}", identity
 
 
 def pile_cards(
@@ -181,11 +180,5 @@ def _draw_discard_top(
     top = rect.move(0, -6)
     if len(deck.discard_pile) > 1:
         pygame.draw.rect(surface, MATCH_PANEL_HIGH, top.move(4, 3), border_radius=8)
-    name, _, art = card_label(deck.discard_pile[-1], offensive)
-    pygame.draw.rect(surface, MATCH_INK, top.move(0, 2), border_radius=8)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, top, border_radius=8)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, top, 2, border_radius=8)
-    draw_card_art(surface, art, top.inflate(-12, -34).move(0, -8))
-    font = plain_font(10)
-    blit_text(surface, font, fit_text(name.upper(), font, top.width - 8), MATCH_TEXT, top,
-              midbottom=(top.centerx, top.bottom - 5))
+    _name, _, identity = card_label(deck.discard_pile[-1], offensive)
+    draw_mini_face(surface, top, identity)

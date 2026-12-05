@@ -871,22 +871,27 @@ def draw_card_tooltip(
     *,
     right_limit: int = STRIP_RECT.right,
 ) -> pygame.Rect:
-    """A compact two-by-two tooltip over the outcome strip, above the hovered card.
+    """A compact tooltip over the outcome strip, above the hovered card.
 
-    It sits inside the strip so it never covers the hand or the field, and it never
-    takes clicks. The last line (the rival's call is secret) is muted.
+    Lines fill columns of two, top to bottom then left to right (expected yards
+    and risk; clock and, when a contributor is tired, its energy line; then the
+    secret call), so a fifth line adds a third column. It sits inside the strip
+    so it never covers the hand or the field, and it never takes clicks. The last
+    line (the rival's call is secret) is muted.
     """
     font = plain_font(TOOLTIP_FONT_SIZE, False)
     pad, gap = 14, 22
-    left_column = (lines[0], lines[1])
-    right_column = tuple(lines[2:4])
+    columns = [tuple(lines[index:index + 2]) for index in range(0, len(lines), 2)]
     max_width = max(200, right_limit - STRIP_RECT.left - 8)
-    left_width = max(font.size(line)[0] for line in left_column)
-    right_width = min(
-        max(font.size(line)[0] for line in right_column),
-        max_width - left_width - gap - pad * 2,
-    )
-    rect = pygame.Rect(0, 0, pad * 2 + left_width + gap + right_width, STRIP_RECT.height - 8)
+    widths = [max(font.size(line)[0] for line in column) for column in columns]
+    # Over the limit: later columns give way first (their text is fitted).
+    room = max_width - pad * 2 - gap * (len(columns) - 1)
+    for index in range(len(widths) - 1, 0, -1):
+        excess = sum(widths) - room
+        if excess <= 0:
+            break
+        widths[index] = max(40, widths[index] - excess)
+    rect = pygame.Rect(0, 0, pad * 2 + sum(widths) + gap * (len(columns) - 1), STRIP_RECT.height - 8)
     rect.centerx = anchor.centerx
     rect.centery = STRIP_RECT.centery
     rect.right = min(rect.right, right_limit)
@@ -896,14 +901,13 @@ def draw_card_tooltip(
     pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=10)
     row_height = font.get_height() + 4
     top = rect.centery - row_height
-    for column, (x, width) in enumerate(
-        ((rect.left + pad, left_width), (rect.left + pad + left_width + gap, right_width))
-    ):
-        for row, line in enumerate(left_column if column == 0 else right_column):
-            color = MATCH_TEXT
-            if column == 1 and row == 1:
-                color = MATCH_MUTED
+    x = rect.left + pad
+    last = len(lines) - 1
+    for column_index, (column, width) in enumerate(zip(columns, widths)):
+        for row, line in enumerate(column):
+            color = MATCH_MUTED if column_index * 2 + row == last else MATCH_TEXT
             box = pygame.Rect(x, top + row * row_height, width, row_height)
             blit_text(surface, font, fit_text(line, font, width), color, box,
                       midleft=(x, box.centery))
+        x += width + gap
     return rect

@@ -402,7 +402,7 @@ def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
     from src.engine.football_ai import FootballAIDifficulty
 
     checked = 0
-    for seed in (24, 57):  # seeds known to end a half on a rival turnover
+    for seed in (43, 103):  # seeds known to end a half on a rival turnover
         state, _ = _full_game(seed, FootballAIDifficulty.STANDARD)
         events = state.match_events
         for index in range(1, len(events) - 1):

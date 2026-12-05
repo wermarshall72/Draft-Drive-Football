@@ -48,10 +48,13 @@ from src.engine.football_simulator import (
     calculate_match_play_estimate,
     calculate_matchup_power,
     calculate_play_estimate,
+    coach_stamina_bonus,
+    effective_player_stamina,
     field_goal_distance_for_position,
     field_goal_success_probability,
     field_goal_success_probability_for_team,
 )
+from src.engine.football_fatigue import power_kept
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 
 
@@ -375,45 +378,28 @@ def test_stamina_and_volatility_effects_use_existing_caps_and_fatigue_model() ->
     rested_defense = _roster("Rested", stamina=1.0, volatility=0.0)
     play = OffensivePlayAction.DEEP_PASS
     scheme = DefensiveSchemeAction.RB_RUN
-    base = calculate_play_estimate(
-        tired_offense,
-        rested_defense,
-        play,
-        scheme,
-        prior_plays=30,
-    )
     stamina = _effect(
         "stamina",
         FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST,
         0.1,
     )
-    stamina_boosted = calculate_play_estimate(
-        tired_offense,
-        rested_defense,
-        play,
-        scheme,
-        prior_plays=30,
-        offense_coach_upgrades=(stamina,),
-    )
-    assert stamina_boosted.matchup.offense > base.matchup.offense
-
+    # Stamina works through energy (how much power each lost bar costs), not power at rest.
+    player = tired_offense.players[FootballPosition.QB]
+    assert effective_player_stamina(player, coach_stamina_bonus((stamina,), offense=True)) == pytest.approx(1.0)
+    # More stamina keeps more power on each lost bar (it doesn't change the bars).
+    assert power_kept(2.0, effective_player_stamina(player, coach_stamina_bonus((stamina,), offense=True))) > power_kept(2.0, 0.9)
+    # Bonuses stack to +0.30 and each player caps at 1.00.
+    stack = (stamina,) * 5
+    assert coach_stamina_bonus(stack, offense=True) == pytest.approx(0.30)
+    low = _roster("Low", stamina=0.4).players[FootballPosition.QB]
+    assert effective_player_stamina(low, coach_stamina_bonus(stack, offense=True)) == pytest.approx(0.7)
     capped_roster = _roster("Capped", stamina=1.0)
-    capped = calculate_play_estimate(
-        capped_roster,
-        rested_defense,
-        play,
-        scheme,
-        prior_plays=30,
-        offense_coach_upgrades=(stamina,),
-    )
-    fully_rested = calculate_play_estimate(
-        capped_roster,
-        rested_defense,
-        play,
-        scheme,
-        prior_plays=30,
-    )
-    assert capped.matchup.offense == fully_rested.matchup.offense
+    assert effective_player_stamina(
+        capped_roster.players[FootballPosition.QB], coach_stamina_bonus((stamina,), offense=True)
+    ) == 1.0
+    # A defensive boost does not help the offense.
+    assert coach_stamina_bonus((stamina,), offense=False) == 0.0
+    base = calculate_play_estimate(tired_offense, rested_defense, play, scheme)
 
     steady = _effect(
         "steady",

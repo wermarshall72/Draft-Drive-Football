@@ -40,7 +40,6 @@ from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_match_hand import HandView
 from src.ui import football_match_hand as football_match_view_module
-from src.ui.football_card_art import bonus_card_art
 from src.ui.football_match_interaction import MatchInteraction
 
 
@@ -170,13 +169,13 @@ def test_all_bonus_types_render_as_tactical_cards_in_the_offensive_hand(
         hand=defensive_cards,
     )
     rendered_art = []
-    original_draw_art = football_match_view_module.draw_card_art
+    original_draw_face = football_match_view_module.draw_card_face
 
-    def capture_art(surface, filename, rect):
-        rendered_art.append((filename, pygame.Rect(rect)))
-        return original_draw_art(surface, filename, rect)
+    def capture_art(surface, rect, face, **kwargs):
+        rendered_art.append((face, pygame.Rect(rect)))
+        return original_draw_face(surface, rect, face, **kwargs)
 
-    monkeypatch.setattr(football_match_view_module, "draw_card_art", capture_art)
+    monkeypatch.setattr(football_match_view_module, "draw_card_face", capture_art)
     for action, definition in BONUS_CARD_CATALOG.items():
         card = FootballCardCopy(f"ui:{action}", action)
         offense = FootballDeckState((card,), hand=(card,))
@@ -207,8 +206,8 @@ def test_all_bonus_types_render_as_tactical_cards_in_the_offensive_hand(
         ]
         assert buttons[1].enabled and not buttons[0].rect.colliderect(buttons[1].rect)
         art_rect = next(
-            rect for filename, rect in rendered_art
-            if filename == bonus_card_art(definition.action)
+            rect for face, rect in rendered_art
+            if face.band_text == "BONUS" and face.name == definition.name.upper()
         )
         assert buttons[0].rect.contains(art_rect)
         assert buttons[0].enabled is not (

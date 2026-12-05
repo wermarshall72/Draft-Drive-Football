@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from src.engine.football import (
+    FootballPosition,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballFourthDownAction,
@@ -16,6 +17,7 @@ from src.engine.football import (
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_perk_context import perk_history
+from src.engine.football_fatigue import player_power_kept, team_energy
 from src.engine.football_simulator import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
@@ -24,6 +26,7 @@ from src.engine.football_simulator import (
     field_goal_success_probability_for_team,
 )
 from tests.perk_helpers import (
+    interception_roll,
     A, B, K, ScriptedRNG, ensure_in_hand, fired, last_play, match, roster, simulator, snap, with_hand,
 )
 
@@ -34,10 +37,9 @@ PA_SECONDS = OFFENSIVE_PLAY_CATALOG["pa_pass"].clock_seconds
 DEEP_SECONDS = OFFENSIVE_PLAY_CATALOG["deep_pass"].clock_seconds
 
 
-def _fatigue(sim) -> float:
-    """Power left after fatigue for a stamina-0.5 player at this point of the match."""
-    prior = sum(event.play_result is not None for event in sim.state.match_events)
-    return 1 - min(prior / 30, 1.0) * 0.10 * 0.5
+def _energy_left(sim, side, position) -> float:
+    """The share of power a player keeps at their energy right now."""
+    return player_power_kept(sim.state, side, position)
 
 
 def _estimate(sim, play: str):
@@ -49,9 +51,11 @@ def _no_perk_estimate(sim, play: str):
     state = sim.state
     offense = state.team_a if state.possession is A else state.team_b
     defense = state.team_b if state.possession is A else state.team_a
+    defending = B if state.possession is A else A
     return calculate_play_estimate(
         offense, defense, P(play), state.current_drive_defensive_scheme,
-        prior_plays=sum(event.play_result is not None for event in state.match_events),
+        offense_energy=team_energy(state, state.possession),
+        defense_energy=team_energy(state, defending),
         down=state.down,
     )
 
@@ -83,7 +87,7 @@ def test_pocket_presence_starts_on_the_fifth_snap_of_a_drive() -> None:
     assert [(a.kind, a.value) for a in estimate.player_perks] == [(K.POCKET_PRESENCE, 5.0)]
     # Medium: QB + O-line; the Pocket Anchor's partner is the O-line (+10%).
     assert estimate.matchup.offense - _no_perk_estimate(sim, "read_option").matchup.offense == pytest.approx(
-        5.0 * 1.1 * _fatigue(sim), rel=1e-6
+        5.0 * 1.1 * _energy_left(sim, A, FootballPosition.QB), rel=1e-6
     )
     assert not _estimate(sim, "rb_run").player_perks  # no QB on a run
 
@@ -122,7 +126,7 @@ def test_captains_adjustment_powers_linebackers_after_a_rival_run_first_down() -
     later = _estimate(sim, "toss_run")
     assert [(a.kind, a.applied) for a in later.player_perks] == [(K.CAPTAINS_ADJUSTMENT, True)]
     assert later.matchup.defense - _no_perk_estimate(sim, "toss_run").matchup.defense == pytest.approx(
-        8.0 * 1.12 * _fatigue(sim)
+        8.0 * 1.12 * _energy_left(sim, B, FootballPosition.LINEBACKERS)
     )
     snap(sim, "toss_run", yards=3)
     snap(sim, "toss_run", yards=3)
@@ -155,7 +159,7 @@ def test_screen_wall_debuffs_the_rival_dline_for_the_rest_of_the_drive() -> None
     estimate = _estimate(sim, "rb_run")
     assert [(a.kind, a.applied) for a in estimate.player_perks] == [(K.SCREEN_WALL, True)]
     assert _no_perk_estimate(sim, "rb_run").matchup.defense - estimate.matchup.defense == pytest.approx(
-        8.0 * 1.12 * _fatigue(sim)
+        8.0 * 1.12 * _energy_left(sim, B, FootballPosition.D_LINE)
     )
     # An incomplete Screen does not trigger it.
     other = simulator((K.SCREEN_WALL,), scheme="rb_run")
@@ -318,8 +322,9 @@ def test_keep_read_refreshes_in_period_two_and_overtime_is_one_half() -> None:
 
 def test_shot_setup_charges_after_a_deep_miss_and_clears_when_used() -> None:
     sim = simulator((K.SHOT_SETUP,), scheme="rb_run")
-    base = _estimate(sim, "deep_pass").incomplete_probability
     snap(sim, "deep_pass", randoms=(0.0,))
+    # The same snap without perks (the QB and WR are a little tired now).
+    base = _no_perk_estimate(sim, "deep_pass").incomplete_probability
     charged = _estimate(sim, "deep_pass")
     assert charged.incomplete_probability == pytest.approx(max(0.12, base - 0.12))
     assert not _estimate(sim, "read_option").player_perks
@@ -504,7 +509,7 @@ def test_pass_pro_erases_the_first_interception_on_any_pass() -> None:
     assert result.incomplete and not result.turnover and result.clock_seconds_used == 5
     assert state.down == 2 and state.possession is A
     assert fired(last_play(state), K.PASS_PRO, A)
-    state = snap(sim, "deep_pass", randoms=(0.46,))
+    state = snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))
     assert last_play(state).play_result.turnover  # once per game
     play_action = simulator((K.PASS_PRO,), scheme="rb_run")
     result = last_play(snap(play_action, "pa_pass", randoms=(0.31,))).play_result

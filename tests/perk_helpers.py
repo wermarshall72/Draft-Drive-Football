@@ -210,3 +210,13 @@ def with_hand(sim: FootballMatchSimulator, side: FootballTeamSide, card_ids, *, 
     )
     sim.state = replace(sim.state, **{field: new})
     return new
+
+
+def interception_roll(sim: FootballMatchSimulator, play: str) -> float:
+    """A catch roll in the middle of this snap's interception band (live estimate),
+    so tests don't depend on how tired the passer is."""
+    from src.engine.football import OffensivePlayAction
+
+    estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction(play))
+    incomplete = estimate.incomplete_probability
+    return incomplete + (1.0 - incomplete) * estimate.turnover_probability / 2

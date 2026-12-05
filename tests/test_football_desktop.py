@@ -9,6 +9,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.engine.football_fatigue import team_energy
+
 from src.application import ApplicationController
 from src.engine.football import (
     FootballPerkDecision,
@@ -67,10 +69,6 @@ from src.ui import football_run_screen as football_run_screen_module
 from src.ui.football_display import _PLAY_LABELS
 from src.ui import football_review_view as football_review_module
 from src.ui import football_depth_chart as football_depth_module
-from src.ui.football_card_art import (
-    play_card_art,
-    scheme_card_art,
-)
 from src.ui import football_player_draft_view as football_player_draft_module
 from src.engine.football_simulator import adjusted_offensive_play_clock_seconds
 from src.ui.football_match_events import OutcomeEmphasis, PlayLineKind, outcome
@@ -1330,7 +1328,7 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
         preview = view.card_preview(live_match, OffensivePlayAction.RB_RUN.value)
         assert preview.live
         assert preview.clock == f"{result.clock_seconds_used}s"
-        assert preview.yards.startswith("~")
+        assert "~" not in preview.yards and float(preview.yards) > 0
 
         # An incomplete pass uses the separate 5s rule; the card shows the live normal clock.
         simulator = FootballMatchSimulator(live_match)
@@ -1354,8 +1352,8 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
     with text_audit() as records:
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
-    assert any(text.startswith("~") for text in texts)
-    assert "YDS LIVE" in texts and "CLOCK" in texts
+    assert not any(text.startswith("~") for text in texts)
+    assert "EST YDS" in texts and "CLOCK" in texts
     assert not any("1ST" in text and "%" in text for text in texts)
 
 
@@ -1688,11 +1686,20 @@ def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
             seen_offense = True
             deck = state.match.team_a_offense_deck
             assert deck is not None and deck.hand and not strip
-            card = deck.hand[0]
+            # Call the freshest pair, as a player would.
+            energy = team_energy(state.match, FootballTeamSide.TEAM_A)
+            index = max(
+                range(len(deck.hand)),
+                key=lambda i: min(
+                    (energy[p] for p in OFFENSIVE_PLAY_CATALOG[deck.hand[i].card_id].contributors),
+                    default=0.0,
+                ) if deck.hand[i].card_id in OFFENSIVE_PLAY_CATALOG else -1.0,
+            )
+            card = deck.hand[index]
             expected_copy_id = card.copy_id
             expected = OFFENSIVE_PLAY_CATALOG[card.card_id].action
             assert len(hand_buttons) == len(deck.hand)
-            hand_buttons[0].action()
+            hand_buttons[index].action()
         elif state.human_decision is FootballHumanDecision.DEFENSIVE_SCHEME:
             seen_defense = True
             deck = state.match.team_a_defense_deck
@@ -1703,11 +1710,16 @@ def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
             assert len(hand_buttons) == len(deck.hand)
             hand_buttons[0].action()
         elif state.human_decision is FootballHumanDecision.FOURTH_DOWN:
-            expected = FootballFourthDownAction.PUNT
             assert list(strip)[:2] == ["GO FOR IT", "PUNT"]
             assert list(strip)[2].startswith("FIELD GOAL · ")
             assert hand_buttons == []  # both hands stay visible but not playable
-            strip["PUNT"].action()
+            # Punt in your own half; go for it in theirs (so the game sees a touchdown).
+            if state.match.offense_field_position >= 50.0:
+                expected = FootballFourthDownAction.GO_FOR_IT
+                strip["GO FOR IT"].action()
+            else:
+                expected = FootballFourthDownAction.PUNT
+                strip["PUNT"].action()
         elif state.human_decision is FootballHumanDecision.CONVERSION:
             assert "EXTRA POINT" in strip
             if not seen_two_point:
@@ -1791,7 +1803,7 @@ def test_match_screen_previews_matchups_without_showing_roster_ratings(tmp_path:
     with text_audit() as records:
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
-    assert any(text.startswith("~") for text in texts)
+    assert "EST YDS" in texts and not any(text.startswith("~") for text in texts)
     match = controller.state.match
     joined = " ".join(texts)
     assert not any(
@@ -2282,16 +2294,17 @@ def test_hand_scrolls_once_to_reveal_a_playable_card(tmp_path: Path) -> None:
 
 
 def _draw_hand_capturing_art(match_screen, view, monkeypatch, *, hover_label: str | None = None):
+    """Draw the hand, capturing each card face drawn: (face, rect)."""
     from src.ui import football_match_hand as hand_module
 
-    art: list[tuple[str, pygame.Rect]] = []
-    original = hand_module.draw_card_art
+    art: list[tuple[object, pygame.Rect]] = []
+    original = hand_module.draw_card_face
 
-    def capture(surface, filename, rect):
-        art.append((filename, pygame.Rect(rect)))
-        return original(surface, filename, rect)
+    def capture(surface, rect, face, **kwargs):
+        art.append((face, pygame.Rect(rect)))
+        return original(surface, rect, face, **kwargs)
 
-    monkeypatch.setattr(hand_module, "draw_card_art", capture)
+    monkeypatch.setattr(hand_module, "draw_card_face", capture)
     buttons = match_screen.draw(_surface(), view, _recording_actions(), focus_index=99,
                                 hover_index=None, pressed_index=None, error=None)
     hover = None
@@ -2322,12 +2335,13 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         assert fallback.rect.width >= 72 - 1
         assert fallback.label == "FALLBACK / INSIDE RUN"
         face = fallback.rect.move(0, -8) if hovered else fallback.rect
-        assert any(name == play_card_art(FootballCardFamily.INSIDE_RUN) and face.contains(rect)
-                   for name, rect in art)
+        drawn = [card for card, rect in art if card.band_text == "FALLBACK" and face == rect]
+        assert drawn and [row.code for row in drawn[0].rows] == ["OL", "RB"]
         inside = [text for text, rect, _ in records if face.contains(rect)]
         assert "INSIDE RUN" in " ".join(inside)  # may wrap at the narrowest width
-        assert any(text in ("BASIC FALLBACK", "FALLBACK") for text in inside)
-        assert any(text.startswith("~") for text in inside)  # live yards preview
+        assert "FALLBACK" in inside
+        assert any(text.replace(".", "").isdigit() and "." in text for text in inside)  # live yards, no "~"
+        assert not any(text.startswith("~") for text in inside)
         assert any(text.endswith("s") and text[:-1].isdigit() for text in inside)  # live clock
         assert "EMPTY HAND" not in inside and "NO PLAY CARDS" not in inside
         assert fallback not in [b for b in buttons if b.variant == "hand-card"]
@@ -2350,11 +2364,11 @@ def test_empty_defense_hand_fallback_is_drawn_as_run_fit_card(tmp_path: Path, mo
     buttons, art, records = _draw_hand_capturing_art(match_screen, view, monkeypatch)
     fallback = next(b for b in buttons if b.variant == "hand-fallback")
     assert fallback.label == "FALLBACK / RUN FIT"
-    assert any(name == scheme_card_art(FootballCardFamily.INSIDE_RUN) and fallback.rect.contains(rect)
-               for name, rect in art)
+    drawn = [card for card, rect in art if card.band_text == "FALLBACK" and fallback.rect.contains(rect)]
+    assert drawn and [row.code for row in drawn[0].rows] == ["DL", "LB"]
     inside = [text for text, rect, _ in records if fallback.rect.contains(rect)]
     assert "RUN FIT" in inside and "STOPS" in inside and "INSIDE RUN" in inside
-    assert any(text in ("BASIC FALLBACK", "FALLBACK") for text in inside)
+    assert "FALLBACK" in inside
     _assert_text_fits(records)
 
 

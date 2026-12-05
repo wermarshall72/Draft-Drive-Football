@@ -13,7 +13,7 @@ import pygame
 from src.engine.football import FootballMatchState, FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_controller import FootballGameControllerState
-from src.ui.football_card_art import draw_card_art
+from src.ui.football_card_faces import draw_identity_tile
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_match_events import (
     OutcomeEmphasis,
@@ -286,10 +286,11 @@ def draw_pile_popup(
             card_width,
             card_height,
         )
-        name, family, art = card_label(card, offensive)
+        name, family, identity = card_label(card, offensive)
         pygame.draw.rect(surface, MATCH_PANEL_HIGH, card_rect, border_radius=9)
         pygame.draw.rect(surface, MATCH_PANEL_EDGE, card_rect, 2, border_radius=9)
-        draw_card_art(surface, art, pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92))
+        draw_identity_tile(surface, pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92),
+                           identity)
         name_font = plain_font(13)
         name_surface = name_font.render(fit_text(name.upper(), name_font, card_rect.width - 10), True, MATCH_TEXT)
         surface.blit(name_surface, name_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 110)))

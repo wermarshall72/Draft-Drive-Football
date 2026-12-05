@@ -264,7 +264,7 @@ def test_two_point_cards_keep_live_yards(tmp_path: Path) -> None:
                               offense_field_position=98.0, down=1, yards_to_go=2.0)
     desktop.run_screen.state = desktop.football_controller.state
     texts = _texts(_draw(desktop))
-    assert "YDS LIVE" in texts and "BASE YDS" not in texts
+    assert "EST YDS" in texts and "BASE YDS" not in texts
 
 
 # -- the defense call -------------------------------------------------------------

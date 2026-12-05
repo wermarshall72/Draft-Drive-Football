@@ -221,7 +221,7 @@ covers extracted interaction state.
   summaries from permanent modified stats, with combined effects in details.
   [football_simulator.py](src/engine/football_simulator.py) shares the coach
   bonus, cap, and baseline player-stat calculations with these projections.
-  Power projections exclude play-specific fatigue, partnership, and scheme.
+  Power projections exclude energy (tired players), partnership, and scheme.
   Player-upgrade cards show the stat icon and nominal value plus the duration
   icon, with no stat or duration words;
   [football_player_upgrade_details.py](src/ui/football_player_upgrade_details.py)
@@ -232,12 +232,13 @@ covers extracted interaction state.
   Chart, and removal flow;
   [test_football_playbook_view.py](tests/test_football_playbook_view.py) for
   Playbook filtering, rarity colors, removal mode, inspect panels, and bounds.
-  [football_card_art.py](src/ui/football_card_art.py) maps play/scheme families
-  (tiles named by contributor pair, e.g. `offense_qb_rb.png`),
-  bonus actions, and the removal service to packaged pixel-art tiles used by
-  the shop, Playbook, match hand, piles, and Challenge action buttons. Assets come from
-  [process_football_card_art.py](scripts/process_football_card_art.py). See
-  [test_football_card_art.py](tests/test_football_card_art.py),
+  Every card face (hand, shop, Playbook) is drawn by
+  [football_card_faces.py](src/ui/football_card_faces.py): `CardFace` /
+  `draw_card_face` (RUN / PASS / DEFENSE CALL / BONUS band, biggest-fit name,
+  two position rows with optional 4-segment energy bars and a perk star, stats
+  cells), the `play_face` / `scheme_face` / `bonus_face` / `shop_face`
+  builders, and the small `draw_identity_tile` / `draw_mini_face` used by
+  inspect panels, piles, and popups; there is no card art. See
   [test_football_shop.py](tests/test_football_shop.py), and
   [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py).
 - **Stat icons:** [stat_icons.py](src/ui/stat_icons.py) wraps every UI font (built only in
@@ -426,7 +427,16 @@ covers extracted interaction state.
   (`SETUP_RULES`, `setup_effect`, `set_up_families`), applied in
   `calculate_play_estimate` from its drive events (`current_drive_events`);
   the AI uses them in `_setup_play_bonus` (Standard) and `offense_guess`
-  (Hard's chain bonus). Tests: [test_setups.py](tests/test_setups.py).
+  (Hard's chain bonus). Tests: [test_setups.py](tests/test_setups.py). Step 4 (§7): per-player
+  energy is [football_fatigue.py](src/engine/football_fatigue.py)
+  (four bars: `match_energy`, `team_energy`, `power_kept`,
+  `player_power_kept`, labels, `energy_before_events`, `average_drive_power`
+  for the AI shop), applied through `calculate_match_play_estimate`
+  (`rested_defense` for the blind estimate) into `calculate_matchup_power`;
+  the hand cards draw the bars (`football_card_faces.py`), and the tooltip
+  line and Depth Chart row are
+  [football_match_energy.py](src/ui/football_match_energy.py). Tests:
+  [test_tired_players.py](tests/test_tired_players.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
   `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and

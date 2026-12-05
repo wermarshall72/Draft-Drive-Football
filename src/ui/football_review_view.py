@@ -23,8 +23,7 @@ from src.engine.football_shop import (
     FootballShopRarity,
     FootballShopState,
 )
-from src.ui.football_card_art import draw_card_art
-from src.ui.football_card_faces import card_art_name, draw_play_card_face
+from src.ui.football_card_faces import definition_identity, draw_identity_tile, draw_play_card_face
 from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
 from src.ui.football_ui_kit import (
     MATCH_DANGER, MATCH_DIM, MATCH_INK, MATCH_MUTED, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE,
@@ -249,8 +248,8 @@ class FootballReviewView:
             )
             can_remove = pending and deck_sizes[entry.category] > MIN_PLAYBOOK_DECK_SIZE
             key = ("playbook", entry.copy.copy_id)
-            art = card_art_name(entry.definition)
-            painter = lambda target, r, name=art: draw_card_art(target, name, r)  # noqa: E731
+            identity = definition_identity(entry.definition)
+            painter = lambda target, r, ident=identity: draw_identity_tile(target, r, ident)  # noqa: E731
             copy_text = f"Copy {copy_numbers[entry.copy.copy_id]} of {counts[(entry.category, entry.copy.card_id)]}"
             extra = (("Copy", copy_text),)
             if isinstance(entry.definition, FootballPlayDefinition):

@@ -27,8 +27,6 @@ from src.engine.football import (
     matchup_for_scheme,
 )
 from src.engine.football_simulator import (
-    FATIGUE_RAMP_PLAYS,
-    MAX_FATIGUE_POWER_REDUCTION,
     MIN_PLAY_YARDAGE_SPREAD,
     FootballMatchSimulator,
     KICKOFF_CLOCK_SECONDS,
@@ -392,7 +390,7 @@ def test_partnerships_use_play_and_selected_scheme_contributors(
     )
 
 
-def test_shop_coach_partnership_and_fatigue_stack_once_before_scheme_modifier() -> None:
+def test_shop_coach_partnership_and_energy_stack_once_before_scheme_modifier() -> None:
     offense = _roster_with_mutual_partners(
         "Home",
         (FootballPosition.QB, FootballPosition.RB),
@@ -460,8 +458,9 @@ def test_shop_coach_partnership_and_fatigue_stack_once_before_scheme_modifier() 
     assert result is not None
     upgraded_power = 50.0 + qb_upgrade.amount
     assert upgraded_roster.players[FootballPosition.QB].power == upgraded_power
+    # The history has no drive starts, so it tires nobody: both players are fresh.
     assert result.offense_power == pytest.approx(
-        (upgraded_power * 0.975 * 1.30) + (50.0 * 0.975 * 1.0)
+        (upgraded_power * 1.0 * 1.30) + (50.0 * 1.0 * 1.0)
     )
 
 
@@ -670,9 +669,10 @@ def test_long_yardage_requires_the_actual_distance_on_later_downs() -> None:
     short = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     result = short.match_events[-1].play_result
     assert result is not None
-    assert result.yards_gained == pytest.approx(9.75)
+    # About 0.3 less: the O-line and RB play a bar down after the first run.
+    assert result.yards_gained == pytest.approx(9.45, abs=0.05)
     assert short.down == 3
-    assert short.yards_to_go == pytest.approx(4.2)
+    assert short.yards_to_go == pytest.approx(13.95 - result.yards_gained)
 
 
 @pytest.mark.parametrize(
@@ -2063,38 +2063,26 @@ def test_event_history_is_immutable_ordered_and_reconciles_scores_and_result():
         scored.match_events[0].points_scored = 10
 
 
-def test_stamina_fatigue_is_deterministic_bounded_and_affects_later_power():
-    low_stamina_players = dict(_roster("Home", stamina=0.0).players)
-    high_stamina_players = dict(_roster("Away", stamina=1.0).players)
-    state = _match_state(
-        team_a=FootballRoster("Home", low_stamina_players, _roster("Home").coach, FootballSpecialTeams()),
-        team_b=FootballRoster("Away", high_stamina_players, _roster("Away").coach, FootballSpecialTeams()),
-    )
-    sim = FootballMatchSimulator(state)
-    sim.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
-    rng = SequenceRNG((0.99,) * (FATIGUE_RAMP_PLAYS + 2), (0.0,) * (FATIGUE_RAMP_PLAYS + 2))
-    sim.rng = rng
-    first_power = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS).match_events[-1].play_result.offense_power
-    for _ in range(FATIGUE_RAMP_PLAYS - 1):
+def test_a_worn_out_pair_keeps_a_quarter_of_its_power():
+    # Stamina 0.5: each Deep Pass costs the QB and WR a bar, and each lost bar costs
+    # 25% of their power, so after three straight calls they are on the last bar and
+    # keep 25% (docs/card-energy-redesign-proposal.md §2). They never drop lower.
+    home = _roster("Home", stamina=0.5)
+    away = _roster("Away", stamina=1.0)
+    sim = FootballMatchSimulator(_match_state(team_a=home, team_b=away))
+    sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    sim.rng = SequenceRNG((0.99,) * 40, (0.0,) * 40)
+    powers = []
+    for _ in range(5):
         sim.state = replace(
-            sim.state,
-            down=1,
-            yards_to_go=1.0,
-            offense_field_position=25.0,
+            sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0,
             awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         )
-        sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    sim.state = replace(
-        sim.state,
-        down=1,
-        yards_to_go=1.0,
-        offense_field_position=25.0,
-        awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-    )
-    later_power = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS).match_events[-1].play_result.offense_power
-    assert later_power < first_power
-    assert later_power >= first_power * (1.0 - MAX_FATIGUE_POWER_REDUCTION)
-    assert later_power == pytest.approx(17.28)
+        powers.append(
+            sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS).match_events[-1].play_result.offense_power
+        )
+    first = powers[0]
+    assert powers[1:] == pytest.approx([first * 0.75, first * 0.5, first * 0.25, first * 0.25])
 
 
 def test_seeded_match_instance_replays_identical_actions_and_advances_one_rng():

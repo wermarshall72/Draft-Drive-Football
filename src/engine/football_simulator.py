@@ -13,7 +13,7 @@ from functools import lru_cache
 from math import floor, isfinite
 from numbers import Real
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Mapping
 
 from src.engine.football import (
     FootballBonusCardAction,
@@ -72,6 +72,7 @@ from src.engine.football_perk_context import (
     team_perks,
     used_bonus_copies,
 )
+from src.engine.football_fatigue import FULL_BARS, MIN_BARS, match_energy, power_kept
 from src.engine.football_setups import NO_SETUP, setup_effect
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -122,8 +123,6 @@ TWO_POINT_RETURN_TOUCHDOWN_CHANCE = 0.01
 TOUCHBACK_START_YARDS = 25.0
 MIN_PLAY_YARDAGE_SPREAD = 1.0
 VOLATILITY_SPREAD_MULTIPLIER = 6.0
-FATIGUE_RAMP_PLAYS = 30
-MAX_FATIGUE_POWER_REDUCTION = 0.10
 MAX_COACH_POWER_BONUS = 0.20
 MAX_COACH_VOLATILITY_REDUCTION = 0.30
 MAX_COACH_STAMINA_BONUS = 0.30
@@ -738,7 +737,8 @@ def calculate_play_estimate(
     play: OffensivePlayAction,
     scheme: DefensiveSchemeAction,
     *,
-    prior_plays: int = 0,
+    offense_energy: Mapping[FootballPosition, float] | None = None,
+    defense_energy: Mapping[FootballPosition, float] | None = None,
     down: int = 1,
     drive_events: tuple[FootballMatchEvent, ...] = (),
     is_conversion: bool = False,
@@ -766,7 +766,8 @@ def calculate_play_estimate(
         defense_roster,
         play,
         scheme,
-        prior_plays=prior_plays,
+        offense_energy=offense_energy,
+        defense_energy=defense_energy,
         offense_coach_upgrades=offense_coach_upgrades,
         defense_coach_upgrades=defense_coach_upgrades,
         perk_inputs=perk_inputs,
@@ -918,7 +919,6 @@ def calculate_standardized_play_estimate(
         neutral_roster("Neutral Defense"),
         play,
         scheme,
-        prior_plays=0,
         down=1,
     )
 
@@ -954,7 +954,11 @@ def calculate_match_play_estimate(
     scheme: DefensiveSchemeAction | None = None,
     offense_side: FootballTeamSide | None = None,
     is_conversion: bool = False,
+    rested_defense: bool = False,
 ) -> FootballPlayEstimate:
+    """The estimate for ``play`` against ``scheme`` (default: the call in force),
+    with every player's real energy; ``rested_defense`` treats the defenders as
+    fresh (the blind estimate: their energy would reveal past calls)."""
     if not isinstance(state, FootballMatchState):
         raise ValueError("Play estimate requires a FootballMatchState.")
     if not isinstance(play, OffensivePlayAction):
@@ -965,15 +969,19 @@ def calculate_match_play_estimate(
         raise ValueError("Play estimate requires a defensive scheme.")
     offense = state.team_a if side is FootballTeamSide.TEAM_A else state.team_b
     defense = state.team_b if side is FootballTeamSide.TEAM_A else state.team_a
-    prior_plays = sum(
-        event.play_result is not None for event in state.match_events
-    )
+    energy = match_energy(state)
+    defending = _opponent(side)
     return calculate_play_estimate(
         offense,
         defense,
         play,
         active_scheme,
-        prior_plays=prior_plays,
+        offense_energy={
+            position: value for (owner, position), value in energy.items() if owner is side
+        },
+        defense_energy=None if rested_defense else {
+            position: value for (owner, position), value in energy.items() if owner is defending
+        },
         down=state.down,
         drive_events=_drive_events_for_state(state, side),
         is_conversion=is_conversion,
@@ -1079,8 +1087,10 @@ def calculate_blind_play_estimate(
     Averages ``calculate_match_play_estimate`` over the defending team's possible
     calls, weighted by its whole owned defensive deck. It never reads the active
     call (``current_drive_defensive_scheme``), so changing that call leaves the
-    result unchanged. Previews and AI offense use this; resolution uses the real
-    call.
+    result unchanged. The offense's own players use their real energy; the
+    defenders count as fully rested, because their real energy depends on their
+    past calls. Previews and AI offense use this; resolution uses the real call
+    and everyone's real energy.
     """
     if not isinstance(state, FootballMatchState):
         raise ValueError("Play estimate requires a FootballMatchState.")
@@ -1092,6 +1102,7 @@ def calculate_blind_play_estimate(
             weight,
             calculate_match_play_estimate(
                 state, play, scheme=scheme, offense_side=side, is_conversion=is_conversion,
+                rested_defense=True,  # their defenders' energy would reveal past calls
             ),
         )
         for scheme, weight in defense_call_weights(state, _opponent(side))
@@ -1215,16 +1226,29 @@ def defense_reset_allowed(state: FootballMatchState) -> bool:
 
 def _adjusted_player_power(
     player: FootballPlayer,
-    prior_plays: int,
+    bars: float = FULL_BARS,
     *,
     stamina_bonus: float = 0.0,
     power_delta: float = 0.0,
 ) -> float:
-    """Base power plus flat perk power (floor 0), then fatigue."""
-    ramp = min(prior_plays / FATIGUE_RAMP_PLAYS, 1.0)
-    effective_stamina = effective_player_stamina(player, stamina_bonus)
-    reduction = ramp * MAX_FATIGUE_POWER_REDUCTION * (1.0 - effective_stamina)
-    return max(0.0, player.power + power_delta) * (1.0 - reduction)
+    """Base power plus flat perk power (floor 0), then the player's energy: each
+    lost bar costs 0.5 x (1 - effective stamina) (``football_fatigue.power_kept``)."""
+    return max(0.0, player.power + power_delta) * power_kept(
+        bars, effective_player_stamina(player, stamina_bonus),
+    )
+
+
+def _energy_map(energy: Mapping[FootballPosition, float] | None, what: str) -> Mapping:
+    if energy is None:
+        return {}
+    if not isinstance(energy, Mapping) or any(
+        not isinstance(position, FootballPosition)
+        or isinstance(value, bool) or not isinstance(value, (int, float))
+        or not MIN_BARS <= value <= FULL_BARS
+        for position, value in energy.items()
+    ):
+        raise ValueError(f"{what} energy must map positions to 1-4 bars.")
+    return energy
 
 
 def calculate_matchup_power(
@@ -1233,11 +1257,14 @@ def calculate_matchup_power(
     play: OffensivePlayAction,
     scheme: DefensiveSchemeAction,
     *,
-    prior_plays: int = 0,
+    offense_energy: Mapping[FootballPosition, float] | None = None,
+    defense_energy: Mapping[FootballPosition, float] | None = None,
     offense_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = (),
     defense_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = (),
     perk_inputs: FootballPerkEstimateInputs = NO_PERK_INPUTS,
 ) -> FootballMatchupPower:
+    """Both sides' power for a play into a call. ``offense_energy`` and
+    ``defense_energy`` give players' bars by position (missing means fresh)."""
     if not isinstance(offense_roster, FootballRoster) or not isinstance(
         defense_roster, FootballRoster
     ):
@@ -1246,8 +1273,8 @@ def calculate_matchup_power(
         raise ValueError("Matchup power requires an offensive play.")
     if not isinstance(scheme, DefensiveSchemeAction):
         raise ValueError("Matchup power requires a defensive scheme.")
-    if isinstance(prior_plays, bool) or not isinstance(prior_plays, int) or prior_plays < 0:
-        raise ValueError("Prior plays must be a non-negative integer.")
+    offense_energy = _energy_map(offense_energy, "Offense")
+    defense_energy = _energy_map(defense_energy, "Defense")
 
     offense_positions = OFFENSIVE_PLAY_CATALOG[play.value].contributors
     defense_positions = DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
@@ -1264,7 +1291,7 @@ def calculate_matchup_power(
     offense_power = sum(
         _adjusted_player_power(
             player,
-            prior_plays,
+            offense_energy.get(player.position, FULL_BARS),
             stamina_bonus=offense_stamina_bonus,
             power_delta=perk_inputs.power_delta("offense", player.position),
         )
@@ -1280,7 +1307,7 @@ def calculate_matchup_power(
     defense_power = sum(
         _adjusted_player_power(
             player,
-            prior_plays,
+            defense_energy.get(player.position, FULL_BARS),
             stamina_bonus=defense_stamina_bonus,
             power_delta=perk_inputs.power_delta("defense", player.position),
         )

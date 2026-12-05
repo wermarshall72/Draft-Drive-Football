@@ -143,9 +143,14 @@ def test_preview_notes_tray_and_depth_chart_badges_fit(tmp_path: Path) -> None:
     for card in ("screen_pass", "rb_run"):
         ensure_in_hand(simulator, A, card)
     texts = _texts(_show(desktop))
-    joined = " ".join(texts)
-    assert "+10 OL Pull" in joined  # Inside Run preview (may wrap onto two lines)
-    assert "+2 yd Checkdown" in joined or "+2 yd" in joined  # Short Pass preview
+    # Perk notes live in the card tooltip; the card stars the perk's player.
+    hand, match = desktop.run_screen.match_screen.hand, controller.state.match
+    run = hand.card_preview(match, "rb_run")
+    assert any("+10 OL Pull" in line for line in run.tooltip)  # Inside Run preview
+    assert FootballPosition.O_LINE in run.perk_positions
+    screen_card = hand.card_preview(match, "screen_pass")
+    assert any("+2 yd" in line for line in screen_card.tooltip)  # Short Pass preview
+    assert screen_card.perk_positions
     assert "PERKS" in texts and {"QB", "WR", "S"} <= set(texts)  # the tray's limited perks
     screen = desktop.run_screen.match_screen
     screen.open_depth_chart()

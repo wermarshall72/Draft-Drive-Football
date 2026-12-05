@@ -313,8 +313,9 @@ def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive(
     first_result = first.match_events[-1].play_result
     second_result = second.match_events[-1].play_result
     assert first_result is not None and second_result is not None
-    # +3 Ground and Pound on the first run; the second also repeats it (-1.5).
-    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(4.5)
+    # +3 Ground and Pound on the first run; the second also repeats it (-1.5), and
+    # its O-line and RB are a touch tired from the first (a few hundredths).
+    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(4.5, abs=0.05)
     assert first_result.perk_effects
     assert not second_result.perk_effects
 

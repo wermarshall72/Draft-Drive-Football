@@ -424,7 +424,7 @@ def test_card_border_and_inspect_rarity_text_share_the_rarity_color(
     surface = _draw(desktop)
     for button in _cards(desktop):
         x, y = button.rect.left, button.rect.centery
-        assert surface.get_at((x, y))[:3] == tuple(rarity_color(button_rarity(button, desktop))[:3])
+        assert surface.get_at((x, y))[:3] == tuple(rarity_color(button_rarity(button, desktop))[:3]), button.card_id
     colors = []
     original = inspect_module.blit_text
 

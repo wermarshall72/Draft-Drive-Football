@@ -397,8 +397,9 @@ def test_save_is_well_under_fifty_milliseconds_late_in_a_match(tmp_path: Path) -
             and controller.state.match.period >= 2
         )
 
-    for seed in range(64):
-        controller = new_controller(seed)
+    # Easy runs survive longer with the random test player (four-bar energy).
+    for seed in range(120):
+        controller = new_controller(seed, FootballAIDifficulty.EASY)
         rng = random.Random(seed)
         while not late(controller) and step(controller, rng):
             pass
@@ -518,14 +519,35 @@ def test_version_1_payload_between_matches_migrates_unchanged() -> None:
 
 
 def _reach_playoffs(predicate) -> tuple[FootballGameController, int]:
-    """The first Easy run (by seed) that reaches a playoff state matching ``predicate``."""
-    for seed in range(60):
+    """The first Easy run (by seed) that reaches a playoff state matching ``predicate``.
+
+    The random test player tires its players freely, so fewer seeded runs survive
+    the regular season than before the four-bar energy rules; 120 seeds keep a
+    margin (the semifinal is first reached at seed 61).
+    """
+    for seed in _playoff_seeds():
         controller = new_controller(seed, FootballAIDifficulty.EASY)
         rng = random.Random(seed)
         while step(controller, rng):
             if controller.state.playoffs is not None and predicate(controller.state):
                 return controller, seed
     pytest.fail("No seeded run reached the requested playoff state.")
+
+
+_PLAYOFF_SEED_CACHE: list[int] = []
+
+
+def _playoff_seeds() -> list[int]:
+    """Seeds under 120 whose Easy run reaches the playoffs (scanned once per session)."""
+    if not _PLAYOFF_SEED_CACHE:
+        for seed in range(120):
+            controller = new_controller(seed, FootballAIDifficulty.EASY)
+            rng = random.Random(seed)
+            while step(controller, rng):
+                if controller.state.playoffs is not None:
+                    _PLAYOFF_SEED_CACHE.append(seed)
+                    break
+    return _PLAYOFF_SEED_CACHE
 
 
 def test_version_2_save_at_the_old_playoffs_marker_migrates_into_the_playoffs(

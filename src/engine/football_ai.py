@@ -38,6 +38,7 @@ from src.engine.football_player_catalog import (
     player_type_offer,
     roll_prospect,
 )
+from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_habits import blend_guess, habit_shares, recent_families
 from src.engine.football_setups import set_up_families, setup_effect
 from src.engine.football_simulator import (
@@ -77,6 +78,10 @@ HARD_CHAIN_GUESS = 0.15
 # Standard's offense nudges its play score toward set-up plays (and away from
 # repeats) by this much per yard-equivalent of setup (Hard sees it in its estimate).
 STANDARD_SETUP_WEIGHT = 0.35
+# Standard's offense steers away from a card whose most tired contributor has lost
+# bars: 0.35 x (-3 x bars lost) (docs/card-energy-redesign-proposal.md §2.3).
+STANDARD_FATIGUE_WEIGHT = 0.35
+FATIGUE_NUDGE_PER_BAR = 3.0
 
 
 # Additive power offsets applied to every rival player after its shopping
@@ -538,8 +543,15 @@ class FootballAI:
             plays,
             key=lambda play: self._situational_play_score(state, play)
             + self._perk_play_bonus(state, play)
-            + self._setup_play_bonus(state, play),
+            + self._setup_play_bonus(state, play)
+            + self._fatigue_play_bonus(state, play),
         )
+
+    def _fatigue_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """Standard's nudge away from a card whose most tired contributor lost bars."""
+        energy = team_energy(state, self.team_side)
+        lowest = min(energy[position] for position in OFFENSIVE_PLAY_CATALOG[play.value].contributors)
+        return STANDARD_FATIGUE_WEIGHT * -FATIGUE_NUDGE_PER_BAR * (FULL_BARS - lowest)
 
     def _setup_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
         """Standard's nudge toward a play its previous snap set up (and away from a

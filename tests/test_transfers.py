@@ -52,7 +52,7 @@ from src.ui.football_transfer_view import (
     confirm_question,
     leaves_strip,
 )
-from perk_helpers import A, B, K, fired, last_play, simulator, snap
+from perk_helpers import A, B, K, fired, interception_roll, last_play, simulator, snap
 
 P = FootballPosition
 RARE, VERY_RARE = FootballTransferTier.RARE, FootballTransferTier.VERY_RARE
@@ -320,11 +320,11 @@ def test_no_very_rare_perk_depends_on_the_secret_call() -> None:
 
 def test_short_memory_erases_the_first_qb_interception_or_fumble() -> None:
     sim = simulator((K.SHORT_MEMORY,), scheme="rb_run")
-    state = snap(sim, "deep_pass", randoms=(0.46,))  # interception band
+    state = snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))  # interception band
     result = last_play(state).play_result
     assert result.incomplete and not result.turnover and state.possession is A and state.down == 2
     assert fired(last_play(state), K.SHORT_MEMORY, A)
-    assert last_play(snap(sim, "deep_pass", randoms=(0.46,))).play_result.turnover  # 1/game
+    assert last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))).play_result.turnover  # 1/game
     run = simulator((K.SHORT_MEMORY,), scheme="deep_pass")
     state = snap(run, "toss_run", randoms=(0.0,))  # the fumble roll
     result = last_play(state).play_result
@@ -336,9 +336,9 @@ def test_short_memory_erases_the_first_qb_interception_or_fumble() -> None:
 
 def test_pass_pro_goes_first_and_saves_short_memory() -> None:
     sim = simulator((K.PASS_PRO, K.SHORT_MEMORY), scheme="rb_run")
-    first = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    first = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
     assert fired(first, K.PASS_PRO) and not fired(first, K.SHORT_MEMORY)
-    second = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    second = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
     assert fired(second, K.SHORT_MEMORY) and second.play_result.incomplete
 
 
@@ -439,7 +439,7 @@ def test_film_study_is_spent_on_a_stopped_play_and_silent_count_skips_it() -> No
 
 def test_house_call_returns_the_first_interception_for_a_touchdown() -> None:
     sim = simulator((), (K.HOUSE_CALL,), scheme="rb_run")
-    state = snap(sim, "deep_pass", randoms=(0.46,))
+    state = snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))
     play = last_play(state)
     assert play.play_result.turnover_type is FootballTurnoverType.INTERCEPTION
     assert play.points_scored == 6 and play.scoring_team is B and fired(play, K.HOUSE_CALL, B)
@@ -447,11 +447,11 @@ def test_house_call_returns_the_first_interception_for_a_touchdown() -> None:
     sim.state = replace(sim.state, possession=A, down=1, yards_to_go=10.0,
                         offense_field_position=40.0,
                         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
-    second = last_play(snap(sim, "deep_pass", randoms=(0.46,)))
+    second = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
     assert second.play_result.turnover and not second.points_scored
     assert not fired(second, K.HOUSE_CALL)
     erased = simulator((K.PASS_PRO,), (K.HOUSE_CALL,), scheme="rb_run")
-    assert not fired(last_play(snap(erased, "deep_pass", randoms=(0.46,))), K.HOUSE_CALL)
+    assert not fired(last_play(snap(erased, "deep_pass", randoms=(interception_roll(erased, "deep_pass"),))), K.HOUSE_CALL)
 
 
 def test_angle_tackle_catches_a_breakaway_after_ten_yards() -> None:
