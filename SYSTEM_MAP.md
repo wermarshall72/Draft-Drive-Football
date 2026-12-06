@@ -433,12 +433,19 @@ covers extracted interaction state.
   energy is [football_fatigue.py](src/engine/football_fatigue.py)
   (four bars: `match_energy`, `team_energy`, `power_kept`,
   `player_power_kept`, labels, `energy_before_events`, `average_drive_power`
-  for the AI shop), applied through `calculate_match_play_estimate`
+  and `restored_drive_power` for the AI shop), applied through `calculate_match_play_estimate`
   (`rested_defense` for the blind estimate) into `calculate_matchup_power`;
-  the hand cards draw the bars (`football_card_faces.py`), and the tooltip
+  every bonus card gives both teams a bar back and the energy cards (Breather,
+  Water Break, Second Wind; `offense_bars` on `FootballBonusCardDefinition`,
+  `ENERGY_BONUS_ACTIONS`, `bonus_offense_bars` in
+  [football_decks.py](src/engine/football_decks.py)) more to the team that
+  played it (`_bonus_refill`, team from `bonus_card_owners`);
+  the hand cards draw the bars (`football_card_faces.py`; refilled segments
+  flash green, `HandView._update_flash` with `refill_flash_start`), and the tooltip
   line and Depth Chart row are
   [football_match_energy.py](src/ui/football_match_energy.py). Tests:
-  [test_tired_players.py](tests/test_tired_players.py).
+  [test_tired_players.py](tests/test_tired_players.py),
+  [test_energy_cards.py](tests/test_energy_cards.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
   `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and
@@ -482,7 +489,8 @@ covers extracted interaction state.
   its bought bonus cards (`choose_bonus_card`: one per snap, each copy once per
   half, none when trailing late; discards early while the opponent holds a
   call, Offensive Draw on 3rd down or inside the 40, Defensive Draw when its
-  defense hand is short, held Draws spent in the last 300 s of a half;
+  defense hand is short, an energy card when it would restore its own bars + 1
+  (never at a drive's first snap), held cards spent in the last 240 s of a half;
   `resolve_bonus_card` is side-aware, Challenge human-only). Rivals are built by
   [football_ai_shop.py](src/engine/football_ai_shop.py): `build_rival` (its
   draft plus a simulated shopping history through the real `FootballShop`,

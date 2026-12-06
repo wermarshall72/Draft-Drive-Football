@@ -600,6 +600,7 @@ class FootballMatchScreen:
             button_offset=len(buttons),
             choose_card=actions.play_card,
             choose_fallback=actions.fallback,
+            now=self.clock(),
         )
         self._selectable_cards = [
             button for button in hand_buttons if button.variant in ("hand-card", "hand-fallback")

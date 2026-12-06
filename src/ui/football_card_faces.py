@@ -27,7 +27,8 @@ from src.engine.football_decks import (
 )
 from src.engine.football import FootballBonusCardAction
 from src.engine.football_simulator import calculate_standardized_play_estimate
-from src.ui.football_match_events import bonus_effect, play_family_kind
+from src.engine.football_decks import BONUS_CARD_TEAM_BARS
+from src.ui.football_match_events import bars_gained_text, bonus_effect, play_family_kind
 from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
@@ -55,6 +56,7 @@ CardDefinition = FootballPlayDefinition | FootballSchemeDefinition | FootballBon
 
 ORANGE = pygame.Color("#ffa04d")  # a TIRED player (1½ bars or fewer)
 FRESH_GREEN = pygame.Color("#9fe4ad")
+REFILL_GREEN = pygame.Color("#5cff7a")  # bars a bonus card just gave back (a brief flash)
 BONUS_FILL = pygame.Color("#2e343c")
 TIRED_FILL = pygame.Color("#3c2618")
 BAND_HEIGHT = 22
@@ -70,6 +72,10 @@ class FaceRow:
     code: str
     bars: float | None = None  # None outside a match (no energy)
     perk: bool = False  # a gold star: a perk of this player's is ready or would fire
+    # Bars a bonus card just gave back flash green: the bars before the refill and
+    # the flash's strength (1 at the start, fading to 0).
+    flash_from: float | None = None
+    flash: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -108,12 +114,22 @@ def bar_color(bars: float) -> pygame.Color:
     return ORANGE
 
 
-def draw_energy_bar(surface: pygame.Surface, rect: pygame.Rect, bars: float) -> None:
-    """Four segments; a half bar fills half a segment."""
+def draw_energy_bar(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    bars: float,
+    *,
+    flash_from: float | None = None,
+    flash: float = 0.0,
+) -> None:
+    """Four segments; a half bar fills half a segment. The part above
+    ``flash_from`` (bars just given back) is tinted ``REFILL_GREEN`` by ``flash``."""
     gap = 3 if rect.width >= 48 else 2
     width = (rect.width - 3 * gap) / 4
     color = bar_color(bars)
     radius = max(1, rect.height // 2 - 1)
+    refill = flash > 0 and flash_from is not None and flash_from < bars
+    glow = color.lerp(REFILL_GREEN, min(1.0, flash)) if refill else color
     for index in range(4):
         segment = pygame.Rect(round(rect.left + index * (width + gap)), rect.top, round(width), rect.height)
         pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, segment, border_radius=radius)
@@ -122,6 +138,13 @@ def draw_energy_bar(surface: pygame.Surface, rect: pygame.Rect, bars: float) -> 
             part = segment.copy()
             part.width = max(2, round(segment.width * fill))
             pygame.draw.rect(surface, color, part, border_radius=radius)
+            if refill:
+                start = max(0.0, min(1.0, flash_from - index))
+                if start < fill:
+                    lit = segment.copy()
+                    lit.left = segment.left + round(segment.width * start)
+                    lit.width = max(2, part.right - lit.left)
+                    pygame.draw.rect(surface, glow, lit, border_radius=radius)
 
 
 def _star(surface: pygame.Surface, center: tuple[float, float], radius: float = 4.5) -> None:
@@ -205,9 +228,12 @@ def blit_name_line(
 
 
 def _fit_body(text: str, width: int, height: int) -> tuple[pygame.font.Font, tuple[str, ...]]:
-    """The largest body size (13 down to 8) whose wrapped lines fit the box."""
+    """The largest body size (13 down to 8) whose wrapped lines fit the box, never
+    splitting a word while a smaller size keeps it whole."""
     sizes = (13, 12, 11, 10, 9, 8)
     for index, size in enumerate(sizes):
+        if any(plain_font(size).size(word)[0] > width for word in text.split()):
+            continue
         lines_fit = max(1, height // plain_font(size).get_height())
         font, lines = fit_wrapped(text, width, sizes[index:index + 1], lines_fit)
         if len(wrap_text_lines(text, font, width)) <= lines_fit:
@@ -333,7 +359,8 @@ def _draw_row(surface: pygame.Surface, rect: pygame.Rect, row: FaceRow, narrow: 
     else:
         blit_text(surface, match_font(16 if narrow else 18), row.code, color, rect,
                   center=(rect.centerx, rect.top + 13))
-        draw_energy_bar(surface, pygame.Rect(rect.left + 6, rect.bottom - 13, rect.width - 12, 8), row.bars)
+        draw_energy_bar(surface, pygame.Rect(rect.left + 6, rect.bottom - 13, rect.width - 12, 8), row.bars,
+                        flash_from=row.flash_from, flash=row.flash)
     if row.perk:
         _star(surface, (rect.left + 8, rect.top + 8))
 
@@ -359,6 +386,15 @@ def position_code(position: FootballPosition) -> str:
     return POSITION_SHORT[position]
 
 
+def _row_flash(
+    flash: dict[FootballPosition, tuple[float, float]] | None, position: FootballPosition
+) -> tuple[float | None, float]:
+    """(bars before a refill, flash strength) for a row, or no flash."""
+    if flash and position in flash:
+        return flash[position]
+    return None, 0.0
+
+
 def play_face(
     definition: FootballPlayDefinition,
     *,
@@ -366,6 +402,7 @@ def play_face(
     bars: dict[FootballPosition, float] | None = None,
     perk_positions: frozenset[FootballPosition] = frozenset(),
     band_text: str | None = None,
+    flash: dict[FootballPosition, tuple[float, float]] | None = None,
 ) -> CardFace:
     return CardFace(
         band_text=band_text or run_or_pass(definition.family),
@@ -374,7 +411,7 @@ def play_face(
         subtitle=family_subtitle(definition.name, definition.family),
         rows=tuple(
             FaceRow(position_code(position), bars[position] if bars is not None else None,
-                    position in perk_positions)
+                    position in perk_positions, *_row_flash(flash, position))
             for position in definition.contributors
         ),
         cells=cells,
@@ -385,6 +422,7 @@ def scheme_face(
     definition: FootballSchemeDefinition,
     *,
     bars: dict[FootballPosition, float] | None = None,
+    flash: dict[FootballPosition, tuple[float, float]] | None = None,
 ) -> CardFace:
     color = family_color(definition.family)
     return CardFace(
@@ -393,11 +431,20 @@ def scheme_face(
         band_color=color,
         name=definition.name.upper(),
         rows=tuple(
-            FaceRow(position_code(position), bars[position] if bars is not None else None)
+            FaceRow(position_code(position), bars[position] if bars is not None else None,
+                    False, *_row_flash(flash, position))
             for position in definition.contributors
         ),
         stops=(definition.family.label.upper(), color),
     )
+
+
+def bonus_box_text(definition: FootballBonusCardDefinition) -> str:
+    """The effect in a bonus card's middle box, with the stamina (bars) it gives."""
+    team = BONUS_CARD_TEAM_BARS
+    if definition.offense_bars:
+        return f"YOU {bars_gained_text(definition.action)} · RIVAL +{team} STA"
+    return f"{bonus_effect(definition.action)} · BOTH +{team} STA"
 
 
 def bonus_face(definition: FootballBonusCardDefinition) -> CardFace:
@@ -406,7 +453,7 @@ def bonus_face(definition: FootballBonusCardDefinition) -> CardFace:
         band_text="BONUS",
         band_color=MATCH_GOLD,
         name=definition.name.upper(),
-        body=bonus_effect(definition.action),
+        body=bonus_box_text(definition),
         single=("NO TIME" if challenge else "10s", "1/HALF", MATCH_GOLD),
         fill=BONUS_FILL,
     )

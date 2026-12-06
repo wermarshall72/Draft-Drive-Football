@@ -38,13 +38,14 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Before each week you shop. Spend AP on player upgrades, coach upgrades, "
         "and play cards. Unspent AP is lost at kickoff.",
         "NEXT DAY costs 1 AP and brings new offers.",
-        "Bonus cards (draws, discards, Challenge) are a once-a-half boost: each card "
+        "Bonus cards (draws, discards, energy, Challenge) are a once-a-half boost: each card "
         "can be played once per half, then sits out until halftime.",
     )),
     ("Offense vs defense", (
         "There are three kinds of runs and three kinds of passes. Any play can break "
         "loose; deep passes do it most. Players tire when you call them and rest when "
-        "you don't.",
+        "you don't. Bonus cards give both teams 1 stamina back; Breather, Water "
+        "Break, and Second Wind restore more for your team.",
         "Your defense picks one kind of play to stop. If the offense calls that kind, "
         "it's stopped and often loses yards; guess right and it gains a little extra.",
         "On defense you pick one defense call per drive. It stays until they score, "
@@ -116,7 +117,7 @@ def draw_section(surface: pygame.Surface, rect: pygame.Rect, heading: str,
                  paragraphs: tuple[str, ...]) -> None:
     draw_card(surface, rect, heading)
     body = pygame.Rect(rect.left + 22, rect.top + 44, rect.width - 40, rect.height - 52)
-    for size in (16, 15, 14, 13):
+    for size in (16, 15, 14, 13, 12):
         font = match_font(size, False)
         laid_out = [wrap_text_lines(paragraph, font, body.width) for paragraph in paragraphs]
         needed = sum(len(lines) for lines in laid_out) * font.get_height() + 6 * (len(paragraphs) - 1)

@@ -24,6 +24,9 @@ class FootballBonusCardDefinition:
     action: FootballBonusCardAction
     name: str
     description: str
+    # Energy cards: bars back for all eight players of the team that plays it, on
+    # top of the bar every bonus card gives both teams (``football_fatigue``).
+    offense_bars: int = 0
 
     @property
     def card_id(self) -> str:
@@ -543,36 +546,66 @@ BONUS_CARD_CATALOG = MappingProxyType(
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OFFENSIVE_DRAW,
                 "Offensive Draw",
-                "Draw one extra offensive card. Once per half. Costs 10 seconds.",
+                "Draw one extra offensive card. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.DEFENSIVE_DRAW,
                 "Defensive Draw",
-                "Draw one extra defensive scheme. Once per half. Costs 10 seconds.",
+                "Draw one extra defensive scheme. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OPPONENT_DISCARD,
                 "Opponent Discard",
-                "The opponent discards a random defense call. Their hand stays one short until halftime. Once per half. Costs 10 seconds.",
+                "The opponent discards a random defense call. Their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
                 "Offensive Draw & Discard",
-                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Once per half. Costs 10 seconds.",
+                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
                 "Defensive Draw & Discard",
-                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Once per half. Costs 10 seconds.",
+                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
             ),
             FootballBonusCardDefinition(
                 FootballBonusCardAction.CHALLENGE,
                 "Challenge",
-                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. Once per half. The clock is not refunded.",
+                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. Both teams get 1 stamina back. Once per half. The clock is not refunded.",
+            ),
+            FootballBonusCardDefinition(
+                FootballBonusCardAction.BREATHER,
+                "Breather",
+                "Your team gets 2 stamina back, the rival 1. Once per half. Costs 10 seconds.",
+                offense_bars=1,
+            ),
+            FootballBonusCardDefinition(
+                FootballBonusCardAction.WATER_BREAK,
+                "Water Break",
+                "Your team gets 3 stamina back, the rival 1. Once per half. Costs 10 seconds.",
+                offense_bars=2,
+            ),
+            FootballBonusCardDefinition(
+                FootballBonusCardAction.SECOND_WIND,
+                "Second Wind",
+                "Your team gets 4 stamina back, the rival 1. Once per half. Costs 10 seconds.",
+                offense_bars=3,
             ),
         )
     }
 )
+# Bars every bonus card gives every player on both teams.
+BONUS_CARD_TEAM_BARS = 1
+ENERGY_BONUS_ACTIONS = frozenset(
+    definition.action for definition in BONUS_CARD_CATALOG.values() if definition.offense_bars
+)
+
+
+def bonus_offense_bars(action: FootballBonusCardAction) -> int:
+    """The nominal bars a bonus card gives the team that played it (+1 for every
+    card, plus an energy card's own bars), before the cap."""
+    return BONUS_CARD_TEAM_BARS + BONUS_CARD_CATALOG[action.value].offense_bars
+
 
 STARTING_OFFENSIVE_ACTIONS = tuple(
     action

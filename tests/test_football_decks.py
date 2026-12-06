@@ -273,18 +273,29 @@ def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:
         "offensive_draw_discard",
         "defensive_draw_discard",
         "challenge",
+        "breather",
+        "water_break",
+        "second_wind",
     ]
     text = {action: BONUS_CARD_CATALOG[action.value].description for action in FootballBonusCardAction}
     assert text[FootballBonusCardAction.OFFENSIVE_DRAW] == (
-        "Draw one extra offensive card. Once per half. Costs 10 seconds."
+        "Draw one extra offensive card. Both teams get 1 stamina back. Once per half. Costs 10 seconds."
     )
     assert text[FootballBonusCardAction.DEFENSIVE_DRAW] == (
-        "Draw one extra defensive scheme. Once per half. Costs 10 seconds."
+        "Draw one extra defensive scheme. Both teams get 1 stamina back. Once per half. Costs 10 seconds."
     )
     assert text[FootballBonusCardAction.OPPONENT_DISCARD] == (
         "The opponent discards a random defense call. Their hand stays one short "
-        "until halftime. Once per half. Costs 10 seconds."
+        "until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds."
     )
+    for action, bars in ((FootballBonusCardAction.BREATHER, 2), (FootballBonusCardAction.WATER_BREAK, 3),
+                         (FootballBonusCardAction.SECOND_WIND, 4)):
+        assert text[action] == (
+            f"Your team gets {bars} stamina back, the rival 1. Once per half. Costs 10 seconds."
+        )
+    for action in FootballBonusCardAction:
+        if BONUS_CARD_CATALOG[action.value].offense_bars == 0:
+            assert "Both teams get 1 stamina back." in text[action]
     for action in (FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
                    FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD):
         assert "until halftime" in text[action]

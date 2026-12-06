@@ -129,7 +129,7 @@ def test_bonus_catalog_rarities_costs_and_shop_only_removal() -> None:
     catalog = shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
     cards = {card.card_id: card for card in catalog}
 
-    assert len(BONUS_CARD_CATALOG) == 6
+    assert len(BONUS_CARD_CATALOG) == 9
     expected_rarities = {
         FootballBonusCardAction.OFFENSIVE_DRAW: FootballShopRarity.UNCOMMON,
         FootballBonusCardAction.DEFENSIVE_DRAW: FootballShopRarity.UNCOMMON,
@@ -137,6 +137,9 @@ def test_bonus_catalog_rarities_costs_and_shop_only_removal() -> None:
         FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: FootballShopRarity.VERY_RARE,
         FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: FootballShopRarity.VERY_RARE,
         FootballBonusCardAction.CHALLENGE: FootballShopRarity.VERY_RARE,
+        FootballBonusCardAction.BREATHER: FootballShopRarity.UNCOMMON,
+        FootballBonusCardAction.WATER_BREAK: FootballShopRarity.RARE,
+        FootballBonusCardAction.SECOND_WIND: FootballShopRarity.VERY_RARE,
     }
     for action, rarity in expected_rarities.items():
         card = cards[f"bonus:{action.value}"]
@@ -1040,7 +1043,7 @@ def test_the_strip_says_a_defense_call_was_discarded_but_never_which() -> None:
     simulator, _ = _discard_drive()
     events = simulator.state.match_events
     result = outcome(events[-1], events[-2] if len(events) > 1 else None, "Owls", "Hawks")
-    assert result.detail == "HAWKS DISCARDED A DEFENSE CALL · 10s"
+    assert result.detail == "HAWKS DISCARDED A DEFENSE CALL · +1 STA · 10s"
     discarded = simulator.state.team_b_defense_deck.discard_pile[-1]
     name = DEFENSIVE_SCHEME_CATALOG[discarded.card_id].name.upper()
     assert name not in result.headline and name not in result.detail

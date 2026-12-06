@@ -40,6 +40,8 @@ from src.engine.football_ai_teams import ai_team
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
+    BONUS_CARD_TEAM_BARS,
+    ENERGY_BONUS_ACTIONS,
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
     FootballPlayDefinition,
@@ -62,7 +64,14 @@ from src.engine.football_shop import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
-from src.engine.football_fatigue import average_drive_power
+from src.engine.football_fatigue import (
+    AVERAGE_DRIVE_SNAPS,
+    FULL_BARS,
+    MIN_BARS,
+    average_drive_bars,
+    average_drive_power,
+    restored_drive_power,
+)
 from src.engine.football_simulator import (
     POWER_YARDAGE_MULTIPLIER,
     calculate_play_estimate,
@@ -121,6 +130,23 @@ BONUS_CARD_VALUE_WEIGHT = 0.75
 # (+0.3 to +0.5 points a game, each +-1.4). It was 2.0 before this goal, 1.5 with
 # unlimited bonus cards, and 0.2 when hands refilled at every drive's end.
 OPPONENT_DISCARD_VALUE = 0.5
+# Bars back. Every bonus card gives both teams +1 (nobody plays during the
+# break): your offense and their defenders both recover, so it is not valued.
+# An energy card's own bars (for the team that plays it) are valued by
+# ``energy_play_value`` from the energy model: the power the four offensive
+# players keep over the rest of an average drive
+# (``football_fatigue.restored_drive_power``). A bonus card is played at an
+# arbitrary point of a drive, when each player is as far down as the average
+# drive's midpoint (``average_drive_bars``); the AI holds an energy card until its
+# offense is tired (its play rule in ``FootballAI.choose_bonus_card``), modeled
+# as each player ENERGY_CARD_EXTRA_LOST bars further down per bar of the card's
+# own. Its defenders' extra bars are not valued: bonus cards are played at
+# offensive decisions and every drive starts fresh. Each energy card already
+# owned divides the next one's own share, as owned Draw cards do.
+ENERGY_CARD_EXTRA_LOST = 0.5
+# The average drive's midpoint, where its players are in the energy model.
+ENERGY_MID_DRIVE_SNAP = AVERAGE_DRIVE_SNAPS // 2
+ENERGY_REMAINING_SNAPS = AVERAGE_DRIVE_SNAPS - ENERGY_MID_DRIVE_SNAP
 OFFENSIVE_DRAW_BONUS_ACTIONS = frozenset((
     FootballBonusCardAction.OFFENSIVE_DRAW,
     FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
@@ -489,6 +515,25 @@ class _TeamValues:
         )
         return self.yards_per_game(transfer.position, equivalent) * horizon - lost
 
+    def energy_play_value(self, bars_lost: float, bars: float) -> float:
+        """Yards from giving ``bars`` back to the four offensive players, each
+        ``bars_lost`` down, for the rest of an average drive
+        (``ENERGY_REMAINING_SNAPS`` snaps): each player's average power kept
+        gained at the snaps they play (``restored_drive_power``) times their share
+        of snaps (usage)."""
+        usage = self.usage()
+        effects = self.coach_effects()
+        total = 0.0
+        for position in OFFENSIVE_POSITIONS:
+            player = self.roster.players[position]
+            stamina = effective_player_stamina(player, coach_stamina_bonus(effects, offense=True))
+            gained = restored_drive_power(stamina, bars_lost, bars)
+            total += (
+                player.power * gained * POWER_YARDAGE_MULTIPLIER * usage[position]
+                * ENERGY_REMAINING_SNAPS
+            )
+        return total
+
     def bonus_value(self, action: FootballBonusCardAction) -> float | None:
         if action is FootballBonusCardAction.CHALLENGE:
             return None  # the AI has no challenge moment
@@ -513,13 +558,22 @@ class _TeamValues:
         offense_draw = 3 * extra_offense / (1 + owned_with(OFFENSIVE_DRAW_BONUS_ACTIONS))
         defense_draw = 6 * extra_defense / (1 + owned_with(DEFENSIVE_DRAW_BONUS_ACTIONS))
         discard = OPPONENT_DISCARD_VALUE / (1 + owned_with(DISCARD_BONUS_ACTIONS))
-        value = {
-            FootballBonusCardAction.OFFENSIVE_DRAW: offense_draw,
-            FootballBonusCardAction.DEFENSIVE_DRAW: defense_draw,
-            FootballBonusCardAction.OPPONENT_DISCARD: discard,
-            FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: offense_draw + discard,
-            FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: defense_draw + discard,
-        }[action]
+        mid_lost = FULL_BARS - average_drive_bars(ENERGY_MID_DRIVE_SNAP)
+        own = BONUS_CARD_CATALOG[action.value].offense_bars
+        if own:
+            lost = min(FULL_BARS - MIN_BARS, mid_lost + ENERGY_CARD_EXTRA_LOST * own)
+            value = (
+                self.energy_play_value(lost, BONUS_CARD_TEAM_BARS + own)
+                - self.energy_play_value(lost, BONUS_CARD_TEAM_BARS)
+            ) / (1 + owned_with(ENERGY_BONUS_ACTIONS))
+        else:
+            value = {
+                FootballBonusCardAction.OFFENSIVE_DRAW: offense_draw,
+                FootballBonusCardAction.DEFENSIVE_DRAW: defense_draw,
+                FootballBonusCardAction.OPPONENT_DISCARD: discard,
+                FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: offense_draw + discard,
+                FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: defense_draw + discard,
+            }[action]
         deck_size = len(self.shop.offensive_deck) + 1  # with the offered copy
         owned = sum(1 for c in self.shop.offensive_deck if c.card_id == action.value)
         extra_plays = (

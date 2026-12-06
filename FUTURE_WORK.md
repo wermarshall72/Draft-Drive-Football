@@ -56,20 +56,41 @@ the next.
      in `football_match_events.py` round half up (a gain short of the line
      toward zero); the scoreboard, kick menu, and kick results use the same
      half-up rounding. See `tests/test_playtest_quick_fixes.py`.
-9. [ ] Energy from bonus cards, and energy cards. No save change (energy is
-   rebuilt from events; new card ids only).
+9. [x] Energy from bonus cards, and energy cards (built 2026-12-06). No save
+   change (energy is rebuilt from events; new card ids only).
    - Every bonus card played (Draws, Discards, Challenge, the new energy
-     cards) gives all 8 players of the team that played it +1 bar, capped at
-     4; the rival's players get nothing. The human sees their bars refill.
-     Today bonus cards give no energy.
-   - Three new offensive-deck bonus cards that restore the 4 offensive
-     players' bars: Uncommon +1, Rare +2, Very Rare +3, on top of the +1
-     every bonus card gives (so 2 / 3 / 4 bars). Like the other bonus cards:
-     each copy once per half, 10 s of clock, played before a snap, replaces
-     itself. AI rivals buy them (shop value) and play them (a timing rule:
-     when their offense is tired) by the same rules.
-   - Re-measure with `measure_football_balance.py --season` (bonus cards get
-     stronger; rivals rarely play bonus cards today, about 1.7 a game).
+     cards) gives every player on both teams +1 bar (nobody plays during the
+     break), capped at 4. The human's refilled segments flash green (0.6 s,
+     after either team's card) and their own strip / Play Log lines add
+     "+1 STA" ("+2 / +3 / +4 STA" for the energy cards, nominal even when
+     capped); bonus-card text calls a bar "stamina".
+   - Breather (Uncommon), Water Break (Rare), Second Wind (Very Rare): +1 / +2
+     / +3 bars to all 8 players of the team that plays it on top of the +1
+     (that team +2 / +3 / +4, the rival +1), 2 AP, ids `breather`,
+     `water_break`, `second_wind`. The AI plays one when it would restore
+     its own bars + 1 to its offense, or in the late-half window when anyone
+     on offense is below 4 (never at a drive's first snap). Its shop does not
+     value the shared +1 and values an energy card's own bars with
+     `restored_drive_power` (`ENERGY_CARD_EXTRA_LOST`).
+   - Choices made in the build (2026-12-06, the both-teams rule and wording
+     confirmed by the user): the bonus box keeps the short effect with its
+     stamina ("+1 EXTRA PLAY · BOTH +1 STA", "YOU +2 STA · RIVAL +1 STA");
+     the full sentences ("Both teams get 1 stamina back.", "Your team gets 2
+     stamina back, the rival 1.") are the catalog descriptions (shop and
+     inspect panels), because the Discard sentences cannot fit a 72 px box.
+     The bonus box no longer splits a word mid-way on 75 px cards.
+   - Measured (`measure_football_balance.py --season --proxy greedy`, 40
+     seasons per difficulty, offsets unchanged): wins vs Easy / Standard /
+     Hard 66.2 / 51.5 / 44.6% (step 6: 74.6 / 59.8 / 45.4%). Bonus cards
+     played per game, proxy; rival: 6.7-6.9; 6.2-9.2 (was about 1.7-1.9), of
+     which Breather 3.0-3.1 / Water Break 1.8 / Second Wind 0.7 (proxy; the
+     rivals 2.4-3.4 / 1.3-1.9 / 0.5-0.8). Played cards with a TIRED player:
+     11% proxy, 8-12% rival (was 19-25%). Yards per snap proxy; rival: 6.44;
+     5.85 / 6.59; 6.34 / 6.17; 6.47. (The first build, +1 for the playing
+     team only and valued by the AI shop, gave 68.5 / 49.4 / 46.7% and 9-12
+     bonus plays a game.) Energy cards are strong buys for everyone, which
+     narrows the gap to Standard and Easy; the retune (step 12) should look
+     at energy-card values or limits before the offsets.
 10. [ ] Rarity unlocks by week, for every shop item and for AI rivals'
     simulated shops. Shops before weeks 1-2: Common only; Uncommon from the
     shop before week 3, Rare from week 5, Very Rare from week 7; playoff
@@ -104,8 +125,9 @@ the next.
     - Mixing barely pays (the mixer stand-in does no better than greedy);
       look at the habit read or setup sizes before the power offsets.
     - Rivals have no fatigue logic on defense; revisit only if a rival
-      visibly wilts. Rivals play few bonus cards; raise Draw values before
-      the discard value if the cards feel like a human-only edge.
+      visibly wilts. Since step 9 every team plays many bonus cards (about
+      6-9 a game, mostly energy cards); decide whether that is too many
+      (energy-card values, a per-deck limit) before retuning the offsets.
     - AI shopping dials, Transfer strength, rare and Very Rare perk values,
       playoff difficulty, whether Hard feels distinct, and the coach
       mismatches from the rebalance.

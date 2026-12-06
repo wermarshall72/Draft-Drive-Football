@@ -1346,6 +1346,9 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
         FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: FootballShopRarity.VERY_RARE,
         FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: FootballShopRarity.VERY_RARE,
         FootballBonusCardAction.CHALLENGE: FootballShopRarity.VERY_RARE,
+        FootballBonusCardAction.BREATHER: FootballShopRarity.UNCOMMON,
+        FootballBonusCardAction.WATER_BREAK: FootballShopRarity.RARE,
+        FootballBonusCardAction.SECOND_WIND: FootballShopRarity.VERY_RARE,
     }
     for definition in BONUS_CARD_CATALOG.values():
         cards.append(

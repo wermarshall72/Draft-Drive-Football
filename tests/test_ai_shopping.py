@@ -485,12 +485,14 @@ def test_each_bonus_copy_plays_twice_a_game_and_like_effects_diminish() -> None:
     assert bonus_plays_per_game(1, 48) == 1.0
     shop = FootballShop(draft_roster(random.Random(4), "Herons"), seed=4, deck_owner="ai:herons")
     values = _TeamValues(shop, D.STANDARD)
+
     discard = FootballBonusCardAction.OPPONENT_DISCARD
     first = values.bonus_value(discard)
     draw = values.bonus_value(FootballBonusCardAction.DEFENSIVE_DRAW)
     shop._offensive_deck = shop.offensive_deck + (FootballCardCopy("ai:herons:x", discard.value),)
     values.rescore()
     # A second discard card (any of the three) is worth half; a draw is untouched.
+    # (The bar every bonus card gives goes to both teams, so it is not valued.)
     assert first > 0 and values.bonus_value(discard) == pytest.approx(first / 2)
     assert values.bonus_value(FootballBonusCardAction.DEFENSIVE_DRAW) == pytest.approx(draw)
     shop._offensive_deck = shop.offensive_deck + (

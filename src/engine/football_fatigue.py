@@ -9,9 +9,14 @@ back. Nobody drops below the last bar. Each lost bar costs power by stamina:
 power kept = 1 - bars lost x 0.5 x (1 - effective stamina), never below 10%, so a
 50-stamina player keeps 75% / 50% / 25% at 3 / 2 / 1 bars.
 
+Every bonus card played (a Challenge's own event included) gives every player on
+both teams a bar back (``BONUS_CARD_TEAM_BARS``: nobody plays during the break),
+and an energy card (Breather, Water Break, Second Wind) gives all eight players
+of the team that played it its own bars on top; nobody goes over four bars.
+
 Energy is rebuilt from match events like perk history (``football_perk_context``)
-and cached; nothing is saved. Kicks, two-point tries, bonus cards, and snaps a
-Challenge overturned neither cost energy nor count as rest.
+and cached; nothing is saved. Kicks, two-point tries, and snaps a Challenge
+overturned neither cost energy nor count as rest.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from typing import Mapping
 
 from src.engine.football import (
     DefensiveSchemeAction,
+    FootballBonusCardAction,
     FootballMatchState,
     FootballPosition,
     FootballTeamSide,
@@ -29,6 +35,8 @@ from src.engine.football import (
 )
 from src.engine.football_coaches import DEFENSIVE_POSITIONS, OFFENSIVE_POSITIONS
 from src.engine.football_decks import (
+    BONUS_CARD_CATALOG,
+    BONUS_CARD_TEAM_BARS,
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
     STARTING_DEFENSIVE_ACTIONS,
@@ -104,11 +112,37 @@ def energy_before_events(state: FootballMatchState) -> tuple[EnergyMap, ...]:
 _FULL = {(side, position): FULL_BARS for side in FootballTeamSide for position in FootballPosition}
 
 
-def _apply(event, energy: dict, drive_offense, previous_period, overturned) -> tuple:
+def bonus_card_owners(state: FootballMatchState) -> Mapping[str, FootballTeamSide]:
+    """Card copy id -> the team whose offensive deck owns it (a bonus card's team is
+    its copy's owner, as in ``football_perk_context.used_bonus_copies``)."""
+    owners: dict[str, FootballTeamSide] = {}
+    for side in FootballTeamSide:
+        deck = state.team_a_offense_deck if side is FootballTeamSide.TEAM_A else state.team_b_offense_deck
+        if deck is not None:
+            owners.update((card.copy_id, side) for card in deck.owned)
+    return owners
+
+
+def _bonus_refill(event, energy: dict, owners: Mapping[str, FootballTeamSide]) -> None:
+    """A bonus card's bars: +1 for all sixteen players (nobody plays during the
+    break), and an energy card's own bars on top for all eight players of the
+    team that played it; capped at four."""
+    side = owners.get(event.card_copy_id, event.possession)
+    extra = BONUS_CARD_CATALOG[event.action.value].offense_bars
+    for owner in FootballTeamSide:
+        gain = BONUS_CARD_TEAM_BARS + (extra if owner is side else 0)
+        for position in FootballPosition:
+            key = (owner, position)
+            energy[key] = min(FULL_BARS, energy[key] + gain)
+
+
+def _apply(event, energy: dict, drive_offense, previous_period, overturned, owners) -> tuple:
     """One event's effect on everyone's bars; returns (drive offense, period)."""
     action_period = previous_period if previous_period is not None else event.period
     result = event.play_result
-    if isinstance(event.action, DefensiveSchemeAction):
+    if isinstance(event.action, FootballBonusCardAction):
+        _bonus_refill(event, energy, owners)
+    elif isinstance(event.action, DefensiveSchemeAction):
         drive_offense = event.possession
         energy.update(_FULL)  # every drive starts fresh
     elif (
@@ -143,12 +177,15 @@ def _rebuild(state: FootballMatchState, history: list | None = None) -> EnergyMa
     energy = dict(_FULL)
     events = state.match_events
     overturned = {sequence for event in events for sequence in event.reverses_event_sequences}
+    owners = bonus_card_owners(state)
     drive_offense: FootballTeamSide | None = None
     previous_period: int | None = None
     for event in events:
         if history is not None:
             history.append(MappingProxyType(dict(energy)))
-        drive_offense, previous_period = _apply(event, energy, drive_offense, previous_period, overturned)
+        drive_offense, previous_period = _apply(
+            event, energy, drive_offense, previous_period, overturned, owners
+        )
     final = MappingProxyType(energy)
     if history is not None:
         history.append(final)
@@ -191,15 +228,18 @@ def _entry(state: FootballMatchState) -> _Entry:
     ):
         energy = dict(previous.energy)
         # Reversals only point back, so nothing earlier can overturn the new event.
-        drive_offense, period = _apply(last, energy, previous.drive_offense, previous.period, frozenset())
+        drive_offense, period = _apply(
+            last, energy, previous.drive_offense, previous.period, frozenset(), bonus_card_owners(state)
+        )
         frozen = MappingProxyType(energy)
         entry = _Entry(events, frozen, _split(frozen), drive_offense, period)
     else:
         history_energy = dict(_FULL)
         overturned = {sequence for event in events for sequence in event.reverses_event_sequences}
+        owners = bonus_card_owners(state)
         drive_offense, period = None, None
         for event in events:
-            drive_offense, period = _apply(event, history_energy, drive_offense, period, overturned)
+            drive_offense, period = _apply(event, history_energy, drive_offense, period, overturned, owners)
         frozen = MappingProxyType(history_energy)
         entry = _Entry(events, frozen, _split(frozen), drive_offense, period)
     if len(_CACHE) >= _CACHE_SIZE:
@@ -255,3 +295,36 @@ def average_drive_power(effective_stamina: float, snaps: int = AVERAGE_DRIVE_SNA
         else:
             bars = min(FULL_BARS, bars + REST_BARS)
     return sum(kept) / len(kept)
+
+
+def average_drive_bars(snap: int) -> float:
+    """Bars of the ``average_drive_power`` player (called on every other snap of a
+    drive that starts fresh, first snap included) just before ``snap``."""
+    bars = FULL_BARS
+    for index in range(snap):
+        if index % 2 == 0:
+            bars = max(MIN_BARS, bars - OFFENSE_BAR_COST)
+        else:
+            bars = min(FULL_BARS, bars + REST_BARS)
+    return bars
+
+
+def restored_drive_power(
+    effective_stamina: float, bars_lost: float, bars: float, snaps: int = AVERAGE_DRIVE_SNAPS // 2
+) -> float:
+    """The AI shop's value of bars given back mid-drive: the average power kept
+    gained at the snaps a player ``bars_lost`` down plays in the rest of an
+    average drive (``snaps`` more, called on every other one starting now) when
+    ``bars`` are given back now (capped at four)."""
+    base = FULL_BARS - bars_lost
+    restored = min(FULL_BARS, base + bars)
+    gained: list[float] = []
+    for snap in range(snaps):
+        if snap % 2 == 0:
+            gained.append(power_kept(restored, effective_stamina) - power_kept(base, effective_stamina))
+            base = max(MIN_BARS, base - OFFENSE_BAR_COST)
+            restored = max(MIN_BARS, restored - OFFENSE_BAR_COST)
+        else:
+            base = min(FULL_BARS, base + REST_BARS)
+            restored = min(FULL_BARS, restored + REST_BARS)
+    return sum(gained) / len(gained) if gained else 0.0

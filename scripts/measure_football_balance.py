@@ -38,6 +38,7 @@ from collections import Counter
 from src.engine import football_perk_context
 from src.engine.football import (
     DefensiveSchemeAction,
+    FootballBonusCardAction,
     FootballPlayerPerkKind,
     FootballAwaitedAction,
     FootballCardFamily,
@@ -70,7 +71,7 @@ from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
 )
 from src.engine.football_shop import FootballShop
-from src.engine.football_fatigue import energy_before_events, is_tired
+from src.engine.football_fatigue import bonus_card_owners, energy_before_events, is_tired
 from src.engine.football import FootballCardFamily
 from src.engine.football_habits import habit_shares, recent_families
 from src.engine.football_simulator import _scheme_matches_play, calculate_blind_play_estimate
@@ -608,6 +609,7 @@ def _season_run(args):
         rows.append(dict(
             stopped=_stopped_snaps(state),
             tired=_tired_snaps(state),
+            bonus=_bonus_plays(state),
             drive_stats=(drive_stats[FootballTeamSide.TEAM_A], drive_stats[FootballTeamSide.TEAM_B]),
             week=week, win=result.winner is FootballTeamSide.TEAM_A,
             points=(result.team_a_score, result.team_b_score),
@@ -630,6 +632,23 @@ def _stopped_snaps(state: FootballMatchState) -> tuple[int, int]:
         snaps += 1
         stopped += _scheme_matches_play(result.defensive_scheme, result.offensive_play)
     return stopped, snaps
+
+
+ENERGY_BONUS_ACTIONS_ORDER = (
+    FootballBonusCardAction.BREATHER,
+    FootballBonusCardAction.WATER_BREAK,
+    FootballBonusCardAction.SECOND_WIND,
+)
+
+
+def _bonus_plays(state: FootballMatchState) -> dict:
+    """Per side: a Counter of bonus card ids played (the team is the copy's owner)."""
+    owners = bonus_card_owners(state)
+    counts = {side: Counter() for side in FootballTeamSide}
+    for event in state.match_events:
+        if isinstance(event.action, FootballBonusCardAction):
+            counts[owners.get(event.card_copy_id, event.possession)][event.card_id] += 1
+    return counts
 
 
 def _tired_snaps(state: FootballMatchState) -> dict:
@@ -696,6 +715,18 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str =
             snaps = sum(r["tired"][side][1] for r in rows)
             shares.append(f"{tired / max(1, snaps):.1%}")
         print(f"{difficulty.value} | " + "; ".join(shares))
+    print("\nbonus cards played per game: proxy; rival (energy cards: "
+          + ", ".join(action.value for action in ENERGY_BONUS_ACTIONS_ORDER) + ")")
+    for difficulty in FootballAIDifficulty:
+        rows = by_difficulty[difficulty]
+        n = max(1, len(rows))
+        cells = []
+        for side in FootballTeamSide:
+            total = sum(sum(r["bonus"][side].values()) for r in rows) / n
+            energy = "/".join(f"{sum(r['bonus'][side][a.value] for r in rows) / n:.2f}"
+                              for a in ENERGY_BONUS_ACTIONS_ORDER)
+            cells.append(f"{total:.2f} ({energy})")
+        print(f"{difficulty.value} | " + "; ".join(cells))
     print_season_drive_stats(by_difficulty)
     print("\nrival Transfers (share with 1+ / mean) and coach upgrades (mean), by week")
     print("rival | " + " | ".join(f"W{week}" for week in range(1, FINAL_GAME_NUMBER + 1)))

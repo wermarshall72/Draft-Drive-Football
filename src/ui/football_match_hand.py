@@ -28,7 +28,7 @@ from src.engine.football_simulator import (
 )
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
 from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, scheme_face
-from src.ui.football_match_energy import human_energy, tooltip_energy_line
+from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
 from src.ui.football_match_palette import (
@@ -208,11 +208,22 @@ def needs_offense_fallback(state: FootballGameControllerState, *, input_blocked:
     return deck is not None and not any(card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand)
 
 
+# Bars a bonus card gives back to the human's players flash green this long.
+REFILL_FLASH_MS = 600
+
+
 @dataclass
 class HandView:
-    """Stateless per frame apart from a small estimate cache."""
+    """Stateless per frame apart from a small estimate cache and the refill flash."""
 
     _estimate_cache: dict | None = None
+    # The refill flash: the bonus event it is for (None until the first frame, so
+    # resuming a run never flashes), when it started, and each position's bars
+    # before the refill.
+    _flash_event: object = None
+    _flash_started: int = 0
+    _flash_from: dict | None = None
+    _flash: dict | None = None  # this frame's position -> (bars before, strength)
     # Button index -> (copy id, card id, card rect) for offense cards with a live
     # estimate this frame; the match screen shows their tooltip after a short hover.
     tooltip_targets: dict | None = None
@@ -232,9 +243,11 @@ class HandView:
         button_offset: int,
         choose_card: Callable[[str], None],
         choose_fallback: Callable[[bool], None],
+        now: int | None = None,
     ) -> list[Button]:
         match = state.match
         assert match is not None
+        self._update_flash(display_match, pygame.time.get_ticks() if now is None else now)
         offense_deck = match.team_a_offense_deck
         defense_deck = match.team_a_defense_deck
         if offense_deck is None or defense_deck is None:
@@ -390,6 +403,26 @@ class HandView:
         return True
 
     # -- rules -----------------------------------------------------------------
+
+    def _update_flash(self, match: FootballMatchState, now: int) -> None:
+        """Start the refill flash when the newest event is a bonus card that gave
+        the human's players bars back; fade it out over ``REFILL_FLASH_MS``."""
+        events = match.match_events
+        last = events[-1] if events else None
+        key = (len(events), id(last))
+        if self._flash_event is None:
+            self._flash_event = key  # the first frame (a resumed run) never flashes
+        elif key != self._flash_event:
+            self._flash_event = key
+            before = refill_flash_start(match)
+            if before:
+                self._flash_from, self._flash_started = before, now
+        elapsed = now - self._flash_started
+        if self._flash_from and 0 <= elapsed < REFILL_FLASH_MS:
+            strength = 1.0 - elapsed / REFILL_FLASH_MS
+            self._flash = {position: (bars, strength) for position, bars in self._flash_from.items()}
+        else:
+            self._flash_from, self._flash = None, None
 
     @staticmethod
     def _card_rules(
@@ -555,10 +588,12 @@ class HandView:
                 bars={position: energy[position] for position in definition.contributors},
                 perk_positions=preview.perk_positions if not fallback else frozenset(),
                 band_text="FALLBACK" if fallback else None,
+                flash=self._flash,
             )
         else:
             definition = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-            face = scheme_face(definition, bars={position: energy[position] for position in definition.contributors})
+            face = scheme_face(definition, bars={position: energy[position] for position in definition.contributors},
+                               flash=self._flash)
             if fallback:
                 face = replace(face, band_text="FALLBACK", band_color=MATCH_FOCUS)
         edge = MATCH_FOCUS if highlighted or active_slot else (

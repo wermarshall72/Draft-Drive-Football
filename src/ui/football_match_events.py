@@ -37,6 +37,8 @@ from src.engine.football_simulator import NOTHING_TO_DISCARD, SCHEME_KEYED_COACH
 from src.ui.football_player_perks import POSITION_SHORT, activation_callout, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
+    ENERGY_BONUS_ACTIONS,
+    bonus_offense_bars,
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
@@ -529,13 +531,17 @@ def _base_outcome(
     if isinstance(action, FootballBonusCardAction):
         bonus = BONUS_CARD_CATALOG[action.value]
         if action is FootballBonusCardAction.CHALLENGE:
+            # Challenge is human-only.
             return Outcome(
                 "CHALLENGE · PLAY OVERTURNED",
-                f"{team_a.upper()} · BALL RESTORED TO THE PREVIOUS SPOT",
+                f"{team_a.upper()} · BALL RESTORED TO THE PREVIOUS SPOT · {bars_gained_text(action)}",
                 PlayLineKind.OTHER,
                 OutcomeEmphasis.TURNOVER,
             )
         player = team_name(event.possession, team_a, team_b).upper()
+        # The human's lines add their team's nominal stamina; a rival's never
+        # mention it (a rival's energy is never shown).
+        bars = f"{bars_gained_text(action)} · " if event.possession is not RIVAL_SIDE else ""
         if action in DISCARD_ACTIONS:
             # Only that a defense call was discarded, never which one.
             victim = team_name(opponent(event.possession), team_a, team_b).upper()
@@ -544,14 +550,17 @@ def _base_outcome(
                 FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · ",
             }.get(action, "")
             if NOTHING_TO_DISCARD in (event.description or ""):
-                return Outcome(bonus.name.upper(), f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · 10s",
+                return Outcome(bonus.name.upper(),
+                               f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · {bars}10s",
                                PlayLineKind.OTHER)
-            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · 10s",
+            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · {bars}10s",
                            PlayLineKind.OTHER)
+        if action in ENERGY_BONUS_ACTIONS and bars:
+            return Outcome(bonus.name.upper(), f"{player} · {bars}10s", PlayLineKind.OTHER)
         return Outcome(
             bonus.name.upper(),
             # The team that played it: the human, or a rival that bought it.
-            f"{player} · {bonus_effect(action)} · 10s",
+            f"{player} · {bonus_effect(action)} · {bars}10s",
             PlayLineKind.OTHER,
         )
     kicking = previous.possession if previous is not None else event.possession
@@ -745,7 +754,18 @@ def bonus_effect(action: FootballBonusCardAction) -> str:
         FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: "+1 PLAY · RIVAL -1 CALL TILL HALF",
         FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · RIVAL -1 CALL TILL HALF",
         FootballBonusCardAction.CHALLENGE: "UNDO YOUR LAST PLAY",
+        # No bars: a rival's energy is never shown.
+        FootballBonusCardAction.BREATHER: "CATCHING THEIR BREATH",
+        FootballBonusCardAction.WATER_BREAK: "CATCHING THEIR BREATH",
+        FootballBonusCardAction.SECOND_WIND: "CATCHING THEIR BREATH",
     }[action]
+
+
+def bars_gained_text(action: FootballBonusCardAction) -> str:
+    """The nominal stamina (bars) a bonus card gives the team that played it
+    ('+1 STA', '+3 STA'), even when some were capped. Only for the human's own
+    lines and the card box."""
+    return f"+{bonus_offense_bars(action)} STA"
 
 
 def is_real_play(event: FootballMatchEvent) -> bool:

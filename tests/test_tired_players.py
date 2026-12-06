@@ -151,7 +151,7 @@ def test_halftime_and_overtime_reset_everyone() -> None:
     assert set(match_energy(tied.state).values()) == {FULL_BARS}
 
 
-def test_kicks_bonus_cards_and_two_point_tries_cost_nothing() -> None:
+def test_kicks_and_two_point_tries_cost_nothing_and_bonus_cards_give_a_bar() -> None:
     draw = FootballCardCopy("home:bonus:draw", FootballBonusCardAction.OFFENSIVE_DRAW.value)
     plays = tuple(FootballCardCopy(f"home:play:{i}", P.RB_RUN.value) for i in range(6))
     sim = _sim(D.RB_RUN, team_a_offense_deck=FootballDeckState(
@@ -160,7 +160,11 @@ def test_kicks_bonus_cards_and_two_point_tries_cost_nothing() -> None:
     sim.resolve_offensive_play(P.RB_RUN)
     before = dict(match_energy(sim.state))
     sim.resolve_bonus_card(draw.copy_id)
-    assert dict(match_energy(sim.state)) == before
+    # A bonus card is not a snap: it costs nothing, but nobody plays during the
+    # break, so every player on both teams gets a bar back (capped at four).
+    assert dict(match_energy(sim.state)) == {
+        key: min(FULL_BARS, bars + 1) for key, bars in before.items()
+    }
     conversion = _sim(D.RB_RUN)
     conversion.resolve_offensive_play(P.DEEP_PASS)
     before = dict(match_energy(conversion.state))
@@ -418,7 +422,8 @@ def test_a_five_line_tooltip_keeps_the_secret_line_inside_the_strip() -> None:
 
 def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
     """A human play inside a real drive costs its contributors a bar; accepting a
-    Challenge on it puts everyone's bars back to what they were before it."""
+    Challenge on it puts everyone's bars back to what they were before it, plus
+    the Challenge's own bar for everyone."""
     from src.engine.football_controller import FootballHumanDecision
     from test_bonus_card_half_limit import (
         _NoTurnoverRng,
@@ -453,4 +458,8 @@ def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
     resumed = controller.respond_to_challenge(True)
     assert resumed.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     assert resumed.match.match_events[-1].reverses_event_sequences
-    assert dict(match_energy(resumed.match)) == before
+    # The overturned play costs nothing; the Challenge itself, like every bonus
+    # card, then gives both teams a bar back.
+    assert dict(match_energy(resumed.match)) == {
+        key: min(FULL_BARS, bars + 1) for key, bars in before.items()
+    }

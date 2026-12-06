@@ -143,8 +143,10 @@ def test_every_regular_season_game_faces_its_scheduled_rival() -> None:
             assert state.opponent_team is schedule[state.game_number - 1]
             assert state.opponent_name == state.opponent_team.name
             faced[state.game_number] = state.match.team_b.team_name
+            # Drafted players carry the team's name; a Transfer is named by its type.
             assert all(player.name.startswith(f"{state.opponent_name} ")
-                       for player in state.match.team_b.players.values())
+                       for player in state.match.team_b.players.values()
+                       if player.transfer is None)
     assert faced and all(name == schedule[game - 1].name for game, name in faced.items())
 
 

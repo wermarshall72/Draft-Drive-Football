@@ -38,9 +38,10 @@ from src.engine.football_player_catalog import (
     player_type_offer,
     roll_prospect,
 )
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_habits import blend_guess, habit_shares, recent_families
-from src.engine.football_setups import set_up_families, setup_effect
+from src.engine.football_setups import drive_snap_families, set_up_families, setup_effect
 from src.engine.football_simulator import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
@@ -52,6 +53,7 @@ from src.engine.football_simulator import (
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     BONUS_CARD_CATALOG,
+    BONUS_CARD_TEAM_BARS,
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football import FootballBonusCardAction
@@ -154,6 +156,12 @@ AI_OFFENSIVE_DRAW_ACTIONS = frozenset((
 AI_BONUS_HOLD_UNTIL_SECONDS = 240  # a third of a 12-minute half
 # Offensive Draw's moment: 3rd down, or inside the rival's 40.
 AI_OFFENSIVE_DRAW_FIELD_POSITION = 60.0
+
+
+def energy_card_restores(energy, card_bars: float) -> float:
+    """Bars an energy card giving ``card_bars`` to each offensive player would
+    actually restore (each player capped at four)."""
+    return sum(min(card_bars, FULL_BARS - energy[position]) for position in OFFENSIVE_POSITIONS)
 
 
 def draft_roster(rng: random.Random, team_name: str) -> FootballRoster:
@@ -474,9 +482,16 @@ class FootballAI:
           waits until its own defense hand is short (a lost call to replace).
         * Any held Draw is spent once ``AI_BONUS_HOLD_UNTIL_SECONDS`` or less
           remain in the half, and always in overtime: unused, it is wasted.
+        * An energy card (Breather, Water Break, Second Wind) goes when the bars
+          it would actually restore to its four offensive players (each player's
+          min(card bars, 4 - bars), the +1 every bonus card gives included) are at
+          least its own bars + 1, or, once the late-half spend window opens, when
+          any offensive player is below four bars; never at a drive's first snap.
+          The biggest card that qualifies goes first.
 
-        Discards come first, then offensive, then defensive draws. Challenge
-        stays a human-only card. No random draws, at every difficulty.
+        Discards come first, then energy cards, then offensive, then defensive
+        draws. Challenge stays a human-only card. No random draws, at every
+        difficulty.
         """
         if (
             state.status is not FootballMatchStatus.IN_PROGRESS
@@ -504,16 +519,28 @@ class FootballAI:
             or state.offense_field_position >= AI_OFFENSIVE_DRAW_FIELD_POSITION
         )
         defense_short = len(own_defense.hand) < 2
+        energy = team_energy(state, self.team_side)
+        tired = any(energy[position] < FULL_BARS for position in OFFENSIVE_POSITIONS)
+        first_snap = not drive_snap_families(current_drive_events(state, self.team_side))
 
-        def priority(card) -> int | None:
-            action = BONUS_CARD_CATALOG[card.card_id].action
+        def priority(card) -> tuple[int, int] | None:
+            definition = BONUS_CARD_CATALOG[card.card_id]
+            action = definition.action
             if action is FootballBonusCardAction.CHALLENGE:
                 return None
+            if definition.offense_bars:
+                if first_snap:
+                    return None
+                own = definition.offense_bars
+                restores = energy_card_restores(energy, BONUS_CARD_TEAM_BARS + own)
+                if restores >= own + 1 or (spend_now and tired):
+                    return (1, -own)
+                return None
             if action in AI_DISCARD_ACTIONS and can_discard:
-                return 0
+                return (0, 0)
             if action in AI_OFFENSIVE_DRAW_ACTIONS:
-                return 1 if offense_moment or spend_now else None
-            return 2 if defense_short or spend_now else None
+                return (2, 0) if offense_moment or spend_now else None
+            return (3, 0) if defense_short or spend_now else None
 
         ranked = [
             (rank, index, card)

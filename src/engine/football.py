@@ -325,6 +325,9 @@ class FootballBonusCardAction(str, Enum):
     OFFENSIVE_DRAW_DISCARD = "offensive_draw_discard"
     DEFENSIVE_DRAW_DISCARD = "defensive_draw_discard"
     CHALLENGE = "challenge"
+    BREATHER = "breather"
+    WATER_BREAK = "water_break"
+    SECOND_WIND = "second_wind"
 
 
 class FootballFourthDownAction(str, Enum):
