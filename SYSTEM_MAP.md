@@ -244,9 +244,11 @@ covers extracted interaction state.
 - **Stat icons:** [stat_icons.py](src/ui/stat_icons.py) wraps every UI font (built only in
   [screens.py](src/ui/screens.py) and [coach_fonts.py](src/ui/coach_fonts.py)) so any rendered or
   measured text places the Power, Stamina, or Volatility icon from `assets/stat_icons/` inline
-  before its word; text without those words renders unchanged. Assets come from
+  before its word, except inside a play / defense-call / bonus card name (Power Toss); text
+  without those words renders unchanged. Assets come from
   [process_stat_icons.py](scripts/process_stat_icons.py); see
-  [test_stat_icons.py](tests/test_stat_icons.py).
+  [test_stat_icons.py](tests/test_stat_icons.py) and
+  [test_playtest_quick_fixes.py](tests/test_playtest_quick_fixes.py).
 - **Match and results:** [football_match_screen.py](src/ui/football_match_screen.py)
   composes the 1280x720 match layout (92px scoreboard, 286px field, 64px
   outcome strip, hands in the middle 60% and deck/discard piles in each outer

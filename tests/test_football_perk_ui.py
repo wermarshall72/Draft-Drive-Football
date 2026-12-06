@@ -108,7 +108,7 @@ def test_outcome_strip_cycles_two_perk_callouts_without_overflow(tmp_path: Path)
     texts = _texts(_show(desktop))
     assert any(text.startswith("MOVE THE STICKS · Chain Mover · FIRST DOWN") and text.endswith("1/2")
                for text in texts)
-    assert "+9.5 YARDS" in texts  # stopped just short of the line, so the decimal shows
+    assert "+9 YARDS" in texts  # stopped just short of the line, so it rounds toward zero
     screen = desktop.run_screen.match_screen
     started = screen.clock()
     screen.clock = lambda: started + CALLOUT_CYCLE_MS + 50

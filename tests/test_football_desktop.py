@@ -1397,7 +1397,8 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
         )
     detail_rect = next(rect for value, rect, _ in records if value == text.detail)
     assert detail_rect.width == plain_font(14).size(text.detail)[0]
-    assert match_font(14).size(text.detail) != plain_font(14).size(text.detail)
+    # Card names never get a stat icon, even through a stat-icon font.
+    assert match_font(14).size(text.detail) == plain_font(14).size(text.detail)
 
 
 def test_match_outcome_and_log_label_ball_hawk_defensive_touchdown() -> None:
@@ -2340,7 +2341,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         inside = [text for text, rect, _ in records if face.contains(rect)]
         assert "INSIDE RUN" in " ".join(inside)  # may wrap at the narrowest width
         assert "FALLBACK" in inside
-        assert any(text.replace(".", "").isdigit() and "." in text for text in inside)  # live yards, no "~"
+        assert any(text.lstrip("-").isdigit() for text in inside)  # live whole yards, no "~"
         assert not any(text.startswith("~") for text in inside)
         assert any(text.endswith("s") and text[:-1].isdigit() for text in inside)  # live clock
         assert "EMPTY HAND" not in inside and "NO PLAY CARDS" not in inside

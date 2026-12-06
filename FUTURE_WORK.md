@@ -43,7 +43,7 @@ the retune (so it is tuned once); the tutorial last among game changes, so its
 text describes final rules. Each step is its own prompt, playtested before
 the next.
 
-8. [ ] Quick fixes from the Hard playtest.
+8. [x] Quick fixes from the Hard playtest (built 2026-12-06).
    - Card names containing "Power" (Power Toss, Power Run) show the power
      stat icon (a bicep) because the name font swaps the word "power" for
      the icon (`StatIconFont`); card names must use plain text
@@ -51,6 +51,11 @@ the next.
    - Whole-number yards on the match screen only: the hand card number
      (4.4 -> 4), the tooltip ("~6 yds expected"), and any other yardage shown
      during a match. The shop, Playbook, and inspect panels keep one decimal.
+   - Built: `StatIconFont` leaves stat words inside catalog card names as
+     text (every caller, mixed lines included); `whole_yards` / `format_yards`
+     in `football_match_events.py` round half up (a gain short of the line
+     toward zero); the scoreboard, kick menu, and kick results use the same
+     half-up rounding. See `tests/test_playtest_quick_fixes.py`.
 9. [ ] Energy from bonus cards, and energy cards. No save change (energy is
    rebuilt from events; new card ids only).
    - Every bonus card played (Draws, Discards, Challenge, the new energy

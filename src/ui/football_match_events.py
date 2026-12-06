@@ -8,6 +8,7 @@ Team B's goal line (right end zone).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
@@ -313,16 +314,31 @@ def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
     return team_a if side is FootballTeamSide.TEAM_A else team_b
 
 
-def format_yards(yards: float, *, precise: bool = False) -> str:
-    """'+7 YARDS'; ``precise`` keeps one decimal (a gain just short of the line)."""
-    if abs(yards) < 0.05:
+def whole_yards(yards: float) -> int:
+    """Yards as a whole number for the match screen: half up for gains, half away
+    from zero for losses (6.5 -> 7, -0.5 -> -1), never banker's rounding."""
+    magnitude = math.floor(abs(yards) + 0.5)
+    return magnitude if yards >= 0 else -magnitude
+
+
+def format_yards(yards: float, *, to_go: float | None = None, reached: bool = False) -> str:
+    """'+7 YARDS', '+1 YARD', or 'NO GAIN', always a whole number.
+
+    With ``to_go`` (the distance the snap needed), a gain short of the line rounds
+    toward zero (9.6 on 3rd & 10 is '+9 YARDS') and a gain that reaches it
+    (``yards >= to_go`` or ``reached``, a first down) never shows less than the
+    distance rounded up (0.3 on 4th & inches is '+1 YARD').
+    """
+    value = whole_yards(yards)
+    if to_go is not None and yards > 0:
+        if reached or yards >= to_go:
+            value = max(value, math.ceil(to_go - 1e-9))
+        else:
+            value = math.floor(yards)
+    if value == 0:
         return "NO GAIN"
-    if abs(yards) < 0.5 or (precise and abs(yards - round(yards)) >= 0.05):
-        value = f"{yards:+.1f}"
-    else:
-        value = f"{round(yards):+d}"
-    unit = "YARD" if value in ("+1", "-1") else "YARDS"
-    return f"{value} {unit}"
+    unit = "YARD" if abs(value) == 1 else "YARDS"
+    return f"{value:+d} {unit}"
 
 
 def offense_side(
@@ -547,8 +563,8 @@ def _base_outcome(
         punt = f"PUNT ON {early}" if early else "PUNT"
         if event.blocked:
             return _blocked_outcome(event, punt, kicking_name, team_a, team_b)
-        gross = round(event.gross_yards or 0.0)
-        returned = round(event.return_yards or 0.0)
+        gross = whole_yards(event.gross_yards or 0.0)
+        returned = whole_yards(event.return_yards or 0.0)
         description = (event.description or "").lower()
         if "touchback" in description:
             detail = "TOUCHBACK"
@@ -561,7 +577,7 @@ def _base_outcome(
         if event.blocked:
             kick = f"FIELD GOAL ON {early}" if early else "FIELD GOAL"
             return _blocked_outcome(event, kick, kicking_name, team_a, team_b)
-        distance = round(event.field_goal_distance or 0.0)
+        distance = whole_yards(event.field_goal_distance or 0.0)
         on_down = f" · ON {early}" if early else ""
         if event.points_scored:
             return Outcome(
@@ -583,7 +599,7 @@ def _base_outcome(
                 "KICKOFF RETURN TOUCHDOWN!", f"+6 · {receiving}",
                 PlayLineKind.OTHER, OutcomeEmphasis.SCORE,
             )
-        returned = round(event.return_yards or 0.0)
+        returned = whole_yards(event.return_yards or 0.0)
         if not returned:
             return Outcome("KICKOFF · TOUCHBACK", f"{kicker} KICKS · {receiving} BALL", PlayLineKind.OTHER)
         return Outcome(
@@ -647,12 +663,15 @@ def _offensive_outcome(
         if line is not None and len(line.segments) and line.turnover_at is not None:
             last = line.segments[-1]
             if last.kind is PlayLineKind.OTHER and last.start == line.turnover_at:
-                returned = round(abs(last.end - last.start))
+                returned = whole_yards(abs(last.end - last.start))
         headline = f"{name} · RETURNED {returned}" if returned else name
         return Outcome(headline, detail, kind, OutcomeEmphasis.TURNOVER)
     if event.points_scored and event.scoring_team is side:
         headline = "BREAKAWAY TOUCHDOWN!" if result.breakaway else "TOUCHDOWN!"
-        return Outcome(headline, f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.SCORE)
+        # A touchdown reached the goal line: at least the distance it needed.
+        to_go = previous.yards_to_go if previous is not None else None
+        scored = format_yards(result.yards_gained, to_go=to_go, reached=True)
+        return Outcome(headline, f"{detail} · {scored}", kind, OutcomeEmphasis.SCORE)
     if event.points_scored:
         return Outcome("SAFETY", f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.TURNOVER)
     if result.incomplete:
@@ -665,12 +684,10 @@ def _offensive_outcome(
         and event.down == 1
         and event.period == previous.period
     )
-    # A gain that rounds up to the line but fell short (Hold the Line) keeps its decimal.
-    short_of_line = (
-        previous is not None and not first_down
-        and round(result.yards_gained) >= previous.yards_to_go > result.yards_gained
-    )
-    yards = format_yards(result.yards_gained, precise=short_of_line)
+    # A gain short of the line rounds toward zero (9.6 on 3rd & 10 is +9); one that
+    # reaches it never shows less than the distance.
+    to_go = previous.yards_to_go if previous is not None else None
+    yards = format_yards(result.yards_gained, to_go=to_go, reached=first_down)
     if result.breakaway:
         yards = f"BREAKAWAY! {yards}"
     if result.turnover_on_downs:
@@ -708,7 +725,9 @@ def _conversion_outcome(
         return Outcome("2-PT FAILED · INCOMPLETE", detail, kind)
     if "intercepted" in description or "fumbled" in description:
         return Outcome("2-PT FAILED · TURNOVER", detail, kind, OutcomeEmphasis.TURNOVER)
-    return Outcome("2-PT FAILED", f"{detail} · {format_yards(event.gross_yards or 0.0)}", kind)
+    # A failed try fell short of the goal line: its gain rounds toward zero.
+    gained = event.gross_yards or 0.0
+    return Outcome("2-PT FAILED", f"{detail} · {format_yards(gained, to_go=math.inf)}", kind)
 
 
 DISCARD_ACTIONS = frozenset((

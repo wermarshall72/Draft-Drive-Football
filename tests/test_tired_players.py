@@ -408,7 +408,7 @@ def test_a_five_line_tooltip_keeps_the_secret_line_inside_the_strip() -> None:
 
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
-    lines = ("~2.2 yds expected", "~1.6% fumble", "21s clock",
+    lines = ("~2 yds expected", "~1.6% fumble", "21s clock",
              "RB tired (41%): −18% power", "Rival call: secret")
     for centre in (120, 640, 1180):
         rect = draw_card_tooltip(surface, lines, pygame.Rect(centre - 50, 500, 100, 100),

@@ -36,11 +36,54 @@ def stat_icon(stat: str, height: int) -> pygame.Surface:
     return pygame.transform.scale(source, (width, height))
 
 
+@lru_cache(maxsize=None)
+def _card_name_pattern() -> re.Pattern[str] | None:
+    """Play, defense-call, and bonus card names that contain a stat word ('Power
+    Toss', 'Power Run'): those words are part of a name and stay plain text."""
+    from src.engine.football_decks import (
+        BONUS_CARD_CATALOG,
+        DEFENSIVE_SCHEME_CATALOG,
+        OFFENSIVE_PLAY_CATALOG,
+    )
+
+    names = sorted(
+        {
+            definition.name
+            for catalog in (OFFENSIVE_PLAY_CATALOG, DEFENSIVE_SCHEME_CATALOG, BONUS_CARD_CATALOG)
+            for definition in catalog.values()
+            if STAT_PATTERN.search(definition.name)
+        },
+        key=len,
+        reverse=True,
+    )
+    if not names:
+        return None
+    alternatives = "|".join(r"\s+".join(map(re.escape, name.split())) for name in names)
+    return re.compile(rf"\b(?:{alternatives})\b", re.IGNORECASE)
+
+
+def _stat_matches(text: str) -> list[re.Match[str]]:
+    """Stat words that get an icon: every one outside a card name."""
+    matches = list(STAT_PATTERN.finditer(text))
+    if not matches:
+        return matches
+    pattern = _card_name_pattern()
+    if pattern is None:
+        return matches
+    names = [(found.start(), found.end()) for found in pattern.finditer(text)]
+    return [m for m in matches if not any(start <= m.start() < end for start, end in names)]
+
+
+def has_stat_icon(text: str) -> bool:
+    """Whether rendering ``text`` with a ``StatIconFont`` draws any stat icon."""
+    return isinstance(text, str) and bool(_stat_matches(text))
+
+
 def _segments(text: str) -> list[tuple[str, str | None]]:
     """Split text into (text, stat) pieces; icons precede their stat word."""
     pieces: list[tuple[str, str | None]] = []
     position = 0
-    for match in STAT_PATTERN.finditer(text):
+    for match in _stat_matches(text):
         if match.start() > position:
             pieces.append((text[position:match.start()], None))
         pieces.append((match.group(0), match.group(1).lower()))
@@ -53,7 +96,8 @@ def _segments(text: str) -> list[tuple[str, str | None]]:
 class StatIconFont:
     """Font wrapper whose ``render`` and ``size`` place stat icons beside stat words.
 
-    Text without a stat name is delegated untouched to the wrapped font, so plain
+    Stat words inside a card name ('Power Toss') stay plain text wherever the name
+    appears, alone or inside a longer line. Text without a stat name is delegated untouched to the wrapped font, so plain
     rendering and every other font method behave exactly as before.
     """
 
@@ -68,7 +112,7 @@ class StatIconFont:
 
     def size(self, text: str) -> tuple[int, int]:
         width, height = self._font.size(text)
-        if not STAT_PATTERN.search(text):
+        if not has_stat_icon(text):
             return width, height
         width = 0
         for piece, stat in _segments(text):
@@ -78,7 +122,7 @@ class StatIconFont:
         return width, height
 
     def render(self, text, antialias, color, background=None):
-        if not isinstance(text, str) or not STAT_PATTERN.search(text):
+        if not has_stat_icon(text):
             if background is None:
                 return self._font.render(text, antialias, color)
             return self._font.render(text, antialias, color, background)

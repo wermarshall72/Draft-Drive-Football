@@ -29,6 +29,7 @@ from src.engine.football_simulator import (
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
 from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, scheme_face
 from src.ui.football_match_energy import human_energy, tooltip_energy_line
+from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
 from src.ui.football_match_palette import (
     MATCH_CANVAS, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK, MATCH_MUTED,
@@ -102,7 +103,7 @@ def tooltip_lines(
         else f"~{_percent(estimate.incomplete_probability)} incomplete"
     )
     clock = f"{seconds}s clock" if seconds is not None else "No clock on a 2-pt try"
-    lines = (f"~{estimate.expected_yards:.1f} yds expected", risk, clock)
+    lines = (f"~{whole_yards(estimate.expected_yards)} yds expected", risk, clock)
     if energy_line:
         lines += (energy_line,)
     if perk_line:
@@ -442,7 +443,7 @@ class HandView:
         """Live expected yards and clock for an offensive card, or printed base values."""
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         if not preview_is_live(match):
-            return CardPreview(f"{definition.base_yards:.1f}", f"{definition.clock_seconds}s", False)
+            return CardPreview(f"{whole_yards(definition.base_yards)}", f"{definition.clock_seconds}s", False)
         key = (id(match), match.match_events[-1].sequence if match.match_events else 0, card_id)
         if self._estimate_cache is None or len(self._estimate_cache) > 64:
             self._estimate_cache = {}
@@ -479,7 +480,7 @@ class HandView:
             )
             perk_line = notes[0] + (f" (+{len(notes) - 1})" if len(notes) > 1 else "") if notes else None
             cached = (match, CardPreview(
-                f"{estimate.expected_yards:.1f}", f"{seconds or 0}s", True, notes,
+                f"{whole_yards(estimate.expected_yards)}", f"{seconds or 0}s", True, notes,
                 tooltip=tooltip_lines(
                     match, estimate, seconds,
                     tooltip_energy_line(match, definition.contributors), perk_line,

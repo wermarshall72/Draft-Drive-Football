@@ -18,6 +18,7 @@ from src.engine.football_simulator import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
 )
+from src.ui.football_match_events import whole_yards
 from src.ui.football_match_palette import (
     MATCH_FOCUS, MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE,
     MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, match_font,
@@ -64,7 +65,7 @@ def field_goal_odds(match: FootballMatchState) -> tuple[int, int]:
     with every bonus and the rival's Range Denial included."""
     distance = field_goal_distance_for_position(match.offense_field_position)
     chance = field_goal_success_probability_for_team(match, FootballTeamSide.TEAM_A, distance)
-    return round(distance), round(chance * 100)
+    return whole_yards(distance), round(chance * 100)
 
 
 def field_goal_option(match: FootballMatchState) -> str:

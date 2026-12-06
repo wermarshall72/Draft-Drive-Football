@@ -177,12 +177,12 @@ def fit_name(
     most 75%) on at most ``max_lines`` lines inside ``height``; returns (font,
     lines, line height). Falls back to the smallest size, fitted and truncated."""
     for size in sizes:
-        font = match_font(size)
+        font = plain_font(size)
         line_height = font.get_height() - 3
         lines = _wrap_words(text, font, width)
         if lines is not None and len(lines) <= max_lines and len(lines) * line_height <= height:
             return font, lines, line_height
-    font = match_font(sizes[-1])
+    font = plain_font(sizes[-1])
     _font, lines = fit_wrapped(text, width, (sizes[-1],), max_lines)
     return font, list(lines), font.get_height() - 3
 
@@ -500,7 +500,7 @@ def draw_identity_tile(
     body = pygame.Rect(rect.left, band.bottom, rect.width, rect.bottom - band.bottom)
     text = codes or band_text
     for size in (24, 22, 20, 18, 16, 14, 12):
-        font = match_font(size)
+        font = plain_font(size)
         if font.size(text)[0] <= body.width - 8 and font.get_height() <= body.height:
             break
     blit_text(surface, font, text, MATCH_TEXT if codes else band_color, body, center=body.center)
@@ -526,7 +526,7 @@ def draw_mini_face(
     middle = pygame.Rect(rect.left, band.bottom, rect.width, rect.bottom - 5 - name_height - band.bottom)
     if codes:
         for size in (18, 16, 14, 12):
-            font = match_font(size)
+            font = plain_font(size)
             if font.size(codes)[0] <= rect.width - 8:
                 break
         blit_text(surface, font, codes, MATCH_TEXT, middle, center=middle.center)

@@ -35,6 +35,7 @@ from src.engine.football_simulator import (
 )
 from src.profile import TeamProfile, load_profile, save_profile
 from src.ui.application import DesktopApplication
+from src.ui.football_match_events import whole_yards
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
@@ -206,7 +207,7 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
         seconds = adjusted_offensive_play_clock_seconds(
             definition.clock_seconds, match.team_a_coach_upgrades)
         lines = hand.card_tooltip(match, card_id)
-        assert lines[0] == f"~{estimate.expected_yards:.1f} yds expected"
+        assert lines[0] == f"~{whole_yards(estimate.expected_yards)} yds expected"
         if definition.family is FootballCardFamily.INSIDE_RUN:
             assert lines[1].endswith("fumble")
             value = float(lines[1][1:].split("%")[0])

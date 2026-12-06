@@ -17,7 +17,7 @@ from src.engine.football import (
 from src.engine.football_controller import FootballGameControllerState, FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_simulator import field_goal_distance_for_position
-from src.ui.football_match_events import Outcome, OutcomeEmphasis, PlayLineKind
+from src.ui.football_match_events import Outcome, OutcomeEmphasis, PlayLineKind, whole_yards
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_palette import (
     MATCH_DANGER, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK, MATCH_MUTED,
@@ -74,7 +74,7 @@ def decision_actions(
             ),
             StripAction("PUNT", lambda: callbacks.fourth_down(FootballFourthDownAction.PUNT)),
             StripAction(
-                f"FIELD GOAL · {distance:.0f} YDS",
+                f"FIELD GOAL · {whole_yards(distance)} YDS",
                 lambda: callbacks.fourth_down(FootballFourthDownAction.FIELD_GOAL),
             ),
         ]

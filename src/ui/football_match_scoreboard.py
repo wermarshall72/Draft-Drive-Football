@@ -10,7 +10,7 @@ import pygame
 from src.engine.football import FootballAwaitedAction, FootballMatchState, FootballTeamSide
 from src.engine.football_playoffs import game_label
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
-from src.ui.football_match_events import period_label
+from src.ui.football_match_events import period_label, whole_yards
 from src.ui.football_match_palette import (
     MATCH_DIM, MATCH_INK, MATCH_MUTED,
     MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
@@ -44,8 +44,8 @@ def ball_spot_text(match: FootballMatchState) -> str:
     if abs(position - 50) < 0.5:
         return "BALL ON 50"
     if position < 50:
-        return f"BALL ON OWN {round(position)}"
-    return f"BALL ON OPP {max(1, round(100 - position))}"
+        return f"BALL ON OWN {whole_yards(position)}"
+    return f"BALL ON OPP {max(1, whole_yards(100 - position))}"
 
 
 CONVERSION_TEXT = "EXTRA POINT / 2-PT"
@@ -64,7 +64,7 @@ def down_text(match: FootballMatchState) -> str:
     suffix = {1: "ST", 2: "ND", 3: "RD", 4: "TH"}[match.down]
     goal_to_go = match.offense_field_position + match.yards_to_go >= 99.95
     distance = "GOAL" if goal_to_go else (
-        f"{match.yards_to_go:.0f}" if match.yards_to_go >= 1 else "INCHES"
+        f"{whole_yards(match.yards_to_go)}" if match.yards_to_go >= 1 else "INCHES"
     )
     return f"{match.down}{suffix} & {distance}"
 
