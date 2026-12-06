@@ -36,7 +36,7 @@ from src.engine.football_shop import (
     FootballShopRarity,
     FootballShopSection,
 )
-from src.engine.football_simulator import FootballMatchSimulator
+from src.engine.football_simulator import REGULATION_PERIOD_SECONDS, FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_match_hand import HandView
 from src.ui import football_match_hand as football_match_view_module
@@ -624,7 +624,7 @@ def test_challenge_expires_when_turnover_crosses_period_boundary() -> None:
     assert result is not None and result.turnover
     assert after_play.match_events[-1].action.value == "kickoff"
     assert after_play.period == 2
-    assert after_play.game_clock_seconds == 890  # after the second-half kickoff
+    assert after_play.game_clock_seconds == REGULATION_PERIOD_SECONDS - 10  # after the second-half kickoff
     assert simulator.available_challenge_copy_id is None
     with pytest.raises(ValueError, match="current human offensive decision"):
         simulator.resolve_bonus_card(bonus.copy_id)

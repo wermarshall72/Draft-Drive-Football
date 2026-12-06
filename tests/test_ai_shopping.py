@@ -23,6 +23,7 @@ from src.engine.football import (
     OffensivePlayAction,
 )
 from src.engine.football_ai import (
+    AI_BONUS_HOLD_UNTIL_SECONDS,
     DIFFICULTY_POWER_ADJUSTMENTS,
     POWER_OFFSET_FULL_WEEK,
     WEEK_ONE_POWER_ADJUSTMENTS,
@@ -163,8 +164,8 @@ def test_power_offsets_ease_in_from_week_one_to_the_tuned_values() -> None:
                 DIFFICULTY_POWER_ADJUSTMENTS[difficulty])
     assert WEEK_ONE_POWER_ADJUSTMENTS == {D.EASY: -1.0, D.STANDARD: -0.5, D.HARD: -1.0}
     assert POWER_OFFSET_FULL_WEEK == 3
-    assert difficulty_power_offset(D.HARD, 2) == pytest.approx(-1.75)
-    assert DIFFICULTY_POWER_ADJUSTMENTS == {D.EASY: 0.0, D.STANDARD: -1.5, D.HARD: -2.5}
+    assert difficulty_power_offset(D.HARD, 2) == pytest.approx(-0.375)
+    assert DIFFICULTY_POWER_ADJUSTMENTS == {D.EASY: 3.75, D.STANDARD: 0.5, D.HARD: 0.25}
     # Week 1: no shopping yet, so the offset alone orders the difficulties.
     for seed in range(5):
         team = AI_TEAM_CATALOG[seed].team_id
@@ -237,8 +238,8 @@ def test_team_b_may_own_bonus_cards_but_never_challenge() -> None:
 ])
 def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, defense_extra,
                                                          discards) -> None:
-    # 300 s left in the half: the AI spends even the Draw cards it holds for a moment.
-    sim = _rival_offense_state([card, "rb_run", "pa_pass"], clock=300)
+    # The late-half line: the AI spends even the Draw cards it holds for a moment.
+    sim = _rival_offense_state([card, "rb_run", "pa_pass"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     ai = FootballAI(B, D.STANDARD, 3)
     before = sim.state
     copy_id = ai.choose_bonus_card(before)
@@ -255,7 +256,7 @@ def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, de
 def test_a_rival_bonus_card_is_credited_to_the_rival() -> None:
     from src.ui.football_match_events import outcome
 
-    sim = _rival_offense_state(["offensive_draw", "rb_run"], clock=300)
+    sim = _rival_offense_state(["offensive_draw", "rb_run"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     sim.resolve_bonus_card(FootballAI(B, D.STANDARD, 1).choose_bonus_card(sim.state))
     events = sim.state.match_events
     result = outcome(events[-1], events[-2], "Owls", "Herons")
@@ -439,7 +440,7 @@ def test_a_mid_match_save_keeps_its_rival() -> None:
 
 
 def test_the_ai_plays_at_most_one_bonus_card_per_snap() -> None:
-    sim = _rival_offense_state(["opponent_discard", "offensive_draw", "rb_run"], clock=300)
+    sim = _rival_offense_state(["opponent_discard", "offensive_draw", "rb_run"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     ai = FootballAI(B, D.STANDARD, 3)
     sim.resolve_bonus_card(ai.choose_bonus_card(sim.state))
     # The Draw card is still in hand and playable, but not before this snap.

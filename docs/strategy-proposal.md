@@ -946,10 +946,9 @@ updates AGENTS.md, SYSTEM_MAP.md and FUTURE_WORK.md as it lands.
    drives vs Standard (6.98, 52.9%); a played card had a TIRED contributor on
    0.4-0.7% of the proxy's snaps and 0.3-2.5% of the rivals'. *Playtest:* do
    you rest your best player?
-5. **Card traits.** The 60 trait lines (§6), per-card blind weighting
-   (`defense_call_weights`), hidden AI call traits in `scheme_keyed_defense`,
-   trait lines on card faces and inspect panels. *Playtest:* does a named card
-   ever beat the basic one in your hand?
+5. **Card traits. Dropped 2026-12-05** (decision 34): no card-specific
+   traits; every card keeps the repeat penalty, and the blind estimate keeps
+   one representative call per family.
 6. **Match length and retune.** Shorter halves if decision 11 is approved; port
    the prototype's stand-ins and stop rate into
    `scripts/measure_football_balance.py --season`; re-measure, retune the
@@ -1075,3 +1074,26 @@ questioned:
 33. **Defenders rest only on their side's defensive snaps** and offensive
     players only on offensive snaps; nobody rests while the other unit plays,
     except through each new drive's +20.
+
+Decisions 34-38 (2026-12-05, after step 4 and the four-bar energy):
+
+34. **Step 5 (card traits) is dropped:** no rule specific to each card. Every
+    card keeps the repeat penalty, basic cards included (replaces decision 24's
+    promise); basic defense calls already tire their defenders at ¼ bar.
+35. **Halves are 12 minutes** (720 s; replaces decision 11's 10 minutes).
+36. **The other clock rules scale with the half:** the AI spends held Draw
+    cards with 240 s or less left (was 300), and overtime periods are 240 s
+    (was 300). The end-of-half field goal (20 s) and "late game" (120 s) are
+    unchanged.
+37. **Difficulty target as decision 13** (the biggest-number stand-in winning
+    about 75% / 60% / 45% against Easy / Standard / Hard), tuned only with the
+    existing number dials (no new AI behavior).
+38. **The stand-ins live in `measure_football_balance.py --season --proxy`**
+    (`greedy` for the biggest number, `mixer`, `standard`). Your own stops are
+    secret (decision 16), so the greedy stand-in no longer avoids a family it
+    saw stopped; the prototype is deleted.
+39. **Retuned rival power offsets** (held from week 3; week-1 values
+    unchanged at −1.0 / −0.5 / −1.0): Easy 0 → **+3.75**, Standard −1.5 →
+    **+0.5**, Hard −2.5 → **+0.25**. Only the held values move, so Easy's
+    week-1 rival stays weaker than Standard's. Easy plays and shops loosely,
+    so it now carries the most raw power; Hard wins with its smarter calls.

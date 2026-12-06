@@ -634,7 +634,9 @@ measures seeded interactive matchups and games (points, yards per snap,
 turnovers, 20+/40+ gains, breakaways) (`--perks on|off` compares
 player perks; with perks on it reports each perk's fire rate against its tier;
 `--season --rivals shopping|legacy --runs N --workers W` plays whole seasons
-with a Standard-shopping human proxy and reports win rates by week bucket, the
+with a Standard-shopping human proxy (`--proxy standard|greedy|mixer` picks
+how it calls plays; `greedy` is the difficulty yardstick) and reports win
+rates by week bucket, how often the proxy ran into the rival's call, the
 playtest log's match stats by week bucket (scoring-drive rate, points per drive,
 three-and-outs, yards per snap, gain buckets), rival Transfers and coach
 upgrades by week, and the week-13 build time).

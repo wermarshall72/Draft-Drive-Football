@@ -128,9 +128,9 @@ def test_generated_roster_is_complete_valid_and_keeps_non_player_slots_separate(
     assert set(roster.players) == set(FootballPosition)
     assert len(roster.players) == 8
     adjustment = {
-        FootballAIDifficulty.EASY: 0.0,
-        FootballAIDifficulty.STANDARD: -1.5,
-        FootballAIDifficulty.HARD: -2.5,
+        FootballAIDifficulty.EASY: EASY_POWER_ADJUSTMENT,
+        FootballAIDifficulty.STANDARD: STANDARD_POWER_ADJUSTMENT,
+        FootballAIDifficulty.HARD: HARD_POWER_ADJUSTMENT,
     }[difficulty]
     for position, player in roster.players.items():
         assert player.position is position
@@ -158,10 +158,10 @@ def test_roster_generation_is_reproducible_and_seeded_differently() -> None:
 
 
 def test_difficulty_applies_only_the_documented_small_power_adjustment() -> None:
-    # docs/ai-shopping-proposal.md §6.4: shopping rivals start a little weaker.
-    assert EASY_POWER_ADJUSTMENT == 0.0
-    assert STANDARD_POWER_ADJUSTMENT == -1.5
-    assert HARD_POWER_ADJUSTMENT == -2.5
+    # Retuned in strategy step 6 (docs/strategy-proposal.md decision 39).
+    assert EASY_POWER_ADJUSTMENT == 3.75
+    assert STANDARD_POWER_ADJUSTMENT == 0.5
+    assert HARD_POWER_ADJUSTMENT == 0.25
     rosters = {
         difficulty: _ai(difficulty, seed=7).generate_opponent_roster()
         for difficulty in FootballAIDifficulty

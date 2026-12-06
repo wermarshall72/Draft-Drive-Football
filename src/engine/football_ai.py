@@ -85,14 +85,17 @@ FATIGUE_NUDGE_PER_BAR = 3.0
 
 
 # Additive power offsets applied to every rival player after its shopping
-# (docs/ai-shopping-proposal.md §6.4, §8 #2): Easy shops loosely and needs no
-# handicap; Standard and Hard shop well enough to end a little weaker. A rival
-# has shopped little early on, so each offset eases in: it starts at the
-# week-1 value and moves linearly to the tuned value by
-# ``POWER_OFFSET_FULL_WEEK`` (``difficulty_power_offset``).
-EASY_POWER_ADJUSTMENT = 0.0
-STANDARD_POWER_ADJUSTMENT = -1.5
-HARD_POWER_ADJUSTMENT = -2.5
+# (docs/ai-shopping-proposal.md §6.4, §8 #2), retuned in strategy step 6 so the
+# greedy stand-in (``measure_football_balance.py --season --proxy greedy``)
+# wins about 75% / 60% / 45% against Easy / Standard / Hard: Easy plays and
+# shops loosely, so it gets the most power; Hard plays best and gets the
+# least. A rival has shopped little early on, so each offset eases in: it
+# starts at the week-1 value and moves linearly to the tuned value by
+# ``POWER_OFFSET_FULL_WEEK`` (``difficulty_power_offset``). Win rates are
+# gentle here: one point of power moves a win rate about 3-7 points.
+EASY_POWER_ADJUSTMENT = 3.75
+STANDARD_POWER_ADJUSTMENT = 0.5
+HARD_POWER_ADJUSTMENT = 0.25
 EASY_WEEK_ONE_POWER_ADJUSTMENT = -1.0
 STANDARD_WEEK_ONE_POWER_ADJUSTMENT = -0.5
 HARD_WEEK_ONE_POWER_ADJUSTMENT = -1.0
@@ -148,7 +151,7 @@ AI_OFFENSIVE_DRAW_ACTIONS = frozenset((
 # A Draw card (each copy once per half) is held for a moment that matters and
 # spent anyway once this little of the period remains: unused, it is wasted at
 # halftime. Overtime is one half with no refresh, so it never holds there.
-AI_BONUS_HOLD_UNTIL_SECONDS = 300
+AI_BONUS_HOLD_UNTIL_SECONDS = 240  # a third of a 12-minute half
 # Offensive Draw's moment: 3rd down, or inside the rival's 40.
 AI_OFFENSIVE_DRAW_FIELD_POSITION = 60.0
 

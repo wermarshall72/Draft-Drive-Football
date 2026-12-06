@@ -38,6 +38,18 @@ from src.persistence.run_save import (
 )
 from tests.football_run_driver import new_controller, step
 
+
+@pytest.fixture(autouse=True)
+def _weaker_rivals(monkeypatch):
+    """These save tests search seeded runs of a random test player for phases deep
+    in a season (a Bye Week, the playoffs). Strategy step 6 made rivals stronger,
+    so this file keeps the old held power offsets: what is saved doesn't depend
+    on them."""
+    from src.engine import football_ai
+
+    monkeypatch.setitem(football_ai.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.EASY, 0.0)
+    monkeypatch.setitem(football_ai.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.STANDARD, -1.5)
+
 FIXED_TIME = datetime(2026, 11, 23, 18, 4, 5, tzinfo=timezone.utc)
 
 
@@ -103,7 +115,9 @@ PHASES = {
 
 def test_round_trip_at_every_phase_and_decision() -> None:
     reached: dict[str, int] = {}
-    for seed in range(200):
+    # A Bye Week is rare for the random player (the first seed is 206 since the
+    # 12-minute halves); the search stops as soon as every phase is reached.
+    for seed in range(400):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while True:

@@ -25,7 +25,7 @@ from src.engine.football import (
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import AI_BONUS_HOLD_UNTIL_SECONDS, FootballAI, FootballAIDifficulty
 from src.engine.football_controller import FootballGameController, FootballHumanDecision
 from src.engine.football_controller import FootballGameControllerState  # noqa: F401
 from src.engine.football_decks import starting_defensive_deck
@@ -370,8 +370,8 @@ def test_the_ai_times_each_type() -> None:
         defense, hand=defense.hand[:1], discard_pile=defense.discard_pile + defense.hand[1:]))
     assert ai.choose_bonus_card(short).endswith("defensive_draw")
     # Late in the half (or in overtime) a held Draw is spent, not wasted.
-    assert ai.choose_bonus_card(replace(held.state, game_clock_seconds=300)) is not None
-    assert ai.choose_bonus_card(replace(held.state, period=3, game_clock_seconds=290)) is not None
+    assert ai.choose_bonus_card(replace(held.state, game_clock_seconds=AI_BONUS_HOLD_UNTIL_SECONDS)) is not None
+    assert ai.choose_bonus_card(replace(held.state, period=3, game_clock_seconds=230)) is not None
 
 
 def test_save_and_load_mid_half_keeps_the_uses() -> None:

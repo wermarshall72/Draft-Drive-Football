@@ -1210,6 +1210,8 @@ class FootballMatchState:
             or self.period < 1
         ):
             raise ValueError("Period must be a positive integer.")
+        # The old 15-minute halves and 5-minute overtime periods: a match saved
+        # before step 6 keeps its clock (new periods start at 720 / 240 seconds).
         maximum_clock = 900 if self.period <= 2 else 300
         if self.game_clock_seconds > maximum_clock:
             raise ValueError(

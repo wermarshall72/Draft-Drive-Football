@@ -30,6 +30,7 @@ from src.engine.football_simulator import (
     MIN_PLAY_YARDAGE_SPREAD,
     FootballMatchSimulator,
     KICKOFF_CLOCK_SECONDS,
+    OVERTIME_PERIOD_SECONDS,
     REGULATION_PERIOD_SECONDS,
     calculate_play_estimate,
     field_goal_distance_for_position,
@@ -1130,7 +1131,7 @@ def test_go_for_it_play_respects_halftime_and_overtime_boundaries():
     overtime.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     next_period = overtime.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert next_period.period == 4
-    assert next_period.game_clock_seconds == 300
+    assert next_period.game_clock_seconds == OVERTIME_PERIOD_SECONDS
     assert next_period.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
     assert next_period.current_drive_defensive_scheme is None
 
@@ -1441,7 +1442,7 @@ def test_blocked_kicking_team_recovery_preserves_period_transitions_and_decks(
         assert result.game_clock_seconds == REGULATION_PERIOD_SECONDS - KICKOFF_CLOCK_SECONDS
         assert result.possession is FootballTeamSide.TEAM_B
     elif expected_period == 3:
-        assert result.game_clock_seconds == 300
+        assert result.game_clock_seconds == OVERTIME_PERIOD_SECONDS
         assert result.down == 1
         assert result.yards_to_go == 10.0
         assert result.offense_field_position == 25.0
@@ -1768,7 +1769,7 @@ def test_conversion_attempt_is_untimed_at_regulation_boundary() -> None:
 
     assert result.match_events[-1].clock_seconds_used == 0
     assert result.period == 3
-    assert result.game_clock_seconds == 300
+    assert result.game_clock_seconds == OVERTIME_PERIOD_SECONDS
     assert result.status is FootballMatchStatus.IN_PROGRESS
     assert result.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
 
@@ -1940,7 +1941,7 @@ def test_regulation_completes_at_expiry_and_tied_regulation_starts_overtime():
     tied.rng = SequenceRNG(choice_value=FootballTeamSide.TEAM_B)
     overtime = tied.resolve_fourth_down(FootballFourthDownAction.PUNT)
     assert overtime.period == 3
-    assert overtime.game_clock_seconds == 300
+    assert overtime.game_clock_seconds == OVERTIME_PERIOD_SECONDS
     assert overtime.possession is FootballTeamSide.TEAM_B
     assert overtime.offense_field_position == 25.0
     assert overtime.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
@@ -2005,7 +2006,7 @@ def test_tied_overtime_expiry_starts_another_overtime_iteratively():
     sim.rng = rng
     next_period = sim.resolve_fourth_down(FootballFourthDownAction.PUNT)
     assert next_period.period == 4
-    assert next_period.game_clock_seconds == 300
+    assert next_period.game_clock_seconds == OVERTIME_PERIOD_SECONDS
     assert next_period.possession is FootballTeamSide.TEAM_A
     assert rng.choice_calls == 1
 

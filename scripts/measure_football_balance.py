@@ -18,6 +18,13 @@ proxy and match seeds for both. It also prints the playtest log's match stats
 (scoring-drive rate, points per drive, three-and-outs, yards per snap, gain
 buckets; ``src/engine/football_match_stats.py``) by week bucket, so a real
 playtest log (``scripts/summarize_playtest_log.py``) can be set beside them.
+``--proxy`` picks how the proxy calls its plays (strategy step 6; it always
+drafts, shops, defends, kicks, and plays bonus cards like the Standard AI):
+``standard`` (the Standard AI), ``greedy`` (always the biggest YDS LIVE
+number; your own stops are secret, so it remembers none), or ``mixer`` (YDS
+LIVE plus first-down odds, minus the yards it would lose if the rival keyed on
+the family it has been calling most this game). The report adds how often the
+proxy's snaps ran into the rival's call.
 """
 
 from __future__ import annotations
@@ -64,6 +71,9 @@ from src.engine.football_playoffs import (
 )
 from src.engine.football_shop import FootballShop
 from src.engine.football_fatigue import energy_before_events, is_tired
+from src.engine.football import FootballCardFamily
+from src.engine.football_habits import habit_shares, recent_families
+from src.engine.football_simulator import _scheme_matches_play, calculate_blind_play_estimate
 from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -400,8 +410,40 @@ def legacy_opponent_decks(
     return tuple(offense_cards), tuple(defense_cards)
 
 
-def _play_out(state: FootballMatchState, ais) -> FootballMatchState:
-    """Both teams AI-controlled, bonus cards included (never Challenge)."""
+# Yards a stopped call costs on average, by family (open minus stopped, single
+# snaps; measured with the strategy prototype's --snaps): the mixer proxy's
+# price for being keyed on.
+STOP_SWING = {
+    FootballCardFamily.TOSS_RUN: 6.0, FootballCardFamily.OPTION: 8.0,
+    FootballCardFamily.INSIDE_RUN: 4.5, FootballCardFamily.SCREEN_PASS: 6.0,
+    FootballCardFamily.PA_PASS: 5.5, FootballCardFamily.DEEP_PASS: 6.5,
+}
+MIXER_FIRST_DOWN_WEIGHT = 4.0  # yards a sure first down is worth to the mixer
+PROXIES = ("standard", "greedy", "mixer")
+
+
+def _proxy_play(proxy: str, state: FootballMatchState, plays) -> OffensivePlayAction:
+    """The greedy or mixer proxy's call from its hand (blind estimates only)."""
+    def blind(play):
+        return calculate_blind_play_estimate(state, play, offense_side=FootballTeamSide.TEAM_A)
+
+    if proxy == "greedy":
+        return max(plays, key=lambda play: blind(play).expected_yards)
+    shares = habit_shares(recent_families(state.match_events, FootballTeamSide.TEAM_A))
+
+    def score(play):
+        estimate = blind(play)
+        family = OFFENSIVE_PLAY_CATALOG[play.value].family
+        return (estimate.expected_yards
+                + MIXER_FIRST_DOWN_WEIGHT * estimate.first_down_probability(state.yards_to_go)
+                - shares[family] * STOP_SWING[family])
+
+    return max(plays, key=score)
+
+
+def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> FootballMatchState:
+    """Both teams AI-controlled, bonus cards included (never Challenge). With a
+    ``proxy`` other than ``standard``, Team A's offensive calls use it."""
     simulator = FootballMatchSimulator(state)
     actions = 0
     while simulator.state.status is FootballMatchStatus.IN_PROGRESS:
@@ -424,7 +466,13 @@ def _play_out(state: FootballMatchState, ais) -> FootballMatchState:
             simulator.resolve_bonus_card(bonus)
             actions += 1
             continue
-        action = ais[actor].choose_action(current)
+        if (actor == 0 and proxy != "standard"
+                and current.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
+                and not ais[0].wants_early_field_goal(current)):
+            plays = ais[0]._hand_plays(current) or (OffensivePlayAction.RB_RUN,)
+            action = _proxy_play(proxy, current, plays)
+        else:
+            action = ais[actor].choose_action(current)
         if current.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
             simulator.select_defensive_scheme(action)
         elif current.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY:
@@ -536,7 +584,7 @@ def _season_rival(seed: int, week: int, difficulty: FootballAIDifficulty, rivals
 
 
 def _season_run(args):
-    seed, difficulty, rivals = args
+    seed, difficulty, rivals, proxy_kind = args
     proxy = _proxy_weeks(seed)
     rows = []
     for week in range(1, FINAL_GAME_NUMBER + 1):
@@ -550,7 +598,7 @@ def _season_run(args):
         state = _play_out(_new_match(
             team_a, team_b, match_seed, a_decks=a_decks, b_decks=b_decks,
             a_upgrades=a_upgrades, b_upgrades=b_upgrades,
-        ), ais)
+        ), ais, proxy_kind)
         result = state.final_result
         snaps = {side: [event.play_result.yards_gained for event in state.match_events
                         if event.play_result is not None
@@ -558,6 +606,7 @@ def _season_run(args):
                         and event.possession is side] for side in FootballTeamSide}
         drive_stats = match_team_stats(state.match_events)
         rows.append(dict(
+            stopped=_stopped_snaps(state),
             tired=_tired_snaps(state),
             drive_stats=(drive_stats[FootballTeamSide.TEAM_A], drive_stats[FootballTeamSide.TEAM_B]),
             week=week, win=result.winner is FootballTeamSide.TEAM_A,
@@ -568,6 +617,19 @@ def _season_run(args):
             coach=len(b_upgrades),
         ))
     return difficulty, rows
+
+
+def _stopped_snaps(state: FootballMatchState) -> tuple[int, int]:
+    """The proxy's (snaps the rival's call stopped, snaps), two-point tries excluded."""
+    stopped = snaps = 0
+    for event in state.match_events:
+        result = event.play_result
+        if (event.possession is not FootballTeamSide.TEAM_A or result is None
+                or not isinstance(event.action, OffensivePlayAction) or result.conversion_attempt):
+            continue
+        snaps += 1
+        stopped += _scheme_matches_play(result.defensive_scheme, result.offensive_play)
+    return stopped, snaps
 
 
 def _tired_snaps(state: FootballMatchState) -> dict:
@@ -590,12 +652,12 @@ def _tired_snaps(state: FootballMatchState) -> dict:
     return counts
 
 
-def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
+def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str = "standard") -> None:
     from multiprocessing import Pool
 
-    print(f"\nSEASON SAMPLES: Standard-shopping proxy vs {rivals} rivals, "
+    print(f"\nSEASON SAMPLES: Standard-shopping {proxy} proxy vs {rivals} rivals, "
           f"{runs} runs x 13 weeks per difficulty")
-    jobs = [(seed + run, difficulty, rivals) for difficulty in FootballAIDifficulty
+    jobs = [(seed + run, difficulty, rivals, proxy) for difficulty in FootballAIDifficulty
             for run in range(runs)]
     if workers > 1:
         with Pool(workers) as pool:
@@ -619,6 +681,12 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int) -> None:
             + f" | {sum(r['points'][0] for r in rows) / n:.1f}; {sum(r['points'][1] for r in rows) / n:.1f}"
             + f" | {sum(r['yards'][0] for r in rows) / n:.2f}; {sum(r['yards'][1] for r in rows) / n:.2f}"
             + f" | {sum(r['snaps'] for r in rows) / n:.1f}")
+    print("\nproxy snaps that ran into the rival's call")
+    for difficulty in FootballAIDifficulty:
+        rows = by_difficulty[difficulty]
+        stopped = sum(r["stopped"][0] for r in rows)
+        snaps = sum(r["stopped"][1] for r in rows)
+        print(f"{difficulty.value} | {stopped / max(1, snaps):.1%}")
     print("\nplayed cards with a TIRED contributor (energy at the snap): proxy; rival")
     for difficulty in FootballAIDifficulty:
         rows = by_difficulty[difficulty]
@@ -802,6 +870,8 @@ def main() -> None:
     parser.add_argument("--season", action="store_true",
                         help="Play whole seasons with the Standard-shopping human proxy.")
     parser.add_argument("--rivals", choices=("shopping", "legacy"), default="shopping")
+    parser.add_argument("--proxy", choices=PROXIES, default="standard",
+                        help="How the season proxy calls its plays (see above).")
     parser.add_argument("--runs", type=int, default=100, help="Season runs per difficulty.")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument(
@@ -822,7 +892,7 @@ def main() -> None:
     if args.perks == "off":
         disable_player_perks()
     if args.season:
-        measure_season(args.runs, args.seed, args.rivals, args.workers)
+        measure_season(args.runs, args.seed, args.rivals, args.workers, args.proxy)
         return
     if not args.skip_plays:
         measure_plays(args.samples, args.seed)

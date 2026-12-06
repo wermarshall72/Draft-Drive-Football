@@ -82,8 +82,8 @@ from src.engine.football_decks import (
     starting_offensive_deck,
 )
 
-REGULATION_PERIOD_SECONDS = 900
-OVERTIME_PERIOD_SECONDS = 300
+REGULATION_PERIOD_SECONDS = 720  # 12-minute halves (strategy step 6)
+OVERTIME_PERIOD_SECONDS = 240  # the same share of a half as the old 300 of 900
 FIRST_DOWN_YARDS = 10.0
 GOAL_LINE_YARDS = 100.0
 FIELD_GOAL_DISTANCE_BUFFER = 10.0

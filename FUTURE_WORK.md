@@ -80,12 +80,49 @@ Work through these in order; update the list as steps finish or change.
        and 52.9% scoring drives vs Standard (step 4: 6.88, 51.5%); a TIRED
        player is on 19-25% of played cards (step 4: under 3%). The rivals
        handle hard fatigue worse than the proxy; retune in step 6.
-     - Still to do: steps 5-6 (traits, 10-minute halves and retune). Dropped: the "STOPPED N TIMES" result line, the habit hints
+     - Step 5 (card traits) dropped 2026-12-05: every card keeps the repeat
+       penalty.
+     - Step 6 (built 2026-12-05, not playtested): 12-minute halves (about
+       64 snaps a match for both teams, was about 80), overtime and the AI's
+       late-Draw line scaled to 240 s, the greedy / mixer stand-ins in
+       `measure_football_balance.py --season --proxy`, and rival power
+       offsets retuned (held from week 3: Easy +3.75, Standard +0.5, Hard
+       +0.25; was 0 / -1.5 / -2.5). Measured, 40 seasons each, wins vs Easy /
+       Standard / Hard: greedy 74.6 / 59.8 / 45.4% (before the retune, with
+       12-minute halves: 85.2 / 65.4 / 61.7%), mixer 76.0 / 56.7 / 47.3%,
+       Standard-AI stand-in 77.1 / 57.9 / 46.3%. The mixer no longer beats the
+       greedy stand-in: secret stops plus the rival's habit read leave little
+       to gain from a simple mixing rule. Easy weeks 1-3 are about as hard as
+       Standard's (61% vs 57%), because Easy's offset ramps steeply by week 3.
+       Playtest before retuning further (human players beat the sims).
+     - [ ] Open issues after steps 4-6 (2026-12-05), for the playtest:
+       - Easy's early weeks: Easy weeks 1-3 play about as hard as Standard's;
+         if the playtest agrees, slow Easy's ramp (a later full week or a
+         lower week-2/3 value) rather than lowering its held +3.75.
+       - Mixing barely pays: the mixer stand-in does no better than greedy.
+         If players feel the same, look at the habit read or setup sizes
+         before the power offsets.
+       - The rivals ignore tiredness (no fatigue logic on Easy or any
+         defense) and so tire more than the stand-in; the offsets now cover
+         it. Revisit only if a rival visibly wilts.
+       - Run length: 12-minute halves still leave a run above the 15-30 minute
+         goal (shops alone take about 15 minutes); measure with the playtest
+         log and decide on fewer weeks, faster replays, or faster shops.
+       - Test player: the random test driver rarely survives deep into a
+         season against the retuned rivals, so `test_run_save.py` pins the old
+         Easy / Standard offsets. A smarter test driver would remove that pin.
+       - `summarize_playtest_log.py`'s "12-minute halves" projection only fits
+         logs recorded before step 6; drop or rework it once old logs go.
+       - Card faces: the hand tooltip keeps "~" on its yards line while the
+         card number has none; long names on 72 px cards are squeezed to 75%
+         width. Check both read well in the playtest.
+     - Dropped: the "STOPPED N TIMES" result line, the habit hints
        (last-6 ticks, keying warning, KEYED tag, reset lines, YDS LIVE
        keying, scouting LAST 6).
      - [ ] Teach habits and stops in a first-run tutorial (the user wants a
        training piece, not on-screen hints).
-     Throwaway prototype: `scripts/prototype_strategy.py`.
+     Stand-ins: `measure_football_balance.py --season --proxy greedy|mixer|standard`
+     (the throwaway prototype is deleted).
    - Bonus cards once per half (2026-11-29; rival discard shopping retuned
      2026-12-04). Each bonus-card copy can be played once per half (overtime
      is one half); a played copy stays in the discard pile, out of every

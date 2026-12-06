@@ -27,6 +27,8 @@ MATCH_TIME = (
     ("result_screen", "Result screens"),
 )
 # Match time that shorter halves would shrink (everything but the result screen).
+# The game has used 12-minute halves since strategy step 6; this projection only
+# applies to logs recorded with the old 15-minute halves.
 ON_FIELD = ("offense_call", "defense_call", "other_decision", "replay", "result_box")
 REGULATION_HALF_SECONDS = 900
 SHORT_HALF_SECONDS = 720
@@ -288,7 +290,7 @@ def too_long_section(run: RunSummary) -> list[str]:
         lines.append(f"  Replays {speed:g}x faster: saves {_minutes(saved)} min "
                      f"-> {_minutes(total - saved)} min total")
     saved = on_field * share
-    lines.append(f"  12-minute halves (was 15): about {share:.0%} fewer snaps, saves "
+    lines.append(f"  12-minute halves (logs from 15-minute builds only): about {share:.0%} fewer snaps, saves "
                  f"{_minutes(saved)} min -> {_minutes(total - saved)} min total")
     both = replay * 0.5 * (1 - share) + on_field * share
     lines.append(f"  Both 2x replays and 12-minute halves: saves {_minutes(both)} min "
