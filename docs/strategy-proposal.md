@@ -949,7 +949,8 @@ updates AGENTS.md, SYSTEM_MAP.md and FUTURE_WORK.md as it lands.
 5. **Card traits. Dropped 2026-12-05** (decision 34): no card-specific
    traits; every card keeps the repeat penalty, and the blind estimate keeps
    one representative call per family.
-6. **Match length and retune.** Shorter halves if decision 11 is approved; port
+6. **Match length and retune. Built 2026-12-06** (12-minute halves and
+   retuned rival power offsets, decisions 35-39). Shorter halves if decision 11 is approved; port
    the prototype's stand-ins and stop rate into
    `scripts/measure_football_balance.py --season`; re-measure, retune the
    difficulty dials of Project plan step 7, then delete

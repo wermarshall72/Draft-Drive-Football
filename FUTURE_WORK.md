@@ -119,8 +119,19 @@ Work through these in order; update the list as steps finish or change.
      - Dropped: the "STOPPED N TIMES" result line, the habit hints
        (last-6 ticks, keying warning, KEYED tag, reset lines, YDS LIVE
        keying, scouting LAST 6).
-     - [ ] Teach habits and stops in a first-run tutorial (the user wants a
-       training piece, not on-screen hints).
+     - Next (decided 2026-12-06): the strategy build steps are done (5
+       dropped). Playtest first: a full Standard run and a full Hard run with
+       the playtest log on (docs/playtest-checklist.md); then decide the
+       tutorial content, run length, and any retune from that report.
+     - [ ] Teach habits, secret stops, setups and repeats, and tired players in
+       a first-run tutorial (the user wants a training piece, not on-screen
+       hints). Form (decided 2026-12-06): one-time coach tips in the first
+       match, each shown at its moment (first repeat call, first tired player,
+       first rival drive...), dismissed once and remembered in the profile;
+       How to Play gets the same text. Build after the playtest.
+     - Run length (decided 2026-12-06): revisit the 15-30 minute goal rather
+       than cutting weeks, replays, or shops; set the new target after the
+       playtest log shows the real length with 12-minute halves.
      Stand-ins: `measure_football_balance.py --season --proxy greedy|mixer|standard`
      (the throwaway prototype is deleted).
    - Bonus cards once per half (2026-11-29; rival discard shopping retuned
