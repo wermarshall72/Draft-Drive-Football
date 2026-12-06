@@ -13,6 +13,7 @@ import pytest
 
 from src.engine.football_ai import FootballAIDifficulty
 from src.engine.football_decks import BONUS_CARD_CATALOG
+from src.engine.football_shop import FootballShopSection
 from src.engine.football_controller import (
     FootballGameController,
     FootballHumanDecision,
@@ -113,14 +114,56 @@ PHASES = {
 }
 
 
+def _give_challenge(controller: FootballGameController) -> None:
+    """Buy one Challenge in the first shop through the real purchase path.
+
+    Challenge is Very Rare, offered only from the shop before week 7 (plan step
+    10), so the random player rarely owns one in time to reach its prompts.
+    """
+    if not (_shop(controller) and controller.state.game_number == 1
+            and not controller.state.shop.finished):
+        return
+    shop = controller._shop
+    if any(card.card_id == "challenge" for card in shop.offensive_deck):
+        return
+    section = FootballShopSection.PLAYS_SCHEMES
+    card = next(c for c in shop._catalogs[section]
+                if c.bonus_card is not None and c.bonus_card.card_id == "challenge")
+    shop._offers[section][0] = card
+    shop._play_slots_purchased.discard(0)
+    shop._remaining_ap += card.cost
+    controller.buy_shop_card(section, card.card_id)
+
+
+def _give_bye_week(controller: FootballGameController) -> None:
+    """Buy Bye Week in the week-7 shop (its first: it is Very Rare) through the
+    real unlock and purchase paths, so the "after a Bye Week" phase is reached."""
+    state = controller.state
+    if not (_shop(controller) and state.game_number == 7 and not state.shop.finished
+            and not state.skipped_games and state.shop.pending_removal is None):
+        return
+    shop = controller._shop
+    section = FootballShopSection.COACH_UPGRADES
+    card = next((c for c in shop._catalogs[section] if c.card_id == "bye_week"), None)
+    if card is None or any(owned.card_id == "bye_week" for owned in state.shop.owned_coach_upgrades):
+        return
+    shop._remaining_ap += 20
+    if not state.shop.section(section).slots[0].unlocked:
+        controller.unlock_shop_slot(section, 1)
+    shop._offers[section][0] = card
+    controller.buy_shop_card(section, card.card_id)
+
+
 def test_round_trip_at_every_phase_and_decision() -> None:
     reached: dict[str, int] = {}
-    # A Bye Week is rare for the random player (the first seed is 206 since the
-    # 12-minute halves); the search stops as soon as every phase is reached.
+    # Challenge and Bye Week are Very Rare (week 7 on), so the run is given one
+    # of each (above); the search stops as soon as every phase is reached.
     for seed in range(400):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while True:
+            _give_challenge(controller)
+            _give_bye_week(controller)
             for name, predicate in PHASES.items():
                 if name not in reached and predicate(controller):
                     restored = _round_trip(controller)
@@ -140,6 +183,7 @@ def test_round_trip_preserves_challenge_snapshot_and_rng_state() -> None:
         controller = new_controller(seed)
         rng = random.Random(seed)
         while step(controller, rng):
+            _give_challenge(controller)
             if controller.state.human_decision is FootballHumanDecision.CHALLENGE:
                 restored = _round_trip(controller)
                 assert restored._simulator._challenge_snapshot == (

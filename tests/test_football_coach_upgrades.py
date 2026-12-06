@@ -186,7 +186,7 @@ def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
     shop = FootballShop(
         _roster("Shop"),
         21,
-        game_number=4,
+        game_number=5,  # the +AP upgrades are Rare: from the shop before week 5
         catalogs={
             FootballShopSection.COACH_UPGRADES: (
                 _coach_card("booster_club_drive"),
@@ -203,7 +203,7 @@ def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
     assert shop.state.future_shop_ap_bonus == 1
 
     shop.finish()
-    next_visit = shop.open_next_visit(5)
+    next_visit = shop.open_next_visit(6)
     assert next_visit.remaining_ap == ACTION_POINT_BUDGET + 1
     shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
     second = next(
@@ -218,7 +218,7 @@ def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
     assert shop.state.future_shop_ap_bonus == 2
 
     shop.finish()
-    assert shop.open_next_visit(6).remaining_ap == ACTION_POINT_BUDGET + 2
+    assert shop.open_next_visit(7).remaining_ap == ACTION_POINT_BUDGET + 2
 
 
 @pytest.mark.parametrize(("game_number", "offered"), ((10, True), (12, True), (13, False)))
@@ -261,7 +261,7 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
     shop = FootballShop(
         _roster("Shop", stamina=0.75),
         23,
-        game_number=3,
+        game_number=6,  # Bye Week is Very Rare: from the shop before week 7
         catalogs={FootballShopSection.COACH_UPGRADES: (bye_week,)},
     )
     player_upgrade = shop.offer[0]
@@ -279,7 +279,7 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
     player_history_before = shop.purchased_upgrades
 
     shop.finish()
-    shop.open_next_visit(4)
+    shop.open_next_visit(7)
     shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
     remaining_before_bye = shop.remaining_ap
     shop.buy_card(FootballShopSection.COACH_UPGRADES, bye_week.card_id)
@@ -289,7 +289,7 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
     with pytest.raises(ValueError, match="finished"):
         shop.move_to_next_day()
 
-    next_visit = shop.open_next_visit(5)
+    next_visit = shop.open_next_visit(8)
     assert next_visit.remaining_ap == ACTION_POINT_BUDGET
     assert next_visit.roster == roster_before
     assert next_visit.offensive_deck == offense_deck_before
@@ -303,7 +303,7 @@ def test_bye_week_insufficient_ap_error_does_not_change_shop_or_rng() -> None:
     shop = FootballShop(
         _roster("Shop"),
         24,
-        game_number=4,
+        game_number=7,
         catalogs={FootballShopSection.COACH_UPGRADES: (_coach_card("bye_week"),)},
     )
     shop.buy_upgrade(shop.offer[0])
@@ -1210,12 +1210,12 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
     controller = _controller_with_bye()
     _draft_to_shop(controller)
     _finish_game_as_win(controller)
-    for _game in (2, 3):
+    for _game in range(2, 7):  # Bye Week (Very Rare) is offered from week 7
         controller.enter_next_shop()
         _finish_game_as_win(controller)
 
     controller.enter_next_shop()
-    assert controller.state.game_number == 4
+    assert controller.state.game_number == 7
     controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
     match_rng_before = controller._match_seed_rng.getstate()
     ai_rng_before = controller._ai._rng.getstate()
@@ -1225,18 +1225,18 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
     )
 
     assert skipped.phase is FootballRunPhase.PRE_MATCH_SHOP
-    assert skipped.game_number == 5
-    assert skipped.games_played == 3
-    assert skipped.skipped_games == (4,)
-    assert (skipped.wins, skipped.losses) == (3, 0)
+    assert skipped.game_number == 8
+    assert skipped.games_played == 6
+    assert skipped.skipped_games == (7,)
+    assert (skipped.wins, skipped.losses) == (6, 0)
     assert skipped.shop is not None and skipped.shop.remaining_ap == ACTION_POINT_BUDGET
     assert skipped.match is prior_match
-    assert "skipped week 4" in (skipped.transition_message or "")
+    assert "skipped week 7" in (skipped.transition_message or "")
     assert controller._match_seed_rng.getstate() == match_rng_before
     assert controller._ai._rng.getstate() == ai_rng_before
     assert skipped.shop.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
 
-    for game_number in range(5, 11):
+    for game_number in range(8, 11):
         assert controller.state.game_number == game_number
         _finish_game_as_win(controller)
         if game_number < 10:
@@ -1246,7 +1246,7 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
     assert final.playoffs is not None
     assert final.games_played == 9
     assert (final.wins, final.losses) == (9, 0)
-    assert final.skipped_games == (4,)
+    assert final.skipped_games == (7,)
     assert len(final.match.match_events) > 0
 
 

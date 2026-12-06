@@ -176,7 +176,13 @@ covers extracted interaction state.
   [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py),
   which also supplies the full detail sections. Play, scheme, bonus, and Remove
   One Card faces come from [football_card_faces.py](src/ui/football_card_faces.py)
-  (shared with the Playbook). [football_inspect.py](src/ui/football_inspect.py)
+  (shared with the Playbook). The rarity-unlock popup (shop before week 3, 5,
+  or 7; title and border in the rarity color, one OK) is drawn by
+  [football_shop_unlock.py](src/ui/football_shop_unlock.py); the shop view
+  opens it from `rarity_unlocking_at`, blocks the shop while it is open
+  (`popup_open`), and remembers the closed week for the visit (a new view on
+  Continue or restart shows it again); tests in
+  [test_rarity_unlocks.py](tests/test_rarity_unlocks.py). [football_inspect.py](src/ui/football_inspect.py)
   owns hover/focus inspect panels (`InspectState`) and their content for
   every card type: a panel appears after a short delay, hides when the pointer
   or focus moves away or on Esc, sits beside its card, and never takes clicks. [football_ui_kit.py](src/ui/football_ui_kit.py) holds the shared
@@ -209,7 +215,9 @@ covers extracted interaction state.
   [football_shop.py](src/engine/football_shop.py), which owns offers, AP,
   player upgrades, the run-unique coach-upgrade catalog and effects, decks,
   repeatable bonus-card purchases, independent 58/24/12/6 playbook rarity
-  rolls, and removal validation. A bought play, scheme, or bonus card stays in
+  rolls, the rarity unlocks by week (`RARITY_UNLOCK_WEEKS`, `unlocked_rarities`,
+  Remove One Card's own `REMOVE_ONE_CARD_CHANCE` pre-roll in `_draw_card`), and
+  removal validation. A bought play, scheme, or bonus card stays in
   its slot (and in any slot offering the same card) as purchased until Next Day
   or the next visit, like player upgrades; other shop sections keep their
   existing rarity weights. Remove One Card
@@ -516,8 +524,8 @@ covers extracted interaction state.
   `FootballTransferPick`) and `FootballPlayer.transfer` / `FootballTransferTier`
   in [football.py](src/engine/football.py). The shop
   ([football_shop.py](src/engine/football_shop.py)) holds `TRANSFER_CATALOG` (48
-  Rare + 8 Very Rare cards, `FootballTransfer` on the card), the week-4 gate
-  (`TRANSFER_FIRST_GAME`), the one-entry-per-position draw (`_choose_entry`), each
+  Rare + 8 Very Rare cards, `FootballTransfer` on the card; their tiers follow
+  the rarity unlocks, Rare from week 5 and Very Rare from week 7), the one-entry-per-position draw (`_choose_entry`), each
   visible offer's rolled stats (`_roll_transfer_stats`, saved as
   `transfer_offer_stats`), the purchase (`_sign_transfer`), and
   `FootballShopState.transfer_loss` / `transfer_player`; the controller's

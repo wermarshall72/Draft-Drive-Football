@@ -18,10 +18,12 @@ from src.engine.football_controller import FootballGameControllerState
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
 from src.engine.football_shop import (
     FootballShopCard,
+    FootballShopRarity,
     FootballShopSection,
     FootballShopSlotState,
     FootballShopState,
     FootballUpgradeDuration,
+    rarity_unlocking_at,
 )
 from src.engine.football_playoffs import game_label
 from src.ui.coach_art import draw_coach_portrait
@@ -47,6 +49,7 @@ from src.ui.football_inspect import (
     scheme_inspect,
     transfer_inspect,
 )
+from src.ui.football_shop_unlock import draw_unlock_popup
 from src.ui.football_transfer_view import (
     SIGNED_TEXT,
     draw_transfer_confirm,
@@ -177,12 +180,34 @@ class FootballShopView:
         self.confirm_card_id: str | None = None
         self._confirm_rect: pygame.Rect | None = None
         self._focus_request: int | None = None
+        # The rarity-unlock popup (shop before week 3, 5, or 7): the rarity it
+        # shows, its panel, and the week whose popup was closed. Kept here, not
+        # in the save, so the Depth Chart / Playbook round trip does not show it
+        # again, while a resumed run (a new view) does.
+        self._unlock_rarity: FootballShopRarity | None = None
+        self._unlock_rect: pygame.Rect | None = None
+        self._unlock_closed_week: int | None = None
 
     # -- input ---------------------------------------------------------------------
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Esc or a click outside closes the Transfer popup; otherwise Esc hides a
         visible inspect panel. True when the event was used."""
+        if self._unlock_rarity is not None:
+            # Enter, Esc, or a click outside closes the unlock popup; OK is the
+            # only button while it is open.
+            key = event.type == pygame.KEYDOWN and event.key in (
+                pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER,
+            )
+            outside = (
+                event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1
+                and self._unlock_rect is not None
+                and not self._unlock_rect.collidepoint(event.pos)
+            )
+            if key or outside:
+                self.close_unlock()
+                return True
+            return False
         if self.confirm_card_id is not None:
             escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
             outside = (
@@ -203,6 +228,33 @@ class FootballShopView:
     @property
     def confirm_open(self) -> bool:
         return self.confirm_card_id is not None
+
+    @property
+    def unlock_open(self) -> bool:
+        return self._unlock_rarity is not None
+
+    @property
+    def popup_open(self) -> bool:
+        """A popup (unlock or Transfer confirm) covers the shop and takes all input."""
+        return self.unlock_open or self.confirm_open
+
+    def _sync_unlock(self, shop: FootballShopState) -> None:
+        """Open the unlock popup on the first draw of an unlock week's visit."""
+        if self._unlock_rarity is not None or self._unlock_closed_week == shop.game_number:
+            return
+        rarity = rarity_unlocking_at(shop.game_number)
+        if rarity is None:
+            return
+        self._unlock_rarity = rarity
+        self.inspect.reset()
+        self._focus_request = 0  # OK
+
+    def close_unlock(self) -> None:
+        if self._shop is not None:
+            self._unlock_closed_week = self._shop.game_number
+        self._unlock_rarity = None
+        self._unlock_rect = None
+        self._focus_request = 0
 
     def open_confirm(self, card_id: str) -> None:
         self.confirm_card_id = card_id
@@ -282,6 +334,17 @@ class FootballShopView:
 
         buttons.extend(self._footer(surface, content, shop))
 
+        self._sync_unlock(shop)
+        if self._unlock_rarity is not None:
+            # The cards stay visible under the popup but take no input.
+            for button in buttons:
+                button.focused = False
+                button.draw(surface, self._small_font, self.theme)
+            self.inspect.reset()
+            popup, self._unlock_rect = draw_unlock_popup(
+                surface, self._unlock_rarity, self.close_unlock,
+            )
+            return list(popup)
         confirm = self._confirm_slot(shop)
         if confirm is not None:
             # The cards stay visible under the popup but take no input.

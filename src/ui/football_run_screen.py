@@ -496,17 +496,17 @@ class FootballRunScreen(Screen):
         shop_landing = (
             state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None
         )
-        transfer_confirm = (
+        shop_popup = (
             shop_landing and self._shop_view_instance is not None
-            and self._shop_view_instance.confirm_open
+            and self._shop_view_instance.popup_open
         )
-        if not (depth_review and self.shop_review.team_popup) and not transfer_confirm:
+        if not (depth_review and self.shop_review.team_popup) and not shop_popup:
             self.buttons.append(
                 Button(PAUSE_LABEL, self._open_pause, pause_rect, variant=RUN_PAUSE_VARIANT)
             )
         self._set_buttons(self.buttons)
         self._draw_buttons(surface)
-        self._draw_shop_tip(surface, state, shop_landing and not transfer_confirm)
+        self._draw_shop_tip(surface, state, shop_landing and not shop_popup)
         if shop_landing and not self.pause.is_open:
             self._shop_view().draw_overlay(surface)
         if playbook_review and not self.pause.is_open:

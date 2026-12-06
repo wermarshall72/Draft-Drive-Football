@@ -91,7 +91,7 @@ the next.
      bonus plays a game.) Energy cards are strong buys for everyone, which
      narrows the gap to Standard and Easy; the retune (step 12) should look
      at energy-card values or limits before the offsets.
-10. [ ] Rarity unlocks by week, for every shop item and for AI rivals'
+10. [x] Rarity unlocks by week, for every shop item and for AI rivals'
     simulated shops. Shops before weeks 1-2: Common only; Uncommon from the
     shop before week 3, Rare from week 5, Very Rare from week 7; playoff
     shops have everything. Inside the unlocked rarities the weights keep
@@ -100,10 +100,40 @@ the next.
     UNLOCKED"). Knock-on rules: coach upgrades still open at the shop before
     week 4 but only the 7 Uncommon ones until week 5; Rare Transfers move
     from week 4 to week 5; Very Rare Transfers, Bye Week, and the Very Rare
-    energy card from week 7. Rivals' strength by week changes (fewer strong
-    buys early), so the retune waits for this. The popup is derived from the
-    week (decided 2026-12-06; nothing saved, no format bump): it shows on
-    entering the unlock shop, and again if the run is resumed in that shop.
+    energy card from week 7. The popup is derived from the week (decided
+    2026-12-06; nothing saved, no format bump): it shows on entering the
+    unlock shop, and again if the run is resumed in that shop.
+    - Built (2026-12-06): `RARITY_UNLOCK_WEEKS`, `unlocked_rarities`, and
+      `rarity_unlocking_at` in `football_shop.py`; `_draw_card` filters by
+      the unlocked rarities in first offers, Next Day rerolls, and slot
+      unlocks. Plays & Schemes rolls `PLAY_SCHEME_RARITY_WEIGHTS` over the
+      unlocked rarities only, so the early shops always show a Common card.
+      Remove One Card ignores the lock: while it can be offered it gets its
+      own 4% pre-roll per slot (`REMOVE_ONE_CARD_CHANCE`, its old share as
+      one of three Rare cards) and those 4 points come out of the Rare
+      weight, so with everything unlocked every card keeps its old odds.
+      `TRANSFER_FIRST_GAME` is gone (the Rare / Very Rare unlocks gate
+      Transfers). Saved offers stay as saved, `rival_builder` stays 1 (as in
+      step 9), and a match in progress keeps its rival. The popup is
+      `src/ui/football_shop_unlock.py` (title and 3 px border in the rarity
+      color, one OK; Enter, Esc, or a click outside closes it); the shop view
+      remembers the closed week for the visit, so the Depth Chart / Playbook
+      round trip does not show it again, and Continue or a restart does.
+    - Measured (`measure_football_balance.py --season --proxy greedy`, 40
+      seasons per difficulty, offsets unchanged; the proxy shops through the
+      same locked shop): wins vs Easy / Standard / Hard 71.7 / 51.2 / 48.5%
+      (step 9: 66.2 / 51.5 / 44.6%). By week bucket 1-3 / 4-6 / 7-10 /
+      playoffs: Easy 66.7 / 65.8 / 79.4 / 72.5% (step 9, re-run: 58.3 / 56.7
+      / 68.8 / 80.0%), Standard 46.7 / 47.5 / 58.1 / 50.0% (48.3 / 50.0 /
+      53.1 / 54.2%), Hard 50.8 / 51.7 / 51.2 / 39.2% (44.2 / 45.8 / 45.0 /
+      43.3%). A bucket of 40 seasons has about ±4-5 points of noise. Bonus
+      cards played per game, proxy; rival: 5.1-5.2; 4.3-6.6 (step 9:
+      6.7-6.9; 6.2-9.2), since energy cards and Draws arrive later. Played
+      cards with a TIRED player: 14-15% proxy, 12-17% rival (was 11%; 8-12%).
+      Rival Transfers now start at week 6 (5-12% of rivals) instead of week 5.
+      Easy and Hard rivals lost more early strength than the proxy did
+      (Easy +5.5 and Hard +3.9 points overall, Standard unchanged); the
+      retune (step 12) starts from these numbers.
 11. [ ] Shop layout and player popup: a short proposal with mockups first
     (like the card redesign), then build. Shorter Player Upgrades / Coach
     Upgrades / Plays & Schemes boxes; the Depth Chart button moves to the top,

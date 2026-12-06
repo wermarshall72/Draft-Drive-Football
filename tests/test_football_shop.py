@@ -49,6 +49,9 @@ from src.engine.football_simulator import (
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
 
+# Every rarity is offered from the shop before week 7 (plan step 10).
+ALL_RARITIES_WEEK = 7
+
 
 def _roster(
     team_name: str = "Shop Team",
@@ -138,7 +141,10 @@ def test_complete_player_upgrade_catalog_has_exact_metadata_and_effects() -> Non
 def test_player_catalog_offer_rarity_distribution() -> None:
     counts = {rarity: 0 for rarity in FootballShopRarity}
     for seed in range(1000):
-        shop = FootballShop(_roster(), seed)
+        shop = FootballShop(
+            _roster(), seed, game_number=ALL_RARITIES_WEEK,
+            catalogs={FootballShopSection.PLAYER_UPGRADES: PLAYER_UPGRADE_CATALOG},  # no Transfers
+        )
         counts[shop.offer[0].rarity] += 1
         assert len({upgrade.upgrade_id for upgrade in shop.offer}) == 3
     for rarity, weight in RARITY_WEIGHTS.items():
@@ -154,7 +160,8 @@ def test_repeat_after_reroll_stacks_and_clamps(duration, stat) -> None:
                 and card.upgrade.rarity is FootballShopRarity.VERY_RARE
                 and card.upgrade.duration is duration)
     original = _roster(stamina=0.75)
-    shop = FootballShop(original, 11, catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)})
+    shop = FootballShop(original, 11, catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)},
+                        game_number=ALL_RARITIES_WEEK)
     for purchase in range(3):
         slots = shop.state.section(FootballShopSection.PLAYER_UPGRADES).slots
         assert [slot.card for slot in slots[:3]] == [card, None, None]
@@ -745,6 +752,7 @@ def test_buying_a_play_or_scheme_adds_one_owned_copy(
         _roster(),
         41,
         catalogs={FootballShopSection.PLAYS_SCHEMES: (card,)},
+        game_number=ALL_RARITIES_WEEK,
     )
 
     before_ap = shop.remaining_ap
@@ -851,15 +859,15 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
         effect=lambda roster: roster,
         is_removal=True,
     )
-    other_rare = _future_catalog_card(
-        "other-rare", FootballShopSection.PLAYS_SCHEMES, FootballShopRarity.RARE
+    other_card = _future_catalog_card(
+        "other-common", FootballShopSection.PLAYS_SCHEMES, FootballShopRarity.COMMON
     )
     shop = FootballShop(
         _roster(),
-        rng=_FixedShopRng(0.9),
-        # _FixedShopRng makes choice() pick the last eligible card, so the
-        # removal service wins every roll whenever it is eligible.
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (other_rare, removal)},
+        rng=_FixedShopRng(0.01),
+        # A 0.01 roll wins Remove One Card's own 4% pre-roll whenever it is
+        # eligible; otherwise the rarity roll lands on Common.
+        catalogs={FootballShopSection.PLAYS_SCHEMES: (other_card, removal)},
     )
     section = FootballShopSection.PLAYS_SCHEMES
     shop._offers[section] = [removal, None, None, None]
@@ -871,7 +879,7 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
         state = shop.move_to_next_day()
         offered = [slot.card for slot in state.section(section).slots if slot.unlocked]
         assert removal not in offered
-        assert other_rare in offered
+        assert other_card in offered
         assert all(not slot.purchased for slot in state.section(section).slots)
     with pytest.raises(ValueError, match="not in the current offer"):
         shop.buy_card(section, removal.card_id)
@@ -887,7 +895,8 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
 
 
 def test_bonus_purchase_stays_in_its_slot_until_next_day() -> None:
-    shop = FootballShop(_roster(), rng=_FixedShopRng(0.99))
+    shop = FootballShop(_roster(), rng=_FixedShopRng(0.99),
+                        game_number=ALL_RARITIES_WEEK)
     section = FootballShopSection.PLAYS_SCHEMES
     catalog = shop._catalogs[section]
     bonus = next(card for card in catalog if card.card_id == "bonus:offensive_draw")
@@ -917,7 +926,7 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
     )
     shop = FootballShop(
         _roster(),
-        rng=_FixedShopRng(0.9),
+        rng=_FixedShopRng(0.01),  # wins Remove One Card's 4% pre-roll
         catalogs={FootballShopSection.PLAYS_SCHEMES: (removal,)},
     )
     for visit in range(4):
@@ -993,6 +1002,7 @@ def test_targeted_power_upgrades_have_distinct_position_identities() -> None:
         _roster(),
         13,
         catalogs={FootballShopSection.PLAYER_UPGRADES: cards},
+        game_number=ALL_RARITIES_WEEK,
     )
 
     offered = shop.state.offer
@@ -1019,6 +1029,7 @@ def test_play_slot_unlock_costs_and_catalog_cards_fill_each_new_slot() -> None:
         _roster(),
         rng=_FixedShopRng(0.6),
         catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
+        game_number=ALL_RARITIES_WEEK,
     )
 
     first = shop.unlock_slot(FootballShopSection.PLAYS_SCHEMES, 5)
@@ -1099,6 +1110,7 @@ def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected(
             _roster(),
             seed,
             catalogs={FootballShopSection.PLAYS_SCHEMES: all_rarities},
+            game_number=ALL_RARITIES_WEEK,
         )
         first_card = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots[0].card
         assert first_card is not None
@@ -1128,6 +1140,7 @@ def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected(
         catalogs={
             FootballShopSection.PLAYS_SCHEMES: (only_rare, ineligible_common)
         },
+        game_number=ALL_RARITIES_WEEK,
     )
     slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
     assert slots[0].card is only_rare
@@ -1148,6 +1161,7 @@ def test_each_play_scheme_offer_slot_rolls_its_own_rarity() -> None:
         _roster(),
         seed=27,
         catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
+        game_number=ALL_RARITIES_WEEK,
     )
     shop._rng = _SequenceShopRng((0.25, 0.7, 0.88, 0.97))
     offer = []
@@ -1189,6 +1203,7 @@ def test_play_scheme_offer_repeats_eligible_cards_after_rarity_pool_exhaustion()
             ),
             FootballShopSection.COACH_UPGRADES: (),
         },
+        game_number=ALL_RARITIES_WEEK,
     )
     shop._rng = _SequenceShopRng((0.25, 0.25, 0.88, 0.88))
     shop._reset_offers()
@@ -1287,6 +1302,7 @@ def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> Non
         _roster(),
         22,
         catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)},
+        game_number=ALL_RARITIES_WEEK,
     )
     initial_power = shop.roster.players[FootballPosition.QB].power
     purchased = shop.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
@@ -1301,7 +1317,7 @@ def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> Non
     assert next_day.purchased_cards == (card,)
 
     shop.finish()
-    later_visit = shop.open_next_visit(2)
+    later_visit = shop.open_next_visit(ALL_RARITIES_WEEK + 1)
     assert later_visit.remaining_ap == 12 and later_visit.day == 1
     assert later_visit.purchased_cards == ()
     assert later_visit.section(FootballShopSection.PLAYER_UPGRADES).slots[0].card is card
@@ -1341,8 +1357,10 @@ def test_reroll_refreshes_all_active_sections_deterministically() -> None:
         for index in range(6)
     )
     catalogs = {FootballShopSection.PLAYS_SCHEMES: play_cards}
-    first = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs)
-    replay = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs)
+    first = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs,
+                         game_number=ALL_RARITIES_WEEK)
+    replay = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs,
+                          game_number=ALL_RARITIES_WEEK)
     first_rng = first._rng.getstate()
 
     first_state = first.move_to_next_day()

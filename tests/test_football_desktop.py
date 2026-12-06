@@ -156,6 +156,14 @@ def _activate(
 ) -> None:
     desktop.router.draw(_surface())
     screen = desktop.router.current
+    if (
+        screen is desktop.run_screen and label != "OK"
+        and screen._shop_view_instance is not None and screen._shop_view_instance.unlock_open
+    ):
+        # The rarity-unlock popup (shops before weeks 3, 5, 7) blocks the shop;
+        # tests that pass through those shops close it (it has its own tests).
+        desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
+        desktop.router.draw(_surface())
     if screen is desktop.run_screen and label not in {"SKIP", "SKIP TO END OF DRIVE"}:
         if screen.match_screen.playback.blocking() and not screen.match_screen.popup.open:
             screen.match_screen.playback.finish()

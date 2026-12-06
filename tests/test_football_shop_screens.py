@@ -289,15 +289,23 @@ def test_shop_at_zero_ap_stays_open_until_explicit_finish(tmp_path: Path) -> Non
     assert controller.state.phase is FootballRunPhase.MATCH
 
 
-def _reach_game_four(desktop, monkeypatch, cards):
+def _dismiss_unlock_popup(desktop) -> None:
+    """Close the rarity-unlock popup that opens the shops before weeks 3, 5, and 7."""
+    _draw(desktop)
+    if desktop.run_screen._shop_view().unlock_open:
+        _key(desktop, pygame.K_RETURN)
+
+
+def _reach_week(desktop, monkeypatch, cards, week):
     controller = desktop.football_controller
     controller._shop_catalogs = {FootballShopSection.COACH_UPGRADES: cards}
     _draft_to_shop(desktop)
     _force_result(monkeypatch, FootballTeamSide.TEAM_A)
-    for _ in range(3):
+    for _ in range(week - 1):
         _activate(desktop, "FINISH SHOP / START MATCH")
         _play_first_match_card(desktop)
         _activate(desktop, "OPEN NEXT WEEK SHOP")
+        _dismiss_unlock_popup(desktop)
     return controller
 
 
@@ -307,7 +315,8 @@ def test_coach_unlock_and_bye_week_through_shop_router(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    controller = _reach_game_four(desktop, monkeypatch, (COACHES["bye_week"],))
+    # Bye Week is Very Rare: offered from the shop before week 7.
+    controller = _reach_week(desktop, monkeypatch, (COACHES["bye_week"],), 7)
     _draw(desktop)
     unlock = next(b for b in desktop.run_screen.buttons
                   if isinstance(b, ShopCardButton) and b.section is FootballShopSection.COACH_UPGRADES
@@ -329,11 +338,11 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     for _ in range(2):
         _click(desktop, bye.hit_rect.center)
     state = controller.state
-    assert state.game_number == 5 and state.skipped_games == (4,)
-    assert state.wins == 3 and state.losses == 0 and state.shop.remaining_ap == 12
+    assert state.game_number == 8 and state.skipped_games == (7,)
+    assert state.wins == 6 and state.losses == 0 and state.shop.remaining_ap == 12
     records = _texts(desktop)
     joined = " ".join(text for text, _r, _c in records)
-    assert "Bye Week skipped week 4" in joined
+    assert "Bye Week skipped week 7" in joined
     _assert_text_fits(records)
 
 
@@ -1131,10 +1140,10 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
 def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A week-4 Bye Week: week 5 is the 4th match, so every label says WEEK 5, not game 4."""
+    """A week-7 Bye Week: week 8 is the 7th match, so every label says WEEK 8, not game 7."""
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    controller = _reach_game_four(desktop, monkeypatch, (COACHES["bye_week"],))
+    controller = _reach_week(desktop, monkeypatch, (COACHES["bye_week"],), 7)
     _draw(desktop)
     unlock = next(b for b in desktop.run_screen.buttons
                   if isinstance(b, ShopCardButton) and b.section is FootballShopSection.COACH_UPGRADES
@@ -1146,27 +1155,27 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     for _ in range(2):
         _click(desktop, bye.hit_rect.center)
     state = controller.state
-    assert (state.game_number, state.games_played, state.skipped_games) == (5, 3, (4,))
+    assert (state.game_number, state.games_played, state.skipped_games) == (8, 6, (7,))
 
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
-    assert any("WEEK 5" in text and "DAY 1" in text for text in texts)  # shop header
-    assert "WEEK 05" in texts  # next-opponent card
-    assert not any("GAME 5" in text or "GAME 4" in text for text in texts)
+    assert any("WEEK 8" in text and "DAY 1" in text for text in texts)  # shop header
+    assert "WEEK 08" in texts  # next-opponent card
+    assert not any("GAME 8" in text or "GAME 7" in text for text in texts)
     _assert_text_fits(records)
 
     _activate(desktop, "FINISH SHOP / START MATCH")
     with text_audit() as records:
         _draw(desktop)
-    assert "WEEK 05  ·  RECORD 3-0" in [text for text, _r, _c in records]  # scoreboard
+    assert "WEEK 08  ·  RECORD 6-0" in [text for text, _r, _c in records]  # scoreboard
 
     _play_first_match_card(desktop)
     state = controller.state
     assert state.phase is FootballRunPhase.READY_FOR_NEXT_GAME
-    assert (state.game_number, state.games_played) == (5, 4)
+    assert (state.game_number, state.games_played) == (8, 7)
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
-    assert "WEEK 05" in texts and "WEEK 04" not in texts
-    assert "NEXT UP · SHOP BEFORE WEEK 6" in texts
+    assert "WEEK 08" in texts and "WEEK 07" not in texts
+    assert "NEXT UP · SHOP BEFORE WEEK 9" in texts
     assert all(f"WK{number}" in texts for number in range(1, 11)) and "BYE" in texts
     _assert_text_fits(records)

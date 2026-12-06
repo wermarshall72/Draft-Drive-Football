@@ -63,8 +63,6 @@ MAX_COACH_UPGRADE_SLOTS = 2
 MAX_FUTURE_SHOP_AP_BONUS = 2
 CARD_REMOVAL_COST = 2
 MIN_PLAYBOOK_DECK_SIZE = 4
-# Transfers are offered from the shop before this week (the coach-upgrade gate).
-TRANSFER_FIRST_GAME = 4
 TRANSFER_COSTS = MappingProxyType({
     FootballTransferTier.RARE: 4,
     FootballTransferTier.VERY_RARE: 6,
@@ -99,6 +97,46 @@ PLAY_SCHEME_RARITY_WEIGHTS = MappingProxyType(
         FootballShopRarity.VERY_RARE: 6,
     }
 )
+
+
+# Each rarity is offered from the shop before this week on (plan step 10),
+# counted by week (``game_number``), so a Bye Week does not shift it; playoff
+# shops come after week 7 and offer everything.
+RARITY_UNLOCK_WEEKS = MappingProxyType(
+    {
+        FootballShopRarity.COMMON: 1,
+        FootballShopRarity.UNCOMMON: 3,
+        FootballShopRarity.RARE: 5,
+        FootballShopRarity.VERY_RARE: 7,
+    }
+)
+
+# Remove One Card ignores the rarity lock: it keeps the per-slot chance it had
+# as one of three Rare Plays & Schemes cards (12% x 1/3) as its own pre-roll in
+# every shop, and those 4 points come out of the Rare weight while it can show.
+REMOVE_ONE_CARD_CHANCE = 0.04
+
+
+def rarity_unlocked(rarity: FootballShopRarity, game_number: int) -> bool:
+    """Whether the shop before week ``game_number`` offers this rarity."""
+    return game_number >= RARITY_UNLOCK_WEEKS[rarity]
+
+
+def unlocked_rarities(game_number: int) -> tuple[FootballShopRarity, ...]:
+    return tuple(
+        rarity for rarity in FootballShopRarity if rarity_unlocked(rarity, game_number)
+    )
+
+
+def rarity_unlocking_at(game_number: int) -> FootballShopRarity | None:
+    """The rarity the shop before week ``game_number`` unlocks, if any (the
+    shop's one-time unlock popup); never a playoff shop."""
+    if game_number > REGULAR_SEASON_GAMES:
+        return None
+    for rarity, week in RARITY_UNLOCK_WEEKS.items():
+        if week == game_number and week > 1:
+            return rarity
+    return None
 
 
 class FootballUpgradeStat(str, Enum):
@@ -1195,14 +1233,23 @@ class FootballShop:
         if not eligible:
             return None
 
+        removal = next((card for card in eligible if card.is_removal), None)
+        if removal is not None and self._rng.random() < REMOVE_ONE_CARD_CHANCE:
+            return removal
+        unlocked = unlocked_rarities(self._game_number)
         by_rarity = {
-            rarity: [card for card in eligible if card.rarity is rarity]
-            for rarity in FootballShopRarity
+            rarity: [
+                card for card in eligible
+                if card.rarity is rarity and not card.is_removal
+            ]
+            for rarity in unlocked
         }
         if section is not FootballShopSection.PLAYS_SCHEMES:
             available_rarities = [
                 rarity for rarity, cards in by_rarity.items() if cards
             ]
+            if not available_rarities:
+                return None
             total_weight = sum(RARITY_WEIGHTS[rarity] for rarity in available_rarities)
             roll = self._rng.random() * total_weight
             for rarity in available_rarities:
@@ -1211,9 +1258,16 @@ class FootballShop:
                     return self._choose_entry(by_rarity[rarity])
             return self._choose_entry(by_rarity[available_rarities[-1]])
 
-        roll = self._rng.random() * 100
-        for rarity, weight in PLAY_SCHEME_RARITY_WEIGHTS.items():
-            roll -= weight
+        # Roll over the unlocked rarities only, so an early shop always rolls
+        # an offered rarity; an unlocked rarity with an empty pool still
+        # leaves the slot empty, as before.
+        weights = dict(PLAY_SCHEME_RARITY_WEIGHTS)
+        if removal is not None:
+            weights[FootballShopRarity.RARE] -= round(REMOVE_ONE_CARD_CHANCE * 100)
+        total_weight = sum(weights[rarity] for rarity in unlocked)
+        roll = self._rng.random() * total_weight
+        for rarity in unlocked:
+            roll -= weights[rarity]
             if roll < 0:
                 rarity_pool = by_rarity[rarity]
                 return self._rng.choice(rarity_pool) if rarity_pool else None
@@ -1240,8 +1294,6 @@ class FootballShop:
             # slot unlock) must not offer it again after it was used.
             or (card.section, card.card_id) in self._purchased
         ):
-            return False
-        if card.transfer is not None and self._game_number < TRANSFER_FIRST_GAME:
             return False
         effect = card.coach_upgrade_effect
         if effect is not None:

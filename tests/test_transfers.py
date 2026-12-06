@@ -38,7 +38,6 @@ from src.engine.football_player_catalog import (
 from src.engine.football_shop import (
     PLAYER_UPGRADE_CATALOG,
     TRANSFER_CATALOG,
-    TRANSFER_FIRST_GAME,
     FootballShop,
     FootballShopSection,
     FootballUpgradeDuration,
@@ -69,11 +68,15 @@ def _money_down(sim, down: int, to_go: float) -> None:
                         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
 
 
+# Rare Transfers unlock at the shop before week 5, Very Rare ones at week 7.
+ALL_TRANSFERS_GAME = 8  # past week 7, whose shop opens with the unlock popup
+
+
 def _roster(seed: int = 3):
     return FootballAI(A, FootballAIDifficulty.STANDARD, seed, "Home").generate_opponent_roster()
 
 
-def _transfer_shop(*, tier=None, game_number: int = TRANSFER_FIRST_GAME, roster=None):
+def _transfer_shop(*, tier=None, game_number: int = ALL_TRANSFERS_GAME, roster=None):
     """A real shop (default catalogs) whose first visit offers a Transfer."""
     for seed in range(5000):
         shop = FootballShop(roster or _roster(), seed, game_number=game_number)
@@ -172,20 +175,28 @@ def test_transfer_catalog_has_48_rare_and_8_very_rare_cards() -> None:
     assert not set(TRANSFER_CATALOG) & set(PLAYER_UPGRADE_CATALOG)
 
 
-def test_no_transfers_before_week_four_then_offered_through_the_playoffs() -> None:
-    for game_number in (1, 2, 3):
+def test_rare_transfers_from_week_five_very_rare_from_week_seven_through_the_playoffs() -> None:
+    for game_number in (1, 2, 3, 4, 5, 6):
         for seed in range(400):
             shop = FootballShop(_roster(), seed, game_number=game_number)
-            assert not any(card is not None and card.transfer for card in shop._offers[PLAYERS])
-    for game_number in (4, 10, 11, 13):
-        shop, card = _transfer_shop(game_number=game_number)
+            for _ in range(3):
+                for card in shop._offers[PLAYERS]:
+                    if card is not None and card.transfer is not None:
+                        assert game_number >= 5 and card.transfer.tier is RARE
+                shop._remaining_ap = 12
+                shop.move_to_next_day()
+    for game_number in (5, 6):
+        shop, card = _transfer_shop(game_number=game_number, tier=RARE)
+        assert shop.state.transfer_stats(card) is not None
+    for game_number in (7, 10, 11, 13):
+        shop, card = _transfer_shop(game_number=game_number, tier=VERY_RARE)
         assert shop.state.transfer_stats(card) is not None
 
 
 def test_offer_rate_matches_one_entry_per_position() -> None:
     slots = transfers = very_rare = 0
     for seed in range(3000):
-        shop = FootballShop(_roster(), seed, game_number=5)
+        shop = FootballShop(_roster(), seed, game_number=7)
         for card in shop._offers[PLAYERS]:
             slots += 1
             if card is not None and card.transfer is not None:
@@ -297,7 +308,7 @@ def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     shop = controller._shop
-    shop._game_number = TRANSFER_FIRST_GAME
+    shop._game_number = ALL_TRANSFERS_GAME
     card = next(c for c in TRANSFER_CATALOG if c.transfer.tier is VERY_RARE and c.transfer.position is P.WR)
     shop._offers[PLAYERS][0] = card
     shop._transfer_offer_stats[card.card_id] = TRANSFER_BASE_STATS[P.WR][VERY_RARE]
@@ -506,7 +517,7 @@ def test_popup_wording_names_the_position_and_current_type() -> None:
 
 def _shop_with_transfer(desktop, tier=VERY_RARE, position=P.QB):
     shop = desktop.football_controller._shop
-    shop._game_number = TRANSFER_FIRST_GAME
+    shop._game_number = ALL_TRANSFERS_GAME
     card = next(c for c in TRANSFER_CATALOG if c.transfer.tier is tier and c.transfer.position is position)
     shop._offers[PLAYERS][0] = card
     shop._transfer_offer_stats = {card.card_id: TRANSFER_BASE_STATS[position][tier]}

@@ -135,7 +135,7 @@ def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> 
             assert len(rival.defensive_deck) >= MIN_PLAYBOOK_DECK_SIZE
             ids = [c.copy_id for c in rival.offensive_deck + rival.defensive_deck]
             assert len(ids) == len(set(ids)) and all(i.startswith(f"ai:{team}:") for i in ids)
-            assert not any(card.startswith("transfer") and week < 4 for week, card in rival.purchases)
+            assert not any(card.startswith("transfer") and week < 5 for week, card in rival.purchases)
             bought = [c for _w, c in rival.purchases if c.startswith("transfer")]
             positions = [p for p, player in rival.roster.players.items() if player.transfer]
             assert len(positions) <= len(bought)  # one per position (a later one can't replace it)

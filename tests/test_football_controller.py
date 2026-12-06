@@ -219,8 +219,8 @@ def test_temporary_upgrades_survive_bye_and_expire_only_after_completed_match(mo
     )
     _draft_to_shop(controller)
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
-    for game in range(1, 4):
-        if game == 3:
+    for game in range(1, 7):  # Bye Week (Very Rare) is offered from week 7
+        if game == 6:
             controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, permanent.card_id)
         controller.finish_shop()
         _complete_forced_match(controller)
@@ -229,7 +229,7 @@ def test_temporary_upgrades_survive_bye_and_expire_only_after_completed_match(mo
     controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temporary.card_id)
     controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
     skipped = controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
-    assert skipped.game_number == 5 and skipped.skipped_games == (4,)
+    assert skipped.game_number == 8 and skipped.skipped_games == (7,)
     assert skipped.shop.pending_player_upgrades == (temporary.upgrade,)
     assert skipped.shop.roster.players[FootballPosition.QB] == original
     started = controller.finish_shop()
@@ -293,8 +293,8 @@ def test_stacked_capped_temporary_projections_survive_bye(monkeypatch) -> None:
             )
         controller.choose_player(position, 0)
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
-    for game in range(1, 5):
-        if game == 4:
+    for game in range(1, 8):  # Bye Week (Very Rare) is offered from week 7
+        if game == 7:
             controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
         controller.finish_shop()
         _complete_forced_match(controller)
@@ -304,7 +304,7 @@ def test_stacked_capped_temporary_projections_survive_bye(monkeypatch) -> None:
     controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
     before = controller.state.shop
     skipped = controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
-    assert skipped.game_number == 6 and skipped.skipped_games == (5,)
+    assert skipped.game_number == 9 and skipped.skipped_games == (8,)
     assert skipped.shop.pending_player_upgrades == (temp.upgrade, temp.upgrade)
     assert skipped.shop.next_match_roster == before.next_match_roster
     assert skipped.shop.next_match_roster.players[FootballPosition.QB].stamina == 1
@@ -906,7 +906,7 @@ def test_coach_slot_unlock_becomes_optional_after_game_three(monkeypatch) -> Non
             name=f"Test coach upgrade {index}",
             description="An injected test-only coach catalog card.",
             section=FootballShopSection.COACH_UPGRADES,
-            rarity=FootballShopRarity.RARE,
+            rarity=FootballShopRarity.UNCOMMON,  # only Uncommon coach upgrades at week 4
             cost=1,
             eligible=lambda _roster: True,
             effect=lambda roster: roster,
@@ -1019,18 +1019,18 @@ def test_season_history_marks_bye_week_skip_without_a_score(monkeypatch) -> None
     controller, bye = _bye_controller()
     _draft_to_shop(controller)
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
-    for _game in range(1, 4):
+    for _game in range(1, 7):  # Bye Week (Very Rare) is offered from week 7
         controller.finish_shop()
         _complete_forced_match(controller)
         controller.enter_next_shop()
     skipped = _buy_bye(controller, bye)
-    assert skipped.skipped_games == (4,)
-    assert skipped.season_history[-1] == FootballSeasonGame(4, FootballSeasonOutcome.BYE)
+    assert skipped.skipped_games == (7,)
+    assert skipped.season_history[-1] == FootballSeasonGame(7, FootballSeasonOutcome.BYE)
     assert skipped.season_history[-1].team_score is None
-    assert (skipped.wins, skipped.losses) == (3, 0)
+    assert (skipped.wins, skipped.losses) == (6, 0)
     controller.finish_shop()
     _complete_forced_match(controller)
-    assert [game.game_number for game in controller.state.season_history] == [1, 2, 3, 4, 5]
+    assert [game.game_number for game in controller.state.season_history] == [1, 2, 3, 4, 5, 6, 7, 8]
     assert controller.state.season_history[-1].outcome is FootballSeasonOutcome.WIN
 
 
