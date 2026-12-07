@@ -386,6 +386,7 @@ def test_profile_name_focus_survives_mouse_motion(tmp_path: Path) -> None:
     assert desktop.profile_screen.name == "New Team"
 
 
+@pytest.mark.slow
 def test_window_loop_creates_profile_and_enters_run(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
     desktop = DesktopApplication(ApplicationController(path, tmp_path / "game.db"))

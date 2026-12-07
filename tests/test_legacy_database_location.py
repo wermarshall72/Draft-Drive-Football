@@ -122,6 +122,7 @@ def test_schema_helpers_default_to_the_app_data_folder(isolated_data_folders: Pa
 # --- the desktop -------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_desktop_flow_never_opens_a_database(
     isolated_data_folders: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

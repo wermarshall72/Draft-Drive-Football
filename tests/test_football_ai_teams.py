@@ -150,6 +150,7 @@ def test_every_regular_season_game_faces_its_scheduled_rival() -> None:
     assert faced and all(name == schedule[game - 1].name for game, name in faced.items())
 
 
+@pytest.mark.slow
 def test_playoff_fields_mix_rematches_and_new_teams(monkeypatch) -> None:
     from dataclasses import replace as _replace
 
@@ -180,9 +181,9 @@ def test_playoff_fields_mix_rematches_and_new_teams(monkeypatch) -> None:
         assert len(set(ids)) == 7 and set(ids) <= played | reserves
         rematches += sum(team_id in played for team_id in ids)
         fresh += sum(team_id in reserves for team_id in ids)
-        if brackets >= 4:
+        if brackets >= 2:  # each bracket's field is checked above; two show both kinds
             break
-    assert brackets >= 4 and rematches and fresh
+    assert brackets >= 2 and rematches and fresh
 
 
 def test_the_draw_survives_a_save_round_trip() -> None:

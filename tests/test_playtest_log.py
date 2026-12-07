@@ -192,18 +192,20 @@ def test_log_folder_resolves_when_used(tmp_path: Path, monkeypatch) -> None:
 # -- off writes nothing; on writes a well-formed file ----------------------------------
 
 
+@pytest.mark.slow
 def test_off_by_default_writes_nothing(tmp_path: Path) -> None:
     clock = FakeClock()
     desktop = _desktop(tmp_path, clock)
     assert desktop.playtest_enabled is False
     desktop.start_new_run(FootballAIDifficulty.STANDARD)
-    _play_until(desktop, random.Random(3), _in_second_shop, clock)
+    _play_until(desktop, random.Random(3), _mid_match, clock)  # draft, shop, and a match
     desktop.run_screen._quit_run()
     desktop.quit()
     assert desktop.playtest is None
     assert not (tmp_path / PLAYTEST_DIR_NAME).exists()
 
 
+@pytest.mark.slow
 def test_on_writes_one_well_formed_file_per_run(tmp_path: Path) -> None:
     clock = FakeClock()
     desktop = _desktop(tmp_path, clock, playtest=True)
@@ -327,6 +329,7 @@ def test_recorder_splits_time_and_ignores_pause(tmp_path: Path) -> None:
 # -- resume, failures, privacy, and gameplay identity -----------------------------------
 
 
+@pytest.mark.slow
 def test_resume_appends_to_the_same_file_and_keeps_the_open_segment(tmp_path: Path) -> None:
     clock = FakeClock()
     first = _desktop(tmp_path, clock, playtest=True)
@@ -359,18 +362,20 @@ def test_resume_appends_to_the_same_file_and_keeps_the_open_segment(tmp_path: Pa
     assert match["active_seconds"] > sum(first_part["time"].values())
 
 
+@pytest.mark.slow
 def test_write_errors_are_swallowed(tmp_path: Path) -> None:
     (tmp_path / PLAYTEST_DIR_NAME).write_text("not a folder", encoding="utf-8")
     clock = FakeClock()
     desktop = _desktop(tmp_path, clock, playtest=True)
     desktop.start_new_run(FootballAIDifficulty.STANDARD)
-    _play_until(desktop, random.Random(3), _in_second_shop, clock)
+    _play_until(desktop, random.Random(3), _mid_match, clock)
     assert desktop.playtest is not None and desktop.playtest.log.failed
     desktop.run_screen._quit_run()
     desktop.quit()
     assert PlaytestLogFile(tmp_path / "missing" / "\0bad").append({"event": "x"}) is False
 
 
+@pytest.mark.slow
 def test_a_recorder_failure_stops_only_the_log(tmp_path: Path, monkeypatch) -> None:
     clock = FakeClock()
     desktop = _desktop(tmp_path, clock, playtest=True)
@@ -382,9 +387,10 @@ def test_a_recorder_failure_stops_only_the_log(tmp_path: Path, monkeypatch) -> N
     monkeypatch.setattr(desktop.playtest, "observe", broken)
     _ui_step(desktop, random.Random(3), clock)
     assert desktop.playtest is None
-    _play_until(desktop, random.Random(3), _in_second_shop, clock)
+    _play_until(desktop, random.Random(3), _mid_match, clock)  # the run plays on
 
 
+@pytest.mark.slow
 def test_the_file_holds_no_typed_names_paths_or_machine_details(tmp_path: Path) -> None:
     clock = FakeClock()
     desktop = _desktop(tmp_path, clock, playtest=True)
@@ -405,6 +411,7 @@ def test_the_file_holds_no_typed_names_paths_or_machine_details(tmp_path: Path) 
     assert all(json.loads(line)["utc"].endswith("Z") for line in text.splitlines())
 
 
+@pytest.mark.slow
 def test_gameplay_and_save_are_identical_with_the_log_on_or_off(tmp_path: Path) -> None:
     results = []
     for enabled in (False, True):

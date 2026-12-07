@@ -309,6 +309,7 @@ def _chips(desktop):
     return [b for b in desktop.run_screen.buttons if b.variant == "perk-chip"]
 
 
+@pytest.mark.slow
 def test_tray_shows_every_specialist_with_status_and_fits(tmp_path: Path) -> None:
     desktop, controller, sim = _tray_desktop(tmp_path)
     records = _draw(desktop)

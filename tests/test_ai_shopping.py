@@ -56,6 +56,7 @@ from src.engine.football_simulator import (
 )
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.engine.save_data import UnsupportedSave
+from tests.rival_cache import shares_week13_rivals, week13_rival
 
 from perk_helpers import A, B, deck, full_decks, match, roster
 from football_run_driver import new_controller, step
@@ -119,6 +120,8 @@ def test_playoff_rivals_add_the_power_step_after_shopping(monkeypatch) -> None:
         assert player.power == pytest.approx(without.roster.players[position].power + 0.75)
 
 
+@pytest.mark.slow
+@shares_week13_rivals
 def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> None:
     challenge = {card_id for card_id, d in BONUS_CARD_CATALOG.items()
                  if d.action is FootballBonusCardAction.CHALLENGE}
@@ -126,7 +129,7 @@ def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> 
     for seed in range(12):
         for difficulty in D:
             team = AI_TEAM_CATALOG[seed % len(AI_TEAM_CATALOG)].team_id
-            rival = build_rival(seed, team, 13, difficulty)
+            rival = week13_rival(seed, team, difficulty)
             kinds = _owned_kinds(rival)
             assert FootballCoachUpgradeKind.BYE_WEEK not in kinds
             ids = [effect.upgrade_id for effect in rival.coach_upgrades]
@@ -150,6 +153,7 @@ def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> 
     assert transfers and coach
 
 
+@pytest.mark.slow
 def test_easy_rivals_never_remove_a_card() -> None:
     # §8 #5: neither Easy's random pick nor its scored pick may choose Remove One Card.
     for index in range(40):
@@ -177,9 +181,11 @@ def test_power_offsets_ease_in_from_week_one_to_the_tuned_values() -> None:
             assert player.power <= hard[position].power
 
 
+@pytest.mark.slow
+@shares_week13_rivals
 def test_easy_wastes_ap_and_hard_does_not() -> None:
-    easy = sum(build_rival(s, TEAM, 13, D.EASY).wasted_ap for s in range(4))
-    hard = sum(build_rival(s, TEAM, 13, D.HARD).wasted_ap for s in range(4))
+    easy = sum(week13_rival(s, TEAM, D.EASY).wasted_ap for s in range(4))
+    hard = sum(week13_rival(s, TEAM, D.HARD).wasted_ap for s in range(4))
     assert easy > 10 * hard / 4 and hard / 4 <= 12  # Hard leaves at most ~1 AP a shop
 
 
@@ -191,10 +197,11 @@ def test_expected_best_of_a_hand() -> None:
 
 
 def test_a_week_13_rival_builds_within_the_budget() -> None:
-    # Budget: 100 ms on the development Mac; CI gets a generous margin.
-    start = time.perf_counter()
+    # Budget: 100 ms on the development Mac; CI gets a generous margin. CPU time
+    # (process_time), so parallel test workers sharing the cores can't make it flaky.
+    start = time.process_time()
     build_rival(1, TEAM, 13, D.HARD)
-    assert time.perf_counter() - start < 1.0
+    assert time.process_time() - start < 1.0
 
 
 # -- the shop's owner prefix ---------------------------------------------------------------
@@ -369,6 +376,7 @@ def test_a_rival_option_fit_clinic_leaves_the_blind_estimate_independent_of_its_
     assert len(yards) == 1
 
 
+@pytest.mark.slow
 def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     from test_football_perk_ui import _scenario, _select, _show, _texts
     from test_secret_defense import RUN_ONLY_SCHEMES, _assert_no_reveal

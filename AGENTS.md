@@ -60,6 +60,12 @@ See [FUTURE_WORK.md](FUTURE_WORK.md) for deferred redesign work and open decisio
 
 ## Development and Tests
 * Supported Python version: 3.10 or newer.
-* Install the test dependency with `python -m pip install -e ".[test]"`.
-* Run the automated tests with `python -m pytest`.
-* Tests use temporary SQLite databases and never access the local game database.
+* Install the test dependencies (pytest, pytest-xdist) with `.venv/bin/python -m pip install -e ".[test]"`.
+* Tests run in parallel by default (`-n auto --dist loadgroup` in pyproject `addopts`, sized in `tests/conftest.py`): the whole suite or a folder uses one worker per core, one file or single tests (`file.py::test`) run in-process, a few files get one worker each. Debug on one core with `-n0`; `-p no:xdist` does not work with the default options.
+* Routine: while working, run the quick group or just the files you touched; at the end of every prompt and before any commit, run the full suite and report its pass count and time.
+  * Quick group (about 15 s): `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -m "not slow"`
+  * Full suite: `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest`
+* Mark every test that takes over about 0.3 s (setup + call + teardown, on one core) with `@pytest.mark.slow`. To list unmarked slow tests: `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -n0 -m "not slow" --find-slow` (`--slow-threshold` changes the 0.3 s). Run it after adding or changing tests.
+* Keep tests cheap: build state directly (or patch a seeded run's shop offer) instead of searching many seeded runs; try the seeds that hit first with `seeds_first` (`tests/football_run_driver.py`); keep seed sweeps to the smallest count whose bound has about 4 standard deviations of margin; share read-only expensive setup per worker (`tests/rival_cache.py`, the deep run in `test_run_save.py`) and keep such tests on one worker with `@pytest.mark.xdist_group`. Timing checks measure CPU time (`time.process_time`) so parallel load can't make them flaky. [docs/test-suite-report.md](docs/test-suite-report.md) records what was cut and why.
+* `--shuffle=SEED` (or `--shuffle=reverse`) runs the tests in another order to catch order dependence.
+* Tests use temporary folders and SQLite databases (`tests/conftest.py` isolates the app-data and home folders per test) and never access the local game database or a shared fixed path.

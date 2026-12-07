@@ -821,6 +821,7 @@ def test_a_playoff_loss_eliminates_and_regular_season_losses_set_the_seed(monkey
         controller.enter_next_shop()
 
 
+@pytest.mark.slow
 def test_each_rival_is_built_from_its_shopping_history(monkeypatch) -> None:
     """Week N's rival has shopped before weeks 1..N-1 and brings its coach upgrades."""
     from src.engine import football_controller as controller_module

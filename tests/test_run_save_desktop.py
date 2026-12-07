@@ -127,20 +127,21 @@ def test_continue_run_after_restart_resumes_the_same_match_decision(tmp_path: Pa
 
 
 def test_continue_run_reopens_a_pending_removal_in_the_playbook(tmp_path: Path) -> None:
-    for seed in range(2, 40):
-        controller = new_controller(seed)
-        rng = random.Random(seed)
-        while not (
-            controller.state.shop is not None
-            and controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
-            and controller.state.shop.pending_removal is not None
-        ):
-            if not step(controller, rng):
-                break
-        else:
-            break
-    else:
-        pytest.fail("No seeded run reached a pending removal.")
+    # The first shop is given Remove One Card and buys it through the real purchase
+    # path (searching seeded runs for one that bought it took about 5 s).
+    from src.engine.football_shop import FootballShopSection
+
+    controller = new_controller(2)
+    rng = random.Random(2)
+    while controller.state.phase is not FootballRunPhase.PRE_MATCH_SHOP:
+        assert step(controller, rng)
+    shop = controller._shop
+    section = FootballShopSection.PLAYS_SCHEMES
+    removal = next(card for card in shop._catalogs[section] if card.is_removal)
+    shop._offers[section][0] = removal
+    shop._play_slots_purchased.discard(0)
+    controller.buy_shop_card(section, 0)
+    assert controller.state.shop.pending_removal is not None
     tmp_path.mkdir(exist_ok=True)
     RunSaveStore(tmp_path).save(controller)
 
@@ -189,6 +190,7 @@ def test_quit_run_deletes_the_save(tmp_path: Path) -> None:
     assert _desktop(tmp_path).remembered_run_summary() is None
 
 
+@pytest.mark.slow
 def test_an_ended_run_deletes_its_save(tmp_path: Path) -> None:
     desktop = _desktop(tmp_path)
     desktop.start_new_run(FootballAIDifficulty.STANDARD)

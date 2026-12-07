@@ -168,3 +168,13 @@ def step(controller: FootballGameController, rng: random.Random) -> bool:
     else:  # pragma: no cover - every decision is handled above
         raise AssertionError(decision)
     return True
+
+
+def seeds_first(known: tuple[int, ...], count: int) -> list[int]:
+    """``known`` seeds, then the rest of ``range(count)``.
+
+    Seed searches try the seeds that reached their goal when they were last
+    measured first, so they stay cheap, and still search every seed if a game
+    change moves the goal elsewhere.
+    """
+    return list(known) + [seed for seed in range(count) if seed not in known]

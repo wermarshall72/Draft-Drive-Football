@@ -161,13 +161,22 @@ def fit_wrapped(
     Words are never split mid-word unless even the smallest size cannot fit one;
     then the final line is shortened with an ellipsis.
     """
-    for size in sizes:
-        font = plain_font(size)
+    return _fit_wrapped(text, width, tuple(plain_font(size) for size in sizes), max_lines)
+
+
+@lru_cache(maxsize=4096)
+def _fit_wrapped(
+    text: str, width: int, fonts: tuple[pygame.font.Font, ...], max_lines: int
+) -> tuple[pygame.font.Font, tuple[str, ...]]:
+    """``fit_wrapped`` for the given (cached) fonts. Every card face asks this each
+    frame, so results are remembered; keyed on the font objects themselves, so fonts
+    reloaded after ``plain_font.cache_clear()`` never reuse an old answer."""
+    for font in fonts:
         if all(font.size(word)[0] <= width for word in text.split()):
             lines = wrap_text_lines(text, font, width)
             if len(lines) <= max_lines:
                 return font, lines
-    font = plain_font(sizes[-1])
+    font = fonts[-1]
     lines = wrap_text_lines(text, font, width)
     if len(lines) > max_lines:
         lines = (*lines[: max_lines - 1], fit_text(" ".join(lines[max_lines - 1:]), font, width))

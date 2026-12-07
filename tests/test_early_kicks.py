@@ -286,27 +286,31 @@ def test_ai_does_not_kick_early_otherwise(difficulty) -> None:
         assert isinstance(ai.choose_action(state), OffensivePlayAction)
 
 
+@pytest.mark.slow
 def test_ai_early_kicks_in_full_runs_are_only_late_third_down_field_goals() -> None:
-    for seed in range(6):
+    # Every match of each run is checked (it was only each run's last match, over six runs).
+    for seed in range(3):
         controller = new_controller(seed)
         rng = random.Random(seed)
-        previous_match = None
+        matches = {}
         while step(controller, rng):
             match = controller.state.match
             if match is not None:
-                previous_match = match
-        assert previous_match is not None
-        events = previous_match.match_events
-        for index, event in enumerate(events):
-            if event.kick_down is None:
-                continue
-            before = events[index - 1]
-            assert before.possession is B  # the human never kicked early in the driver
-            assert event.action is FG and event.kick_down == 3
-            assert before.game_clock_seconds <= 20
-            assert (event.field_goal_distance or 0) <= 50
+                matches[controller.state.game_number] = match
+        assert matches
+        for match in matches.values():
+            events = match.match_events
+            for index, event in enumerate(events):
+                if event.kick_down is None:
+                    continue
+                before = events[index - 1]
+                assert before.possession is B  # the human never kicked early in the driver
+                assert event.action is FG and event.kick_down == 3
+                assert before.game_clock_seconds <= 20
+                assert (event.field_goal_distance or 0) <= 50
 
 
+@pytest.mark.slow
 def test_ai_early_kick_is_deterministic_per_seed() -> None:
     def run(seed: int):
         controller = new_controller(seed)
@@ -321,6 +325,7 @@ def test_ai_early_kick_is_deterministic_per_seed() -> None:
 # -- saves ----------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_run_saved_right_after_an_early_kick_resumes_identically() -> None:
     controller = new_controller(8)
     rng = random.Random(8)
@@ -391,6 +396,7 @@ def _labels(desktop) -> list[str]:
     return [button.label for button in desktop.run_screen.buttons]
 
 
+@pytest.mark.slow
 def test_kick_button_shows_only_on_downs_1_to_3_of_the_human_offense(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)

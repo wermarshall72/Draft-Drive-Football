@@ -9,7 +9,7 @@ requires-python = ">=3.10"
 dependencies = ["pygame-ce>=2.5,<3"]
 
 [project.optional-dependencies]
-test = ["pytest>=8.0,<10"]
+test = ["pytest>=8.0,<10", "pytest-xdist>=3.6,<4"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]
@@ -27,3 +27,10 @@ include = ["src*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Parallel by default: one worker per core (single named tests run in-process,
+# see tests/conftest.py). Debug on one core with -n0. loadgroup keeps tests that
+# share an expensive module fixture on one worker (@pytest.mark.xdist_group).
+addopts = "-n auto --dist loadgroup"
+markers = [
+    "slow: takes over about 0.3 s; skipped by the quick group (-m \"not slow\")",
+]

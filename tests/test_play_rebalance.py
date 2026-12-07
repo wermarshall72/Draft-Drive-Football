@@ -161,6 +161,7 @@ def test_the_option_is_big_when_open_and_bad_when_stopped() -> None:
     assert inside.big_play_chances()[0] < stopped.big_play_chances()[0]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("play", (OffensivePlayAction.READ_OPTION, OffensivePlayAction.DEEP_PASS))
 def test_the_estimate_matches_sampled_results(play) -> None:
     sim = _sim_with_scheme(scheme=DefensiveSchemeAction.RB_RUN)
@@ -247,6 +248,7 @@ def _mid_match_controller() -> FootballGameController:
     pytest.fail("No mid-match state reached.")
 
 
+@pytest.mark.slow
 def test_version_6_saves_convert_retired_plays_and_keep_playing() -> None:
     assert CURRENT_SCHEMA_VERSION == 10  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder
     controller = _mid_match_controller()

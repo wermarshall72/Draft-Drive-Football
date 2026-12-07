@@ -138,19 +138,6 @@ def test_complete_player_upgrade_catalog_has_exact_metadata_and_effects() -> Non
     assert len(combinations) == 8 * 3 * 4 * 2
 
 
-def test_player_catalog_offer_rarity_distribution() -> None:
-    counts = {rarity: 0 for rarity in FootballShopRarity}
-    for seed in range(1000):
-        shop = FootballShop(
-            _roster(), seed, game_number=ALL_RARITIES_WEEK,
-            catalogs={FootballShopSection.PLAYER_UPGRADES: PLAYER_UPGRADE_CATALOG},  # no Transfers
-        )
-        counts[shop.offer[0].rarity] += 1
-        assert len({upgrade.upgrade_id for upgrade in shop.offer}) == 3
-    for rarity, weight in RARITY_WEIGHTS.items():
-        assert abs(counts[rarity] - weight * 10) < 70
-
-
 @pytest.mark.parametrize("duration", list(FootballUpgradeDuration))
 @pytest.mark.parametrize("stat", list(FootballUpgradeStat))
 def test_repeat_after_reroll_stacks_and_clamps(duration, stat) -> None:
@@ -1083,6 +1070,7 @@ def test_coach_slot_unlock_is_available_after_game_three_and_can_be_deferred() -
         shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
 
 
+@pytest.mark.slow
 def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected() -> None:
     assert dict(RARITY_WEIGHTS) == {
         FootballShopRarity.COMMON: 40,
@@ -1104,24 +1092,21 @@ def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected(
         )
         for rarity in FootballShopRarity
     )
-    counts = {rarity: 0 for rarity in FootballShopRarity}
-    for seed in range(1000):
+    # The rarity shares themselves are measured in test_rarity_unlocks.py
+    # (test_plays_and_schemes_rarity_shares_keep_their_weights).
+    for seed in range(20):
         shop = FootballShop(
             _roster(),
             seed,
             catalogs={FootballShopSection.PLAYS_SCHEMES: all_rarities},
             game_number=ALL_RARITIES_WEEK,
         )
-        first_card = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots[0].card
-        assert first_card is not None
-        counts[first_card.rarity] += 1
         offer = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+        assert offer[0].card is not None
         assert all(
             slot.card is None or slot.card in all_rarities
             for slot in offer
         )
-    for rarity, weight in PLAY_SCHEME_RARITY_WEIGHTS.items():
-        assert abs(counts[rarity] - weight * 10) < 70
 
     only_rare = _future_catalog_card(
         "only-rare",

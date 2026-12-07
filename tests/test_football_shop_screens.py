@@ -337,6 +337,7 @@ def _reach_week(desktop, monkeypatch, cards, week):
     return controller
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("purchase_bye", (False, True))
 def test_coach_unlock_and_bye_week_through_shop_router(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, purchase_bye: bool,
@@ -656,11 +657,11 @@ def test_buying_a_play_keeps_it_purchased_with_an_added_ribbon(tmp_path: Path) -
     assert "ADDED TO PLAYBOOK" not in {text for text, _r, _c in _texts(desktop)}
 
 
+# The longest name, plus light team colors; short names can't overflow more.
+@pytest.mark.slow
 @pytest.mark.parametrize(("team", "primary", "secondary"), (
     ("Northern Saskatchewan Polytechnic Huskies", "silver", "navy"),
-    ("Midnight", "navy", "silver"),
     ("Lemon Grove", "yellow", "green"),
-    ("Test Owls", "crimson", "gold"),
 ))
 def test_every_card_kind_fits_for_long_names_and_team_colors(
     tmp_path: Path, team: str, primary: str, secondary: str,
@@ -837,6 +838,7 @@ def _flip_now(interaction, *keys):
         interaction.flips[key] = (True, 0)
 
 
+@pytest.mark.slow
 def test_worst_case_backs_show_every_upgrade_partner_and_full_perk(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     state = _worst_case(desktop)
@@ -888,6 +890,7 @@ def test_overflowing_back_shows_more_hint_and_scrolls_by_keyboard(tmp_path: Path
     assert interaction.flip_progress(("player", "QB"))[0] is False
 
 
+@pytest.mark.slow
 def test_worst_case_backs_are_complete_in_the_match_popup(tmp_path: Path) -> None:
     from test_football_desktop import _skip_match_playback, _start_match
 
@@ -935,6 +938,7 @@ def test_front_pending_chips_never_hide_a_count(tmp_path: Path, monkeypatch) -> 
     assert depth_module.pending_chip_layout([200], 169, lambda n: 30) == 0
 
 
+@pytest.mark.slow
 def test_every_card_back_is_complete_with_many_upgrades(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path, team_name="Northern Saskatchewan Polytechnic Huskies")
     state = desktop.football_controller.state
@@ -1170,6 +1174,7 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     assert widest.name.upper() in texts  # the widest name still fits uncut
 
 
+@pytest.mark.slow
 def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -122,6 +122,7 @@ def test_modifier_text_signs():
 
 # -- coach screen fit and wording ----------------------------------------------------
 
+@pytest.mark.slow
 @pytest.mark.parametrize("primary", ["navy", "silver", "yellow", "crimson"])
 @pytest.mark.parametrize("team_name", ["Test Owls", "The Extremely Long Named University Fighting Owls of the North"])
 def test_coach_screen_text_fits_for_team_colors_and_names(tmp_path, primary, team_name):

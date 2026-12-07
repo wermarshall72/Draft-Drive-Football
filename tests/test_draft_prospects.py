@@ -267,6 +267,7 @@ def test_migration_table_is_the_version_5_catalog() -> None:
 # -- the desktop draft ------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_basic_can_be_drafted_by_keyboard_from_any_slot(tmp_path) -> None:
     import os
 

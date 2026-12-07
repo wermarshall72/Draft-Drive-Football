@@ -615,8 +615,13 @@ See [test_run_save.py](tests/test_run_save.py) (round trips, determinism,
 envelope, atomic writes, migrations), [test_run_save_desktop.py](tests/test_run_save_desktop.py)
 (restart, Continue Run, replace, quit, failures, notices),
 [test_persistence_paths.py](tests/test_persistence_paths.py), the seeded
-driver [football_run_driver.py](tests/football_run_driver.py), and
-[conftest.py](tests/conftest.py), which isolates every test's folders.
+driver [football_run_driver.py](tests/football_run_driver.py) (with
+`seeds_first` for cheap seed searches), the shared week-13 rival builds in
+[rival_cache.py](tests/rival_cache.py), and
+[conftest.py](tests/conftest.py), which isolates every test's folders and
+holds the suite options (`--find-slow`, `--shuffle`, parallel worker sizing;
+the quick group is `-m "not slow"`, see AGENTS.md "Development and Tests" and
+[test-suite-report.md](docs/test-suite-report.md)).
 The interactive run does not use the snapshot database.
 The still-reachable terminal entry point [src/main.py](src/main.py) uses the
 legacy run methods in [src/application.py](src/application.py), legacy

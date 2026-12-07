@@ -154,9 +154,13 @@ them, the code cleanup once the rules are final, the retune after every rule
 change (so it is tuned once), and the menu and teaching screens last so they
 show the final game. Each step is its own prompt, playtested before the next.
 
-12. [ ] Faster tests: quick and full test groups, parallel runs, and dropping
+12. [x] Faster tests: quick and full test groups, parallel runs, and dropping
     old tests that guard nothing (the full suite took 11 minutes on
-    2026-12-06, up from about 5).
+    2026-12-06, up from about 5). Done 2026-12-06: pytest-xdist runs the
+    suite on every core by default, `-m "not slow"` is the quick group, 22
+    duplicate or pixel-pinning tests were deleted and the slowest made
+    cheaper; numbers, commands, and every cut are in
+    [docs/test-suite-report.md](docs/test-suite-report.md).
 13. [ ] Bonus-only hand fix: the basic fallback play is offered only when
     the hand is empty; a hand holding only playable bonus cards must play one
     (human and AI).

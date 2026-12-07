@@ -226,7 +226,9 @@ def _assert_fits(records) -> None:
         assert container.inflate(2, 2).contains(rect), (text, rect, container)
 
 
-@pytest.mark.parametrize("primary", ["navy", "silver", "yellow", "crimson", "purple"])
+# Text fit is geometry; team colors only tint art. A dark and a light primary.
+@pytest.mark.slow
+@pytest.mark.parametrize("primary", ["navy", "yellow"])
 def test_draft_text_fits_for_team_colors_and_long_names(tmp_path: Path, primary: str) -> None:
     desktop = _to_draft(tmp_path, team_name=LONG_TEAM, primary=primary, secondary="silver"
                         if primary != "silver" else "navy")

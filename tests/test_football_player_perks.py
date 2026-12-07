@@ -1173,10 +1173,10 @@ def test_ai_green_dog_swaps_only_when_a_hand_scheme_outscores_the_active_one() -
 
 def test_controller_prompts_the_human_and_saves_mid_prompt() -> None:
     from src.engine.football_controller import FootballGameController, FootballHumanDecision
-    from tests.football_run_driver import new_controller, step
+    from tests.football_run_driver import new_controller, seeds_first, step
     import random
 
-    for seed in range(60):
+    for seed in seeds_first((7,), 60):  # seed 7 reaches the prompt first
         controller = new_controller(seed)
         rng = random.Random(seed)
         while controller.state.human_decision is not FootballHumanDecision.GREEN_DOG:

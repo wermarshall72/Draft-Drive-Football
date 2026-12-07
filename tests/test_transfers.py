@@ -175,24 +175,7 @@ def test_transfer_catalog_has_48_rare_and_8_very_rare_cards() -> None:
     assert not set(TRANSFER_CATALOG) & set(PLAYER_UPGRADE_CATALOG)
 
 
-def test_rare_transfers_from_week_five_very_rare_from_week_seven_through_the_playoffs() -> None:
-    for game_number in (1, 2, 3, 4, 5, 6):
-        for seed in range(400):
-            shop = FootballShop(_roster(), seed, game_number=game_number)
-            for _ in range(3):
-                for card in shop._offers[PLAYERS]:
-                    if card is not None and card.transfer is not None:
-                        assert game_number >= 5 and card.transfer.tier is RARE
-                shop._remaining_ap = 12
-                shop.move_to_next_day()
-    for game_number in (5, 6):
-        shop, card = _transfer_shop(game_number=game_number, tier=RARE)
-        assert shop.state.transfer_stats(card) is not None
-    for game_number in (7, 10, 11, 13):
-        shop, card = _transfer_shop(game_number=game_number, tier=VERY_RARE)
-        assert shop.state.transfer_stats(card) is not None
-
-
+@pytest.mark.slow
 def test_offer_rate_matches_one_entry_per_position() -> None:
     slots = transfers = very_rare = 0
     for seed in range(3000):
@@ -582,6 +565,7 @@ def test_shop_popup_yes_buys_and_no_esc_or_outside_spend_nothing(tmp_path) -> No
     assert any("VERY RARE TRANSFER" in text or text == "GUNSLINGER" for text, *_ in records)
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("tips_seen")
 def test_every_transfer_card_and_inspect_panel_fits(tmp_path) -> None:
     from test_football_desktop import _assert_text_fits

@@ -205,6 +205,7 @@ def test_no_prompt_without_a_challenge_card() -> None:
     assert controller.state.human_decision is not FootballHumanDecision.CHALLENGE
 
 
+@pytest.mark.slow
 def test_a_run_saved_at_the_kick_challenge_prompt_resumes_identically() -> None:
     controller, _ = _human_kick_spot(5)
     controller.choose_early_kick(FG)

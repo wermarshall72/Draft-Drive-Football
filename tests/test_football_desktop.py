@@ -356,6 +356,7 @@ def _draft_texts(desktop, canvas=None) -> list[tuple[str, pygame.Rect, pygame.Re
     return list(records)
 
 
+@pytest.mark.slow
 def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
@@ -589,6 +590,7 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     assert screen.player_inspection.skin_tones == player_art.SKIN_TONES[3:]
 
 
+@pytest.mark.slow
 def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
     tmp_path: Path, monkeypatch,
 ) -> None:
@@ -869,6 +871,7 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     assert controller.state == after
 
 
+@pytest.mark.slow
 def test_all_catalog_players_fit_standard_depth_chart(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
@@ -973,6 +976,7 @@ def test_match_decision_callbacks_reach_controller_with_fallback_and_copy_id(
     assert screen.last_error is None
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("winner", "games", "expected_phase", "expected_button"),
     (
@@ -1034,6 +1038,7 @@ def _win_to_the_playoffs(desktop: DesktopApplication, monkeypatch) -> None:
             _activate(desktop, "FINISH SHOP / START MATCH")
 
 
+@pytest.mark.slow
 def test_playoff_bracket_leads_each_round_to_its_shop_and_the_title_returns_to_menu(
     tmp_path: Path, monkeypatch,
 ) -> None:
@@ -1087,6 +1092,7 @@ def test_playoff_bracket_leads_each_round_to_its_shop_and_the_title_returns_to_m
     assert desktop.football_controller is None
 
 
+@pytest.mark.slow
 def test_a_playoff_loss_ends_the_run_as_eliminated(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _win_to_the_playoffs(desktop, monkeypatch)
@@ -1153,6 +1159,7 @@ def test_result_screen_is_full_screen_with_focused_primary_and_end_run(
     assert desktop.football_controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
 
 
+@pytest.mark.slow
 def test_result_return_then_new_run_uses_updated_profile(
     tmp_path: Path, monkeypatch,
 ) -> None:
@@ -1228,6 +1235,7 @@ def test_invalid_action_is_visible_and_does_not_change_controller_state(
     assert any(text == f"CHECK: {desktop.run_screen.last_error}" for text, _, _ in records)
 
 
+@pytest.mark.slow
 def test_repeated_draws_do_not_change_state_or_consume_gameplay_rng(
     tmp_path: Path,
 ) -> None:
@@ -1663,6 +1671,7 @@ def test_match_interaction_reset_between_runs(tmp_path: Path) -> None:
     assert screen.player_inspection.card_rects == []
 
 
+@pytest.mark.slow
 def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
     tmp_path: Path,
 ) -> None:
@@ -2073,8 +2082,10 @@ def test_match_cards_support_click_drag_drop_and_reject_invalid_drops(tmp_path: 
     assert dragged_copy in resulting.discard_pile
 
 
+@pytest.mark.slow
 def test_match_screen_text_fits_across_states_and_team_names(tmp_path: Path) -> None:
-    for name in ("Test Owls", "Northwestern Mountain Ridgeback Thunder"):
+    # Only the long name: a short one can't overflow anything the long one doesn't.
+    for name in ("Northwestern Mountain Ridgeback Thunder",):
         desktop = _new_desktop(tmp_path / name.replace(" ", "_"), team_name=name)
         _start_match(desktop)
         controller = desktop.football_controller

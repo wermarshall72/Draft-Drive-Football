@@ -52,6 +52,7 @@ from src.ui.football_card_faces import (
 from src.ui.football_match_events import outcome
 from src.ui.football_match_hand import REFILL_FLASH_MS, HandView, layout_groups
 from src.ui.football_match_screen import HAND_RECT
+from tests.rival_cache import shares_week13_rivals, week13_rival
 
 from perk_helpers import A, B, simulator, snap, with_hand
 
@@ -198,11 +199,13 @@ def test_energy_cards_are_in_the_plays_and_schemes_shop_at_their_rarity_for_2_ap
     assert ENERGY_BONUS_ACTIONS == frozenset(ENERGY)
 
 
+@pytest.mark.slow
+@shares_week13_rivals
 def test_rivals_buy_energy_cards_but_never_challenge() -> None:
     bought = set()
     for seed in range(8):
         for difficulty in D:
-            rival = build_rival(seed, AI_TEAM_CATALOG[seed].team_id, 13, difficulty)
+            rival = week13_rival(seed, AI_TEAM_CATALOG[seed].team_id, difficulty)
             ids = {card.card_id for card in rival.offensive_deck}
             assert "challenge" not in ids
             bought |= ids & {action.value for action in ENERGY}
@@ -380,6 +383,7 @@ def _assert_bodies(records, expected: int) -> None:
         assert len(lines) * font.get_height() <= height, (text, lines)
 
 
+@pytest.mark.slow
 def test_bonus_card_text_fits_every_hand_size_and_the_shop(monkeypatch, tmp_path: Path) -> None:
     records = _body_fits(monkeypatch)
     surface = pygame.Surface((1280, 720))

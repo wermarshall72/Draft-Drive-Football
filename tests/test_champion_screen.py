@@ -121,6 +121,7 @@ def _champion_desktop(tmp_path: Path, monkeypatch) -> DesktopApplication:
     return desktop
 
 
+@pytest.mark.slow
 def test_desktop_continue_opens_the_celebration_and_escape_goes_to_the_menu(
     tmp_path: Path, monkeypatch,
 ) -> None:

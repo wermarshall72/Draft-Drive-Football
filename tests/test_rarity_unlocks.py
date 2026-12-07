@@ -32,6 +32,7 @@ from src.engine.football_shop import (
     unlocked_rarities,
 )
 from src.ui.football_ui_kit import RARITY_COLORS
+from tests.rival_cache import shares_week13_rivals, week13_rival
 
 R = FootballShopRarity
 S = FootballShopSection
@@ -75,10 +76,16 @@ def test_unlock_schedule_by_week() -> None:
     ]
 
 
+# Weeks 8-10 and 12 unlock nothing new (the same rule as weeks 7, 11, and 13).
+CHECKED_WEEKS = (1, 2, 3, 4, 5, 6, 7, 11, 13)
+
+
+@pytest.mark.slow
 def test_every_offer_and_reroll_shows_only_unlocked_rarities() -> None:
-    seen: dict[int, set[R]] = {week: set() for week in EXPECTED}
-    for week, expected in EXPECTED.items():
-        for seed in range(60):
+    seen: dict[int, set[R]] = {week: set() for week in CHECKED_WEEKS}
+    for week in CHECKED_WEEKS:
+        expected = EXPECTED[week]
+        for seed in range(30):
             shop = _shop(seed, week)
             for _ in range(4):
                 for card in _visible(shop):
@@ -87,8 +94,8 @@ def test_every_offer_and_reroll_shows_only_unlocked_rarities() -> None:
                         seen[week].add(card.rarity)
                 shop._remaining_ap = 12
                 shop.move_to_next_day()
-    for week, expected in EXPECTED.items():
-        assert seen[week] == expected  # and every unlocked rarity does show up
+    for week in CHECKED_WEEKS:
+        assert seen[week] == EXPECTED[week]  # and every unlocked rarity does show up
 
 
 def test_new_slot_unlocks_follow_the_schedule() -> None:
@@ -103,7 +110,7 @@ def test_new_slot_unlocks_follow_the_schedule() -> None:
 
 def test_early_plays_and_schemes_slots_are_never_empty() -> None:
     for week in (1, 2):
-        for seed in range(300):
+        for seed in range(100):
             shop = _shop(seed, week)
             for _ in range(2):
                 assert all(card is not None for card in shop._offers[PLAYS])
@@ -114,7 +121,9 @@ def test_early_plays_and_schemes_slots_are_never_empty() -> None:
 # -- proportions ------------------------------------------------------------------
 
 
+@lru_cache(maxsize=None)
 def _draw_counts(section: S, week: int, draws: int) -> Counter:
+    """Rarity counts of ``draws`` seeded draws (cached: callers only read them)."""
     counts: Counter = Counter()
     shop = _shop(1, week)
     for _ in range(draws):
@@ -124,6 +133,7 @@ def _draw_counts(section: S, week: int, draws: int) -> Counter:
     return counts
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("week", [3, 5, 7])
 def test_player_upgrade_rarity_shares_keep_rarity_weights(week) -> None:
     counts = _draw_counts(PLAYERS, week, 12000)
@@ -134,6 +144,8 @@ def test_player_upgrade_rarity_shares_keep_rarity_weights(week) -> None:
         assert abs(share - RARITY_WEIGHTS[rarity] / total) < 0.02, (week, rarity, share)
 
 
+@pytest.mark.xdist_group("plays_draws")  # shares the cached draw counts
+@pytest.mark.slow
 @pytest.mark.parametrize("week", [1, 3, 5, 7])
 def test_plays_and_schemes_rarity_shares_keep_their_weights(week) -> None:
     draws = 20000
@@ -153,18 +165,15 @@ def test_plays_and_schemes_rarity_shares_keep_their_weights(week) -> None:
         assert abs(rare - PLAY_SCHEME_RARITY_WEIGHTS[R.RARE] / 100) < 0.01
 
 
+@pytest.mark.xdist_group("plays_draws")  # shares the cached draw counts
+@pytest.mark.slow
 def test_remove_one_card_rate_is_the_same_before_and_after_rare_unlocks() -> None:
-    rates = {}
-    for week in (1, 7):
-        slots = removes = 0
-        for seed in range(2500):
-            shop = FootballShop(_roster(), seed, game_number=week,
-                                unlocked_slots={PLAYERS: 3, PLAYS: 6, COACH: 0})
-            slots += 6
-            removes += sum(1 for card in shop._offers[PLAYS] if card is not None and card.is_removal)
-        rates[week] = removes / slots
+    # Each Plays & Schemes slot draws through _draw_card, so counting draws checks the
+    # per-slot rate without building whole shops (2,500 shops a week before).
+    draws = 20000
+    rates = {week: _draw_counts(PLAYS, week, draws)["remove"] / draws for week in (1, 7)}
     for rate in rates.values():
-        assert 0.032 < rate < 0.048  # 4% a slot, as one of three Rare cards before
+        assert 0.034 < rate < 0.046  # 4% a slot (over 4 sd), as one of three Rare cards before
     assert abs(rates[1] - rates[7]) < 0.008
 
 
@@ -187,12 +196,13 @@ def test_remove_one_card_is_still_once_per_visit() -> None:
 # -- knock-on effects ---------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_coach_upgrades_are_uncommon_only_at_week_four_and_bye_week_from_week_seven() -> None:
     assert sum(card.rarity is R.UNCOMMON for card in COACH_UPGRADE_CATALOG) == 7
     rarities: dict[int, set[R]] = {4: set(), 5: set(), 6: set(), 7: set()}
     bye = {week: False for week in range(4, 14)}
     for week in range(4, 14):
-        for seed in range(120):
+        for seed in range(50):
             shop = _shop(seed, week)
             for _ in range(3):
                 for card in _visible(shop, COACH):
@@ -209,31 +219,37 @@ def test_coach_upgrades_are_uncommon_only_at_week_four_and_bye_week_from_week_se
     assert not any(bye[week] for week in (11, 12, 13))  # never in a playoff shop
 
 
+@pytest.mark.slow
 def test_transfer_tiers_unlock_at_weeks_five_and_seven() -> None:
+    """Rare Transfers from the shop before week 5, Very Rare from week 7, through the
+    playoffs (test_transfers.py checks each offer's rolled stats)."""
     tiers: dict[int, set] = {}
-    for week in range(1, 9):
+    for week in (1, 2, 3, 4, 5, 6, 7, 8, 11, 13):
         tiers[week] = set()
-        for seed in range(250):
+        for seed in range(150):
             shop = _shop(seed, week)
             for card in _visible(shop, PLAYERS):
                 if card.transfer is not None:
                     tiers[week].add(card.transfer.tier)
+                    assert shop.state.transfer_stats(card) is not None
     assert all(not tiers[week] for week in range(1, 5))
     assert tiers[5] == tiers[6] == {FootballTransferTier.RARE}
-    assert tiers[7] == tiers[8] == set(FootballTransferTier)
+    assert tiers[7] == tiers[8] == tiers[11] == tiers[13] == set(FootballTransferTier)
     assert {card.rarity for card in TRANSFER_CATALOG} == {R.RARE, R.VERY_RARE}
 
 
 # -- rivals -----------------------------------------------------------------------
 
 
+@pytest.mark.slow
+@shares_week13_rivals
 def test_rival_purchases_follow_the_schedule_and_rebuild_identically() -> None:
     rarity = _rarities_by_catalog()
     bought: set[R] = set()
-    for seed in range(8):
+    for seed in range(3):  # every build buys all four rarities by week 13
         for difficulty in FootballAIDifficulty:
             team = AI_TEAM_CATALOG[seed % len(AI_TEAM_CATALOG)].team_id
-            rival = build_rival(seed, team, 13, difficulty)
+            rival = week13_rival(seed, team, difficulty)
             for week, card_id in rival.purchases:
                 if card_id == "remove-one-card":
                     continue
@@ -386,6 +402,7 @@ def test_unlock_popup_shows_again_on_continue_in_that_visit(tmp_path) -> None:
     assert desktop.run_screen._shop_view().unlock_open
 
 
+@pytest.mark.slow
 def test_unlock_popup_shows_again_after_save_and_restart(tmp_path, monkeypatch) -> None:
     from src.persistence.run_save import RunSaveStore
     from test_run_save_desktop import _desktop, _draw

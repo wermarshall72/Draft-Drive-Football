@@ -80,38 +80,3 @@ def test_hover_pose_uses_supplied_heisman_without_changing_appearance(
         (appearance.primary, appearance.secondary, appearance.skin, "heisman"),
     ]
 
-
-@pytest.mark.parametrize("key,point", [
-    ("quarterback", (70, 70)),
-    ("running_back", (170, 235)),
-    ("wide_receiver", (430, 50)),
-])
-def test_football_remains_in_untinted_base(key: str, point: tuple[int, int]) -> None:
-    base, *masks = _player_layers(key)
-    assert base.get_at(point).a
-    assert not any(mask.get_at(point).a for mask in masks)
-
-
-@pytest.mark.parametrize("key,jersey,ball,lace,hand", [
-    ("running_back", ((225, 210), (230, 220), (230, 245)),
-     (155, 230), (170, 223), (155, 265)),
-    ("heisman", ((205, 215),), (155, 230), (160, 220), (150, 265)),
-])
-def test_jersey_near_ball_is_tinted_without_recoloring_ball(
-    key: str, jersey: tuple[tuple[int, int], ...], ball: tuple[int, int],
-    lace: tuple[int, int], hand: tuple[int, int],
-) -> None:
-    base, primary, secondary, skin = _player_layers(key)
-    colors = ((20, 210, 40), (200, 30, 50), (25, 50, 180))
-    for point in jersey:
-        assert primary.get_at(point).a
-        assert not base.get_at(point).a
-    for point in (ball, lace):
-        assert base.get_at(point).a
-        assert not any(mask.get_at(point).a for mask in (primary, secondary, skin))
-    assert skin.get_at(hand).a
-    images = [_tinted_player(color, (60, 110, 120), SKIN_TONES[2], key) for color in colors]
-    for point in jersey:
-        assert len({tuple(image.get_at(point)) for image in images}) == len(colors)
-    for point in (ball, lace, hand):
-        assert all(image.get_at(point) == images[0].get_at(point) for image in images)

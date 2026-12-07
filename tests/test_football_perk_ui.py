@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pygame
+import pytest
 
 from src.engine.football import (
     DefensiveSchemeAction,
@@ -325,6 +326,7 @@ def _assert_full_perk_names(records, roster) -> None:
 PLAYER_TYPES_BY_PERK_ID = {player_type.type_id: player_type for player_type in PLAYER_TYPES_BY_PERK.values()}
 
 
+@pytest.mark.slow
 def test_depth_chart_fronts_show_every_perk_name_in_full_with_each_status(tmp_path: Path, monkeypatch) -> None:
     import src.ui.football_depth_chart as depth_chart
 

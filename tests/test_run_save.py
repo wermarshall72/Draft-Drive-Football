@@ -37,21 +37,31 @@ from src.persistence.run_save import (
     payload_checksum,
     save_run,
 )
-from tests.football_run_driver import new_controller, step
+from tests.football_run_driver import new_controller, seeds_first, step
+
+
+# Easy rivals in this file are pushovers, so one seeded Easy run reaches the late
+# season and the playoffs (see _deep_run) instead of searching many seeds.
+WEAK_EASY_POWER = -20.0
 
 
 @pytest.fixture(autouse=True)
 def _weaker_rivals(monkeypatch):
-    """These save tests search seeded runs of a random test player for phases deep
-    in a season (a Bye Week, the playoffs). Strategy step 6 made rivals stronger,
-    so this file keeps the old held power offsets: what is saved doesn't depend
-    on them."""
+    """These save tests reach phases deep in a season (a Bye Week, the playoffs)
+    with a random test player. What is saved doesn't depend on rival strength,
+    so Standard keeps the old held offset and Easy is made very weak."""
     from src.engine import football_ai
 
-    monkeypatch.setitem(football_ai.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.EASY, 0.0)
+    for table in (football_ai.DIFFICULTY_POWER_ADJUSTMENTS, football_ai.WEEK_ONE_POWER_ADJUSTMENTS):
+        monkeypatch.setitem(table, FootballAIDifficulty.EASY, WEAK_EASY_POWER)
     monkeypatch.setitem(football_ai.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.STANDARD, -1.5)
 
+
 FIXED_TIME = datetime(2026, 11, 23, 18, 4, 5, tzinfo=timezone.utc)
+
+# Tests reading the cached deep-run snapshots (_deep_run_snapshots) share one
+# worker, so the deep run is played once.
+deep_run_group = pytest.mark.xdist_group("deep_run")
 
 
 def _round_trip(controller: FootballGameController) -> FootballGameController:
@@ -154,11 +164,12 @@ def _give_bye_week(controller: FootballGameController) -> None:
     controller.buy_shop_card(section, card.card_id)
 
 
+@pytest.mark.slow
 def test_round_trip_at_every_phase_and_decision() -> None:
     reached: dict[str, int] = {}
     # Challenge and Bye Week are Very Rare (week 7 on), so the run is given one
     # of each (above); the search stops as soon as every phase is reached.
-    for seed in range(400):
+    for seed in seeds_first((0, 1, 5, 11), 400):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while True:
@@ -216,6 +227,7 @@ def _signature(controller: FootballGameController) -> tuple:
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("seed", range(24))
 def test_restored_run_continues_identically_to_the_original(seed: int) -> None:
     """Play N steps, save, load into a new controller, and continue both alike."""
@@ -276,9 +288,10 @@ def _perk_state_reached(controller: FootballGameController) -> str | None:
     return None
 
 
+@pytest.mark.slow
 def test_runs_with_perks_continue_identically_after_a_charge_and_mid_green_dog() -> None:
     found: set[str] = set()
-    for seed in range(60):
+    for seed in seeds_first((0, 7), 60):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while step(controller, rng):
@@ -292,6 +305,7 @@ def test_runs_with_perks_continue_identically_after_a_charge_and_mid_green_dog()
     assert found == {"charge", "green dog"}
 
 
+@pytest.mark.slow
 def test_restored_run_through_the_file_store_continues_identically(tmp_path: Path) -> None:
     controller = new_controller(5)
     rng = random.Random(5)
@@ -446,30 +460,20 @@ def test_delete_removes_the_save_and_its_backup(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
+@deep_run_group
+@pytest.mark.slow
 def test_save_is_well_under_fifty_milliseconds_late_in_a_match(tmp_path: Path) -> None:
+    """Measured in CPU time (process_time), so parallel test workers sharing the
+    cores can't make it flaky; the median of 10 saves keeps one hiccup out."""
     import time
 
-    def late(controller: FootballGameController) -> bool:
-        return (
-            _match(controller) and controller.state.game_number >= 9
-            and controller.state.match.period >= 2
-        )
-
-    # Easy runs survive longer with the random test player (four-bar energy).
-    for seed in range(120):
-        controller = new_controller(seed, FootballAIDifficulty.EASY)
-        rng = random.Random(seed)
-        while not late(controller) and step(controller, rng):
-            pass
-        if late(controller):
-            break
-    assert late(controller)
+    controller = FootballGameController.from_save_data(_deep_run_snapshots()["late match"])
     store = _store(tmp_path)
     durations = []
     for _ in range(10):
-        started = time.perf_counter()
+        started = time.process_time()
         store.save(controller)
-        durations.append(time.perf_counter() - started)
+        durations.append(time.process_time() - started)
     assert sorted(durations)[5] < 0.05
 
 
@@ -576,47 +580,62 @@ def test_version_1_payload_between_matches_migrates_unchanged() -> None:
     assert migrate_payload(payload, 1, to_version=2) == payload
 
 
-def _reach_playoffs(predicate) -> tuple[FootballGameController, int]:
-    """The first Easy run (by seed) that reaches a playoff state matching ``predicate``.
+DEEP_RUN_SEED = 0
 
-    The random test player tires its players freely, so fewer seeded runs survive
-    the regular season than before the four-bar energy rules; 120 seeds keep a
-    margin (the semifinal is first reached at seed 61).
+# Points of the one deep Easy run that the playoff, migration, and timing tests use.
+DEEP_RUN_POINTS = {
+    "late match": lambda state: state.phase is FootballRunPhase.MATCH
+    and state.game_number >= 9 and state.match.period >= 2,
+    "bracket": lambda state: state.playoffs is not None
+    and state.phase is FootballRunPhase.READY_FOR_NEXT_GAME and state.game_number == 10,
+    "quarterfinal shop": lambda state: state.playoffs is not None
+    and state.phase is FootballRunPhase.PRE_MATCH_SHOP and state.game_number == 11,
+    "semifinal match": lambda state: state.playoffs is not None
+    and state.phase is FootballRunPhase.MATCH and state.game_number == 12
+    and len(state.match.match_events) > 20,
+}
+
+
+def _deep_run(point: str) -> FootballGameController:
+    """The live controller where the seeded Easy run (weak rivals) first reaches ``point``.
+
+    One run takes about 1.5 s to win the title, where searching seeded runs at
+    normal strength took about 35 s. Replaying it keeps the original controller
+    live, so restored runs are compared with a run that was never saved.
     """
-    for seed in _playoff_seeds():
-        controller = new_controller(seed, FootballAIDifficulty.EASY)
-        rng = random.Random(seed)
-        while step(controller, rng):
-            if controller.state.playoffs is not None and predicate(controller.state):
-                return controller, seed
-    pytest.fail("No seeded run reached the requested playoff state.")
+    controller = new_controller(DEEP_RUN_SEED, FootballAIDifficulty.EASY)
+    rng = random.Random(DEEP_RUN_SEED)
+    predicate = DEEP_RUN_POINTS[point]
+    while not predicate(controller.state):
+        if not step(controller, rng):
+            pytest.fail(f"The deep run never reached {point!r}.")
+    return controller
 
 
-_PLAYOFF_SEED_CACHE: list[int] = []
+_DEEP_RUN_CACHE: dict[str, dict] = {}
 
 
-def _playoff_seeds() -> list[int]:
-    """Seeds under 120 whose Easy run reaches the playoffs (scanned once per session)."""
-    if not _PLAYOFF_SEED_CACHE:
-        for seed in range(120):
-            controller = new_controller(seed, FootballAIDifficulty.EASY)
-            rng = random.Random(seed)
-            while step(controller, rng):
-                if controller.state.playoffs is not None:
-                    _PLAYOFF_SEED_CACHE.append(seed)
-                    break
-    return _PLAYOFF_SEED_CACHE
+def _deep_run_snapshots() -> dict[str, dict]:
+    """Save data at every point of the deep run, from one pass (cached per worker)."""
+    if not _DEEP_RUN_CACHE:
+        controller = new_controller(DEEP_RUN_SEED, FootballAIDifficulty.EASY)
+        rng = random.Random(DEEP_RUN_SEED)
+        while True:
+            for name, predicate in DEEP_RUN_POINTS.items():
+                if name not in _DEEP_RUN_CACHE and predicate(controller.state):
+                    _DEEP_RUN_CACHE[name] = json.loads(json.dumps(controller.to_save_data()))
+            if len(_DEEP_RUN_CACHE) == len(DEEP_RUN_POINTS) or not step(controller, rng):
+                break
+        assert set(_DEEP_RUN_CACHE) == set(DEEP_RUN_POINTS)
+    return copy.deepcopy(_DEEP_RUN_CACHE)
 
 
+@deep_run_group
 def test_version_2_save_at_the_old_playoffs_marker_migrates_into_the_playoffs(
     tmp_path: Path,
 ) -> None:
     """A v2 run that ended at the playoffs marker resumes at game 10 with its bracket."""
-    controller, _seed = _reach_playoffs(
-        lambda state: state.phase is FootballRunPhase.READY_FOR_NEXT_GAME
-        and state.game_number == 10
-    )
-    expected = json.loads(json.dumps(controller.to_save_data()))
+    expected = _deep_run_snapshots()["bracket"]
     old = copy.deepcopy(expected)
     del old["playoffs"], old["ai_teams"]
     old["opponent_name"] = "Local AI"
@@ -648,29 +667,20 @@ def test_version_2_payload_gains_an_empty_bracket() -> None:
     }
 
 
+@deep_run_group
 def test_a_run_in_the_playoffs_without_a_bracket_is_unsupported() -> None:
-    controller, _seed = _reach_playoffs(lambda state: state.game_number == 11)
-    data = json.loads(json.dumps(controller.to_save_data()))
+    data = _deep_run_snapshots()["quarterfinal shop"]
     data["playoffs"] = None
     with pytest.raises(UnsupportedSave, match="bracket"):
         FootballGameController.from_save_data(data)
 
 
-@pytest.mark.parametrize(
-    "where",
-    ("bracket", "quarterfinal shop", "semifinal match"),
-)
+@pytest.mark.slow
+@pytest.mark.parametrize("where", ("bracket", "quarterfinal shop", "semifinal match"))
 def test_runs_continue_identically_from_the_playoffs(where: str) -> None:
-    predicates = {
-        "bracket": lambda state: state.phase is FootballRunPhase.READY_FOR_NEXT_GAME,
-        "quarterfinal shop": lambda state: state.phase is FootballRunPhase.PRE_MATCH_SHOP
-        and state.game_number == 11,
-        "semifinal match": lambda state: state.phase is FootballRunPhase.MATCH
-        and state.game_number == 12 and len(state.match.match_events) > 20,
-    }
-    controller, seed = _reach_playoffs(predicates[where])
+    controller = _deep_run(where)
     _round_trip(controller)
-    _continues_identically(controller, seed, steps=3000)
+    _continues_identically(controller, DEEP_RUN_SEED, steps=3000)
 
 
 def test_migrations_apply_in_order_without_changing_the_input() -> None:
@@ -785,10 +795,11 @@ def _half_limited_perk_fired_this_half(controller: FootballGameController):
     return None
 
 
+@pytest.mark.slow
 def test_runs_continue_identically_after_bait_and_jump_or_keep_read_fired_this_half() -> None:
     """Saved mid-half after a once-per-half perk fired, the restored run plays on alike."""
     found = set()
-    for seed in range(400):
+    for seed in seeds_first((0, 1), 400):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while step(controller, rng):
@@ -871,11 +882,9 @@ def test_version_3_mid_match_save_meets_its_legacy_rival(tmp_path: Path) -> None
         step(restored, rng)
 
 
+@deep_run_group
 def test_version_3_playoff_save_maps_placeholders_to_catalog_teams(tmp_path: Path) -> None:
-    controller, _seed = _reach_playoffs(
-        lambda state: state.phase is FootballRunPhase.MATCH and state.game_number == 12
-    )
-    old = _as_version_3(json.loads(json.dumps(controller.to_save_data())))
+    old = _as_version_3(_deep_run_snapshots()["semifinal match"])
     placeholders = [name for name in old["playoffs"]["teams"] if name in _PLACEHOLDERS]
     _write_envelope(tmp_path / RUN_FILE_NAME, {"run": old}, 3)
 

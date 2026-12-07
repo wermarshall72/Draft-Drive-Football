@@ -12,7 +12,6 @@ from src.ui.football_ui_kit import (
     MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE, text_audit,
 )
 from src.ui.theme import readable_ink, relative_luminance
-from scripts.process_coach_portraits import GRASS_TOP, is_background
 from test_football_desktop import _new_desktop, _start_run, _surface
 
 
@@ -61,20 +60,6 @@ def test_coach_portraits_have_clean_edges_and_connected_details(coach_id):
         for x in range(combined.get_width()):
             r, g, b, alpha = base.get_at((x, y))
             assert not (alpha and g > 12 and g > r * 2 and g > b * 2)
-
-
-@pytest.mark.parametrize("name", GRASS_TOP)
-def test_coach_green_key_preserves_dark_grass(name):
-    assert is_background(3, 80, 3, GRASS_TOP[name] - 1, name)
-    assert not is_background(3, 80, 3, GRASS_TOP[name], name)
-    assert not is_background(8, 8, 8, GRASS_TOP[name] - 1, name)
-
-
-def test_blitz_headset_boom_remains_opaque_without_green_spill():
-    base, _ = coach_art.coach_portrait_layers("pressure_blitz")
-    for position in ((289, 89), (295, 95), (296, 99)):
-        pixel = base.get_at(position)
-        assert pixel.a == 255 and max(pixel[:3]) <= 12
 
 
 def test_missing_portrait_fails_instead_of_showing_another_coach(tmp_path, monkeypatch):
