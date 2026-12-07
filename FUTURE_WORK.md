@@ -89,7 +89,7 @@ the next.
      5.85 / 6.59; 6.34 / 6.17; 6.47. (The first build, +1 for the playing
      team only and valued by the AI shop, gave 68.5 / 49.4 / 46.7% and 9-12
      bonus plays a game.) Energy cards are strong buys for everyone, which
-     narrows the gap to Standard and Easy; the retune (step 12) should look
+     narrows the gap to Standard and Easy; the retune (step 18) should look
      at energy-card values or limits before the offsets.
 10. [x] Rarity unlocks by week, for every shop item and for AI rivals'
     simulated shops. Shops before weeks 1-2: Common only; Uncommon from the
@@ -133,9 +133,8 @@ the next.
       Rival Transfers now start at week 6 (5-12% of rivals) instead of week 5.
       Easy and Hard rivals lost more early strength than the proxy did
       (Easy +5.5 and Hard +3.9 points overall, Standard unchanged); the
-      retune (step 12) starts from these numbers.
-11. [x] Shop layout and player popup (2026-12-06; uncommitted, waiting for
-    your playtest). Layout A of [docs/shop-layout-proposal.md](docs/shop-layout-proposal.md),
+      retune (step 18) starts from these numbers.
+11. [x] Shop layout and player popup (built 2026-12-06, commit c570ac0). Layout A of [docs/shop-layout-proposal.md](docs/shop-layout-proposal.md),
     with the position tiles restyled in grey glass (your review): a roster
     strip under the title (a tall DEPTH CHART button and eight tiles with the
     player's head and coached power to one decimal; a purchase that raises a
@@ -146,10 +145,49 @@ the next.
     now reads to one decimal too. Built first: duplicate Plays & Schemes
     offers are separate offers (buying one no longer spends the other).
     Possible follow-up: let the in-match Depth Chart open the same popup.
-12. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
-    after steps 9-10, retune the rival offsets toward the greedy stand-in
+Second Standard playtest (2026-12-06, run f4f7285e, commit 7bbde91):
+CHAMPION 7-2 with one Bye Week, 46 active minutes (3.6 a week; draft 2.6,
+shops 12.6, matches 31.0). Feedback reprioritized the rest (2026-12-07):
+test speed first (every later step is checked faster), then the rule
+changes, clock and overtime before the AI kicking logic that depends on
+them, the code cleanup once the rules are final, the retune after every rule
+change (so it is tuned once), and the menu and teaching screens last so they
+show the final game. Each step is its own prompt, playtested before the next.
+
+12. [ ] Faster tests: quick and full test groups, parallel runs, and dropping
+    old tests that guard nothing (the full suite took 11 minutes on
+    2026-12-06, up from about 5).
+13. [ ] Bonus-only hand fix: the basic fallback play is offered only when
+    the hand is empty; a hand holding only playable bonus cards must play one
+    (human and AI).
+14. [ ] Two-minute warning: a play or bonus card that would run past 2:00 in
+    either regulation half stops the clock at 2:00, then a "2:00 WARNING"
+    popup shows whether the human is on offense or defense. Short rival plays
+    near the end (5 s incompletions, Hurry-Up Captain's 8 s completions, the
+    last play using only the time left) are working as designed but not
+    explained on screen; consider showing the reason here.
+15. [ ] Coin flip and college overtime: the human calls heads or tails before
+    the opening kickoff (a short coin-flip animation); the winner chooses to
+    receive now (kick off to start the second half) or kick now (receive in
+    the second half), and the AI chooses when the human loses. Overtime gets
+    its own flip and becomes college style: no clock, each team gets one
+    drive from the 25 (the flip winner picks offense or defense first), the
+    leader after both drives wins, and a tie repeats. Replaces sudden death
+    and the 240-second periods; a touchdown against the human never ends the
+    game before they get their drive.
+16. [ ] Smarter AI end-of-game kicking: on any down, kick the field goal when
+    time is short and three points tie or win (week 6 of the second playtest:
+    the rival trailed 9-10 within field-goal range and ran out the clock),
+    plus sensible field-goal choices in college overtime.
+17. [ ] Big cleanup: remove unused code, speed up slow paths, and trim the
+    docs (AGENTS.md, SYSTEM_MAP.md, this file) so prompts are shorter and
+    cheaper to run.
+18. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
+    after steps 9-16, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
     with the playtest log on ([docs/playtest-checklist.md](docs/playtest-checklist.md)).
+    The second playtest won the title on Standard, so Standard likely needs
+    to be harder.
     Open items it covers:
     - Run length: revisit the 15-30 minute goal rather than cutting weeks,
       replays, or shops (decided 2026-12-06); the Hard log projects about
@@ -172,20 +210,25 @@ the next.
     - Card faces: the tooltip keeps "~" on its yards; long names on 72 px
       cards are squeezed to 75% width. Bracket (C4) lasts until halftime but
       docs/player-perks-proposal.md still says "until its drive ends".
-13. [ ] First-run tutorial: one-time coach tips in the first match, each at
-    its moment (first repeat call, first tired player, first rival drive,
-    first energy card, first rarity unlock...), dismissed once and remembered
-    in the profile; How to Play gets the same text. Covers habits, secret
-    stops, setups and repeats, tired players, and energy cards.
-14. [ ] Audio: the looping song and sound effects, once the files exist.
-15. [ ] Visual polish: halftime moment, temporary vs permanent
+19. [ ] Main menu redesign, mockups first: make it look like a finished game.
+20. [ ] How to Play walkthrough, mockups first: pages with a picture of each
+    screen, highlights, and NEXT buttons: coach pick, player draft, three
+    shop pages (player upgrades, plays and schemes, coach upgrades), offense
+    plays, bonus cards, defense calls, and special teams.
+21. [ ] First-run coach tips: one-time tips in the first match, each at its
+    moment (first repeat call, first tired player, first rival drive, first
+    energy card, first rarity unlock...), dismissed once and remembered in
+    the profile; they can point to the How to Play walkthrough. Covers
+    habits, secret stops, setups and repeats, tired players, and energy cards.
+22. [ ] Audio: the looping song and sound effects, once the files exist.
+23. [ ] Visual polish: halftime moment, temporary vs permanent
     upgrade look, result-screen bar colors, coach pairs sharing a coach.
-16. [ ] More content: plays and schemes, coach upgrades, group upgrades,
+24. [ ] More content: plays and schemes, coach upgrades, group upgrades,
     saving AP between shops.
-17. [ ] Release prep: Steam Cloud and the remaining small decisions.
-18. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
+25. [ ] Release prep: Steam Cloud and the remaining small decisions.
+26. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
     store, and matching by week and strength (needs the final AI from steps
-    9-12).
+    13-18).
 
 ## Player redesign
 
@@ -215,7 +258,7 @@ the next.
   is one half), Challenge included; a played copy stays in the discard pile,
   tagged USED · BACK AT HALFTIME, out of every reshuffle until the redeal.
   Uses are rebuilt from events, so nothing new is saved. Measurements are
-  under Project plan step 12.
+  under Project plan step 18.
 - [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
   Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
 - [ ] Decide whether the AI should read Read Keys during a Green Dog swap too
@@ -225,7 +268,7 @@ the next.
   +1 yard on a non-turnover run or completed pass when going for it. This value
   is provisional and should be revisited during balance work.
 - [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
-  plan step 12. The AI offsets were retuned with AI shopping (see Planned
+  plan step 18. The AI offsets were retuned with AI shopping (see Planned
   features).
 
 ## Later game systems
@@ -352,7 +395,7 @@ the next.
   10: seeding by regular-season losses, a shop before each round, tougher
   rivals each round, AI-vs-AI results, a bracket screen, CHAMPION and
   ELIMINATED endings, and save format 3.
-- [ ] Tune playoff difficulty (Project plan step 12). Each round adds +0.25
+- [ ] Tune playoff difficulty (Project plan step 18). Each round adds +0.25
   rival power; the old extra deck card per round is gone, since playoff rivals
   have now shopped for 10-12 weeks. With AI shopping, the Standard-shopping
   proxy wins about 88% / 66% / 41% of playoff games against Easy / Standard /
@@ -375,7 +418,7 @@ A fresh playthrough of the desktop app plus 360 simulated runs (random,
 "biggest number", and Hard-AI-logic players; shop choices were random). Goal:
 one run should take 15-30 minutes, so defense stays light.
 
-- [ ] Difficulty (Project plan step 12): a human playtester reached the
+- [ ] Difficulty (Project plan step 18): a human playtester reached the
   playoffs on the first try while the old random-shopping sims rarely did, so
   sims understate real players. The current reference is the season-long
   Standard-shopping proxy (`measure_football_balance.py --season`): about 79% /
@@ -432,7 +475,7 @@ one run should take 15-30 minutes, so defense stays light.
   menu's "FOCUS" tag is gone; card pictures were replaced by one text card
   face everywhere, 2026-12-05).
 - [ ] Measure real run length against the 15-30 minute goal (Project plan
-  step 12). A match now has about 64-72 offensive snaps between both teams
+  step 18). A match now has about 64-72 offensive snaps between both teams
   (`--season`), so roughly 32-36 human calls, about 6 defensive calls, and
   the rival drive replays with their result boxes.
 
@@ -494,7 +537,7 @@ one run should take 15-30 minutes, so defense stays light.
   Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
   playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
   Angle Tackle's 10 are provisional; three Transfers swing a Standard game
-  strongly, so revisit +10% / +20% in difficulty tuning (step 12).
+  strongly, so revisit +10% / +20% in difficulty tuning (step 18).
 - [x] AI shopping parity ([docs/ai-shopping-proposal.md](docs/ai-shopping-proposal.md),
   approved and built, save format 9): each rival is rebuilt at match start from
   its own seeded draft plus a simulated shopping history through the real shop
@@ -502,7 +545,7 @@ one run should take 15-30 minutes, so defense stays light.
   and offsets that ease in from -1.0 / -0.5 / -1.0 in week 1 to 0 / -1.5 / -2.5 by
   week 3 (`difficulty_power_offset`); today's extra deck cards by difficulty and round
   are gone; rivals play the Draw and Discard cards they buy.
-- [ ] AI shopping follow-ups for difficulty tuning (step 12): the dials are the
+- [ ] AI shopping follow-ups for difficulty tuning (step 18): the dials are the
   power offsets and their week-1 values and ramp (`football_ai.py`), the policy thresholds, horizons, Next Day
   caps, Easy's random-pick and stop chances, and `BONUS_CARD_VALUE_WEIGHT`
   (`football_ai_shop.py`); Easy never opens coach slots; snaps drop a few per game because rivals play bonus
