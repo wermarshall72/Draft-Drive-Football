@@ -127,3 +127,22 @@ def draw_draft_player(
             max(1, round(sprite.get_height() * scale)))
     scaled = pygame.transform.scale(sprite, size)
     surface.blit(scaled, scaled.get_rect(center=rect.center))
+
+
+def player_head(appearance: FootballPlayerAppearance, width: int, transfer: bool = False) -> pygame.Surface:
+    """The player's helmet and shoulders cropped from the full sprite, ``width`` wide
+    (the shop's position tiles). ``transfer`` adds the Transfer gear."""
+    return _player_head(appearance.primary, appearance.secondary, appearance.skin,
+                        appearance.asset_key, max(1, width), transfer)
+
+
+@lru_cache(maxsize=64)
+def _player_head(primary, secondary, skin, asset_key: str, width: int, transfer: bool) -> pygame.Surface:
+    sprite = (_transfer_sprite if transfer else _tinted_player)(primary, secondary, skin, asset_key)
+    cx, cy, rx, ry = _HELMETS[asset_key]
+    side = round(max(rx, ry) * 2.9)
+    crop = pygame.Rect(0, 0, side, side)
+    crop.center = (cx, cy + round(ry * 0.55))
+    crop = crop.clip(sprite.get_rect())
+    head = sprite.subsurface(crop)
+    return pygame.transform.smoothscale(head, (width, max(1, round(width * crop.height / crop.width))))

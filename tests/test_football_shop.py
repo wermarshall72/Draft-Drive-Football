@@ -1218,7 +1218,7 @@ def test_play_scheme_offer_repeats_eligible_cards_after_rarity_pool_exhaustion()
     assert sum(card is rare for card in offers) == 2
 
 
-def test_purchased_play_marks_matching_slots_purchased_until_next_day() -> None:
+def test_each_duplicate_play_slot_is_its_own_offer_until_next_day() -> None:
     source_shop = FootballShop(_roster(), 28)
     play_catalog = tuple(
         card
@@ -1242,25 +1242,54 @@ def test_purchased_play_marks_matching_slots_purchased_until_next_day() -> None:
     purchased_card = before[0].card
     assert purchased_card is not None
     assert all(slot.card is purchased_card for slot in before[:4])
+    deck_before = len(shop.offensive_deck) + len(shop.defensive_deck)
+    ap_before = shop.remaining_ap
 
-    purchased = shop.buy_card(
-        FootballShopSection.PLAYS_SCHEMES,
-        purchased_card.card_id,
-    )
+    # Buying by card id takes the first unbought matching slot; only that slot is spent.
+    purchased = shop.buy_card(FootballShopSection.PLAYS_SCHEMES, purchased_card.card_id)
     refreshed = purchased.section(FootballShopSection.PLAYS_SCHEMES).slots
-    assert all(slot.card is purchased_card and slot.purchased for slot in refreshed[:4])
-    assert len(purchased.purchased_cards) == 1
+    assert [slot.purchased for slot in refreshed[:4]] == [True, False, False, False]
+    assert shop.remaining_ap == ap_before - purchased_card.cost
+    # A specific slot can be bought by index, and a bought slot cannot be bought again.
+    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 2)
+    refreshed = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    assert [slot.purchased for slot in refreshed[:4]] == [True, False, True, False]
     with pytest.raises(ValueError, match="already been purchased"):
-        shop.buy_card(
-            FootballShopSection.PLAYS_SCHEMES,
-            purchased_card.card_id,
-        )
+        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+    assert shop.remaining_ap == ap_before - 2 * purchased_card.cost
+    owned = shop.offensive_deck + shop.defensive_deck
+    assert len(owned) == deck_before + 2
+    assert len({copy.copy_id for copy in owned}) == len(owned)
 
     next_day = shop.move_to_next_day()
+    assert not any(slot.purchased for slot in next_day.section(FootballShopSection.PLAYS_SCHEMES).slots)
     assert any(
         slot.card is not None and slot.card.card_id == purchased_card.card_id
         for slot in next_day.section(FootballShopSection.PLAYS_SCHEMES).slots[:4]
     )
+
+
+def test_two_identical_bonus_offers_can_both_be_bought_across_a_save() -> None:
+    shop = FootballShop(_roster(), seed=105)
+    card = next(
+        card for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+        if card.card_id == "bonus:offensive_draw"
+    )
+    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, None, card, None]
+    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 2)
+    slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    assert not slots[0].purchased and slots[2].purchased
+
+    restored = FootballShop.from_save_data(shop.to_save_data())
+    assert restored.to_save_data() == shop.to_save_data()
+    slots = restored.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    assert not slots[0].purchased and slots[2].purchased
+    restored.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+    assert restored.to_save_data() == shop.to_save_data()
+    copies = [copy for copy in restored.offensive_deck if copy.card_id == "offensive_draw"]
+    assert len(copies) == 2 and len({copy.copy_id for copy in copies}) == 2
+    assert restored.remaining_ap == 12 - 2 * card.cost
 
 
 def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> None:

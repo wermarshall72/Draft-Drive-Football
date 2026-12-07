@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import pygame
 
-from src.engine.football import FootballCoachUpgradeKind
+from src.engine.football import FootballCoachUpgradeKind, FootballPosition
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_controller import FootballGameControllerState
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
@@ -26,6 +26,7 @@ from src.engine.football_shop import (
     rarity_unlocking_at,
 )
 from src.engine.football_playoffs import game_label
+from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_ai_team_colors import opponent_colors
 from src.ui.football_match_scoreboard import _helmet_sprite
@@ -48,6 +49,11 @@ from src.ui.football_inspect import (
     removal_inspect,
     scheme_inspect,
     transfer_inspect,
+)
+from src.ui.football_player_popup import PlayerPopup, draw_player_popup
+from src.ui.football_shop_roster import (
+    STRIP_GAP_BELOW, STRIP_HEIGHT, STRIP_TOP, PositionTileButton, PowerFlashTracker,
+    draw_depth_chart_button, draw_position_tile, strip_rects, tile_powers,
 )
 from src.ui.football_shop_unlock import draw_unlock_popup
 from src.ui.football_transfer_view import (
@@ -94,14 +100,15 @@ from src.ui.theme import Theme
 from src.ui.widgets import Button
 
 # Landing geometry on the 1280x720 logical surface (content starts at x=20, y=16).
+# The roster strip (DEPTH CHART and the eight position tiles) sits under the
+# title; the offer boxes fill the rest down to the footer.
 HEADER_HEIGHT = 56
-BODY_TOP = 84
+BODY_TOP = STRIP_TOP + STRIP_HEIGHT + STRIP_GAP_BELOW
 BODY_BOTTOM = 640
 FOOTER_TOP = 656
 FOOTER_HEIGHT = 42
 LEFT_WIDTH = 600
 COLUMN_GAP = 16
-PLAYER_PANEL_HEIGHT = 262
 SECTION_GAP = 12
 PANEL_HEADER = 36
 LIFT = 5
@@ -133,6 +140,11 @@ def short_unlock_reason(slot: FootballShopSlotState, remaining_ap: int) -> str |
     return reason.rstrip(".").upper()
 
 
+def player_art_height(card: pygame.Rect) -> int:
+    """The player art tile's height: 96 px on a roomy card, shrinking with shorter ones."""
+    return max(52, min(96, card.height - (116 if card.height < 200 else 120)))
+
+
 def card_price_label(slot: FootballShopSlotState) -> str:
     assert slot.card is not None
     return "PURCHASED" if slot.purchased else f"{slot.card.cost} AP"
@@ -156,7 +168,7 @@ class FootballShopView:
         move_next_day: Callable[[], None], open_depth_chart: Callable[[], None],
         open_playbook: Callable[[], None], finish: Callable[[], None],
         unlock: Callable[[FootballShopSection, int], None],
-        purchase: Callable[[FootballShopSection, str, bool], None],
+        purchase: Callable[[FootballShopSection, str | int, bool], None],
         clock: Callable[[], int] = pygame.time.get_ticks,
     ) -> None:
         self.theme = theme
@@ -187,12 +199,18 @@ class FootballShopView:
         self._unlock_rarity: FootballShopRarity | None = None
         self._unlock_rect: pygame.Rect | None = None
         self._unlock_closed_week: int | None = None
+        self._popup_arrow_rects: list[pygame.Rect] = []
+        # The roster strip: power flashes after a purchase and the player popup.
+        self.power_flash = PowerFlashTracker(lambda: self.clock())
+        self.player_popup = PlayerPopup()
 
     # -- input ---------------------------------------------------------------------
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Esc or a click outside closes the Transfer popup; otherwise Esc hides a
         visible inspect panel. True when the event was used."""
+        if self.player_popup.is_open:
+            return self._handle_player_popup(event)
         if self._unlock_rarity is not None:
             # Enter, Esc, or a click outside closes the unlock popup; OK is the
             # only button while it is open.
@@ -221,6 +239,44 @@ class FootballShopView:
             return False
         return self.inspect.handle_event(event)
 
+    def _handle_player_popup(self, event: pygame.event.Event) -> bool:
+        """Esc or a click outside closes the popup; Left/Right step; the wheel and
+        Page Up/Down scroll its right column. Tab/Enter/clicks on its buttons pass on."""
+        popup = self.player_popup
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.close_player_popup()
+            return True
+        if event.type == pygame.KEYDOWN and event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            popup.step(-1 if event.key == pygame.K_LEFT else 1)
+            return True
+        if event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) == 1:
+            inside = popup.rect is not None and popup.rect.collidepoint(event.pos)
+            on_arrow = any(rect.collidepoint(event.pos) for rect in self._popup_arrow_rects)
+            if not inside and not on_arrow:
+                self.close_player_popup()
+                return True
+            return False
+        return popup.handle_scroll(event)
+
+    def open_player_popup(self, position: FootballPosition) -> None:
+        self.player_popup.open(position)
+        self.inspect.reset()
+        self._focus_request = 1  # NEXT PLAYER
+
+    def close_player_popup(self) -> None:
+        position = self.player_popup.position
+        self.player_popup.close()
+        self._popup_arrow_rects = []
+        # Focus returns to the tile of the player shown last (after DEPTH CHART).
+        self._focus_request = 1 + list(PLAYER_DRAFT_ORDER).index(position) if position is not None else 0
+
+    def _step_player_popup(self, direction: int) -> None:
+        self.player_popup.step(direction)
+
+    @property
+    def player_popup_open(self) -> bool:
+        return self.player_popup.is_open
+
     @property
     def inspect_open(self) -> bool:
         return self.inspect.overlay is not None
@@ -235,8 +291,8 @@ class FootballShopView:
 
     @property
     def popup_open(self) -> bool:
-        """A popup (unlock or Transfer confirm) covers the shop and takes all input."""
-        return self.unlock_open or self.confirm_open
+        """A popup (unlock, Transfer confirm, or player) covers the shop and takes all input."""
+        return self.unlock_open or self.confirm_open or self.player_popup.is_open
 
     def _sync_unlock(self, shop: FootballShopState) -> None:
         """Open the unlock popup on the first draw of an unlock week's visit."""
@@ -283,8 +339,12 @@ class FootballShopView:
             # Permanent and it removes a player: confirm with YES/NO first.
             self.open_confirm(card.card_id)
             return
-        if slot.section is FootballShopSection.PLAYS_SCHEMES and not card.is_removal:
-            self._added = (slot.slot_number, card.card_id, self.clock())
+        if slot.section is FootballShopSection.PLAYS_SCHEMES:
+            if not card.is_removal:
+                self._added = (slot.slot_number, card.card_id, self.clock())
+            # Buy the clicked slot: another slot may show the same card.
+            self.purchase(slot.section, slot.slot_number - 1, card.is_removal)
+            return
         self.purchase(slot.section, card.card_id, card.is_removal)
 
     # -- drawing -------------------------------------------------------------------
@@ -311,11 +371,11 @@ class FootballShopView:
         left = pygame.Rect(content.left, BODY_TOP, LEFT_WIDTH, BODY_BOTTOM - BODY_TOP)
         right = pygame.Rect(left.right + COLUMN_GAP, BODY_TOP,
                             content.right - left.right - COLUMN_GAP, left.height)
-        player_panel = pygame.Rect(left.left, left.top, left.width, PLAYER_PANEL_HEIGHT)
+        player_panel = pygame.Rect(left.left, left.top, left.width, (left.height - SECTION_GAP) // 2)
         coach_panel = pygame.Rect(left.left, player_panel.bottom + SECTION_GAP, left.width,
                                   left.bottom - player_panel.bottom - SECTION_GAP)
-        buttons: list[Button] = []
         self._inspect_contents = {}
+        buttons: list[Button] = self._roster_strip(content, shop, run_state)
         for panel, section, columns, rows in (
             (player_panel, FootballShopSection.PLAYER_UPGRADES, 4, 1),
             (coach_panel, FootballShopSection.COACH_UPGRADES, 2, 1),
@@ -334,6 +394,16 @@ class FootballShopView:
 
         buttons.extend(self._footer(surface, content, shop))
 
+        if self.player_popup.is_open and run_state is not None:
+            # The shop stays visible under the popup but takes no input.
+            for button in buttons:
+                button.focused = False
+                button.draw(surface, self._small_font, self.theme)
+            self.inspect.reset()
+            popup = draw_player_popup(surface, run_state, self.player_popup, self.theme.primary,
+                                      self._step_player_popup, self.close_player_popup)
+            self._popup_arrow_rects = [button.rect for button in popup[:2]]
+            return list(popup)
         self._sync_unlock(shop)
         if self._unlock_rarity is not None:
             # The cards stay visible under the popup but take no input.
@@ -357,6 +427,40 @@ class FootballShopView:
             )
             return list(popup)
         self.inspect.prepare(self._inspect_contents, hover_key, focus_key)
+        return buttons
+
+    def _roster_strip(self, content: pygame.Rect, shop: FootballShopState,
+                      run_state: FootballGameControllerState | None) -> list[Button]:
+        """The tall DEPTH CHART button and the eight position tiles, in focus order."""
+        self.power_flash.update(shop)
+        depth_rect, tile_rects = strip_rects(content)
+        buttons: list[Button] = [PaintedButton(
+            "DEPTH CHART", self.open_depth_chart, depth_rect, variant="kit",
+            painter=lambda surface, button, hovered, pressed: draw_depth_chart_button(
+                surface, button.rect, highlighted=hovered or button.focused,
+                focused=button.focused and self.inspect.keyboard, pressed=pressed),
+        )]
+        appearances = run_state.player_appearances if run_state is not None else {}
+        powers = tile_powers(shop)
+        pending = {upgrade.position for upgrade in shop.pending_player_upgrades}
+        for position, rect in zip(PLAYER_DRAFT_ORDER, tile_rects):
+            appearance = appearances.get(position)
+            if appearance is None:
+                continue
+
+            def paint(surface, button, hovered, pressed, position=position, appearance=appearance):
+                draw_position_tile(
+                    surface, button.rect, position, powers[position][0], appearance,
+                    transfer=shop.roster.players[position].transfer is not None,
+                    pending=position in pending, flash=self.power_flash.flash(position),
+                    highlighted=hovered or button.focused,
+                    focused=button.focused and self.inspect.keyboard,
+                )
+
+            buttons.append(PositionTileButton(
+                _POSITION_LABELS[position], lambda position=position: self.open_player_popup(position),
+                rect, variant="shop-tile", painter=paint, position=position,
+            ))
         return buttons
 
     def _confirm_slot(self, shop: FootballShopState) -> FootballShopSlotState | None:
@@ -481,14 +585,12 @@ class FootballShopView:
         buttons = [
             kit_button("NEXT DAY · 1 AP", self.move_next_day, pygame.Rect(content.left, top, 176, FOOTER_HEIGHT),
                        enabled=shop.remaining_ap >= 1 and shop.pending_removal is None),
-            kit_button("DEPTH CHART", self.open_depth_chart,
-                       pygame.Rect(content.left + 186, top, 150, FOOTER_HEIGHT)),
             kit_button("PLAYBOOK", self.open_playbook,
-                       pygame.Rect(content.left + 346, top, 150, FOOTER_HEIGHT)),
+                       pygame.Rect(content.left + 186, top, 150, FOOTER_HEIGHT)),
         ]
         finish_rect = pygame.Rect(content.right - 130 - 270, top, 270, FOOTER_HEIGHT)
         buttons.append(kit_button("FINISH SHOP / START MATCH", self.finish, finish_rect, variant="kit-primary"))
-        hint_box = pygame.Rect(content.left + 506, top, finish_rect.left - content.left - 516, FOOTER_HEIGHT)
+        hint_box = pygame.Rect(content.left + 346, top, finish_rect.left - content.left - 356, FOOTER_HEIGHT)
         hint_font = plain_font(12)
         blit_text(surface, hint_font, fit_text(SHORT_HINT, hint_font, hint_box.width), MATCH_MUTED, hint_box,
                   center=hint_box.center)
@@ -642,7 +744,7 @@ class FootballShopView:
         transfer = card.transfer
         shop = self._shop
         assert transfer is not None and shop is not None
-        tile = pygame.Rect(rect.left + 8, rect.top + 10, rect.width - 16, 96)
+        tile = pygame.Rect(rect.left + 8, rect.top + 10, rect.width - 16, player_art_height(rect))
         pygame.draw.rect(surface, MATCH_PANEL_DEEP, tile, border_radius=7)
         pygame.draw.rect(surface, team_accent(self.theme.primary),
                          (tile.left + 10, tile.bottom - 5, tile.width - 20, 3), border_radius=2)
@@ -709,7 +811,7 @@ class FootballShopView:
         card = slot.card
         upgrade = card.upgrade
         assert upgrade is not None
-        tile = pygame.Rect(rect.left + 8, rect.top + 10, rect.width - 16, 96)
+        tile = pygame.Rect(rect.left + 8, rect.top + 10, rect.width - 16, player_art_height(rect))
         pygame.draw.rect(surface, MATCH_PANEL_DEEP, tile, border_radius=7)
         pygame.draw.rect(surface, team_accent(self.theme.primary),
                          (tile.left + 10, tile.bottom - 5, tile.width - 20, 3), border_radius=2)
@@ -724,10 +826,10 @@ class FootballShopView:
         name_box = pygame.Rect(rect.left + 6, tile.bottom + 6, rect.width - 12, 22)
         font, lines = fit_wrapped(_POSITION_LABELS[upgrade.position], name_box.width, (17, 16, 15, 14, 13), 1)
         blit_text(surface, font, lines[0], MATCH_TEXT, name_box, midtop=(name_box.centerx, name_box.top))
-        cell = pygame.Rect(rect.left + 8, name_box.bottom + 4, rect.width - 16, 40)
+        cell = pygame.Rect(rect.left + 8, name_box.bottom + 4, rect.width - 16, 40 if rect.height >= 200 else 32)
         pygame.draw.rect(surface, MATCH_PANEL_DEEP, cell, border_radius=6)
         stat, value = player_upgrade_effect(upgrade)
-        draw_stat_value(surface, stat, value, cell, size=22, center=cell.center)
+        draw_stat_value(surface, stat, value, cell, size=22 if cell.height >= 40 else 19, center=cell.center)
         self._finish_card(surface, rect, slot, button, highlighted, pressed)
 
     def _paint_coach(self, surface: pygame.Surface, button: ShopCardButton, slot: FootballShopSlotState,
@@ -738,20 +840,24 @@ class FootballShopView:
         assert effect is not None
         bye = effect.kind is FootballCoachUpgradeKind.BYE_WEEK
         self._card_base(surface, rect, slot, mix(MATCH_PANEL_HIGH, MATCH_GOLD, 0.08) if bye else None)
-        portrait = pygame.Rect(rect.left + 10, rect.top + 12, 104, 104)
+        side = max(64, min(104, rect.height - 108))  # 104 on a 236 px card
+        roomy = side >= 90
+        portrait = pygame.Rect(rect.left + 10, rect.top + 12, side, side)
         pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=8)
         self._coach_art(surface, portrait.inflate(-6, -4), card)
-        text_box = pygame.Rect(portrait.right + 12, rect.top + 16, rect.right - portrait.right - 24, 100)
+        text_box = pygame.Rect(portrait.right + 12, rect.top + 16, rect.right - portrait.right - 24, side - 4)
         area = coach_upgrade_area(effect.kind)
         area_font = plain_font(11)
         blit_text(surface, area_font, area, rarity_color(card.rarity), text_box, topleft=text_box.topleft)
         name_box = pygame.Rect(text_box.left, text_box.top + 18, text_box.width, text_box.height - 18)
-        blit_wrapped(surface, card.name.upper(), name_box, (20, 18, 16, 15), MATCH_TEXT, max_lines=3,
+        blit_wrapped(surface, card.name.upper(), name_box,
+                     (20, 18, 16, 15) if roomy else (17, 16, 15, 14), MATCH_TEXT, max_lines=3,
                      align="left", line_step=0)
-        cell = pygame.Rect(rect.left + 10, portrait.bottom + 10, rect.width - 20, 56)
+        cell = pygame.Rect(rect.left + 10, portrait.bottom + 10, rect.width - 20, 56 if roomy else 40)
         pygame.draw.rect(surface, MATCH_PANEL_DEEP, cell, border_radius=6)
         line = coach_upgrade_short_line(card)
-        font, lines = fit_wrapped(line, cell.width - 16, (17, 16, 15, 14, 13), 2)
+        font, lines = fit_wrapped(line, cell.width - 16,
+                                  (17, 16, 15, 14, 13) if roomy else (15, 14, 13, 12), 2)
         total = len(lines) * font.get_height()
         y = cell.centery - total // 2
         for text in lines:

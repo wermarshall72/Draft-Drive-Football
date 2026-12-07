@@ -166,9 +166,18 @@ covers extracted interaction state.
   [test_football_player_perk_text.py](tests/test_football_player_perk_text.py), and
   [test_player_art.py](tests/test_player_art.py).
 - **Shop and review:** [football_shop_view.py](src/ui/football_shop_view.py)
-  renders the shop landing (AP badge, PLAYER UPGRADES 4 slots, COACH UPGRADES
-  2 slots, PLAYS & SCHEMES 3x2 grid, kit-style footer) using the run's saved
-  appearances and coach assignment. Each offer or locked slot is one focusable
+  renders the shop landing (AP badge, the roster strip, PLAYER UPGRADES 4
+  slots, COACH UPGRADES 2 slots, PLAYS & SCHEMES 3x2 grid, kit-style footer)
+  using the run's saved appearances and coach assignment. The roster strip
+  under the title ([football_shop_roster.py](src/ui/football_shop_roster.py):
+  the tall DEPTH CHART button, eight `PositionTileButton`s with head, code,
+  and coached power via `format_power`, and `PowerFlashTracker` for the green
+  / gold purchase flash) opens the player popup
+  ([football_player_popup.py](src/ui/football_player_popup.py): `PlayerPopup`
+  state, `draw_player_popup`, the coach and partner lines); the shop view owns
+  both and blocks the shop while the popup is open; heads come from
+  `player_art.player_head`; tests in
+  [test_shop_player_strip.py](tests/test_shop_player_strip.py). Each offer or locked slot is one focusable
   `ShopCardButton` whose `click_rect` is its price button, so only the price
   buys; prices show cost, PURCHASED, or a dimmed cost, and unlocks show a lock
   plus cost or a short reason. Coach cards show a portrait and the short line
@@ -218,7 +227,8 @@ covers extracted interaction state.
   rolls, the rarity unlocks by week (`RARITY_UNLOCK_WEEKS`, `unlocked_rarities`,
   Remove One Card's own `REMOVE_ONE_CARD_CHANCE` pre-roll in `_draw_card`), and
   removal validation. A bought play, scheme, or bonus card stays in
-  its slot (and in any slot offering the same card) as purchased until Next Day
+  its slot as purchased until Next Day (each slot is its own offer: another slot
+  showing the same card stays buyable; the view buys the clicked slot by index)
   or the next visit, like player upgrades; other shop sections keep their
   existing rarity weights. Remove One Card
   is a Rare shop-only service, not a deck

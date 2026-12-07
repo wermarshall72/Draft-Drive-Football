@@ -1188,11 +1188,9 @@ class FootballShop:
         """Keep the bought play/scheme/bonus card in its slot until the next reroll."""
         if purchased.football_card is not None:
             self._purchased_play_schemes_today.add(purchased.card_id)
-        # Every slot showing the same card is spent: one purchase per card per day.
-        self._play_slots_purchased.update(
-            index for index, offered in enumerate(self._offers[FootballShopSection.PLAYS_SCHEMES])
-            if offered is not None and offered.card_id == purchased.card_id
-        )
+        # Each slot is its own offer: another slot showing the same card stays
+        # buyable (and gives its own copy). A card bought today is still not
+        # rolled into a new slot until Next Day (``_purchased_play_schemes_today``).
         if slot_index is not None:
             self._play_slots_purchased.add(slot_index)
 

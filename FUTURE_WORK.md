@@ -134,14 +134,18 @@ the next.
       Easy and Hard rivals lost more early strength than the proxy did
       (Easy +5.5 and Hard +3.9 points overall, Standard unchanged); the
       retune (step 12) starts from these numbers.
-11. [ ] Shop layout and player popup: a short proposal with mockups first
-    (like the card redesign), then build. Shorter Player Upgrades / Coach
-    Upgrades / Plays & Schemes boxes; the Depth Chart button moves to the top,
-    narrower and taller; a strip of the eight positions with each player's
-    modified power (as the Depth Chart computes it); clicking a position opens
-    a larger popup with that player's Depth Chart card plus their coach bonus
-    and partner, with more detail than the small card. UI only. After step 10
-    so the unlock popup and the energy cards are in the shop it lays out.
+11. [x] Shop layout and player popup (2026-12-06; uncommitted, waiting for
+    your playtest). Layout A of [docs/shop-layout-proposal.md](docs/shop-layout-proposal.md),
+    with the position tiles restyled in grey glass (your review): a roster
+    strip under the title (a tall DEPTH CHART button and eight tiles with the
+    player's head and coached power to one decimal; a purchase that raises a
+    tile flashes it green, a temporary power upgrade gold "+1 NEXT"), shorter
+    offer boxes, and a player popup (sprite, perk, DRAFTED -> NOW stats,
+    upgrades, coach bonus, partner with an ACTIVE count; prev/next and
+    Left/Right wrap; Esc, close, or a click outside). The Depth Chart's power
+    now reads to one decimal too. Built first: duplicate Plays & Schemes
+    offers are separate offers (buying one no longer spends the other).
+    Possible follow-up: let the in-match Depth Chart open the same popup.
 12. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
     after steps 9-10, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run

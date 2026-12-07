@@ -253,9 +253,10 @@ def test_named_play_stays_purchased_and_can_return_next_day() -> None:
 
     shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
     slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
-    assert all(slot.card is card and slot.purchased for slot in slots[:4])
+    assert all(slot.card is card for slot in slots[:4])
+    assert [slot.purchased for slot in slots[:4]] == [True, False, False, False]
     with pytest.raises(ValueError, match="already been purchased"):
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
 
     shop.move_to_next_day()
     assert shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots[0].card is card

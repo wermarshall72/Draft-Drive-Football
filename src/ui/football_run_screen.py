@@ -781,7 +781,7 @@ class FootballRunScreen(Screen):
         return self.buttons[index]
 
     def _purchase_shop_card(
-        self, section: FootballShopSection, card_id: str, is_removal: bool,
+        self, section: FootballShopSection, card_id: str | int, is_removal: bool,
     ) -> None:
         self._submit(lambda: self._require_controller().buy_shop_card(section, card_id))
         shop = self._current_state().shop

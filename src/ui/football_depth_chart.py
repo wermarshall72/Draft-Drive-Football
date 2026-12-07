@@ -25,6 +25,7 @@ from src.ui.football_player_perks import limit_label, partner_tag, perk_card_lin
 from src.ui.football_match_perks import perk_status_for
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
+from src.ui.football_shop_roster import format_power
 from src.ui.player_art import draw_draft_player
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.text import wrap_text_lines
@@ -66,7 +67,8 @@ def _comparison(value: float, base: float, *, lower_is_better: bool, percentage:
     delta = round(value - base, 8)
     beneficial = -delta if lower_is_better else delta
     color = _POSITIVE if beneficial > 0 else _NEGATIVE if beneficial < 0 else _NEUTRAL
-    displayed = _draft_percentage(round(value, 8)) if percentage else f"{round(value, 8):g}"
+    # Power reads to one decimal, as on the shop's position tiles.
+    displayed = _draft_percentage(round(value, 8)) if percentage else format_power(value)
     return displayed, color
 
 

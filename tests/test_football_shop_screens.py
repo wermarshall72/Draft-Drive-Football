@@ -170,6 +170,34 @@ def test_shop_purchase_and_finish_start_the_match(tmp_path: Path) -> None:
     assert state.shop.finished and state.match.team_a.team_name == "Test Owls"
 
 
+def test_two_identical_offers_buy_the_clicked_slot_and_stay_separate(tmp_path: Path) -> None:
+    desktop = _shop_desktop(tmp_path)
+    controller = desktop.football_controller
+    shop = controller._require_shop()
+    draw = next(card for card in PLAYS if card.card_id == "bonus:offensive_draw")
+    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [draw, PLAY_CARDS[0], draw, None]
+    desktop.run_screen.state = controller.state
+    S = FootballShopSection.PLAYS_SCHEMES
+    duplicates = [button for button in _cards(desktop, S) if button.card_id == draw.card_id]
+    assert [button.slot_number for button in duplicates] == [1, 3]
+
+    # Clicking the second copy buys slot 3, not the first matching slot.
+    _click(desktop, duplicates[1].hit_rect.center)
+    state = controller.state.shop
+    assert [slot.purchased for slot in state.section(S).slots[:4]] == [False, False, True, False]
+    assert state.remaining_ap == 12 - draw.cost
+    buttons = {button.slot_number: button for button in _cards(desktop, S)}
+    assert buttons[3].label == "PURCHASED" and not buttons[3].purchasable
+    assert buttons[1].label == f"{draw.cost} AP" and buttons[1].purchasable
+
+    _click(desktop, buttons[1].hit_rect.center)
+    state = controller.state.shop
+    assert [slot.purchased for slot in state.section(S).slots[:4]] == [True, False, True, False]
+    assert state.remaining_ap == 12 - 2 * draw.cost
+    copies = [copy for copy in state.offensive_deck if copy.card_id == "offensive_draw"]
+    assert len(copies) == 2 and len({copy.copy_id for copy in copies}) == 2
+
+
 def test_clicking_a_card_outside_its_price_button_never_buys(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
@@ -562,8 +590,12 @@ def test_keyboard_focus_opens_inspect_after_the_delay(tmp_path: Path) -> None:
     view = desktop.run_screen._shop_view()
     now = _clock(desktop)
     _draw(desktop)
-    _key(desktop, pygame.K_TAB)
-    _draw(desktop)
+    # Tab passes DEPTH CHART and the eight position tiles (no inspect panels) first.
+    for _ in range(10):
+        _key(desktop, pygame.K_TAB)
+        _draw(desktop)
+        if isinstance(desktop.run_screen.buttons[desktop.run_screen.focus_index], ShopCardButton):
+            break
     assert not view.inspect_open
     now[0] += HOVER_DELAY_MS + 1
     _draw(desktop)
@@ -997,7 +1029,8 @@ def test_depth_chart_modified_values_use_comparison_colors(tmp_path: Path, monke
     _draw(desktop)
     for position in FootballPosition:
         power = depth_module.modified_player_stats(desktop.run_screen.state, position)[0]
-        assert f"-> {power:g}" in texts
+        # One decimal, the same number the shop's position tile shows.
+        assert f"-> {round(power, 1):g}" in texts
     value, color = depth_module._comparison(51, 50, lower_is_better=False, percentage=False)
     assert (value, color) == ("51", depth_module._POSITIVE)
     assert depth_module._comparison(0.12, 0.10, lower_is_better=True, percentage=True)[1] == depth_module._NEGATIVE

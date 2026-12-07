@@ -33,6 +33,7 @@ from src.engine.football_ai import (
     draft_roster,
 )
 from src.engine.football_ai_shop import (
+    FootballAIShopPolicy,
     RIVAL_BUILDER_VERSION,
     build_rival,
     expected_best,
@@ -46,6 +47,7 @@ from src.engine.football_shop import (
     MAX_FUTURE_SHOP_AP_BONUS,
     MIN_PLAYBOOK_DECK_SIZE,
     FootballShop,
+    FootballShopSection,
 )
 from src.engine.football_simulator import (
     FootballMatchSimulator,
@@ -208,6 +210,26 @@ def test_shop_deck_owner_prefixes_copy_ids_and_survives_a_save() -> None:
     assert restored.to_save_data() == rival.to_save_data()
     with pytest.raises(ValueError):
         FootballShop(roster_, seed=1, deck_owner=" ")
+
+
+@pytest.mark.parametrize("difficulty", [D.STANDARD, D.HARD])
+def test_rivals_can_buy_both_copies_of_a_duplicate_offer(monkeypatch, difficulty) -> None:
+    roster_ = draft_roster(random.Random(2), "Herons")
+    shop = FootballShop(roster_, seed=2, deck_owner="ai:herons")
+    card = next(c for c in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+                if c.card_id == "bonus:offensive_draw")
+    shop._offers[FootballShopSection.PLAYER_UPGRADES] = [None] * len(
+        shop._offers[FootballShopSection.PLAYER_UPGRADES])
+    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, None, card, None]
+    monkeypatch.setattr(football_ai_shop._TeamValues, "card_value",
+                        lambda self, offered: 50.0 if offered is card else None)
+    policy = FootballAIShopPolicy(difficulty, random.Random(3))
+    # No Next Day: the visit ends once nothing worth buying is left.
+    monkeypatch.setitem(football_ai_shop.NEXT_DAYS_PER_VISIT, difficulty, 0)
+    policy.shop_visit(shop)
+    assert [card_id for _week, card_id in policy.purchases] == [card.card_id] * 2
+    copies = [c for c in shop.offensive_deck if c.card_id == "offensive_draw"]
+    assert len(copies) == 2 and len({c.copy_id for c in copies}) == 2
 
 
 # -- AI bonus cards ------------------------------------------------------------------------
