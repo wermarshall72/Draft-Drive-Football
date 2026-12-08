@@ -203,27 +203,24 @@ def test_all_bonus_types_render_as_tactical_cards_in_the_offensive_hand(
             choose_card=lambda _copy_id: None,
             choose_fallback=lambda _offensive: None,
         )
-        # A bonus-only hand also offers the engine's basic-run fallback.
-        assert [button.label for button in buttons] == [
-            definition.name.upper(), "FALLBACK / INSIDE RUN",
-        ]
-        assert buttons[1].enabled and not buttons[0].rect.colliderect(buttons[1].rect)
+        challenge = action == FootballBonusCardAction.CHALLENGE.value
+        if challenge:
+            # Challenge is played only from its prompt: the fallback stays.
+            assert [button.label for button in buttons] == [
+                definition.name.upper(), "FALLBACK / INSIDE RUN",
+            ]
+            assert buttons[1].enabled and not buttons[0].rect.colliderect(buttons[1].rect)
+        else:
+            # Plan step 13: a playable bonus card must be played, so no fallback, and
+            # even a Defensive Draw with no scheme to draw is enabled (it may draw a play).
+            assert [button.label for button in buttons] == [definition.name.upper()]
         art_rect = next(
             rect for face, rect in rendered_art
             if face.band_text == "BONUS" and face.name == definition.name.upper()
         )
         assert buttons[0].rect.contains(art_rect)
-        assert buttons[0].enabled is not (
-            action
-            in (
-                FootballBonusCardAction.DEFENSIVE_DRAW,
-                FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
-            )
-        )
-        if buttons[0].enabled:
-            assert hand_rect.contains(interaction.card_rects[card.copy_id])
-        else:
-            assert card.copy_id not in interaction.card_rects
+        assert buttons[0].enabled
+        assert hand_rect.contains(interaction.card_rects[card.copy_id])
 
 
 def test_bonus_shop_purchase_stays_purchased_and_adds_offensive_copy() -> None:

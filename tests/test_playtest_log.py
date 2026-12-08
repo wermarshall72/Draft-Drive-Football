@@ -90,6 +90,8 @@ def _settle_replays(desktop: DesktopApplication) -> None:
     for _ in range(200):
         if screen.playback.box_open:
             screen.close_drive_box()
+        elif screen.playback.warning_reached:
+            screen.close_warning()  # the 2:00 WARNING popup's OK
         elif screen.playback.blocking():
             screen.playback.skip()
         else:

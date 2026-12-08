@@ -296,7 +296,9 @@ def test_a_rival_bonus_card_is_credited_to_the_rival() -> None:
 def test_the_ai_never_plays_challenge_or_bonus_cards_late_or_on_defense() -> None:
     ai = FootballAI(B, D.HARD, 3)
     assert ai.choose_bonus_card(_rival_offense_state(["rb_run"]).state) is None
-    assert ai.choose_bonus_card(_rival_offense_state(["offensive_draw"], clock=10).state) is None
+    assert ai.choose_bonus_card(
+        _rival_offense_state(["offensive_draw", "rb_run"], clock=10).state
+    ) is None
     defending = FootballMatchSimulator(match(possession=A))
     assert ai.choose_bonus_card(defending.state) is None
     challenge = FootballCardCopy("a:challenge", "challenge")
@@ -306,13 +308,15 @@ def test_the_ai_never_plays_challenge_or_bonus_cards_late_or_on_defense() -> Non
     assert challenge.card_id not in {c.card_id for c in sim.state.team_b_offense_deck.hand}
 
 
-def test_ai_play_choice_skips_bonus_cards_and_falls_back_on_an_all_bonus_hand() -> None:
+def test_ai_play_choice_skips_bonus_cards_and_must_play_one_from_an_all_bonus_hand() -> None:
     ai = FootballAI(B, D.HARD, 3)
     sim = _rival_offense_state(["offensive_draw", "pa_pass"])
     assert ai._hand_plays(sim.state) == (OffensivePlayAction.PA_PASS,)
     sim = _rival_offense_state(["offensive_draw", "defensive_draw"])
-    assert ai.choose_action(sim.state) is OffensivePlayAction.RB_RUN
-    sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)  # the basic-run fallback is legal
+    # Plan step 13: no fallback while a playable bonus card is in hand.
+    with pytest.raises(ValueError, match="playable bonus card"):
+        sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    assert ai.choose_bonus_card(sim.state) == "b:bonus:0:offensive_draw"
 
 
 def test_a_controller_rival_plays_its_bought_bonus_cards(monkeypatch) -> None:

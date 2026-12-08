@@ -13,10 +13,11 @@ from src.engine.football import (
     FootballCardFamily,
     FootballConversionAction,
     FootballFourthDownAction,
+    FootballTeamSide,
 )
 from src.engine.football_controller import FootballGameControllerState, FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
-from src.engine.football_simulator import field_goal_distance_for_position
+from src.engine.football_simulator import bonus_card_required, field_goal_distance_for_position
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, PlayLineKind, whole_yards
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_palette import (
@@ -143,6 +144,9 @@ def green_dog_actions(match, callbacks: StripCallbacks) -> tuple[str, list[Strip
 def status_prompt(state: FootballGameControllerState) -> str:
     decision = state.human_decision
     if decision is FootballHumanDecision.OFFENSIVE_PLAY:
+        match = state.match
+        if match is not None and bonus_card_required(match, FootballTeamSide.TEAM_A):
+            return BONUS_REQUIRED_PROMPT
         return "YOUR BALL · PLAY AN OFFENSE CARD"
     if decision is FootballHumanDecision.DEFENSIVE_SCHEME:
         return DEFENSE_PROMPT
@@ -150,6 +154,8 @@ def status_prompt(state: FootballGameControllerState) -> str:
 
 
 DEFENSE_PROMPT = "PICK ONE DEFENSE FOR THIS DRIVE"
+# No play card in hand, but a bonus card that can be played (plan step 13).
+BONUS_REQUIRED_PROMPT = "PLAY A BONUS CARD TO DRAW A PLAY"
 DEFENSE_SUBLINE = "It stays until they score, punt, or turn it over"
 
 
@@ -313,6 +319,20 @@ def draw_outcome_strip(
     return button_rects
 
 
+def _fit_detail(outcome: Outcome, font: pygame.font.Font, width: int) -> str:
+    """The detail shortened to ``width``: the start gives way before its tail (the
+    clock reason and the period end), which stays readable when it fits alone."""
+    detail, tail = outcome.detail, outcome.tail
+    if not tail or font.size(detail)[0] <= width or not detail.endswith(tail):
+        return fit_text(detail, font, width)
+    end = " · " + tail
+    room = width - font.size(end)[0]
+    head = detail[: -len(end)]
+    if room < font.size("...")[0] + 20:
+        return fit_text(tail, font, width)
+    return fit_text(head, font, room) + end
+
+
 def _draw_detail(
     surface: pygame.Surface,
     outcome: Outcome,
@@ -329,13 +349,13 @@ def _draw_detail(
     """
     why = outcome.why
     if not why:
-        blit_text(surface, font, fit_text(outcome.detail, font, width), MATCH_MUTED, box, topleft=(x, y))
+        blit_text(surface, font, _fit_detail(outcome, font, width), MATCH_MUTED, box, topleft=(x, y))
         return
     separator = " · "
     why_width = font.size(why)[0]
     room = width - why_width - font.size(separator)[0]
     if outcome.detail and room >= min(60, font.size(outcome.detail)[0]):
-        drawn = blit_text(surface, font, fit_text(outcome.detail, font, room), MATCH_MUTED, box,
+        drawn = blit_text(surface, font, _fit_detail(outcome, font, room), MATCH_MUTED, box,
                           topleft=(x, y))
         drawn = blit_text(surface, font, separator, MATCH_MUTED, box, topleft=(drawn.right, y))
         blit_text(surface, font, why, MATCH_TEXT, box, topleft=(drawn.right, y))

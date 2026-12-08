@@ -24,6 +24,7 @@ from src.engine.football_decks import (
 from src.ui.football_player_perks import activation_preview_note
 from src.engine.football_simulator import (
     adjusted_offensive_play_clock_seconds,
+    bonus_card_required,
     calculate_blind_play_estimate,
 )
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
@@ -200,12 +201,18 @@ def layout_groups(
 
 
 def needs_offense_fallback(state: FootballGameControllerState, *, input_blocked: bool) -> bool:
-    """The engine allows the basic inside run whenever the hand holds no play card."""
+    """The engine allows the basic inside run when the hand holds no play card and
+    no bonus card that could be played now (a bonus-only hand must play a bonus
+    card first; Challenge and used copies do not count)."""
     match = state.match
     if input_blocked or match is None or state.human_decision is not FootballHumanDecision.OFFENSIVE_PLAY:
         return False
     deck = match.team_a_offense_deck
-    return deck is not None and not any(card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand)
+    return (
+        deck is not None
+        and not any(card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand)
+        and not bonus_card_required(match, FootballTeamSide.TEAM_A)
+    )
 
 
 # Bars a bonus card gives back to the human's players flash green this long.
@@ -459,7 +466,9 @@ class HandView:
         if bonus.action in (
             FootballBonusCardAction.DEFENSIVE_DRAW,
             FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
-        ):
+        ) and not bonus_card_required(match, FootballTeamSide.TEAM_A):
+            # Advice only: the engine accepts it (the extra draw is a no-op). When
+            # the hand holds no play it may be the card that draws one.
             deck = match.team_a_defense_deck
             if deck is None or not (deck.draw_pile or deck.discard_pile):
                 return True, False, "NO SCHEME TO DRAW"

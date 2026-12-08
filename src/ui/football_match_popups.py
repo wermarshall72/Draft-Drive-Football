@@ -19,6 +19,7 @@ from src.ui.football_match_events import (
     OutcomeEmphasis,
     outcome,
     why_line,
+    clock_note,
     overturned_sequences,
     perk_log_text,
     shown_perk_effects,
@@ -181,7 +182,8 @@ def draw_log_popup(
             y += height
             continue
         event, previous, index = payload
-        result = outcome(event, previous, team_a, team_b, why=why_line(match, index))
+        result = outcome(event, previous, team_a, team_b, why=why_line(match, index),
+                         clock=clock_note(match, index))
         row = pygame.Rect(viewport.left, y + 2, viewport.width - 12, height - 4)
         pygame.draw.rect(surface, MATCH_PANEL, row, border_radius=7)
         struck = event.sequence in overturned

@@ -73,7 +73,7 @@ from src.ui import football_player_draft_view as football_player_draft_module
 from src.engine.football_simulator import adjusted_offensive_play_clock_seconds
 from src.ui.football_match_events import OutcomeEmphasis, PlayLineKind, outcome
 from src.ui.football_match_hand import HandView, layout_groups
-from src.ui.football_match_outcome import draw_outcome_strip
+from src.ui.football_match_outcome import draw_outcome_strip, status_prompt
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_palette import match_font, plain_font, text_audit
 from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
@@ -215,11 +215,16 @@ def _start_match(desktop: DesktopApplication) -> None:
 
 
 def _skip_match_playback(desktop: DesktopApplication) -> None:
-    """Finish any AI replay (and drive result box) blocking input, leaving the screen drawn."""
+    """Finish any AI replay (and drive result box) blocking input, leaving the screen
+    drawn; a 2:00 warning popup is closed with its OK."""
     desktop.router.draw(_surface())
     match_screen = desktop.run_screen.match_screen
-    if match_screen.playback.blocking():
+    for _ in range(4):
+        if not match_screen.playback.blocking():
+            return
         match_screen.playback.finish()
+        if match_screen.playback.warning_reached:
+            match_screen.close_warning()
         desktop.router.draw(_surface())
 
 
@@ -2134,20 +2139,11 @@ def _set_human_offense_hand(desktop: DesktopApplication, card_ids: tuple[str, ..
     desktop.router.draw(_surface())
 
 
-@pytest.mark.parametrize(
-    ("card_ids", "defense_all_in_hand", "bonus_enabled"),
-    (
-        (("challenge",), False, False),
-        (("defensive_draw",), True, False),
-        (("offensive_draw",), False, True),
-    ),
-)
-def test_bonus_only_offense_hand_offers_the_basic_run_fallback(
-    tmp_path: Path, card_ids, defense_all_in_hand, bonus_enabled,
-) -> None:
+def test_challenge_only_offense_hand_offers_the_basic_run_fallback(tmp_path: Path) -> None:
+    # Challenge is played only from its prompt, so it never blocks the fallback.
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
-    _set_human_offense_hand(desktop, card_ids, defense_all_in_hand=defense_all_in_hand)
+    _set_human_offense_hand(desktop, ("challenge",))
     controller = desktop.football_controller
     screen = desktop.run_screen
     assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
@@ -2155,7 +2151,7 @@ def test_bonus_only_offense_hand_offers_the_basic_run_fallback(
     cards = [b for b in screen.buttons if b.variant == "hand-card"]
     fallback = [b for b in screen.buttons if b.variant == "hand-fallback"]
     assert [b.label for b in fallback] == ["FALLBACK / INSIDE RUN"]
-    assert [b.enabled for b in cards] == [bonus_enabled]
+    assert [b.enabled for b in cards] == [False]
     assert fallback[0].enabled
     assert not cards[0].rect.colliderect(fallback[0].rect)
     assert HAND_RECT.contains(fallback[0].rect)
@@ -2167,6 +2163,33 @@ def test_bonus_only_offense_hand_offers_the_basic_run_fallback(
     played = controller.state.match.match_events[before]
     assert played.action is OffensivePlayAction.RB_RUN
     assert played.card_copy_id is None
+    assert screen.last_error is None
+
+
+@pytest.mark.parametrize(
+    ("card_ids", "defense_all_in_hand"),
+    ((("defensive_draw",), True), (("offensive_draw",), False)),
+)
+def test_bonus_only_offense_hand_must_play_a_bonus_card(
+    tmp_path: Path, card_ids, defense_all_in_hand,
+) -> None:
+    """Plan step 13: no fallback while a playable bonus card is in hand; the bonus
+    cards are the only choices (a Defensive Draw with no scheme to draw too)."""
+    desktop = _new_desktop(tmp_path)
+    _start_match(desktop)
+    _set_human_offense_hand(desktop, card_ids, defense_all_in_hand=defense_all_in_hand)
+    controller = desktop.football_controller
+    screen = desktop.run_screen
+    assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
+    cards = [b for b in screen.buttons if b.variant == "hand-card"]
+    assert not [b for b in screen.buttons if b.variant == "hand-fallback"]
+    assert [b.enabled for b in cards] == [True]
+    assert status_prompt(controller.state) == "PLAY A BONUS CARD TO DRAW A PLAY"
+    assert screen.match_screen.shortcut_targets() == cards
+    before = len(controller.state.match.match_events)
+    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_1}))
+    played = controller.state.match.match_events[before]
+    assert played.action.value == card_ids[0]
     assert screen.last_error is None
 
 
@@ -2597,7 +2620,7 @@ def test_enlarged_bonus_only_hand_keeps_the_fallback_slot_in_view(tmp_path: Path
     _drive_to_decision(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     _set_human_hands(
         desktop,
-        ("offensive_draw", "defensive_draw", "opponent_discard", "challenge", "offensive_draw_discard"),
+        ("challenge",) * 5,  # Challenge never blocks the fallback (plan step 13)
         _BIG_SCHEME_IDS[:4],
     )
     _assert_large_hand_frame(desktop)

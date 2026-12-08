@@ -43,12 +43,14 @@ from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_habits import blend_guess, habit_shares, recent_families
 from src.engine.football_setups import drive_snap_families, set_up_families, setup_effect
 from src.engine.football_simulator import (
+    bonus_card_required,
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
     current_drive_events,
     defense_reset_allowed,
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
+    playable_bonus_copy_ids,
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -492,13 +494,24 @@ class FootballAI:
         Discards come first, then energy cards, then offensive, then defensive
         draws. Challenge stays a human-only card. No random draws, at every
         difficulty.
+
+        A hand with no play card but a playable bonus card must play one (plan
+        step 13; ``bonus_card_required``): every hold above is ignored (trailing
+        late, the last 10 s, one per snap, a drive's first snap, the timing),
+        and the same order picks the card. The end-of-half field goal still
+        comes first: a kick plays no card.
         """
         if (
             state.status is not FootballMatchStatus.IN_PROGRESS
             or state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
             or state.possession is not self.team_side
-            or state.game_clock_seconds <= AI_BONUS_CARD_MIN_SECONDS
             or self.wants_early_field_goal(state)
+        ):
+            return None
+        if bonus_card_required(state, self.team_side):
+            return self._forced_bonus_card(state)
+        if (
+            state.game_clock_seconds <= AI_BONUS_CARD_MIN_SECONDS
             or (self._is_late_game(state) and self._score_margin(state) < 0)
         ):
             return None
@@ -549,6 +562,38 @@ class FootballAI:
             and (rank := priority(card)) is not None
         ]
         return min(ranked)[2].copy_id if ranked else None
+
+    def _forced_bonus_card(self, state: FootballMatchState) -> str:
+        """The bonus card to play when the hand holds no play (``choose_bonus_card``).
+
+        Its usual order with no holds: a discard while the rival holds a defense
+        call, then energy cards (biggest first), offensive draws, defensive
+        draws, then any other playable copy.
+        """
+        playable = playable_bonus_copy_ids(state, self.team_side)
+        deck = self._deck_for_state(state, offensive=True)
+        opponent_defense = getattr(state, f"{self._opponent(self.team_side).value}_defense_deck")
+        can_discard = isinstance(opponent_defense, FootballDeckState) and bool(opponent_defense.hand)
+
+        def rank(card) -> tuple[int, int]:
+            definition = BONUS_CARD_CATALOG[card.card_id]
+            action = definition.action
+            if action in AI_DISCARD_ACTIONS and can_discard:
+                return (0, 0)
+            if definition.offense_bars:
+                return (1, -definition.offense_bars)
+            if action in AI_OFFENSIVE_DRAW_ACTIONS:
+                return (2, 0)
+            if action in AI_DISCARD_ACTIONS or action is FootballBonusCardAction.DEFENSIVE_DRAW:
+                return (3, 0)
+            return (4, 0)
+
+        ranked = [
+            (rank(card), index, card)
+            for index, card in enumerate(deck.hand)
+            if card.copy_id in playable
+        ]
+        return min(ranked)[2].copy_id
 
     def _deck_for_state(
         self, state: FootballMatchState, *, offensive: bool

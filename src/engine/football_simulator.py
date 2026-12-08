@@ -100,6 +100,11 @@ FIELD_GOAL_CLOCK_SECONDS = 5
 # defensive hand was already empty (the strip then says so).
 NOTHING_TO_DISCARD = "Nothing to discard."
 KICKOFF_CLOCK_SECONDS = 10
+BONUS_CARD_CLOCK_SECONDS = 10
+# The two-minute warning (plan step 14): in each regulation half the first
+# clock-using action that starts above 2:00 and would end at or below it stops
+# the clock at exactly 2:00 (``run_clock``).
+TWO_MINUTE_WARNING_SECONDS = 120
 KICKOFF_GROSS_YARDS = 65.0
 PUNT_GROSS_MEAN_YARDS = 43.0
 PUNT_GROSS_STANDARD_DEVIATION = 5.0
@@ -423,6 +428,138 @@ def adjusted_offensive_play_clock_seconds(
         MAX_COACH_CLOCK_MULTIPLIER,
     )
     return max(1, floor(base_seconds * multiplier + 0.5))
+
+
+def run_clock(state: FootballMatchState, seconds: int) -> int:
+    """The period clock after an action that uses ``seconds`` from ``state``.
+
+    Every action that runs the clock goes through here. In a regulation half
+    (periods 1-2) an action that starts above 2:00 and would end at or below it
+    stops at exactly 2:00 (the two-minute warning); once the clock is at 2:00 or
+    less no action can start above it, so it happens once per half. Overtime
+    and untimed actions (0 seconds) are unchanged; the clock never goes below 0.
+    """
+    clock = state.game_clock_seconds
+    after = max(0, clock - seconds)
+    if (
+        state.period <= 2
+        and clock > TWO_MINUTE_WARNING_SECONDS >= after
+        and seconds > 0
+    ):
+        return TWO_MINUTE_WARNING_SECONDS
+    return after
+
+
+def clock_used(state: FootballMatchState, seconds: int) -> int:
+    """Seconds an action costing ``seconds`` actually takes off ``state``'s clock."""
+    return state.game_clock_seconds - run_clock(state, seconds)
+
+
+def is_two_minute_warning(event: FootballMatchEvent) -> bool:
+    """True when ``event`` is the action that stopped the clock at 2:00.
+
+    Derived from the event alone (nothing is saved): a regulation event that
+    used clock and ended at exactly 2:00 started above it. An action that
+    happens to end at exactly 2:00 is the warning too: the clock stops there.
+    """
+    return (
+        event.period <= 2
+        and event.game_clock_seconds == TWO_MINUTE_WARNING_SECONDS
+        and event.clock_seconds_used > 0
+    )
+
+
+def full_clock_seconds(state: FootballMatchState, event: FootballMatchEvent) -> int | None:
+    """The clock ``event``'s snap or kick would have used with time to spare.
+
+    Mirrors the clock step of ``resolve_offensive_play`` (incomplete passes 5 s;
+    else the card's time with the offense's coach clock upgrades, Hurry-Up
+    Captain's cap, then Four-Minute Drill and Keep It Inbounds) and the fixed
+    punt, field-goal, and kickoff times; the two-minute stop and the end of a
+    period can only take less. None for untimed actions (conversions, calls,
+    bonus cards).
+    """
+    action = event.action
+    if action is FootballFourthDownAction.PUNT:
+        return PUNT_CLOCK_SECONDS
+    if action is FootballFourthDownAction.FIELD_GOAL:
+        return FIELD_GOAL_CLOCK_SECONDS
+    if action is FootballAutomaticAction.KICKOFF:
+        return KICKOFF_CLOCK_SECONDS
+    result = event.play_result
+    if not isinstance(action, OffensivePlayAction) or result is None or result.conversion_attempt:
+        return None
+    if result.incomplete:
+        return INCOMPLETE_PASS_CLOCK_SECONDS
+    offense = _event_offense(state, event)
+    upgrades = (
+        state.team_a_coach_upgrades
+        if offense is FootballTeamSide.TEAM_A
+        else state.team_b_coach_upgrades
+    )
+    seconds = adjusted_offensive_play_clock_seconds(
+        OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].clock_seconds, upgrades,
+    )
+    for activation in result.perk_activations:
+        if activation.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN:
+            seconds = int(activation.value)
+    for activation in result.perk_activations:
+        if activation.kind in (
+            FootballPlayerPerkKind.FOUR_MINUTE_DRILL,
+            FootballPlayerPerkKind.KEEP_IT_INBOUNDS,
+        ):
+            seconds += int(activation.value)
+    return max(1, seconds)
+
+
+def _event_offense(state: FootballMatchState, event: FootballMatchEvent) -> FootballTeamSide:
+    """The team that had the ball when ``event`` happened (from the event before it)."""
+    index = event.sequence - 1  # sequences count from 1
+    events = state.match_events
+    if 1 <= index <= len(events):
+        return events[index - 1].possession
+    return event.possession
+
+
+def playable_bonus_copy_ids(state: FootballMatchState, side: FootballTeamSide) -> tuple[str, ...]:
+    """Bonus cards ``side`` could play right now, in hand order (plan step 13).
+
+    Only at ``side``'s own offensive play decision with clock left: each card in
+    its offensive hand that is not Challenge (played only from its prompt) and
+    not already played this half. Two-point tries, fourth-down choices, and the
+    defense never have one.
+    """
+    if (
+        state.status is not FootballMatchStatus.IN_PROGRESS
+        or state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
+        or state.possession is not side
+        or state.game_clock_seconds <= 0
+    ):
+        return ()
+    deck = state.team_a_offense_deck if side is FootballTeamSide.TEAM_A else state.team_b_offense_deck
+    if deck is None:
+        return ()
+    used = used_bonus_copies(state, side)
+    return tuple(
+        card.copy_id
+        for card in deck.hand
+        if card.card_id in BONUS_CARD_CATALOG
+        and BONUS_CARD_CATALOG[card.card_id].action is not FootballBonusCardAction.CHALLENGE
+        and card.copy_id not in used
+    )
+
+
+def bonus_card_required(state: FootballMatchState, side: FootballTeamSide | None = None) -> bool:
+    """True when ``side``'s offensive hand has no play card but a playable bonus card.
+
+    Then the basic fallback run is not allowed: a bonus card must be played (it
+    replaces itself, so it may draw a play). ``side`` defaults to the offense.
+    """
+    side = state.possession if side is None else side
+    deck = state.team_a_offense_deck if side is FootballTeamSide.TEAM_A else state.team_b_offense_deck
+    if deck is None or any(card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand):
+        return False
+    return bool(playable_bonus_copy_ids(state, side))
 
 
 def blocked_kick_probability(
@@ -1426,7 +1563,7 @@ def _after_possession_change(
         down=1,
         yards_to_go=min(FIRST_DOWN_YARDS, _drive_yards_remaining(field_position)),
         offense_field_position=field_position,
-        game_clock_seconds=max(0, state.game_clock_seconds - clock_cost),
+        game_clock_seconds=run_clock(state, clock_cost),
         awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
         current_drive_defensive_scheme=None,
     )
@@ -1723,6 +1860,11 @@ class FootballMatchSimulator:
         if selected is None:
             if any(card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand):
                 raise ValueError("The fallback is available only when the hand is empty.")
+            if bonus_card_required(self.state):
+                raise ValueError(
+                    "The fallback is not available while a playable bonus card is in "
+                    "hand: play a bonus card to draw a play."
+                )
             if action not in (None, OffensivePlayAction.RB_RUN):
                 raise ValueError("The empty-hand fallback is the basic inside run.")
             return OffensivePlayAction.RB_RUN, None
@@ -2195,7 +2337,7 @@ class FootballMatchSimulator:
 
         before = self.state
         discard_note = ""
-        clock_cost = 0 if action is FootballBonusCardAction.CHALLENGE else 10
+        clock_cost = 0 if action is FootballBonusCardAction.CHALLENGE else BONUS_CARD_CLOCK_SECONDS
         self._cycle_played_card(
             side,
             offensive=True,
@@ -2255,7 +2397,7 @@ class FootballMatchSimulator:
 
         updated = replace(
             self.state,
-            game_clock_seconds=max(0, self.state.game_clock_seconds - clock_cost),
+            game_clock_seconds=run_clock(self.state, clock_cost),
         )
         if action is FootballBonusCardAction.CHALLENGE:
             snapshot = self._challenge_snapshot
@@ -2311,7 +2453,7 @@ class FootballMatchSimulator:
             action=action,
             card_id=selected.card_id,
             card_copy_id=selected.copy_id,
-            clock_seconds_used=min(before.game_clock_seconds, clock_cost),
+            clock_seconds_used=clock_used(before, clock_cost),
             description=description,
             reverses_event_sequences=(
                 reversed_sequences
@@ -2899,7 +3041,7 @@ class FootballMatchSimulator:
             next_state = self._conversion_state(
                 replace(
                     scored,
-                    game_clock_seconds=max(0, pre.game_clock_seconds - clock_cost),
+                    game_clock_seconds=run_clock(pre, clock_cost),
                 ),
                 scoring_team,
                 scheme,
@@ -2927,7 +3069,7 @@ class FootballMatchSimulator:
                 next_state = self._conversion_state(
                     replace(
                         scored,
-                        game_clock_seconds=max(0, pre.game_clock_seconds - clock_cost),
+                        game_clock_seconds=run_clock(pre, clock_cost),
                     ),
                     scoring_team,
                     scheme,
@@ -2951,7 +3093,7 @@ class FootballMatchSimulator:
                     down=1,
                     yards_to_go=next_yards_to_go,
                     offense_field_position=new_position,
-                    game_clock_seconds=max(0, pre.game_clock_seconds - clock_cost),
+                    game_clock_seconds=run_clock(pre, clock_cost),
                     awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
                 )
                 drive_ended = False
@@ -2970,7 +3112,7 @@ class FootballMatchSimulator:
                     down=next_down,
                     yards_to_go=max(0.1, line_to_gain - yards),
                     offense_field_position=new_position,
-                    game_clock_seconds=max(0, pre.game_clock_seconds - clock_cost),
+                    game_clock_seconds=run_clock(pre, clock_cost),
                     awaited_action=(
                         FootballAwaitedAction.FOURTH_DOWN_DECISION
                         if next_down == 4
@@ -3065,7 +3207,7 @@ class FootballMatchSimulator:
         result = FootballPlayResult(
             offensive_play=play,
             yards_gained=yards,
-            clock_seconds_used=min(pre.game_clock_seconds, clock_cost),
+            clock_seconds_used=clock_used(pre, clock_cost),
             points_scored=points_scored,
             turnover=turnover,
             possession_changed=turnover or turnover_on_downs or bool(points_scored),
@@ -3147,7 +3289,8 @@ class FootballMatchSimulator:
     ) -> FootballMatchState:
         if state.status is FootballMatchStatus.COMPLETED or state.period >= 3:
             return state
-        clock_seconds_used = min(state.game_clock_seconds, clock_seconds_used)
+        clock_cost = clock_seconds_used
+        clock_seconds_used = clock_used(state, clock_cost)
         receiving_team = _opponent(kicking_team)
         if self.rng.random() < KICKOFF_TOUCHBACK_CHANCE:
             return_yards = 0.0
@@ -3195,16 +3338,14 @@ class FootballMatchSimulator:
             )
             state = replace(
                 state,
-                game_clock_seconds=max(
-                    0, state.game_clock_seconds - clock_seconds_used
-                ),
+                game_clock_seconds=run_clock(state, clock_cost),
             )
         else:
             state = _after_possession_change(
                 state,
                 possession=receiving_team,
                 field_position=field_position,
-                clock_cost=clock_seconds_used,
+                clock_cost=clock_cost,
             )
             state = replace(state, conversion_team=None)
         state = _advance_period_if_expired(state, self.rng)
@@ -3272,7 +3413,7 @@ class FootballMatchSimulator:
             )
             state = replace(
                 state,
-                game_clock_seconds=max(0, state.game_clock_seconds - clock_cost),
+                game_clock_seconds=run_clock(state, clock_cost),
             )
             return (
                 state,
@@ -3671,7 +3812,7 @@ class FootballMatchSimulator:
             points_scored=points,
             scoring_team=scoring_team,
             field_goal_distance=distance,
-            clock_seconds_used=min(self.state.game_clock_seconds, clock_cost),
+            clock_seconds_used=clock_used(self.state, clock_cost),
             description=description,
             gross_yards=gross_yards,
             return_yards=return_yards,

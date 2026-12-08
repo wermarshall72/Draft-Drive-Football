@@ -8,8 +8,10 @@ from src.engine.football import FootballMatchState
 from src.ui.football_match_events import (
     RivalDriveEnd,
     is_real_play,
+    pending_warning,
     rival_drive_end,
     rival_replay,
+    two_minute_warnings,
 )
 
 EVENT_DURATION_MS = 1000
@@ -29,6 +31,12 @@ class MatchPlayback:
     change (``drive.hold``) and the drive result box opens; ``release`` (its
     button) then plays the held events as one play animation. The box is
     presentation only: nothing here changes the match.
+
+    A two-minute warning (plan step 14) pauses the replay right after the event
+    that stopped the clock at 2:00 (``warning_open``); ``close_warning`` (its OK)
+    continues. SKIP stops at the warning first, then at the result box. A new
+    match key (a resumed run) shows the warning it was saved with
+    (``pending_warning``); an uninterrupted run shows each one once.
     """
 
     match_key: tuple[int, str, str] | None = None
@@ -41,6 +49,8 @@ class MatchPlayback:
     released: bool = False  # the drive result box was closed
     rival: bool = False  # the current replay is (part of) a rival drive
     step_first: int | None = None  # first event animated by the current step, if several
+    # Indices of 2:00 warning events still to show, in order (the first pauses).
+    warnings: tuple[int, ...] = ()
 
     def reset(self) -> None:
         self.match_key = None
@@ -49,6 +59,7 @@ class MatchPlayback:
         self.step_started = 0
         self.replaying = False
         self.origin = 0
+        self.warnings = ()
         self._clear_drive()
 
     def _clear_drive(self) -> None:
@@ -76,9 +87,12 @@ class MatchPlayback:
             self.step_started = now - EVENT_DURATION_MS
             self.replaying = False
             self._clear_drive()
+            owed = pending_warning(match.match_events)
+            self.warnings = (owed,) if owed is not None else ()
             return
         if total > self.target:
             pending_from = self.shown if self.replaying else self.target
+            self.warnings += two_minute_warnings(match.match_events, self.target, total)
             self.target = total
             if not self.replaying:
                 self._clear_drive()
@@ -101,10 +115,41 @@ class MatchPlayback:
         self._advance(now)
 
     def _stop(self) -> int:
-        """Where the current replay ends: the held possession change, else the target."""
+        """Where the current replay ends: a 2:00 warning, the held possession change,
+        else the target."""
+        stop = self.target
         if self.drive is not None and not self.released:
-            return min(self.drive.hold, self.target)
-        return self.target
+            stop = min(self.drive.hold, stop)
+        if self.warnings:
+            stop = min(self.warnings[0] + 1, stop)
+        return stop
+
+    @property
+    def warning_reached(self) -> bool:
+        """The first pending 2:00 warning's event is on screen (input stays blocked)."""
+        return bool(self.warnings) and self.shown > self.warnings[0]
+
+    def warning_open(self, now: int) -> bool:
+        """The 2:00 WARNING popup shows: its event is shown and its line is drawn."""
+        return (
+            self.warning_reached and not self.replaying
+            and now - self.step_started >= LINE_DRAW_MS
+        )
+
+    @property
+    def warning_index(self) -> int | None:
+        return self.warnings[0] if self.warnings else None
+
+    def close_warning(self, now: int) -> None:
+        """OK on the popup: forget this warning and continue any paused replay."""
+        if not self.warning_reached:
+            return
+        self.warnings = self.warnings[1:]
+        stop = self._stop()
+        if self.shown < stop:
+            self.shown += 1
+            self.step_started = now
+            self.replaying = True
 
     def _advance(self, now: int) -> None:
         if not self.replaying:
@@ -118,12 +163,15 @@ class MatchPlayback:
             self.step_started += EVENT_DURATION_MS
 
     def blocking(self) -> bool:
-        return self.replaying or self.box_open
+        return self.replaying or self.box_open or self.warning_reached
 
     @property
     def box_open(self) -> bool:
         """The drive result box is up: the replay reached the held possession change."""
-        return self.drive is not None and not self.released and not self.replaying
+        return (
+            self.drive is not None and not self.released and not self.replaying
+            and not self.warning_reached
+        )
 
     @property
     def rival_drive_replay(self) -> bool:
@@ -174,9 +222,13 @@ class MatchPlayback:
             self.replaying = True
 
     def finish(self) -> None:
-        """Show everything at once, with no result box (leaving the match, resuming)."""
+        """Show everything at once, with no result box (leaving the match, resuming).
+
+        A 2:00 warning not yet closed stays owed: it shows on return.
+        """
         self.skip()
         self.shown = self.target
+        self.warnings = self.warnings[:1]
         self._clear_drive()
 
     def current_step_start(self) -> int:

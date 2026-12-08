@@ -33,7 +33,14 @@ from src.engine.football import (
 )
 from src.engine.football_fatigue import is_tired, team_energy
 from src.engine.football_perk_context import scheme_keyed_defense
-from src.engine.football_simulator import NOTHING_TO_DISCARD, SCHEME_KEYED_COACH_EFFECT_PREFIXES
+from src.engine.football_simulator import (
+    BONUS_CARD_CLOCK_SECONDS,
+    NOTHING_TO_DISCARD,
+    SCHEME_KEYED_COACH_EFFECT_PREFIXES,
+    adjusted_offensive_play_clock_seconds,
+    full_clock_seconds,
+    is_two_minute_warning,
+)
 from src.ui.football_player_perks import POSITION_SHORT, activation_callout, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -93,6 +100,9 @@ class Outcome:
     callouts: tuple[str, ...] = ()  # player perks that fired, e.g. "PYLON REACH · Boundary Route · TD"
     # One short reason the snap went as it did (docs/strategy-proposal.md §3), or "".
     why: str = ""
+    # The end of ``detail`` the strip keeps readable when it must shorten the rest:
+    # the clock reason and the period end (" · CLOCK RAN OUT · HALFTIME"), or "".
+    tail: str = ""
 
 
 def opponent(side: FootballTeamSide) -> FootballTeamSide:
@@ -370,16 +380,26 @@ def outcome(
     team_a: str,
     team_b: str,
     why: str = "",
+    clock: str = "",
 ) -> Outcome:
-    """Outcome-strip headline, detail, perk callouts, and WHY line for one event."""
+    """Outcome-strip headline, detail, perk callouts, and WHY line for one event.
+
+    ``clock`` is ``clock_note``'s short reason, joined after the detail and before
+    any period end ("· HALFTIME").
+    """
     base = _base_outcome(event, previous, team_a, team_b)
     if why:
         base = replace(base, why=why)
     ended = _clock_end_label(event, previous)
-    if ended is not None:
-        # The half (or regulation) ran out on this snap: say so, so a turnover
-        # followed by the second-half kickoff reads as halftime, not a wrong spot.
-        base = replace(base, detail=f"{base.detail} · {ended}" if base.detail else ended)
+    # Why the snap or kick took less time than its card ("5 S · INCOMPLETE"), then
+    # the period end: the half (or regulation) ran out on this snap, so a turnover
+    # followed by the second-half kickoff reads as halftime, not a wrong spot.
+    tail = " · ".join(part for part in (clock, ended) if part)
+    if tail:
+        base = replace(
+            base, detail=f"{base.detail} · {tail}" if base.detail else tail,
+            tail=tail if base.detail else "",
+        )
     callouts = perk_callouts(event)
     return replace(base, callouts=callouts) if callouts else base
 
@@ -440,6 +460,106 @@ def _why_line(match: FootballMatchState, index: int) -> str:
     if is_tired(energy[position]):
         return f"THEIR {POSITION_SHORT[position]} TIRED"
     return ""
+
+
+# -- why a snap took little time, and the two-minute warning (plan step 14) ------
+
+CLOCK_STOPPED_NOTE = "CLOCK STOPPED AT 2:00"
+CLOCK_RAN_OUT_NOTE = "CLOCK RAN OUT"
+
+
+def _bonus_seconds(event: FootballMatchEvent) -> str:
+    """'10s' for a bonus card, or the seconds it really took when the clock cut it short."""
+    used = event.clock_seconds_used
+    return f"{used}s" if 0 < used < BONUS_CARD_CLOCK_SECONDS else f"{BONUS_CARD_CLOCK_SECONDS}s"
+
+
+def clock_note(match: FootballMatchState, index: int) -> str:
+    """A short reason when a snap, kick, or bonus card used less clock than usual.
+
+    "CLOCK STOPPED AT 2:00" (the two-minute warning cut it short), "CLOCK RAN
+    OUT" (the period ended mid-play), "5 S · INCOMPLETE", or "8 S · HURRY-UP"
+    (Hurry-Up Captain); else "". Both teams' snaps; none of these depend on (or
+    reveal) a defense call. Two-point tries are untimed and get none.
+    """
+    events = match.match_events
+    if not 0 <= index < len(events):
+        return ""
+    event = events[index]
+    previous = events[index - 1] if index else None
+    used = event.clock_seconds_used
+    action = event.action
+    if isinstance(action, FootballBonusCardAction):
+        full = 0 if action is FootballBonusCardAction.CHALLENGE else BONUS_CARD_CLOCK_SECONDS
+    else:
+        full = full_clock_seconds(match, event) or 0
+    if not full:
+        return ""
+    if used < full:
+        if is_two_minute_warning(event):
+            return CLOCK_STOPPED_NOTE
+        if event.game_clock_seconds == 0 or _clock_end_label(event, previous) is not None:
+            return CLOCK_RAN_OUT_NOTE
+        return ""
+    result = event.play_result
+    if not isinstance(action, OffensivePlayAction) or result is None:
+        return ""
+    side = offense_side(event, previous)
+    upgrades = match.team_a_coach_upgrades if side is HUMAN_SIDE else match.team_b_coach_upgrades
+    card = adjusted_offensive_play_clock_seconds(
+        OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].clock_seconds, upgrades,
+    )
+    if used >= card:
+        return ""
+    if result.incomplete:
+        return f"{used} S · INCOMPLETE"
+    if any(a.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN for a in result.perk_activations):
+        return f"{used} S · HURRY-UP"
+    return ""
+
+
+def two_minute_warnings(
+    events: tuple[FootballMatchEvent, ...], start: int, end: int
+) -> tuple[int, ...]:
+    """Indices in ``events[start:end]`` of actions that stopped the clock at 2:00."""
+    return tuple(
+        index for index in range(max(start, 0), min(end, len(events)))
+        if is_two_minute_warning(events[index])
+    )
+
+
+def warning_subline(event: FootballMatchEvent) -> str:
+    """'2:00 LEFT IN THE 1ST HALF' for the popup."""
+    return f"2:00 LEFT IN THE {'1ST' if event.period == 1 else '2ND'} HALF"
+
+
+def human_decided(events: tuple[FootballMatchEvent, ...], index: int) -> bool:
+    """True when ``events[index]`` records a choice the human made."""
+    event = events[index]
+    action = event.action
+    if isinstance(action, (DefensiveSchemeAction, FootballPerkDecision)):
+        return opponent(event.possession) is HUMAN_SIDE
+    if isinstance(action, (
+        OffensivePlayAction, FootballBonusCardAction, FootballFourthDownAction,
+        FootballConversionAction,
+    )):
+        previous = events[index - 1] if index else None
+        return offense_side(event, previous) is HUMAN_SIDE
+    return False
+
+
+def pending_warning(events: tuple[FootballMatchEvent, ...]) -> int | None:
+    """The 2:00 warning a resumed run still owes the human, or None.
+
+    Saves happen after each human decision, so a warning with no human choice
+    recorded after it was still open (or not yet shown) when the run was saved.
+    """
+    for index in range(len(events) - 1, -1, -1):
+        if is_two_minute_warning(events[index]):
+            return index
+        if human_decided(events, index):
+            return None
+    return None
 
 
 def shown_activations(event: FootballMatchEvent) -> tuple:
@@ -551,16 +671,16 @@ def _base_outcome(
             }.get(action, "")
             if NOTHING_TO_DISCARD in (event.description or ""):
                 return Outcome(bonus.name.upper(),
-                               f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · {bars}10s",
+                               f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · {bars}{_bonus_seconds(event)}",
                                PlayLineKind.OTHER)
-            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · {bars}10s",
+            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · {bars}{_bonus_seconds(event)}",
                            PlayLineKind.OTHER)
         if action in ENERGY_BONUS_ACTIONS and bars:
-            return Outcome(bonus.name.upper(), f"{player} · {bars}10s", PlayLineKind.OTHER)
+            return Outcome(bonus.name.upper(), f"{player} · {bars}{_bonus_seconds(event)}", PlayLineKind.OTHER)
         return Outcome(
             bonus.name.upper(),
             # The team that played it: the human, or a rival that bought it.
-            f"{player} · {bonus_effect(action)} · {bars}10s",
+            f"{player} · {bonus_effect(action)} · {bars}{_bonus_seconds(event)}",
             PlayLineKind.OTHER,
         )
     kicking = previous.possession if previous is not None else event.possession

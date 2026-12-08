@@ -280,7 +280,10 @@ covers extracted interaction state.
   between a score and its automatic kickoff. `why_line(match, index)` gives a
   snap's WHY reason (`Outcome.why`), drawn after the detail on the strip
   (`_draw_detail` in [football_match_outcome.py](src/ui/football_match_outcome.py))
-  and in the Play Log row.
+  and in the Play Log row. `clock_note(match, index)` gives the short-clock
+  reason ("5 S · INCOMPLETE", "8 S · HURRY-UP", "CLOCK STOPPED AT 2:00",
+  "CLOCK RAN OUT"; plan step 14), joined before any period end; the strip keeps
+  that tail readable (`Outcome.tail`, `_fit_detail`).
   [football_match_playback.py](src/ui/football_match_playback.py) replays
   multi-event updates one event per second, blocks input until done or skipped,
   and always replays a match's final events before the result screen; its
@@ -298,7 +301,14 @@ covers extracted interaction state.
   until the human's next play. The field's bottom-right SKIP button (SKIP TO
   END OF DRIVE for rival drives, S key) stops at the box; `finish` (used by
   `settle` when leaving the match) skips the box, so a resume goes straight to
-  the decision. [football_match_drive.py](src/ui/football_match_drive.py) draws
+  the decision. The two-minute warning (plan step 14) pauses playback right
+  after the event that stopped the clock at 2:00 (`warnings`, `warning_reached`,
+  `warning_open`, `close_warning`; SKIP stops there before the box; a new match
+  key takes `pending_warning` from the events, so a resumed run shows a warning
+  that was still owed); the match screen draws the popup
+  ([football_two_minute.py](src/ui/football_two_minute.py)) and handles its
+  keys and outside click (`_handle_warning_event`). Tests:
+  [test_two_minute_warning.py](tests/test_two_minute_warning.py). [football_match_drive.py](src/ui/football_match_drive.py) draws
   the SKIP button and the translucent result box (headline, conversion or
   turnover subline, team-colored outlined scores, grey KICKOFF / TAKE THE BALL /
   CONTINUE button; Enter or Space presses it); `draw_drive_chart` in the field
@@ -323,8 +333,9 @@ covers extracted interaction state.
   [football_match_hand.py](src/ui/football_match_hand.py) draws both hands
   (only the group for the current decision is selectable; two-point tries use
   offensive play cards), live yard/clock previews, bonus cards, the ACTIVE
-  scheme slot, the basic-run fallback slot whenever the offensive hand has no
-  play card, and per-group scrolling that reveals a playable card once per
+  scheme slot, the basic-run fallback slot when the offensive hand has no
+  play card and no playable bonus card (`needs_offense_fallback`; a bonus-only
+  hand must play a bonus card, prompt from `status_prompt`), and per-group scrolling that reveals a playable card once per
   decision. Live yards (including two-point tries) come from the blind
   `calculate_blind_play_estimate`, and hovering or focusing an offense card
   shows a compact tooltip over the strip (`tooltip_lines`: expected yards, miss
@@ -420,7 +431,12 @@ covers extracted interaction state.
   the per-family `FAMILY_PROFILES` risk and big-play model (tackles for loss,
   breakaways; the big-play roll in `resolve_offensive_play`), play resolution, tactical bonus effects, Challenge
   rollback, clock, scoring, deck cycling, and special-teams/conversion
-  outcomes. Fourth-down and early (downs 1-3) punts and field goals share
+  outcomes. Every clock subtraction uses `run_clock` / `clock_used` (the 2:00
+  stop; `is_two_minute_warning`, `full_clock_seconds`). `playable_bonus_copy_ids`
+  / `bonus_card_required` decide when a bonus-only hand must play a bonus card
+  instead of the fallback (`_select_offensive_card` raises;
+  `FootballAI._forced_bonus_card`; tests in
+  [test_bonus_only_hand.py](tests/test_bonus_only_hand.py)). Fourth-down and early (downs 1-3) punts and field goals share
   `_resolve_kick` (`resolve_fourth_down`, `resolve_early_kick`; the event's
   `kick_down` marks an early kick); `field_goal_success_probability` falls to
   0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's end-of-half field goal is

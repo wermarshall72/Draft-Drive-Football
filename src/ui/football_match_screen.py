@@ -19,6 +19,7 @@ from src.engine.football import (
 )
 from src.engine.football_controller import FootballGameControllerState, FootballRunPhase
 from src.ui.football_match_events import (
+    clock_note,
     drive_chart_lines,
     latest_play_line,
     outcome,
@@ -27,6 +28,7 @@ from src.ui.football_match_events import (
     period_banner,
     replay_label,
     snapshot_state,
+    warning_subline,
 )
 from src.ui.football_match_drive import (
     BOX_BUTTON_VARIANT, SKIP_DRIVE_LABEL, SKIP_FONT_SIZE, SKIP_LABEL, SKIP_VARIANT, ScoreSide,
@@ -34,6 +36,7 @@ from src.ui.football_match_drive import (
 )
 from src.ui.football_match_field import FIELD_HEIGHT, FieldOverlay, draw_match_field
 from src.ui.football_inspect import InspectState
+from src.ui.football_two_minute import draw_warning_popup
 from src.ui.football_match_hand import HandView
 from src.ui.football_match_interaction import HandEvent, HandEventKind, MatchInteraction
 from src.ui.football_match_outcome import (
@@ -158,6 +161,7 @@ class FootballMatchScreen:
         self.kick_choice: FootballFourthDownAction | None = None
         self.kick_panel_rect: pygame.Rect | None = None
         self._swallow_mouse_up = False
+        self.warning_rect: pygame.Rect | None = None
         self.pause_menu.reset()
 
     def settle(self) -> None:
@@ -366,6 +370,10 @@ class FootballMatchScreen:
             if self.popup.handle_scroll(event):
                 return HandEvent(HandEventKind.HANDLED)
             return HandEvent(HandEventKind.IGNORED)
+        if self.playback.warning_open(self.clock()):
+            warning = self._handle_warning_event(event)
+            if warning is not None:
+                return warning
         if escape:
             self.open_pause()
             return HandEvent(HandEventKind.HANDLED)
@@ -398,6 +406,25 @@ class FootballMatchScreen:
                 targets[index].action()
                 return HandEvent(HandEventKind.HANDLED)
         return self.interaction.handle_event(event)
+
+    def _handle_warning_event(self, event: pygame.event.Event) -> HandEvent | None:
+        """The 2:00 WARNING popup blocks input: Enter, Space, Esc, or a click outside
+        close it; a click on OK reaches its button; every other key does nothing."""
+        if event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE):
+                self.close_warning()
+            return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1 and (
+                self.warning_rect is None or not self.warning_rect.collidepoint(event.pos)
+            ):
+                self.close_warning()
+                self._swallow_mouse_up = True
+                return HandEvent(HandEventKind.HANDLED)
+            return None if event.button == 1 else HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEWHEEL:
+            return HandEvent(HandEventKind.HANDLED)
+        return None
 
     def _handle_kick_event(self, event: pygame.event.Event) -> HandEvent | None:
         """The KICK dropdown and its YES/NO popup: Esc or a click outside closes them
@@ -559,7 +586,7 @@ class FootballMatchScreen:
         current_outcome = (
             outcome(events[told], events[told - 1] if told > 0 else None,
                     match.team_a.team_name, match.team_b.team_name,
-                    why=why_line(match, told))
+                    why=why_line(match, told), clock=clock_note(match, told))
             if events else None
         )
         kick_rect = kick_button_rect(STRIP_RECT)
@@ -679,10 +706,33 @@ class FootballMatchScreen:
         else:
             self._draw_perk_overlays(surface, display, buttons, focus_index, hover_index)
 
+        self.warning_rect = None
         if self.popup.open:
             buttons = self._draw_popup(surface, state, display, focus_index, hover_index, pressed_index, actions)
+        elif playback.warning_open(now) and playback.match_key == MatchPlayback._key(match):
+            buttons = self._draw_warning(surface, match, hover_index, pressed_index)
         self.buttons = buttons
         return buttons
+
+    def _draw_warning(
+        self, surface: pygame.Surface, match: FootballMatchState,
+        hover_index: int | None, pressed_index: int | None,
+    ) -> list[Button]:
+        """The 2:00 WARNING popup: its OK is the only button (PAUSE waits)."""
+        index = self.playback.warning_index
+        assert index is not None
+        buttons, self.warning_rect = draw_warning_popup(
+            surface, warning_subline(match.match_events[index]), self.close_warning,
+        )
+        for position, button in enumerate(buttons):
+            draw_popup_button(surface, button, focused=True, hovered=hover_index == position,
+                              pressed=pressed_index == position)
+        return list(buttons)
+
+    def close_warning(self) -> None:
+        """OK on the 2:00 WARNING popup: continue a paused replay, or the decision."""
+        self.playback.close_warning(self.clock())
+        self.warning_rect = None
 
     def _draw_popup(
         self,

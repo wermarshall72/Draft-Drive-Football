@@ -161,15 +161,29 @@ show the final game. Each step is its own prompt, playtested before the next.
     duplicate or pixel-pinning tests were deleted and the slowest made
     cheaper; numbers, commands, and every cut are in
     [docs/test-suite-report.md](docs/test-suite-report.md).
-13. [ ] Bonus-only hand fix: the basic fallback play is offered only when
-    the hand is empty; a hand holding only playable bonus cards must play one
-    (human and AI).
-14. [ ] Two-minute warning: a play or bonus card that would run past 2:00 in
-    either regulation half stops the clock at 2:00, then a "2:00 WARNING"
-    popup shows whether the human is on offense or defense. Short rival plays
-    near the end (5 s incompletions, Hurry-Up Captain's 8 s completions, the
-    last play using only the time left) are working as designed but not
-    explained on screen; consider showing the reason here.
+13. [x] Bonus-only hand fix (built 2026-12-07, with step 14; no save change).
+    The basic fallback run is allowed only when the offensive hand holds no
+    play card and no playable bonus card (in hand, not Challenge, not used
+    this half, at the owner's offensive play decision); the human sees only
+    the bonus cards and "PLAY A BONUS CARD TO DRAW A PLAY", and the AI must
+    play one first, overriding its holds (its end-of-half field goal still
+    comes first). A bonus card still costs 10 s with 10 s or less left (your
+    decision). Two-point tries and Challenge-only or used-only hands keep the
+    fallback. See `tests/test_bonus_only_hand.py`.
+14. [x] Two-minute warning (built 2026-12-07; no save change). In each
+    regulation half the first clock-using action that would cross 2:00 stops
+    at exactly 2:00 (`run_clock`, one helper for every clock subtraction),
+    with nothing else about the action changed; once per half, never in
+    overtime or on conversions. A "2:00 WARNING" popup (title, "2:00 LEFT IN
+    THE 1ST HALF", OK; Enter, Space, Esc, or a click outside) shows after the
+    human's play or pauses a rival drive replay (SKIP stops there first). It
+    is derived from the events: a run saved while it is open shows it again.
+    Short snaps now say why on the strip and in the Play Log: "5 S ·
+    INCOMPLETE", "8 S · HURRY-UP", "CLOCK STOPPED AT 2:00", "CLOCK RAN OUT".
+    Known edge: closing the popup and then leaving with Return to Menu (or
+    declining a Challenge prompt) before making another choice, then
+    restarting the game, shows it once more, since nothing is saved. See
+    `tests/test_two_minute_warning.py`.
 15. [ ] Coin flip and college overtime: the human calls heads or tails before
     the opening kickoff (a short coin-flip animation); the winner chooses to
     receive now (kick off to start the second half) or kick now (receive in
