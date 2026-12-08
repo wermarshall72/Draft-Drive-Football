@@ -2,6 +2,8 @@ from dataclasses import replace
 
 import pytest
 
+from tests.football_run_driver import receive_opening_kickoff
+
 from src.engine.football import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
@@ -1199,6 +1201,7 @@ def _force_wins(monkeypatch) -> None:
 def _finish_game_as_win(controller: FootballGameController) -> None:
     assert controller.state.human_decision is not None
     controller.finish_shop()
+    receive_opening_kickoff(controller)
     controller.choose_offensive_play(OffensivePlayAction.RB_RUN)
     assert controller.state.phase is FootballRunPhase.READY_FOR_NEXT_GAME
 

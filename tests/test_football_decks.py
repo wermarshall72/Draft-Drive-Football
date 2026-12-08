@@ -3,6 +3,8 @@ import random
 
 import pytest
 
+from tests.overtime_helpers import settle_toss
+
 from src.engine.football import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
@@ -228,7 +230,7 @@ def test_period_resets_follow_play_draw_and_halftime_ends_the_drive() -> None:
     assert len(reset_defense.hand) == 2 and not reset_defense.discard_pile
 
 
-def test_overtime_resets_once_and_later_overtime_periods_do_not_reset_again() -> None:
+def test_overtime_and_every_later_round_redeal_every_hand() -> None:
     simulator = FootballMatchSimulator(
         _state(
             period=2,
@@ -248,18 +250,23 @@ def test_overtime_resets_once_and_later_overtime_periods_do_not_reset_again() ->
         assert len(offense.hand) == 3
         assert len(defense.hand) == 2
 
-    simulator.state = replace(
-        simulator.state,
-        game_clock_seconds=4,
-        down=4,
-        awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
-    )
-    before_next_overtime = simulator.state
-    simulator.resolve_fourth_down(FootballFourthDownAction.PUNT)
+    # Round 1: each team punts its drive away (no points), so round 2 starts
+    # like a new half: every hand reshuffled and redealt to three and two.
+    settle_toss(simulator, FootballTeamSide.TEAM_A)
+    for _drive in range(2):
+        defense = "team_b" if simulator.state.possession is FootballTeamSide.TEAM_A else "team_a"
+        hand = getattr(simulator.state, f"{defense}_defense_deck").hand
+        simulator.select_defensive_scheme(hand[0].copy_id)
+        simulator.state = replace(
+            simulator.state, down=4, awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
+        )
+        simulator.resolve_fourth_down(FootballFourthDownAction.PUNT)
     assert simulator.state.period == 4
-    assert simulator.state.team_a_offense_deck == before_next_overtime.team_a_offense_deck
-    assert simulator.state.team_a_defense_deck == before_next_overtime.team_a_defense_deck
+    for side in ("team_a", "team_b"):
+        offense = getattr(simulator.state, f"{side}_offense_deck")
+        defense = getattr(simulator.state, f"{side}_defense_deck")
+        assert len(offense.hand) == 3 and not offense.discard_pile
+        assert len(defense.hand) == 2 and not defense.discard_pile
 
 
 def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:

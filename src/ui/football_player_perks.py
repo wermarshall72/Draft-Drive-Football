@@ -82,7 +82,7 @@ _WORDING = {
         lambda v: f"Deep incompletion: next Deep this half {MINUS}{_pct(v['incompletion'])} incomplete",
         lambda v: f"After your Deep Pass falls incomplete, your next Deep Pass this half gets "
                   f"{MINUS}{_pct(v['incompletion'])} incompletion chance (8% floor). One charge; "
-                  "it clears at halftime, at overtime, or when used.",
+                  "it clears at halftime, at each overtime round, or when used.",
     ),
     K.POCKET_PRESENCE: (
         lambda v: f"From snap {_n(v['from_snap'])} of a drive: QB +{_n(v['power'])} power",
@@ -105,7 +105,7 @@ _WORDING = {
         lambda v: "Toss Run on 3rd/4th or 2-pt: no loss or fumble (1/half)",
         lambda v: "Your Toss Run on 3rd or 4th down, or as a two-point try, cannot lose yards "
                   "on a tackle for loss and cannot fumble. Yards are otherwise unchanged. Once "
-                  "per half (overtime is one half; a two-point try counts in its touchdown's "
+                  "per half (each overtime round is its own half; a two-point try counts in its touchdown's "
                   "half).",
     ),
     K.ORBIT_BREAKAWAY: (
@@ -300,7 +300,7 @@ _WORDING = {
         lambda v: f"When the rival completes a Deep Pass against you, its next Deep Pass this "
                   f"game gets +{_pct(v['interception'])} interception chance. One charge, "
                   "renewed by each allowed Deep catch; it survives halftime. The bonus "
-                  "applies at most once per half (overtime is one half).",
+                  "applies at most once per half (each overtime round is its own half).",
     ),
     K.LAST_LINE: (
         lambda v: f"Rival TD from {_n(v['distance'])}+ yds out: stopped at the 1 (1/game)",

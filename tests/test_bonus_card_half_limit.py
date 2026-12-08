@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import random
+
+from tests.football_run_driver import receive_opening_kickoff
 from dataclasses import replace
 
 import pytest
@@ -204,7 +206,7 @@ def test_uses_refresh_at_halftime() -> None:
     assert used_bonus_copies(sim.state, A) == {first.copy_id}
 
 
-def test_overtime_counts_as_one_half() -> None:
+def test_each_overtime_round_is_its_own_half() -> None:
     action = FootballBonusCardAction.DEFENSIVE_DRAW
     first, second = (_bonus("human", action, index) for index in range(2))
     # A use late in period 2 does not carry into overtime (the game is tied 0-0).
@@ -215,15 +217,18 @@ def test_overtime_counts_as_one_half() -> None:
     sim.resolve_offensive_play(plays[0].copy_id)  # the clock runs out: overtime
     assert sim.state.period == 3
     assert used_bonus_copies(sim.state, A) == frozenset()
-    # A use in the first overtime period still counts in the next one.
+    # A use in overtime round 1 counts for the rest of that round only.
     offense, plays = _offense("human", (second,))
-    sim = _sim(offense, period=3, clock=290)
+    sim = _sim(offense, period=3, clock=240)
     sim.resolve_bonus_card(second.copy_id)
-    sim.state = replace(sim.state, period=4)
+    assert sim.state.match_events[-1].clock_seconds_used == 0  # no clock in overtime
     assert used_bonus_copies(sim.state, A) == {second.copy_id}
     _force_into_hand(sim, second)
     with pytest.raises(ValueError, match="once per half"):
         sim.resolve_bonus_card(second.copy_id)
+    sim.state = replace(sim.state, period=4)  # round 2
+    assert used_bonus_copies(sim.state, A) == frozenset()
+    sim.resolve_bonus_card(second.copy_id)
 
 
 def test_draws_never_bring_a_used_copy_back() -> None:
@@ -250,6 +255,7 @@ def _controller_with_two_challenges():
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()
+    receive_opening_kickoff(controller)
     simulator = controller._simulator
     deck = simulator.state.team_a_offense_deck
     run = next(card for card in deck.owned if card.card_id == OffensivePlayAction.RB_RUN.value)

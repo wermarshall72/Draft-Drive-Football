@@ -38,28 +38,42 @@ def warning_popup_rect(surface_size: tuple[int, int]) -> pygame.Rect:
     return rect
 
 
-def draw_warning_popup(
-    surface: pygame.Surface, subline: str, ok: Callable[[], None],
-) -> tuple[list[PaintedButton], pygame.Rect]:
-    """Veil, panel with a gold border and title, the subline, and the OK button."""
+def draw_alert_frame(
+    surface: pygame.Surface, size: tuple[int, int], title: str,
+) -> tuple[pygame.Rect, pygame.Rect]:
+    """The shared alert look (2:00 WARNING, COIN TOSS): veil, a centred panel of
+    ``size`` with a gold border, and its gold title. Returns (panel, title box)."""
     color = MATCH_FOCUS
     draw_veil(surface)
-    rect = warning_popup_rect(surface.get_size())
+    rect = pygame.Rect((0, 0), size)
+    rect.center = (surface.get_width() // 2, surface.get_height() // 2)
     pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
     pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
     pygame.draw.rect(surface, color, rect, 3, border_radius=16)
     title_box = pygame.Rect(rect.left + 24, rect.top + 20, rect.width - 48, 44)
-    font, lines = fit_wrapped(WARNING_TITLE, title_box.width, (34, 30, 26, 22), 1)
-    text = font.render(lines[0], True, color)
-    blit_text(surface, font, lines[0], color, title_box,
-              topleft=(title_box.centerx - text.get_width() // 2,
-                       title_box.centery - font.get_height() // 2))
+    draw_centered_line(surface, title_box, title, (34, 30, 26, 22), color)
+    return rect, title_box
+
+
+def draw_centered_line(
+    surface: pygame.Surface, box: pygame.Rect, text: str, sizes: tuple[int, ...],
+    color: pygame.Color,
+) -> None:
+    """One line centred in ``box`` at the largest of ``sizes`` that fits."""
+    font, lines = fit_wrapped(text, box.width, sizes, 1)
+    rendered = font.render(lines[0], True, color)
+    blit_text(surface, font, lines[0], color, box,
+              topleft=(box.centerx - rendered.get_width() // 2,
+                       box.centery - font.get_height() // 2))
+
+
+def draw_warning_popup(
+    surface: pygame.Surface, subline: str, ok: Callable[[], None],
+) -> tuple[list[PaintedButton], pygame.Rect]:
+    """Veil, panel with a gold border and title, the subline, and the OK button."""
+    rect, title_box = draw_alert_frame(surface, WARNING_POPUP_SIZE, WARNING_TITLE)
     sub_box = pygame.Rect(rect.left + 24, title_box.bottom + 6, rect.width - 48, 28)
-    sub_font, sub_lines = fit_wrapped(subline, sub_box.width, (20, 18, 16), 1)
-    sub = sub_font.render(sub_lines[0], True, MATCH_TEXT)
-    blit_text(surface, sub_font, sub_lines[0], MATCH_TEXT, sub_box,
-              topleft=(sub_box.centerx - sub.get_width() // 2,
-                       sub_box.centery - sub_font.get_height() // 2))
+    draw_centered_line(surface, sub_box, subline, (20, 18, 16), MATCH_TEXT)
     width, height = 170, 46
     button = PaintedButton(
         OK_LABEL, ok,

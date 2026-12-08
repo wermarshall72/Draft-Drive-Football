@@ -65,6 +65,7 @@ from src.engine.football_shop import (
     _player_upgrade_catalog,
 )
 from src.ui.application import DesktopApplication
+from tests.football_run_driver import settle_desktop_toss
 from src.ui import football_run_screen as football_run_screen_module
 from src.ui.football_display import _PLAY_LABELS
 from src.ui import football_review_view as football_review_module
@@ -212,6 +213,7 @@ def _start_match(desktop: DesktopApplication) -> None:
     _start_run(desktop)
     _draft_to_shop(desktop)
     _activate(desktop, "FINISH SHOP / START MATCH")
+    settle_desktop_toss(desktop)
 
 
 def _skip_match_playback(desktop: DesktopApplication) -> None:
@@ -231,6 +233,9 @@ def _skip_match_playback(desktop: DesktopApplication) -> None:
 def _play_human_decision(desktop: DesktopApplication) -> None:
     _skip_match_playback(desktop)
     screen = desktop.run_screen
+    if screen.match_screen.toss is not None and screen.match_screen.toss.phase.value == "rival":
+        screen.match_screen.close_toss()  # the rival won a toss: CONTINUE
+        desktop.router.draw(_surface())
     decision = desktop.football_controller.state.human_decision
     buttons = screen.buttons
     if decision in (FootballHumanDecision.OFFENSIVE_PLAY, FootballHumanDecision.DEFENSIVE_SCHEME):
@@ -241,6 +246,11 @@ def _play_human_decision(desktop: DesktopApplication) -> None:
         next(b for b in buttons if b.label == "EXTRA POINT").action()
     elif decision is FootballHumanDecision.CHALLENGE:
         next(b for b in buttons if b.label == "DECLINE").action()
+    elif decision in (FootballHumanDecision.COIN_TOSS, FootballHumanDecision.TOSS_CHOICE):
+        # The COIN TOSS popup's buttons: HEADS, then the first choice (skip the spin).
+        screen.match_screen.skip_toss_spin()
+        desktop.router.draw(_surface())
+        screen.match_screen.toss_buttons[0].action()
 
 
 def _recording_actions(**overrides) -> MatchActions:
@@ -264,6 +274,7 @@ def _assert_text_fits(records) -> None:
 
 
 def _play_first_match_card(desktop: DesktopApplication) -> None:
+    settle_desktop_toss(desktop)
     _skip_match_playback(desktop)
     button = next(
         button
@@ -1133,6 +1144,8 @@ def test_ready_for_next_game_button_opens_shop_before_the_next_match(
     _activate(desktop, "FINISH SHOP / START MATCH")
     assert controller.state.phase is FootballRunPhase.MATCH
     assert controller.state.game_number == 2
+    assert controller.state.human_decision is FootballHumanDecision.COIN_TOSS
+    settle_desktop_toss(desktop)
     assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
 
 
@@ -2514,6 +2527,7 @@ def test_match_screen_uses_kickoff_pending_during_replay_and_keeps_conversion_te
                          awaited_action=FootballAwaitedAction.CONVERSION,
                          conversion_team=FootballTeamSide.TEAM_A,
                          current_drive_defensive_scheme=DefensiveSchemeAction.GOAL_LINE_FRONT)
+    match_screen.playback.reset()  # a different history: shown in full
     with text_audit() as records:
         match_screen.draw(_surface(), replace(state, match=conversion,
                                               human_decision=FootballHumanDecision.CONVERSION),

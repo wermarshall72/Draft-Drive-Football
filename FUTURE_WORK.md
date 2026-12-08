@@ -184,15 +184,23 @@ show the final game. Each step is its own prompt, playtested before the next.
     declining a Challenge prompt) before making another choice, then
     restarting the game, shows it once more, since nothing is saved. See
     `tests/test_two_minute_warning.py`.
-15. [ ] Coin flip and college overtime: the human calls heads or tails before
-    the opening kickoff (a short coin-flip animation); the winner chooses to
-    receive now (kick off to start the second half) or kick now (receive in
-    the second half), and the AI chooses when the human loses. Overtime gets
-    its own flip and becomes college style: no clock, each team gets one
-    drive from the 25 (the flip winner picks offense or defense first), the
-    leader after both drives wins, and a tie repeats. Replaces sudden death
-    and the 240-second periods; a touchdown against the human never ends the
-    game before they get their drive.
+15. [x] Coin flip and college overtime (built 2026-12-07; save format 11).
+    Before every opening kickoff the human calls heads or tails in a COIN TOSS
+    popup (a ~1.5 s spinning coin; a click or Enter skips it); the winner
+    picks RECEIVE or KICK OFF (the rival 50/50 on its own AI stream), which
+    sets `opening_possession`. Overtime has its own toss (OFFENSE FIRST /
+    DEFENSE FIRST; the AI takes defense first) and is college style: no
+    clock, one drive each from the opponent's 25 per round, the order
+    alternating; the second team taking the lead ends it at once (no try after
+    a go-ahead touchdown), a defensive score ends it, and a tied round redeals
+    and refreshes per-half uses. The toss is rebuilt from events and the coin
+    comes from a saved stream, so a run saved mid-toss shows the same result.
+    A match saved in the old sudden-death overtime restarts at round 1 with
+    its toss pending. Known edges: a Challenge is not offered on a play that
+    ended the round or the game (the period-change rule); like the 2:00
+    warning, a rival-won toss result closed and then left via Return to Menu
+    before the next choice shows once more on restart. See
+    `tests/test_coin_toss_overtime.py` and `tests/test_coin_toss_popup.py`.
 16. [ ] Smarter AI end-of-game kicking: on any down, kick the field goal when
     time is short and three points tie or win (week 6 of the second playtest:
     the rival trailed 9-10 within field-goal range and ran out the clock),

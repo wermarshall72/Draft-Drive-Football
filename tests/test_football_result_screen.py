@@ -3,6 +3,8 @@ from dataclasses import replace
 import pygame
 import pytest
 
+from tests.football_run_driver import receive_opening_kickoff
+
 from src.engine.football import (
     FootballMatchResult,
     FootballMatchStatus,
@@ -54,6 +56,7 @@ def finished() -> FootballGameControllerState:
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()
+    receive_opening_kickoff(controller)
     original = FootballMatchSimulator.resolve_offensive_play
     played = {"count": 0}
 
@@ -274,7 +277,7 @@ def test_overtime_is_named_in_header_banner_and_tile(finished) -> None:
     state = replace(finished, match=match,
                     season_history=(FootballSeasonGame(1, W, 31, 17, overtime=True),))
     texts = _draw(state)[1]
-    assert " · FINAL · OT" in texts and "FINAL · OT" in texts and "31-17 OT" in texts
+    assert " · FINAL · OT1" in texts and "FINAL · OT1" in texts and "31-17 OT" in texts
 
 
 def test_bye_week_marker_never_shows_previous_game_score_or_stats(finished) -> None:

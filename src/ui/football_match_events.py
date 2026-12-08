@@ -18,6 +18,7 @@ from src.engine.football import (
     FootballAutomaticAction,
     FootballBonusCardAction,
     FootballCardFamily,
+    FootballCoinTossAction,
     RUN_FAMILIES,
     FootballConversionAction,
     FootballFourthDownAction,
@@ -29,6 +30,8 @@ from src.engine.football import (
     FootballPlayerPerkKind,
     FootballTeamSide,
     FootballTurnoverType,
+    OVERTIME_TOSS_CHOICES,
+    TOSS_CALLS,
     OffensivePlayAction,
 )
 from src.engine.football_fatigue import is_tired, team_energy
@@ -142,9 +145,10 @@ def _event_spot(event: FootballMatchEvent) -> float:
 
 
 def _same_period(previous: FootballMatchEvent, event: FootballMatchEvent) -> bool:
-    # Overtime periods reposition the ball; a snapshot taken after that reset no
-    # longer describes where the play itself ended.
-    return event.period == previous.period or event.period < 3
+    # Overtime repositions the ball after every drive (and the start of overtime
+    # does too); a snapshot taken after that reset no longer describes where the
+    # play itself ended.
+    return previous.period < 3 and (event.period == previous.period or event.period < 3)
 
 
 def _segment(kind: PlayLineKind, start: float, end: float) -> tuple[PlaySegment, ...]:
@@ -164,6 +168,8 @@ def play_line(
     action = event.action
     if isinstance(action, FootballBonusCardAction):
         return CLEAR_LINE if event.reverses_event_sequences else None
+    if isinstance(action, FootballCoinTossAction):
+        return CLEAR_LINE  # a fresh start: the opening, or overtime
     if (
         isinstance(action, (DefensiveSchemeAction, FootballPerkDecision))
         or action is FootballFourthDownAction.GO_FOR_IT
@@ -469,9 +475,18 @@ CLOCK_RAN_OUT_NOTE = "CLOCK RAN OUT"
 
 
 def _bonus_seconds(event: FootballMatchEvent) -> str:
-    """'10s' for a bonus card, or the seconds it really took when the clock cut it short."""
+    """'10s' for a bonus card, or the seconds it really took when the clock cut it
+    short; '' in overtime (no clock)."""
+    if event.period >= 3 and not event.clock_seconds_used:
+        return ""
     used = event.clock_seconds_used
     return f"{used}s" if 0 < used < BONUS_CARD_CLOCK_SECONDS else f"{BONUS_CARD_CLOCK_SECONDS}s"
+
+
+def _bonus_tail(bars: str, event: FootballMatchEvent) -> str:
+    """' · +1 STA · 10s' after a bonus line's effect (no seconds in overtime)."""
+    tail = f"{bars}{_bonus_seconds(event)}".rstrip(" ·")
+    return f" · {tail}" if tail else ""
 
 
 def clock_note(match: FootballMatchState, index: int) -> str:
@@ -487,6 +502,8 @@ def clock_note(match: FootballMatchState, index: int) -> str:
         return ""
     event = events[index]
     previous = events[index - 1] if index else None
+    if (previous.period if previous is not None else event.period) >= 3:
+        return ""  # overtime has no clock
     used = event.clock_seconds_used
     action = event.action
     if isinstance(action, FootballBonusCardAction):
@@ -537,6 +554,9 @@ def human_decided(events: tuple[FootballMatchEvent, ...], index: int) -> bool:
     """True when ``events[index]`` records a choice the human made."""
     event = events[index]
     action = event.action
+    if isinstance(action, FootballCoinTossAction):
+        # The human calls every toss; a choice is the toss winner's.
+        return action in TOSS_CALLS or event.toss_winner is HUMAN_SIDE
     if isinstance(action, (DefensiveSchemeAction, FootballPerkDecision)):
         return opponent(event.possession) is HUMAN_SIDE
     if isinstance(action, (
@@ -613,6 +633,8 @@ def _base_outcome(
     team_b: str,
 ) -> Outcome:
     action = event.action
+    if isinstance(action, FootballCoinTossAction):
+        return toss_outcome(event, team_a, team_b)
     if isinstance(action, FootballPerkDecision):
         defense_side = opponent(event.possession)
         defense = team_name(defense_side, team_a, team_b).upper()
@@ -671,16 +693,16 @@ def _base_outcome(
             }.get(action, "")
             if NOTHING_TO_DISCARD in (event.description or ""):
                 return Outcome(bonus.name.upper(),
-                               f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD · {bars}{_bonus_seconds(event)}",
+                               f"{drew}{victim} HAD NO DEFENSE CALL TO DISCARD{_bonus_tail(bars, event)}",
                                PlayLineKind.OTHER)
-            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL · {bars}{_bonus_seconds(event)}",
+            return Outcome(bonus.name.upper(), f"{drew}{victim} DISCARDED A DEFENSE CALL{_bonus_tail(bars, event)}",
                            PlayLineKind.OTHER)
         if action in ENERGY_BONUS_ACTIONS and bars:
-            return Outcome(bonus.name.upper(), f"{player} · {bars}{_bonus_seconds(event)}", PlayLineKind.OTHER)
+            return Outcome(bonus.name.upper(), f"{player}{_bonus_tail(bars, event)}", PlayLineKind.OTHER)
         return Outcome(
             bonus.name.upper(),
             # The team that played it: the human, or a rival that bought it.
-            f"{player} · {bonus_effect(action)} · {bars}{_bonus_seconds(event)}",
+            f"{player} · {bonus_effect(action)}{_bonus_tail(bars, event)}",
             PlayLineKind.OTHER,
         )
     kicking = previous.possession if previous is not None else event.possession
@@ -739,6 +761,32 @@ def _base_outcome(
     if isinstance(action, FootballConversionAction):
         return _conversion_outcome(event, kicking, team_a, team_b)
     return Outcome(action.value.replace("_", " ").upper(), "", PlayLineKind.OTHER)
+
+
+def toss_outcome(event: FootballMatchEvent, team_a: str, team_b: str) -> Outcome:
+    """Strip and Play Log wording for a coin-toss call or the winner's choice."""
+    action = event.action
+    winner_side = event.toss_winner
+    winner = team_name(winner_side, team_a, team_b).upper()
+    other = team_name(opponent(winner_side), team_a, team_b).upper()
+    if action in TOSS_CALLS:
+        called = "HEADS" if action is FootballCoinTossAction.CALL_HEADS else "TAILS"
+        coin = (event.toss_result or "").upper()
+        return Outcome(
+            f"COIN TOSS · {coin}",
+            f"{team_a.upper()} CALLED {called} · {winner} WON THE TOSS",
+            PlayLineKind.OTHER,
+        )
+    if action is FootballCoinTossAction.RECEIVE:
+        return Outcome(f"{winner} WILL RECEIVE",
+                       f"{other} RECEIVES TO START THE 2ND HALF", PlayLineKind.OTHER)
+    if action is FootballCoinTossAction.KICK:
+        return Outcome(f"{winner} WILL KICK OFF",
+                       f"{winner} RECEIVES TO START THE 2ND HALF", PlayLineKind.OTHER)
+    first = winner if action is FootballCoinTossAction.OFFENSE_FIRST else other
+    side = "OFFENSE" if action is FootballCoinTossAction.OFFENSE_FIRST else "DEFENSE"
+    return Outcome(f"{winner} TAKES {side} FIRST",
+                   f"OVERTIME · ROUND 1 · {first} BALL AT THE 25", PlayLineKind.OTHER)
 
 
 def early_kick_tag(event: FootballMatchEvent) -> str | None:
@@ -888,6 +936,11 @@ def bars_gained_text(action: FootballBonusCardAction) -> str:
     return f"+{bonus_offense_bars(action)} STA"
 
 
+def is_quiet(event: FootballMatchEvent) -> bool:
+    """Coin-toss events and defense calls: shown at once, never replayed."""
+    return isinstance(event.action, (FootballCoinTossAction, DefensiveSchemeAction))
+
+
 def is_real_play(event: FootballMatchEvent) -> bool:
     """Snaps and kicks; not scheme calls, Go For It, or bonus cards."""
     return isinstance(
@@ -910,25 +963,45 @@ def replay_label(
 
 
 def period_label(period: int) -> str:
+    """'1ST HALF', '2ND HALF', then each overtime round: 'OT1', 'OT2', ..."""
     if period == 1:
         return "1ST HALF"
     if period == 2:
         return "2ND HALF"
-    overtime = period - 2
-    return "OT" if overtime == 1 else f"{overtime}OT"
+    return f"OT{period - 2}"
+
+
+def log_period_label(period: int) -> str:
+    """The Play Log's section header: the half, or 'OVERTIME · ROUND 2'."""
+    return period_label(period) if period <= 2 else f"OVERTIME · ROUND {period - 2}"
+
+
+def round_banner(round_number: int, first_offense: FootballTeamSide) -> str:
+    """'OVERTIME · ROUND 2 · YOU'RE ON OFFENSE FIRST'."""
+    side = "OFFENSE" if first_offense is HUMAN_SIDE else "DEFENSE"
+    return f"OVERTIME · ROUND {round_number} · YOU'RE ON {side} FIRST"
 
 
 def period_banner(
     event: FootballMatchEvent, previous: FootballMatchEvent | None
 ) -> str | None:
-    """A field banner for the moment a half, overtime, or the match ends."""
+    """A field banner for the moment a half, overtime, a round, or the match ends.
+
+    Overtime opens with "OVERTIME" (its coin toss follows); round 1 is announced
+    by the toss winner's choice and every later round when it starts, each
+    naming whether the human is on offense or defense first.
+    """
     if event.status.value == "completed":
         return "FINAL"
+    if event.action in OVERTIME_TOSS_CHOICES:
+        return round_banner(1, event.possession)
     if previous is None or event.period == previous.period:
         return None
     if event.period == 2:
         return "HALFTIME"
-    return "OVERTIME" if event.period == 3 else f"OVERTIME {event.period - 2}"
+    if event.period == 3:
+        return "OVERTIME"
+    return round_banner(event.period - 2, event.possession)
 
 
 def active_scheme(
@@ -1085,7 +1158,7 @@ def rival_drive_start(events: tuple[FootballMatchEvent, ...], index: int) -> int
 def period_end_label(
     event: FootballMatchEvent, previous: FootballMatchEvent | None
 ) -> str | None:
-    """'HALFTIME', 'END OF REGULATION', 'END OF OVERTIME', or 'END OF GAME' when
+    """'HALFTIME', 'END OF REGULATION', 'END OF OT1' (a tied overtime round), or 'END OF GAME' when
     ``event`` (recorded after the period advanced) ends a period or the match."""
     if event.status is FootballMatchStatus.COMPLETED:
         if previous is not None and previous.status is FootballMatchStatus.COMPLETED:
@@ -1095,7 +1168,7 @@ def period_end_label(
         return None
     if event.period == 2:
         return "HALFTIME"
-    return "END OF REGULATION" if previous.period == 2 else "END OF OVERTIME"
+    return "END OF REGULATION" if previous.period == 2 else f"END OF OT{previous.period - 2}"
 
 
 def _conversion_detail(event: FootballMatchEvent) -> str:
@@ -1136,8 +1209,11 @@ def rival_drive_end(
             if ended is not None and ended != headline:
                 detail = f"{detail} · {ended}" if detail else ended
                 button = KICKOFF_BUTTON if events[last].period == 2 else CONTINUE_BUTTON
-            if hold >= total or events[-1].status is FootballMatchStatus.COMPLETED:
-                button = CONTINUE_BUTTON
+            if (
+                hold >= total or events[-1].status is FootballMatchStatus.COMPLETED
+                or previous.period >= 3
+            ):
+                button = CONTINUE_BUTTON  # overtime has no kickoffs
             return RivalDriveEnd(
                 rival_drive_start(events, index), hold, total, headline, detail, button
             )

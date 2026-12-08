@@ -83,6 +83,7 @@ from src.engine.football_decks import (
 from src.engine.football_simulator import (
     FootballMatchSimulator,
     REGULATION_PERIOD_SECONDS,
+    toss_winner,
 )
 from src.engine.football import FootballTransferTier
 from src.engine.football_player_catalog import (
@@ -448,6 +449,15 @@ def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> Footba
     simulator = FootballMatchSimulator(state)
     actions = 0
     while simulator.state.status is FootballMatchStatus.IN_PROGRESS:
+        if simulator.state.awaited_action is FootballAwaitedAction.COIN_TOSS:
+            simulator.resolve_coin_toss(ais[0].choose_action(simulator.state))  # Team A calls
+            actions += 1
+            continue
+        if simulator.state.awaited_action is FootballAwaitedAction.TOSS_CHOICE:
+            winner = 0 if toss_winner(simulator.state) is FootballTeamSide.TEAM_A else 1
+            simulator.resolve_toss_choice(ais[winner].choose_toss_choice(simulator.state))
+            actions += 1
+            continue
         defender = 1 if simulator.state.possession is FootballTeamSide.TEAM_A else 0
         reset = ais[defender].choose_defense_reset(simulator.state)  # Hard only
         if reset is not None:
@@ -511,7 +521,7 @@ def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_
         offense_field_position=25.0,
         game_clock_seconds=REGULATION_PERIOD_SECONDS,
         period=1,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+        awaited_action=FootballAwaitedAction.COIN_TOSS,  # the opening toss
         team_a_offense_deck=FootballDeckState(a_decks[0]),
         team_a_defense_deck=FootballDeckState(a_decks[1]),
         team_b_offense_deck=FootballDeckState(b_decks[0]),

@@ -129,6 +129,7 @@ def test_the_draw_uses_its_own_stream_and_respects_the_human_team() -> None:
     assert all(team.primary_color_id != rival.primary_color_id for team in teams)
 
 
+@pytest.mark.slow
 def test_every_regular_season_game_faces_its_scheduled_rival() -> None:
     controller = new_controller(5)
     schedule = controller.state.regular_season_teams

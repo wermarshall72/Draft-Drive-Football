@@ -297,7 +297,7 @@ def test_keep_read_on_a_two_point_try_blocks_a_later_money_down_in_the_same_half
     assert not _estimate(sim, "toss_run").keep_read
 
 
-def test_keep_read_refreshes_in_period_two_and_overtime_is_one_half() -> None:
+def test_keep_read_refreshes_in_period_two_and_every_overtime_round() -> None:
     sim = simulator((K.KEEP_READ,), scheme="deep_pass", game_clock_seconds=40, opening_possession=B)
     sim.state = replace(sim.state, down=3, yards_to_go=12.0)
     snap(sim, "toss_run", yards=13.0)
@@ -310,13 +310,16 @@ def test_keep_read_refreshes_in_period_two_and_overtime_is_one_half() -> None:
     sim.select_defensive_scheme(S.RB_RUN)
     sim.state = replace(sim.state, down=3, yards_to_go=5.0)
     assert _estimate(sim, "toss_run").keep_read
-    # Overtime: the first period's use blocks the second overtime period's snaps.
-    ot = simulator((K.KEEP_READ,), scheme="deep_pass", period=3, game_clock_seconds=300)
+    # Overtime: a round's use blocks the rest of that round; the next round is a
+    # new half, so it is ready again.
+    ot = simulator((K.KEEP_READ,), scheme="deep_pass", period=3, game_clock_seconds=240)
     ot.state = replace(ot.state, down=3, yards_to_go=12.0)
     snap(ot, "toss_run", yards=13.0)
     assert fired(last_play(ot.state), K.KEEP_READ, A)
-    ot.state = replace(ot.state, period=4, down=3, yards_to_go=12.0)
+    ot.state = replace(ot.state, down=3, yards_to_go=12.0)
     assert not _estimate(ot, "toss_run").keep_read
+    ot.state = replace(ot.state, period=4, down=3, yards_to_go=12.0)
+    assert _estimate(ot, "toss_run").keep_read
     assert not calculate_match_play_estimate(ot.state, P.PA_PASS, is_conversion=True).keep_read
 
 
@@ -393,16 +396,17 @@ def test_bait_and_jump_pays_off_once_per_half_and_refreshes_in_period_two() -> N
     assert _bait_status(sim) == "USED"
 
 
-def test_bait_and_jump_counts_overtime_as_one_half_and_idles_after_a_deep_miss() -> None:
+def test_bait_and_jump_refreshes_each_overtime_round_and_idles_after_a_deep_miss() -> None:
     sim = simulator((K.BAIT_AND_JUMP,), (), offense=B, scheme="rb_run", period=3,
-                    game_clock_seconds=300, offense_field_position=20.0)
+                    game_clock_seconds=240, offense_field_position=20.0)
     snap(sim, "deep_pass", yards=5)
     snap(sim, "deep_pass", randoms=(0.0,))  # the charge fires on an incompletion
     assert fired(last_play(sim.state), K.BAIT_AND_JUMP, A)
-    snap(sim, "deep_pass", yards=5)  # re-armed
-    sim.state = replace(sim.state, period=4)  # a later overtime period is the same half
+    snap(sim, "deep_pass", yards=5)  # re-armed, but the round's use is spent
     assert _bait_status(sim) == "USED"
     assert not _estimate(sim, "deep_pass").player_perks
+    sim.state = replace(sim.state, period=4)  # the next round is a new half: the
+    assert _bait_status(sim) == "ARMED"  # carried charge is live again
     # A charge consumed without a catch idles while the half's use is still open.
     idle = simulator((K.BAIT_AND_JUMP,), (), offense=B, scheme="rb_run", offense_field_position=20.0)
     snap(idle, "deep_pass", yards=5)
@@ -719,8 +723,11 @@ def test_hurry_up_captain_caps_late_completions_at_eight_seconds() -> None:
     assert last_play(snap(play_action, "pa_pass", yards=4.0)).play_result.clock_seconds_used == 8  # any pass
     run = simulator((K.HURRY_UP_CAPTAIN,), scheme="deep_pass", game_clock_seconds=100)
     assert last_play(snap(run, "rb_run", yards=4.0)).play_result.clock_seconds_used == RUN_SECONDS
+    # Overtime has no clock: nothing is used and Hurry-Up Captain does not fire.
     overtime = simulator((K.HURRY_UP_CAPTAIN,), scheme="rb_run", game_clock_seconds=100, period=3)
-    assert last_play(snap(overtime, "deep_pass", yards=4.0)).play_result.clock_seconds_used == DEEP_SECONDS
+    overtime_snap = last_play(snap(overtime, "deep_pass", yards=4.0))
+    assert overtime_snap.play_result.clock_seconds_used == 0
+    assert not fired(overtime_snap, K.HURRY_UP_CAPTAIN)
 
 
 def test_four_minute_drill_and_keep_it_inbounds_add_clock_for_the_leader() -> None:

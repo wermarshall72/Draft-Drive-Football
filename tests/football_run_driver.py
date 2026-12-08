@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 
 from src.engine.football import (
+    FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballPosition,
@@ -23,6 +24,35 @@ from src.engine.football_controller import (
     FootballHumanDecision,
 )
 from src.engine.football_shop import MIN_PLAYBOOK_DECK_SIZE
+
+
+def receive_opening_kickoff(controller: FootballGameController) -> None:
+    """Settle a just-started match's opening coin toss so the human receives
+    (the pre-step-15 start): call heads, then RECEIVE if the human won; if the
+    rival won, the test makes its choice KICK directly on the simulator (the
+    AI's own 50/50 choice is covered by the toss tests). No-op otherwise."""
+    if controller.state.human_decision is not FootballHumanDecision.COIN_TOSS:
+        return
+    simulator = controller._require_simulator()
+    simulator.resolve_coin_toss(FootballCoinTossAction.CALL_HEADS)
+    if simulator.state.match_events[-1].toss_winner.value == "team_a":
+        controller.choose_toss(FootballCoinTossAction.RECEIVE)
+    else:
+        simulator.resolve_toss_choice(FootballCoinTossAction.KICK)
+        controller._advance_match()
+
+
+def kick_off_opening(controller: FootballGameController) -> None:
+    """Like ``receive_opening_kickoff``, but the rival receives first."""
+    if controller.state.human_decision is not FootballHumanDecision.COIN_TOSS:
+        return
+    simulator = controller._require_simulator()
+    simulator.resolve_coin_toss(FootballCoinTossAction.CALL_HEADS)
+    if simulator.state.match_events[-1].toss_winner.value == "team_a":
+        controller.choose_toss(FootballCoinTossAction.KICK)
+    else:
+        simulator.resolve_toss_choice(FootballCoinTossAction.RECEIVE)
+        controller._advance_match()
 
 
 def new_controller(seed: int, difficulty: FootballAIDifficulty = FootballAIDifficulty.STANDARD
@@ -165,6 +195,17 @@ def step(controller: FootballGameController, rng: random.Random) -> bool:
             )
     elif decision is FootballHumanDecision.CHALLENGE:
         controller.respond_to_challenge(rng.random() < 0.6)
+    elif decision is FootballHumanDecision.COIN_TOSS:
+        controller.call_coin_toss(rng.choice(
+            (FootballCoinTossAction.CALL_HEADS, FootballCoinTossAction.CALL_TAILS)
+        ))
+    elif decision is FootballHumanDecision.TOSS_CHOICE:
+        assert match is not None
+        controller.choose_toss(rng.choice(
+            (FootballCoinTossAction.OFFENSE_FIRST, FootballCoinTossAction.DEFENSE_FIRST)
+            if match.period >= 3
+            else (FootballCoinTossAction.RECEIVE, FootballCoinTossAction.KICK)
+        ))
     else:  # pragma: no cover - every decision is handled above
         raise AssertionError(decision)
     return True
@@ -178,3 +219,24 @@ def seeds_first(known: tuple[int, ...], count: int) -> list[int]:
     change moves the goal elsewhere.
     """
     return list(known) + [seed for seed in range(count) if seed not in known]
+
+
+def settle_desktop_toss(desktop, *, receive: bool = True) -> None:
+    """A desktop's just-started match: settle the opening toss (the human receives,
+    or kicks with ``receive=False``) and close the COIN TOSS popup, so tests start
+    on the first real decision as before step 15."""
+    controller = desktop.football_controller
+    if controller is None:
+        return
+    (receive_opening_kickoff if receive else kick_off_opening)(controller)
+    screen = desktop.run_screen
+    screen.state = controller.state
+    import pygame
+
+    from src.ui.layout import LOGICAL_SIZE
+
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
+    if screen.match_screen.toss is not None:
+        screen.match_screen.close_toss()
+    screen.buttons = []
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))

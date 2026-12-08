@@ -13,6 +13,7 @@ from src.engine.football import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardFamily,
+    FootballCoinTossAction,
     FootballDeckState,
     FootballConversionAction,
     FootballCoach,
@@ -108,7 +109,7 @@ POWER_OFFSET_FULL_WEEK = 3
 AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY = 0.5
 LATE_GAME_SECONDS = 120
 # The end-of-half field goal: on 3rd down with this little time left in the
-# half (or overtime period), from this distance or shorter.
+# half, from this distance or shorter (never in overtime, which has no clock).
 AI_EARLY_FIELD_GOAL_SECONDS = 20
 AI_EARLY_FIELD_GOAL_MAX_DISTANCE = 50.0
 
@@ -154,7 +155,7 @@ AI_OFFENSIVE_DRAW_ACTIONS = frozenset((
 ))
 # A Draw card (each copy once per half) is held for a moment that matters and
 # spent anyway once this little of the period remains: unused, it is wasted at
-# halftime. Overtime is one half with no refresh, so it never holds there.
+# halftime. Overtime has no clock, so it never holds there.
 AI_BONUS_HOLD_UNTIL_SECONDS = 240  # a third of a 12-minute half
 # Offensive Draw's moment: 3rd down, or inside the rival's 40.
 AI_OFFENSIVE_DRAW_FIELD_POSITION = 60.0
@@ -282,6 +283,7 @@ class FootballAI:
         | OffensivePlayAction
         | FootballFourthDownAction
         | FootballConversionAction
+        | FootballCoinTossAction
     ):
         """Select an action for this AI without changing the supplied match state."""
         if not isinstance(state, FootballMatchState):
@@ -296,6 +298,14 @@ class FootballAI:
             raise ValueError("AI cannot act after the match or period clock has ended.")
 
         awaited_action = state.awaited_action
+        if awaited_action is FootballAwaitedAction.COIN_TOSS:
+            # Team A calls the toss (only an AI playing Team A, as in the
+            # balance script, is asked).
+            return self._rng.choice(
+                (FootballCoinTossAction.CALL_HEADS, FootballCoinTossAction.CALL_TAILS)
+            )
+        if awaited_action is FootballAwaitedAction.TOSS_CHOICE:
+            return self.choose_toss_choice(state)
         if awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
             if state.possession is self.team_side:
                 raise ValueError("AI cannot choose a defensive scheme while on offense.")
@@ -323,6 +333,9 @@ class FootballAI:
                 raise ValueError("A fourth-down decision must be awaited on fourth down.")
             if self.difficulty is FootballAIDifficulty.EASY:
                 actions = [FootballFourthDownAction.GO_FOR_IT, FootballFourthDownAction.PUNT]
+                if state.period >= 3:
+                    # An overtime punt only ends the drive: the AI never punts there.
+                    actions = [FootballFourthDownAction.GO_FOR_IT]
                 distance = field_goal_distance_for_position(
                     state.offense_field_position
                 )
@@ -349,15 +362,26 @@ class FootballAI:
 
         raise ValueError(f"AI cannot act while awaiting {awaited_action!r}.")
 
+    def choose_toss_choice(self, state: FootballMatchState) -> FootballCoinTossAction:
+        """The toss winner's choice: receive or kick 50/50 on this AI's own
+        decision stream (never the match RNG) before the opening kickoff;
+        always DEFENSE_FIRST before overtime round 1."""
+        if state.awaited_action is not FootballAwaitedAction.TOSS_CHOICE:
+            raise ValueError("AI can choose only after winning a coin toss.")
+        if state.period >= 3:
+            return FootballCoinTossAction.DEFENSE_FIRST
+        return self._rng.choice((FootballCoinTossAction.RECEIVE, FootballCoinTossAction.KICK))
+
     def wants_early_field_goal(self, state: FootballMatchState) -> bool:
         """The only early kick the AI makes (every difficulty, no random draws):
         a 3rd-down field goal of 50 yards or less with 20 seconds or less left in
-        the half or overtime period, unless three points would still leave it
+        a regulation half (never in overtime), unless three points would still leave it
         losing by more than 3 at the end of regulation. It never punts early."""
         if (
             state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
             or state.possession is not self.team_side
             or state.down != 3
+            or state.period >= 3  # overtime has no clock (smarter kicking: step 16)
             or not 0 < state.game_clock_seconds <= AI_EARLY_FIELD_GOAL_SECONDS
             or field_goal_distance_for_position(state.offense_field_position)
             > AI_EARLY_FIELD_GOAL_MAX_DISTANCE
@@ -926,8 +950,8 @@ class FootballAI:
             and score_margin <= 3
         ):
             return FootballFourthDownAction.FIELD_GOAL
-        if state.offense_field_position < 55.0:
-            return FootballFourthDownAction.PUNT
+        if state.offense_field_position < 55.0 and state.period <= 2:
+            return FootballFourthDownAction.PUNT  # never in overtime (it scores nothing)
         return FootballFourthDownAction.GO_FOR_IT
 
     @staticmethod

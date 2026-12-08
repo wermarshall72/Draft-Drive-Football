@@ -3,6 +3,8 @@ import random
 
 import pytest
 
+from tests.overtime_helpers import settle_toss
+
 from src.engine.football import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
@@ -871,7 +873,6 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         (1, 900, 1, 872, FootballMatchStatus.IN_PROGRESS),
         (1, 18, 1, 0, FootballMatchStatus.IN_PROGRESS),
         (2, 18, 2, 0, FootballMatchStatus.IN_PROGRESS),
-        (3, 300, 3, 272, FootballMatchStatus.IN_PROGRESS),
     ),
 )
 @pytest.mark.parametrize(
@@ -1117,23 +1118,32 @@ def test_go_for_it_play_respects_halftime_and_overtime_boundaries():
     assert second_period.team_a_offense_deck is not None
     assert len(second_period.team_a_offense_deck.hand) == 3
 
+    # College overtime has no clock: a failed fourth down on the round's first
+    # drive hands the other team its drive from the 25, in the same round.
     overtime = FootballMatchSimulator(
         _match_state(
             period=3,
-            game_clock_seconds=4,
-            down=4,
-            yards_to_go=10.0,
-            awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-            current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+            game_clock_seconds=OVERTIME_PERIOD_SECONDS,
+            awaited_action=FootballAwaitedAction.COIN_TOSS,
         )
+    )
+    settle_toss(overtime, FootballTeamSide.TEAM_A)
+    overtime.state = replace(
+        overtime.state,
+        down=4,
+        awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
+        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
     )
     overtime.rng = SequenceRNG((0.99,), (-10.0,))
     overtime.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    next_period = overtime.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    assert next_period.period == 4
-    assert next_period.game_clock_seconds == OVERTIME_PERIOD_SECONDS
-    assert next_period.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
-    assert next_period.current_drive_defensive_scheme is None
+    next_drive = overtime.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    assert next_drive.period == 3
+    assert next_drive.game_clock_seconds == OVERTIME_PERIOD_SECONDS
+    assert next_drive.match_events[-1].clock_seconds_used == 0
+    assert next_drive.possession is FootballTeamSide.TEAM_B
+    assert next_drive.offense_field_position == 75.0
+    assert next_drive.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
+    assert next_drive.current_drive_defensive_scheme is None
 
 
 def test_fourth_down_failure_turns_over_at_play_spot_and_incomplete_pass_uses_normal_clock():
@@ -1443,9 +1453,10 @@ def test_blocked_kicking_team_recovery_preserves_period_transitions_and_decks(
         assert result.possession is FootballTeamSide.TEAM_B
     elif expected_period == 3:
         assert result.game_clock_seconds == OVERTIME_PERIOD_SECONDS
+        assert result.awaited_action is FootballAwaitedAction.COIN_TOSS
         assert result.down == 1
         assert result.yards_to_go == 10.0
-        assert result.offense_field_position == 25.0
+        assert result.offense_field_position == 75.0
         assert result.possession is FootballTeamSide.TEAM_A
         assert result.current_drive_defensive_scheme is None
         assert (result.team_a_score, result.team_b_score) == (0, 0)
@@ -1771,7 +1782,7 @@ def test_conversion_attempt_is_untimed_at_regulation_boundary() -> None:
     assert result.period == 3
     assert result.game_clock_seconds == OVERTIME_PERIOD_SECONDS
     assert result.status is FootballMatchStatus.IN_PROGRESS
-    assert result.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
+    assert result.awaited_action is FootballAwaitedAction.COIN_TOSS
 
 
 def test_scoring_kickoff_can_be_returned_for_a_touchdown():
@@ -1938,77 +1949,11 @@ def test_regulation_completes_at_expiry_and_tied_regulation_starts_overtime():
             awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
         )
     )
-    tied.rng = SequenceRNG(choice_value=FootballTeamSide.TEAM_B)
     overtime = tied.resolve_fourth_down(FootballFourthDownAction.PUNT)
     assert overtime.period == 3
     assert overtime.game_clock_seconds == OVERTIME_PERIOD_SECONDS
-    assert overtime.possession is FootballTeamSide.TEAM_B
-    assert overtime.offense_field_position == 25.0
-    assert overtime.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
-
-
-@pytest.mark.parametrize(
-    ("period", "play", "uniform"),
-    [
-        (3, OffensivePlayAction.RB_RUN, 1.0),
-        (3, OffensivePlayAction.DEEP_PASS, 0.0),
-    ],
-)
-def test_overtime_first_touchdown_ends_match(period, play, uniform):
-    sim = _sim_with_scheme(
-        scheme=DefensiveSchemeAction.DEEP_PASS,
-        rng=SequenceRNG((0.99,), (uniform,)),
-        period=period,
-        offense_field_position=97.0,
-    )
-    result = sim.resolve_offensive_play(play)
-    assert result.awaited_action is FootballAwaitedAction.CONVERSION
-    result = sim.resolve_conversion(FootballConversionAction.EXTRA_POINT)
-    assert result.status is FootballMatchStatus.COMPLETED
-    assert result.final_result.winner is FootballTeamSide.TEAM_A
-
-
-def test_overtime_first_field_goal_and_safety_end_match():
-    field_goal = FootballMatchSimulator(
-        _match_state(
-            period=3,
-            down=4,
-            offense_field_position=90.0,
-            awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        )
-    )
-    field_goal.rng = SequenceRNG((0.99, 0.0))
-    fg_state = field_goal.resolve_fourth_down(FootballFourthDownAction.FIELD_GOAL)
-    assert fg_state.status is FootballMatchStatus.COMPLETED
-    assert fg_state.final_result.winner is FootballTeamSide.TEAM_A
-
-    safety = _sim_with_scheme(
-        scheme=DefensiveSchemeAction.RB_RUN,
-        rng=SequenceRNG((0.99,), (-10.0,)),
-        period=3,
-        offense_field_position=2.0,
-    )
-    safety_state = safety.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    assert safety_state.status is FootballMatchStatus.COMPLETED
-    assert safety_state.final_result.winner is FootballTeamSide.TEAM_B
-
-
-def test_tied_overtime_expiry_starts_another_overtime_iteratively():
-    sim = FootballMatchSimulator(
-        _match_state(
-            period=3,
-            game_clock_seconds=4,
-            down=4,
-            awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        )
-    )
-    rng = SequenceRNG(choice_value=FootballTeamSide.TEAM_A)
-    sim.rng = rng
-    next_period = sim.resolve_fourth_down(FootballFourthDownAction.PUNT)
-    assert next_period.period == 4
-    assert next_period.game_clock_seconds == OVERTIME_PERIOD_SECONDS
-    assert next_period.possession is FootballTeamSide.TEAM_A
-    assert rng.choice_calls == 1
+    assert overtime.offense_field_position == 75.0
+    assert overtime.awaited_action is FootballAwaitedAction.COIN_TOSS
 
 
 def test_scoring_play_at_regulation_expiry_keeps_score_and_completes_match():
@@ -2030,7 +1975,8 @@ def test_event_history_is_immutable_ordered_and_reconciles_scores_and_result():
     sim = _sim_with_scheme(
         scheme=DefensiveSchemeAction.DEEP_PASS,
         rng=SequenceRNG((0.99,), (0.0,)),
-        period=3,
+        period=2,
+        game_clock_seconds=4,
         offense_field_position=97.0,
     )
     scored = sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
@@ -2158,17 +2104,9 @@ def test_illegal_fourth_down_state_and_invalid_matchup_are_rejected():
         matchup_for_play("not-a-play")
 
 
-def test_expired_clock_and_non_tied_overtime_cannot_start_a_simulator():
+def test_an_expired_clock_cannot_start_a_simulator():
     with pytest.raises(ValueError, match="expired period clock"):
         FootballMatchSimulator(_match_state(game_clock_seconds=0))
-    with pytest.raises(ValueError, match="must start tied"):
-        FootballMatchSimulator(
-            _match_state(
-                period=3,
-                team_a_score=3,
-                game_clock_seconds=300,
-            )
-        )
 
 
 def _enlarged_team_a_decks() -> dict[str, FootballDeckState]:

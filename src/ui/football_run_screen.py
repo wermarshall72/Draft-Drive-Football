@@ -553,8 +553,10 @@ class FootballRunScreen(Screen):
         screen = self.match_screen
         if state.match is not None:
             screen.sync_playback(state.match)  # a replay starting this frame blocks the tip
-        if screen.popup.open:
-            self.tips.update(None, hold=True)
+            if state.phase is FootballRunPhase.MATCH:
+                screen.update_toss(state)
+        if screen.popup.open or screen.toss_showing():
+            self.tips.update(None, hold=True)  # tips wait for the COIN TOSS popup too
         elif screen.input_blocked() or state.phase is not FootballRunPhase.MATCH:
             self.tips.update(None)
         else:
@@ -566,7 +568,10 @@ class FootballRunScreen(Screen):
     def _draw_match_tip(self, surface: pygame.Surface, buttons: list[Button],
                         prompt_width: int) -> None:
         """Over the outcome strip's headline area, clear of its prompt and buttons."""
-        if self.tips.current is None or self.match_screen.popup.open:
+        if (
+            self.tips.current is None or self.match_screen.popup.open
+            or self.match_screen.toss_showing()
+        ):
             return
         strip_lefts = [b.rect.left for b in buttons if b.variant.startswith("strip")]
         right = min(strip_lefts, default=STRIP_RECT.right - 10) - 14
@@ -630,6 +635,12 @@ class FootballRunScreen(Screen):
             ),
             early_kick=lambda action: self._submit_match_action(
                 lambda: controller().choose_early_kick(action)
+            ),
+            coin_toss=lambda call: self._submit_match_action(
+                lambda: controller().call_coin_toss(call)
+            ),
+            toss_choice=lambda choice: self._submit_match_action(
+                lambda: controller().choose_toss(choice)
             ),
             return_to_menu=self._return_to_menu,
             quit_run=self._quit_run,

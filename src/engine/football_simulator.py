@@ -41,12 +41,16 @@ from src.engine.football import (
     FootballSpecialTeams,
     FootballAutomaticAction,
     FootballConversionAction,
+    FootballCoinTossAction,
     FootballTeamSide,
     FootballTurnoverType,
     OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
     PASS_FAMILIES,
     RUN_FAMILIES,
+    OPENING_TOSS_CHOICES,
+    OVERTIME_TOSS_CHOICES,
+    TOSS_CALLS,
     match_state_from_save_data,
     match_state_to_save_data,
     matchup_for_scheme,
@@ -83,7 +87,14 @@ from src.engine.football_decks import (
 )
 
 REGULATION_PERIOD_SECONDS = 720  # 12-minute halves (strategy step 6)
-OVERTIME_PERIOD_SECONDS = 240  # the same share of a half as the old 300 of 900
+# College overtime (plan step 15) has no clock: every overtime period (one
+# round, a drive for each team) holds this nominal value, which never runs.
+OVERTIME_PERIOD_SECONDS = 240
+# Every overtime drive starts 1st and 10 at the opponent's 25.
+OVERTIME_START_YARDS = 75.0
+# The coin toss's own stream (seeded from the match seed, saved), so the toss
+# never moves the play RNG.
+TOSS_RNG_SALT = 0xC014
 FIRST_DOWN_YARDS = 10.0
 GOAL_LINE_YARDS = 100.0
 FIELD_GOAL_DISTANCE_BUFFER = 10.0
@@ -437,9 +448,12 @@ def run_clock(state: FootballMatchState, seconds: int) -> int:
     (periods 1-2) an action that starts above 2:00 and would end at or below it
     stops at exactly 2:00 (the two-minute warning); once the clock is at 2:00 or
     less no action can start above it, so it happens once per half. Overtime
-    and untimed actions (0 seconds) are unchanged; the clock never goes below 0.
+    has no clock (nothing runs it), and untimed actions (0 seconds) are
+    unchanged; the clock never goes below 0.
     """
     clock = state.game_clock_seconds
+    if state.period >= 3:
+        return clock
     after = max(0, clock - seconds)
     if (
         state.period <= 2
@@ -1483,6 +1497,7 @@ def _complete_match(state: FootballMatchState) -> FootballMatchState:
         status=FootballMatchStatus.COMPLETED,
         awaited_action=None,
         current_drive_defensive_scheme=None,
+        conversion_team=None,
         final_result=FootballMatchResult(
             team_a_score=state.team_a_score,
             team_b_score=state.team_b_score,
@@ -1520,24 +1535,122 @@ def _advance_period_if_expired(
         )
     if state.period == 2 and state.team_a_score != state.team_b_score:
         return _complete_match(state)
-    if state.period >= 2:
+    if state.period == 2:
+        # Tied after regulation: college overtime opens with its own coin toss
+        # (Team A calls it); the toss winner's choice sets round 1's order.
         return replace(
             state,
-            period=state.period + 1,
+            period=3,
             game_clock_seconds=OVERTIME_PERIOD_SECONDS,
             down=1,
             yards_to_go=FIRST_DOWN_YARDS,
-            offense_field_position=TOUCHBACK_START_YARDS,
-            possession=rng.choice((FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B)),
-            awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+            offense_field_position=OVERTIME_START_YARDS,
+            possession=FootballTeamSide.TEAM_A,
+            awaited_action=FootballAwaitedAction.COIN_TOSS,
             current_drive_defensive_scheme=None,
+            conversion_team=None,
         )
-    raise ValueError(f"Unsupported match period: {state.period}")
+    return state  # overtime periods never expire (no clock)
 
 
 def _redeals_hands(previous_period: int, period: int) -> bool:
-    """Halftime and the start of overtime reshuffle and redeal every hand."""
-    return previous_period in (1, 2) and period == previous_period + 1
+    """Halftime and every overtime round's start reshuffle and redeal every hand."""
+    return period == previous_period + 1
+
+
+def toss_winner(state: FootballMatchState) -> FootballTeamSide | None:
+    """Who won the coin toss now being decided (awaiting its choice), else None."""
+    if state.awaited_action is not FootballAwaitedAction.TOSS_CHOICE or not state.match_events:
+        return None
+    return state.match_events[-1].toss_winner
+
+
+def overtime_first_offense(state: FootballMatchState) -> FootballTeamSide | None:
+    """The team on offense first in overtime round 1 (from the toss), else None."""
+    if state.period < 3:
+        return None
+    for event in reversed(state.match_events):
+        if event.action is FootballCoinTossAction.OFFENSE_FIRST:
+            return event.toss_winner
+        if event.action is FootballCoinTossAction.DEFENSE_FIRST:
+            return _opponent(event.toss_winner)
+        if event.period < 3:
+            break
+    return None
+
+
+def overtime_round(period: int) -> int:
+    """1 for the first overtime round (period 3), 2 for the next, ...; 0 in regulation."""
+    return max(0, period - 2)
+
+
+def overtime_round_offense(
+    state: FootballMatchState, period: int | None = None
+) -> FootballTeamSide | None:
+    """Who is on offense first in an overtime round: the toss order in odd
+    rounds, reversed in even ones. None before the overtime toss."""
+    first = overtime_first_offense(state)
+    period = state.period if period is None else period
+    if first is None or period < 3:
+        return None
+    return first if (period - 3) % 2 == 0 else _opponent(first)
+
+
+def overtime_possession_number(state: FootballMatchState) -> int | None:
+    """1 or 2: which of the round's two drives is under way; None outside a round."""
+    first = overtime_round_offense(state)
+    if first is None or state.awaited_action in (
+        FootballAwaitedAction.COIN_TOSS, FootballAwaitedAction.TOSS_CHOICE,
+    ) or state.status is FootballMatchStatus.COMPLETED:
+        return None
+    return 1 if state.possession is first else 2
+
+
+def _overtime_drive_start(state: FootballMatchState, offense: FootballTeamSide) -> FootballMatchState:
+    return replace(
+        state,
+        possession=offense,
+        down=1,
+        yards_to_go=FIRST_DOWN_YARDS,
+        offense_field_position=OVERTIME_START_YARDS,
+        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+        current_drive_defensive_scheme=None,
+        conversion_team=None,
+    )
+
+
+def _overtime_after_drive(state: FootballMatchState, drive_team: FootballTeamSide) -> FootballMatchState:
+    """An overtime drive just ended (its points already counted).
+
+    After the round's first drive the other team drives from the 25. After the
+    second, the leader wins; still tied, the next round starts (period + 1, the
+    order reversed). A drive ends on a touchdown's try, a field goal attempt, a
+    turnover, a failed fourth down, or a punt.
+    """
+    first = overtime_round_offense(state)
+    if first is None:
+        raise RuntimeError("An overtime drive ended before the overtime toss.")
+    if drive_team is first:
+        return _overtime_drive_start(state, _opponent(drive_team))
+    if state.team_a_score != state.team_b_score:
+        return _complete_match(state)
+    next_period = state.period + 1
+    following = overtime_round_offense(state, next_period)
+    assert following is not None
+    return _overtime_drive_start(replace(state, period=next_period), following)
+
+
+def _overtime_second_team_leads(state: FootballMatchState, offense: FootballTeamSide) -> bool:
+    """The round's second team just took the lead: the game ends at once."""
+    first = overtime_round_offense(state)
+    if first is None or offense is first:
+        return False
+    own, other = (
+        (state.team_a_score, state.team_b_score)
+        if offense is FootballTeamSide.TEAM_A
+        else (state.team_b_score, state.team_a_score)
+    )
+    return own > other
 
 
 def kick_rush_bonus(state: FootballMatchState, kicking_team: FootballTeamSide) -> float:
@@ -1580,6 +1693,7 @@ def _record_event(
         | FootballConversionAction
         | FootballAutomaticAction
         | FootballPerkDecision
+        | FootballCoinTossAction
     ),
     play_result: FootballPlayResult | None = None,
     points_scored: int = 0,
@@ -1596,6 +1710,8 @@ def _record_event(
     reverses_event_sequences: tuple[int, ...] = (),
     perk_activations: tuple[FootballPerkActivation, ...] = (),
     kick_down: int | None = None,
+    toss_result: str | None = None,
+    toss_winner: FootballTeamSide | None = None,
 ) -> FootballMatchState:
     event = FootballMatchEvent(
         sequence=len(state.match_events) + 1,
@@ -1624,6 +1740,8 @@ def _record_event(
         reverses_event_sequences=reverses_event_sequences,
         perk_activations=perk_activations,
         kick_down=kick_down,
+        toss_result=toss_result,
+        toss_winner=toss_winner,
     )
     events = state.match_events + (event,)
     first = events[0]
@@ -1680,14 +1798,9 @@ class FootballMatchSimulator:
             and match_state.game_clock_seconds == 0
         ):
             raise ValueError("An in-progress match cannot start with an expired period clock.")
-        if (
-            match_state.status is FootballMatchStatus.IN_PROGRESS
-            and match_state.period >= 3
-            and match_state.team_a_score != match_state.team_b_score
-        ):
-            raise ValueError("An in-progress overtime match must start tied.")
         self.state = match_state
         self.rng = random.Random(match_state.random_seed)
+        self._toss_rng = random.Random(match_state.random_seed ^ TOSS_RNG_SALT)
         self._deck_rngs = {
             "team_a_offense": random.Random(match_state.random_seed ^ 0xA110),
             "team_a_defense": random.Random(match_state.random_seed ^ 0xA120),
@@ -1700,7 +1813,7 @@ class FootballMatchSimulator:
 
     # -- save data -------------------------------------------------------------
     # Every attribute set in ``__init__`` is saved: the match state, the play
-    # RNG, all four deck RNGs (exact states, so shuffles continue identically),
+    # RNG, the coin-toss RNG, all four deck RNGs (exact states, so shuffles continue identically),
     # and the pending Challenge rollback snapshot and its played card copy.
 
     _DECK_RNG_KEYS = ("team_a_offense", "team_a_defense", "team_b_offense", "team_b_defense")
@@ -1709,6 +1822,7 @@ class FootballMatchSimulator:
         return {
             "state": match_state_to_save_data(self.state),
             "rng": rng_to_data(self.rng),
+            "toss_rng": rng_to_data(self._toss_rng),
             "deck_rngs": {key: rng_to_data(self._deck_rngs[key]) for key in self._DECK_RNG_KEYS},
             "challenge_snapshot": (
                 match_state_to_save_data(
@@ -1729,6 +1843,9 @@ class FootballMatchSimulator:
         simulator = cls.__new__(cls)
         simulator.state = state
         simulator.rng = rng_from_data(required(data, "rng", list, what), "match RNG")
+        simulator._toss_rng = rng_from_data(
+            required(data, "toss_rng", list, what), "coin-toss RNG"
+        )
         simulator._deck_rngs = {
             key: rng_from_data(required(deck_rngs, key, list, what), f"{key} deck RNG")
             for key in cls._DECK_RNG_KEYS
@@ -2509,8 +2626,8 @@ class FootballMatchSimulator:
     def _reset_for_period_boundary(
         self, previous_period: int, previous_possession: FootballTeamSide | None = None
     ) -> None:
-        """After a period ends: redeal (halftime, overtime), kick off period 2,
-        or end the drive cut short by a later overtime period."""
+        """After a period ends: redeal (halftime, every overtime round) and kick
+        off period 2."""
         if self.state.period == previous_period:
             return
         if _redeals_hands(previous_period, self.state.period):
@@ -2518,11 +2635,6 @@ class FootballMatchSimulator:
             if previous_period == 1 and self.state.status is FootballMatchStatus.IN_PROGRESS:
                 assert self.state.opening_possession is not None
                 self.state = self._resolve_kickoff(self.state, self.state.opening_possession)
-        elif (
-            previous_possession is not None
-            and self.state.status is FootballMatchStatus.IN_PROGRESS
-        ):
-            self._end_drive(previous_possession, None, touchdown_scored=False, redeal=False)
 
     def _reset_all_decks(self) -> None:
         changes: dict[str, FootballDeckState] = {}
@@ -2550,6 +2662,57 @@ class FootballMatchSimulator:
             and expected is not FootballAwaitedAction.CONVERSION
         ):
             raise ValueError("No action is legal after the period clock has expired.")
+
+    def resolve_coin_toss(self, call: FootballCoinTossAction) -> FootballMatchState:
+        """Team A calls the toss; the coin comes from the saved toss stream now.
+
+        Records the call with the coin and the winner, then awaits the winner's
+        choice (``resolve_toss_choice``). Reveals nothing about defense calls.
+        """
+        if call not in TOSS_CALLS:
+            raise ValueError("A coin-toss call must be heads or tails.")
+        self._require_action(FootballAwaitedAction.COIN_TOSS)
+        coin = "heads" if self._toss_rng.random() < 0.5 else "tails"
+        called = "heads" if call is FootballCoinTossAction.CALL_HEADS else "tails"
+        winner = FootballTeamSide.TEAM_A if coin == called else FootballTeamSide.TEAM_B
+        self.state = _record_event(
+            replace(self.state, awaited_action=FootballAwaitedAction.TOSS_CHOICE),
+            action=call,
+            toss_result=coin,
+            toss_winner=winner,
+        )
+        return self.state
+
+    def resolve_toss_choice(self, choice: FootballCoinTossAction) -> FootballMatchState:
+        """The toss winner's choice: RECEIVE or KICK before the opening kickoff
+        (sets ``opening_possession``, so the second-half kickoff follows it), or
+        OFFENSE_FIRST or DEFENSE_FIRST before overtime round 1."""
+        self._require_action(FootballAwaitedAction.TOSS_CHOICE)
+        winner = toss_winner(self.state)
+        if winner is None:
+            raise RuntimeError("The coin toss has no winner.")
+        state = self.state
+        if state.period >= 3:
+            if choice not in OVERTIME_TOSS_CHOICES:
+                raise ValueError("The overtime toss winner picks offense or defense first.")
+            offense = winner if choice is FootballCoinTossAction.OFFENSE_FIRST else _opponent(winner)
+            updated = _overtime_drive_start(state, offense)
+        else:
+            if choice not in OPENING_TOSS_CHOICES:
+                raise ValueError("The opening toss winner picks receive or kick off.")
+            receiver = winner if choice is FootballCoinTossAction.RECEIVE else _opponent(winner)
+            updated = replace(
+                state,
+                possession=receiver,
+                opening_possession=receiver,
+                down=1,
+                yards_to_go=FIRST_DOWN_YARDS,
+                offense_field_position=TOUCHBACK_START_YARDS,
+                awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
+                current_drive_defensive_scheme=None,
+            )
+        self.state = _record_event(updated, action=choice, toss_winner=winner)
+        return self.state
 
     def select_defensive_scheme(
         self, scheme: DefensiveSchemeAction | str | None
@@ -2600,7 +2763,7 @@ class FootballMatchSimulator:
         start = state.offense_field_position
         position = start
         entry = offense_perks.get(FootballPlayerPerkKind.SHORT_FIELD)
-        if entry is not None and self._previous_drive_punted_or_downs(offense):
+        if entry is not None and state.period <= 2 and self._previous_drive_punted_or_downs(offense):
             position += entry[1].value("yards")
             activations.append(FootballPerkActivation(
                 FootballPlayerPerkKind.SHORT_FIELD, offense, entry[1].value("yards"),
@@ -3120,6 +3283,17 @@ class FootballMatchSimulator:
                     ),
                 )
                 drive_ended = False
+        if pre.period >= 3 and next_state.status is FootballMatchStatus.IN_PROGRESS:
+            # College overtime: a defensive score ends the game at once; so does
+            # the round's second team taking the lead (no try after its
+            # touchdown); any other drive end hands over or ends the round.
+            if points_scored and scoring_team is defensive_side:
+                next_state = _complete_match(next_state)
+            elif touchdown:
+                if _overtime_second_team_leads(next_state, offensive_side):
+                    next_state = _complete_match(next_state)
+            elif drive_ended:
+                next_state = _overtime_after_drive(next_state, offensive_side)
         if not points_scored:
             next_state = self._finish_action(next_state)
 
@@ -3575,8 +3749,8 @@ class FootballMatchSimulator:
             current_drive_defensive_scheme=None,
             conversion_team=None,
         )
-        if state.period >= 3 and state.team_a_score != state.team_b_score:
-            state = _complete_match(state)
+        if state.period >= 3:
+            state = _overtime_after_drive(state, team)  # the try ends the drive
         else:
             state = _advance_period_if_expired(state, self.rng)
         if state.status is FootballMatchStatus.IN_PROGRESS:
@@ -3787,12 +3961,13 @@ class FootballMatchSimulator:
                     clock_cost=clock_cost,
                 )
 
-        if (
-            points
-            and state.period >= 3
-            and state.awaited_action is not FootballAwaitedAction.CONVERSION
-        ):
-            state = _complete_match(state)
+        if previous_period >= 3:
+            # Overtime: a blocked kick returned for a touchdown ends the game (the
+            # defense wins); any other kick ends the drive.
+            if points and scoring_team is not kicking_team:
+                state = _complete_match(state)
+            else:
+                state = _overtime_after_drive(state, kicking_team)
         else:
             state = _advance_period_if_expired(state, self.rng)
         if state.status is FootballMatchStatus.IN_PROGRESS:

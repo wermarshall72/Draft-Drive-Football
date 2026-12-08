@@ -150,6 +150,10 @@ def status_prompt(state: FootballGameControllerState) -> str:
         return "YOUR BALL · PLAY AN OFFENSE CARD"
     if decision is FootballHumanDecision.DEFENSIVE_SCHEME:
         return DEFENSE_PROMPT
+    if decision is FootballHumanDecision.COIN_TOSS:
+        return "COIN TOSS · CALL IT"
+    if decision is FootballHumanDecision.TOSS_CHOICE:
+        return "YOU WON THE TOSS · MAKE YOUR CHOICE"
     return ""
 
 

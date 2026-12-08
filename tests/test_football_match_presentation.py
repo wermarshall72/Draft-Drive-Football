@@ -347,9 +347,11 @@ class _Match:
     """Just enough of a match for MatchPlayback."""
 
     def __init__(self, events: int, seed: int = 1) -> None:
-        # Human-offense snapshots: no rival drive, so no result box.
+        # Human-offense snapshots: no rival drive, so no result box. (Not defense
+        # calls or tosses: those are shown at once, never replayed.)
         self.match_events = tuple(
-            _event(index + 1, DefensiveSchemeAction.RB_RUN, FootballTeamSide.TEAM_A, 25.0)
+            _event(index + 1, FootballFourthDownAction.GO_FOR_IT, FootballTeamSide.TEAM_A, 25.0,
+                   down=4)
             for index in range(events)
         )
         self.random_seed = seed

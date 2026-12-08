@@ -51,7 +51,7 @@ class FootballPerkLimit(str, Enum):
 
     EVERY = "every"  # every qualifying snap, attempt, or drive
     DRIVE = "drive"  # once per drive (yours or the rival's)
-    HALF = "half"  # once per half; overtime is one half
+    HALF = "half"  # once per half; each overtime round is its own half
     GAME = "game"
     CHARGE = "charge"  # one stored effect waiting for a later play
 

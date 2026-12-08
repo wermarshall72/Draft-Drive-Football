@@ -51,6 +51,10 @@ class FootballAwaitedAction(str, Enum):
     FOURTH_DOWN_DECISION = "fourth_down_decision"
     CONVERSION = "conversion"
     GREEN_DOG_DECISION = "green_dog_decision"
+    # The coin toss (plan step 15): Team A (the human) calls it, then the winner
+    # chooses. Before the opening kickoff and again before overtime.
+    COIN_TOSS = "coin_toss"
+    TOSS_CHOICE = "toss_choice"
 
 
 class FootballConversionAction(str, Enum):
@@ -60,6 +64,28 @@ class FootballConversionAction(str, Enum):
 
 class FootballAutomaticAction(str, Enum):
     KICKOFF = "kickoff"
+
+
+class FootballCoinTossAction(str, Enum):
+    """A coin-toss call (Team A's) or the toss winner's choice.
+
+    The opening toss winner chooses RECEIVE (the opening kickoff) or KICK
+    (receive to start the second half); the overtime toss winner chooses
+    OFFENSE_FIRST or DEFENSE_FIRST for round 1 (the order alternates after).
+    """
+
+    CALL_HEADS = "call_heads"
+    CALL_TAILS = "call_tails"
+    RECEIVE = "receive"
+    KICK = "kick"
+    OFFENSE_FIRST = "offense_first"
+    DEFENSE_FIRST = "defense_first"
+
+
+TOSS_CALLS = frozenset((FootballCoinTossAction.CALL_HEADS, FootballCoinTossAction.CALL_TAILS))
+OPENING_TOSS_CHOICES = (FootballCoinTossAction.RECEIVE, FootballCoinTossAction.KICK)
+OVERTIME_TOSS_CHOICES = (FootballCoinTossAction.OFFENSE_FIRST, FootballCoinTossAction.DEFENSE_FIRST)
+COIN_SIDES = ("heads", "tails")
 
 
 class FootballPerkDecision(str, Enum):
@@ -951,6 +977,7 @@ class FootballMatchEvent:
         | FootballConversionAction
         | FootballAutomaticAction
         | FootballPerkDecision
+        | FootballCoinTossAction
     )
     team_a_score: int
     team_b_score: int
@@ -982,9 +1009,22 @@ class FootballMatchEvent:
     # right after this offensive snap gave the offense a first down (once per
     # drive; docs/strategy-proposal.md §2.3). Never shown to the human.
     defense_reset: tuple[str, str] | None = None
+    # Coin toss events (plan step 15): a call records the coin ("heads" or
+    # "tails") and the winner; the winner's choice records the winner too.
+    toss_result: str | None = None
+    toss_winner: FootballTeamSide | None = None
 
     def __post_init__(self) -> None:
         _validate_activations(self.perk_activations)
+        is_toss = isinstance(self.action, FootballCoinTossAction)
+        if (self.toss_winner is not None) != is_toss or (
+            is_toss and not isinstance(self.toss_winner, FootballTeamSide)
+        ):
+            raise ValueError("Only coin-toss events record the toss winner.")
+        if (self.toss_result is not None) != (self.action in TOSS_CALLS) or (
+            self.toss_result is not None and self.toss_result not in COIN_SIDES
+        ):
+            raise ValueError("Only a coin-toss call records the coin, heads or tails.")
         if self.defense_reset is not None:
             if (
                 not isinstance(self.defense_reset, tuple)
@@ -1007,6 +1047,7 @@ class FootballMatchEvent:
                 FootballConversionAction,
                 FootballAutomaticAction,
                 FootballPerkDecision,
+                FootballCoinTossAction,
             ),
         ):
             raise ValueError("Event action must be a supported football action.")
@@ -1342,6 +1383,7 @@ _EVENT_ACTION_TYPES: Mapping[str, type[Enum]] = MappingProxyType({
     "conversion": FootballConversionAction,
     "automatic": FootballAutomaticAction,
     "perk": FootballPerkDecision,
+    "toss": FootballCoinTossAction,
 })
 
 
@@ -1439,7 +1481,7 @@ _EVENT_DEFAULTS = MappingProxyType({
     "description": None, "gross_yards": None, "return_yards": None,
     "blocked": False, "card_id": None, "card_copy_id": None,
     "reverses_event_sequences": [], "perk_activations": [], "kick_down": None,
-    "defense_reset": None,
+    "defense_reset": None, "toss_result": None, "toss_winner": None,
 })
 
 
@@ -1475,6 +1517,8 @@ def match_event_to_save_data(event: FootballMatchEvent) -> dict[str, Any]:
         "perk_activations": activations_to_save_data(event.perk_activations),
         "kick_down": event.kick_down,
         "defense_reset": list(event.defense_reset) if event.defense_reset is not None else None,
+        "toss_result": event.toss_result,
+        "toss_winner": event.toss_winner.value if event.toss_winner is not None else None,
     }, _EVENT_DEFAULTS)
 
 
@@ -1517,6 +1561,10 @@ def match_event_from_save_data(data: Any, sequence: int) -> FootballMatchEvent:
         ),
         kick_down=optional(data, "kick_down", int, what),
         defense_reset=_defense_reset_from_save_data(optional(data, "defense_reset", list, what)),
+        toss_result=optional(data, "toss_result", str, what),
+        toss_winner=optional_enum(
+            FootballTeamSide, optional(data, "toss_winner", str, what), "team"
+        ),
     ))
 
 

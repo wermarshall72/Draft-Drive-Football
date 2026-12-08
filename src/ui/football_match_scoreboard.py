@@ -10,6 +10,7 @@ import pygame
 from src.engine.football import FootballAwaitedAction, FootballMatchState, FootballTeamSide
 from src.engine.football_playoffs import game_label
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
+from src.engine.football_simulator import overtime_possession_number
 from src.ui.football_match_events import period_label, whole_yards
 from src.ui.football_match_palette import (
     MATCH_DIM, MATCH_INK, MATCH_MUTED,
@@ -67,6 +68,9 @@ def down_text(match: FootballMatchState) -> str:
         f"{whole_yards(match.yards_to_go)}" if match.yards_to_go >= 1 else "INCHES"
     )
     return f"{match.down}{suffix} & {distance}"
+
+
+COIN_TOSS_TEXT = "COIN TOSS"
 
 
 def clock_text(seconds: int) -> str:
@@ -239,18 +243,29 @@ def _draw_center(
     center.midtop = (rect.centerx, rect.top + 2)
     pygame.draw.rect(surface, MATCH_PANEL_DEEP, center, border_radius=8)
     pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, center, 1, border_radius=8)
-    blit_text(surface, plain_font(40), clock_text(match.game_clock_seconds), MATCH_TEXT, center,
+    # Overtime has no clock: the round ("OT1") and whose drive it is instead.
+    overtime = match.period >= 3
+    big = f"OT{match.period - 2}" if overtime else clock_text(match.game_clock_seconds)
+    blit_text(surface, plain_font(40), big, MATCH_TEXT, center,
               midtop=(rect.centerx, rect.top + 3))
+    label = period_label(match.period)
+    if overtime:
+        number = overtime_possession_number(match)
+        label = f"{('1ST', '2ND')[number - 1]} POSSESSION" if number else COIN_TOSS_TEXT
     if match.status.value == "completed":
         situation = f"FINAL · {period_label(match.period)}"
+    elif match.awaited_action in (
+        FootballAwaitedAction.COIN_TOSS, FootballAwaitedAction.TOSS_CHOICE,
+    ) or (overtime and overtime_possession_number(match) is None):
+        situation = f"{'OVERTIME' if overtime else period_label(match.period)}  ·  {COIN_TOSS_TEXT}"
     elif kickoff_next:
         team = match.team_a.team_name if match.possession is FootballTeamSide.TEAM_A else match.team_b.team_name
-        situation = f"{period_label(match.period)}  ·  KICKOFF NEXT  ·  {team.upper()} KICKS"
+        situation = f"{label}  ·  KICKOFF NEXT  ·  {team.upper()} KICKS"
     elif is_conversion(match):
         team = match.team_a.team_name if match.possession is FootballTeamSide.TEAM_A else match.team_b.team_name
-        situation = f"{period_label(match.period)}  ·  {CONVERSION_TEXT}  ·  {team.upper()}"
+        situation = f"{label}  ·  {CONVERSION_TEXT}  ·  {team.upper()}"
     else:
-        situation = f"{period_label(match.period)}  ·  {down_text(match)}  ·  {ball_spot_text(match)}"
+        situation = f"{label}  ·  {down_text(match)}  ·  {ball_spot_text(match)}"
     situation_font = match_font(16)
     situation = fit_text(situation, situation_font, center.width - 16)
     blit_text(surface, situation_font, situation, MATCH_TEXT, center, midtop=(rect.centerx, rect.top + 50))

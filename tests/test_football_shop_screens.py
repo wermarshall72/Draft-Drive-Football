@@ -11,6 +11,7 @@ import pygame
 import pytest
 
 from src.engine.football import FootballPosition, FootballTeamSide
+from tests.football_run_driver import settle_desktop_toss
 from src.engine.football_controller import FootballRunPhase
 from src.engine.football_shop import (
     COACH_UPGRADE_CATALOG,
@@ -1071,6 +1072,7 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     assert "1 PENDING NEXT MATCH" in texts
     _activate(desktop, "BACK TO SHOP")
     _activate(desktop, "FINISH SHOP / START MATCH")
+    settle_desktop_toss(desktop)
     started = controller.state
     assert started.match.team_a.players[FootballPosition.QB].volatility == pytest.approx(
         max(0, before.shop.roster.players[FootballPosition.QB].volatility - card.upgrade.amount))

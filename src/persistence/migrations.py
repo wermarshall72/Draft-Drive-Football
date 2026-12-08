@@ -17,12 +17,13 @@ forward; the player is then offered to abandon it.
 from __future__ import annotations
 
 import copy
+import random
 from collections.abc import Callable, MutableMapping
 from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 10
+CURRENT_SCHEMA_VERSION = 11
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -424,11 +425,73 @@ def _migrate_9_to_10(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+# Mirrors ``TOSS_RNG_SALT`` and ``OVERTIME_PERIOD_SECONDS`` in
+# football_simulator.py; kept literal so this step never changes with the engine.
+_V11_TOSS_RNG_SALT = 0xC014
+_V11_OVERTIME_CLOCK = 240
+
+
+def _migrate_10_to_11(payload: dict[str, Any]) -> dict[str, Any]:
+    """Coin toss and college overtime (version 11, plan step 15).
+
+    The simulator gains ``toss_rng`` (the coin's own stream, seeded from the
+    match seed like a new match's). Toss events (``toss_result``,
+    ``toss_winner``) are new and optional. A match in regulation keeps its
+    ``opening_possession``: its toss already happened. A match saved during the
+    old sudden-death overtime starts a fresh college overtime: round 1 (period
+    3) with the overtime toss pending, the score unchanged (it was tied), any
+    pending Challenge dropped.
+    """
+    run = payload.get("run")
+    simulator = run.get("simulator") if isinstance(run, dict) else None
+    if not isinstance(simulator, dict):
+        return payload
+    state = simulator.get("state")
+    if not isinstance(state, dict):
+        raise UnsupportedSave("A saved match has no state.")
+    seed = state.get("random_seed")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise UnsupportedSave("A saved match has no random seed.")
+    if "toss_rng" not in simulator:
+        version, internal, gauss_next = random.Random(seed ^ _V11_TOSS_RNG_SALT).getstate()
+        simulator["toss_rng"] = [version, list(internal), gauss_next]
+    period = state.get("period")
+    events = state.get("match_events")
+    # (Only a newer payload run through this step again can hold an overtime toss.)
+    tossed = isinstance(events, list) and any(
+        isinstance(event, dict) and isinstance(event.get("action"), list)
+        and event["action"][:1] == ["toss"] and event.get("period", 1) >= 3
+        for event in events
+    )
+    if (
+        state.get("status") == "in_progress"
+        and isinstance(period, int)
+        and not isinstance(period, bool)
+        and period >= 3
+        and not tossed
+    ):
+        state.update({
+            "period": 3,
+            "game_clock_seconds": _V11_OVERTIME_CLOCK,
+            "possession": "team_a",
+            "down": 1,
+            "yards_to_go": 10.0,
+            "offense_field_position": 75.0,
+            "awaited_action": "coin_toss",
+            "current_drive_defensive_scheme": None,
+            "conversion_team": None,
+        })
+        simulator["challenge_snapshot"] = None
+        simulator["challenge_play_copy_id"] = None
+        run["challenge_prompt"] = False
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
     5: _migrate_5_to_6, 6: _migrate_6_to_7, 7: _migrate_7_to_8,
-    8: _migrate_8_to_9, 9: _migrate_9_to_10,
+    8: _migrate_8_to_9, 9: _migrate_9_to_10, 10: _migrate_10_to_11,
 }
 
 

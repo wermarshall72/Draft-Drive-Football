@@ -23,7 +23,7 @@ from src.ui.football_match_events import (
     overturned_sequences,
     perk_log_text,
     shown_perk_effects,
-    period_label,
+    log_period_label,
 )
 from src.ui.football_match_outcome import OUTCOME_COLORS
 from src.ui.football_match_palette import (
@@ -175,7 +175,7 @@ def draw_log_popup(
             y += height
             continue
         if kind == "period":
-            label = match_font(13).render(period_label(payload), True, MATCH_FOCUS)
+            label = match_font(13).render(log_period_label(payload), True, MATCH_FOCUS)
             surface.blit(label, (viewport.left + 4, y + 8))
             pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (viewport.left + label.get_width() + 14, y + 16),
                              (viewport.right - 8, y + 16))
@@ -190,7 +190,11 @@ def draw_log_popup(
         color = OUTCOME_COLORS[result.kind]
         pygame.draw.rect(surface, color if not struck else MATCH_DIM,
                          (row.left + 6, row.top + 8, 5, row.height - 16), border_radius=2)
-        time_text = clock_text((previous or event).game_clock_seconds)
+        before = previous or event
+        # Overtime has no clock: its rows show the round instead.
+        time_text = (
+            clock_text(before.game_clock_seconds) if before.period <= 2 else f"OT{before.period - 2}"
+        )
         time_surface = match_font(13).render(time_text, True, MATCH_MUTED)
         surface.blit(time_surface, (row.left + 20, row.top + 6))
         text_left = row.left + 86

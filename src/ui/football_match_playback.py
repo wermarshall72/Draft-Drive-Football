@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from src.engine.football import FootballMatchState
 from src.ui.football_match_events import (
     RivalDriveEnd,
+    is_quiet,
     is_real_play,
     pending_warning,
     rival_drive_end,
@@ -99,7 +100,10 @@ class MatchPlayback:
                 events = match.match_events
                 self.drive = rival_drive_end(events, pending_from, match.team_b.team_name)
                 self.rival = rival_replay(events, pending_from, total)
-            if (
+            quiet = not self.replaying and all(
+                is_quiet(event) for event in match.match_events[pending_from:total]
+            )
+            if not quiet and (
                 total - pending_from >= 2 or self.replaying or force_replay
                 or self.drive is not None
             ):

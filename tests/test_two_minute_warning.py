@@ -75,10 +75,10 @@ def test_run_clock_stops_at_two_minutes_once_per_regulation_half(period) -> None
     assert run_clock(replace(state, game_clock_seconds=15), 21) == 0
 
 
-def test_no_warning_in_overtime() -> None:
+def test_no_warning_or_clock_in_overtime() -> None:
     state = match(period=3, game_clock_seconds=130)
-    assert run_clock(state, 21) == 109
-    assert run_clock(state, 200) == 0
+    assert run_clock(state, 21) == 130  # overtime has no clock
+    assert run_clock(state, 200) == 130
 
 
 def _pair(build, act, predicate, seeds=range(40)):
@@ -213,7 +213,8 @@ def test_once_per_half_never_in_overtime_or_on_conversions() -> None:
 
     overtime = simulator(period=3, game_clock_seconds=WARNING + 5)
     snap(overtime, "rb_run", yards=3.0)
-    assert _last(overtime.state).game_clock_seconds == WARNING + 5 - 21
+    assert _last(overtime.state).game_clock_seconds == WARNING + 5  # no clock in overtime
+    assert not is_two_minute_warning(_last(overtime.state))
 
     # A touchdown from 2:05 stops at 2:00; the untimed conversion leaves it there.
     scoring = simulator(game_clock_seconds=WARNING + 5, offense_field_position=97.0)

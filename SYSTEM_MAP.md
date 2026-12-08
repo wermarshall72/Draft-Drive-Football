@@ -295,7 +295,7 @@ covers extracted interaction state.
   the drive result box (`box_open`). A possession change on the snap that ends
   a period keeps its headline, adds the period end (`period_end_label`) to the
   detail, and shows KICKOFF at halftime or CONTINUE into overtime, never TAKE
-  THE BALL; `outcome` adds the same "· HALFTIME" to the strip and Play Log; `release` plays the held events as one
+  THE BALL (every box in overtime says CONTINUE); `outcome` adds the same "· HALFTIME" to the strip and Play Log; `release` plays the held events as one
   step, and the drive chart (`chart_range`, built from every event since the
   drive began, so Green Dog splits are included; `drive_chart_lines`) stays
   until the human's next play. The field's bottom-right SKIP button (SKIP TO
@@ -308,7 +308,21 @@ covers extracted interaction state.
   that was still owed); the match screen draws the popup
   ([football_two_minute.py](src/ui/football_two_minute.py)) and handles its
   keys and outside click (`_handle_warning_event`). Tests:
-  [test_two_minute_warning.py](tests/test_two_minute_warning.py). [football_match_drive.py](src/ui/football_match_drive.py) draws
+  [test_two_minute_warning.py](tests/test_two_minute_warning.py). The COIN
+  TOSS popup (plan step 15) is
+  [football_coin_toss.py](src/ui/football_coin_toss.py) (`toss_view`,
+  `pending_toss`, `draw_toss_popup`, `draw_coin`; the shared alert look is
+  `draw_alert_frame` in the two-minute module); the match screen works out the
+  view each frame (`update_toss`, `toss_showing`), owns the spin timer and
+  closed rival results (`toss_spin`, `toss_closed`), routes every input to it
+  (`_handle_toss_event`: H / T, arrows, Enter, clicks, a click or Enter to
+  skip the spin, Esc to pause), and calls `MatchActions.coin_toss` /
+  `toss_choice`; the run screen holds first-time tips behind it. Toss events
+  and defense calls are never replayed (`is_quiet` in the events module).
+  Overtime wording: `period_label` ("OT1"), `log_period_label` ("OVERTIME ·
+  ROUND 2"), `round_banner`, `toss_outcome`; the scoreboard shows the round
+  and "1ST / 2ND POSSESSION" (`overtime_possession_number`). Tests:
+  [test_coin_toss_popup.py](tests/test_coin_toss_popup.py). [football_match_drive.py](src/ui/football_match_drive.py) draws
   the SKIP button and the translucent result box (headline, conversion or
   turnover subline, team-colored outlined scores, grey KICKOFF / TAKE THE BALL /
   CONTINUE button; Enter or Space presses it); `draw_drive_chart` in the field
@@ -401,7 +415,7 @@ covers extracted interaction state.
   controller passes those decks into the simulator, which deals and cycles
   match hands (`_deal_deck`, `_cycle_played_card`, `_draw_one_into_hand`;
   bonus effects in `resolve_bonus_card`). Each bonus-card copy is once per half
-  (overtime is one half): `used_bonus_copies` in
+  (each overtime round is its own half): `used_bonus_copies` in
   [football_perk_context.py](src/engine/football_perk_context.py) rebuilds the
   uses from events, `used_bonus_copy_ids` keeps played copies in the discard
   pile and out of every draw and reshuffle, and the discard-pile popup tags them
@@ -413,7 +427,7 @@ covers extracted interaction state.
   defensive hand to two (`_end_drive`, `_normalize_hand`; a challengeable human drive end keeps one Challenge card), so a discarded
   defense call stays gone until the redeal (`NOTHING_TO_DISCARD` marks a
   discard with nothing to take); halftime and
-  overtime redeal instead (`_reset_for_period_boundary`, which also resolves the
+  every overtime round redeal instead (`_reset_for_period_boundary`, which also resolves the
   second-half kickoff by `opening_possession`). Challenge restores
   football state while retaining the post-play clock, card cycling, and event
   history; it also covers the human's own missed/blocked field goals and
@@ -442,7 +456,19 @@ covers extracted interaction state.
   0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's end-of-half field goal is
   `FootballAI.wants_early_field_goal`, returned by `choose_action` as a
   `FootballFourthDownAction` during a play call. Tests:
-  [test_early_kicks.py](tests/test_early_kicks.py); families, big plays, and the
+  [test_early_kicks.py](tests/test_early_kicks.py). The coin toss and college
+  overtime (plan step 15): `resolve_coin_toss` / `resolve_toss_choice` (the
+  coin from the saved `_toss_rng`; events carry `toss_result` / `toss_winner`;
+  `toss_winner(state)`), `FootballAI.choose_toss_choice`, the controller's
+  `call_coin_toss` / `choose_toss` (`FootballHumanDecision.COIN_TOSS` /
+  `TOSS_CHOICE`); `_advance_period_if_expired` sends a tied regulation to the
+  overtime toss, and every overtime drive end goes through
+  `_overtime_after_drive` (`_overtime_second_team_leads`,
+  `overtime_round_offense`, `overtime_possession_number`); `run_clock` runs no
+  clock in overtime. Tests:
+  [test_coin_toss_overtime.py](tests/test_coin_toss_overtime.py) (helpers in
+  [overtime_helpers.py](tests/overtime_helpers.py); `receive_opening_kickoff` /
+  `settle_desktop_toss` in the run driver settle a toss in older tests); families, big plays, and the
   version 7 migration: [test_play_rebalance.py](tests/test_play_rebalance.py).
   Strategy build step 1 (docs/strategy-proposal.md §4): each
   `FootballFamilyProfile` also holds `open_yards` and the stopped pass's
@@ -623,7 +649,9 @@ and adds the play result's optional `breakaway`; version 8 (Transfers) rewrites
 nothing: a player may carry `transfer`, the shop `transfer_offer_stats`;
 version 9 (AI shopping) adds the run's `rival_builder`; version 10 (the
 rival learns your habits) rewrites nothing: a snap event may carry
-`defense_reset`). The engine owns
+`defense_reset`; version 11 (coin toss and college overtime) adds the
+simulator's `toss_rng` and sends a match saved in the old sudden-death
+overtime to a fresh round 1 with its toss pending). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
 shop, AI, simulator, and match models in [football.py](src/engine/football.py),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).

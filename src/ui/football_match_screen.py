@@ -7,11 +7,15 @@ recorded events, and forwards the human's choices through ``MatchActions``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
 from src.engine.football import (
+    DefensiveSchemeAction,
+    FootballAwaitedAction,
+    FootballCoinTossAction,
+    FootballTeamSide,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchState,
@@ -37,6 +41,14 @@ from src.ui.football_match_drive import (
 from src.ui.football_match_field import FIELD_HEIGHT, FieldOverlay, draw_match_field
 from src.ui.football_inspect import InspectState
 from src.ui.football_two_minute import draw_warning_popup
+from src.ui.football_coin_toss import (
+    SPIN_MS,
+    TossPhase,
+    TossView,
+    choice_buttons,
+    draw_toss_popup,
+    toss_view,
+)
 from src.ui.football_match_hand import HandView
 from src.ui.football_match_interaction import HandEvent, HandEventKind, MatchInteraction
 from src.ui.football_match_outcome import (
@@ -110,6 +122,8 @@ class MatchActions:
     quit_run: Callable[[], None]
     green_dog: Callable[[str | None], None] = lambda _copy_id: None
     early_kick: Callable[[FootballFourthDownAction], None] = lambda _action: None
+    coin_toss: Callable[[FootballCoinTossAction], None] = lambda _call: None
+    toss_choice: Callable[[FootballCoinTossAction], None] = lambda _choice: None
 
 
 _backdrop = stadium_backdrop
@@ -162,6 +176,18 @@ class FootballMatchScreen:
         self.kick_panel_rect: pygame.Rect | None = None
         self._swallow_mouse_up = False
         self.warning_rect: pygame.Rect | None = None
+        # The COIN TOSS popup: the call whose spin is running (event index, start
+        # time), rival-won results already closed (call indices), its own focus
+        # and hover, the buttons drawn last frame, and the actions to call.
+        self.toss_spin: tuple[int, int] | None = None
+        self.toss_closed: set[int] = set()
+        self.toss_focus = 0
+        self.toss_hover: int | None = None
+        self.toss_buttons: list[Button] = []
+        self.toss_rect: pygame.Rect | None = None
+        self.toss: TossView | None = None
+        self._toss_actions: MatchActions | None = None
+        self._toss_match_key: tuple | None = None
         self.pause_menu.reset()
 
     def settle(self) -> None:
@@ -374,6 +400,8 @@ class FootballMatchScreen:
             warning = self._handle_warning_event(event)
             if warning is not None:
                 return warning
+        if self.toss is not None and not self.playback.blocking():
+            return self._handle_toss_event(event)
         if escape:
             self.open_pause()
             return HandEvent(HandEventKind.HANDLED)
@@ -426,6 +454,145 @@ class FootballMatchScreen:
             return HandEvent(HandEventKind.HANDLED)
         return None
 
+    def _handle_toss_event(self, event: pygame.event.Event) -> HandEvent:
+        """The COIN TOSS popup takes every input while it shows: H / T call the
+        toss, Left / Right / Tab move between its buttons, Enter or Space presses
+        the focused one, a click presses a button (or skips the spin), and Esc
+        opens the pause menu. Nothing reaches the hand or the field."""
+        view = self.toss
+        assert view is not None
+        handled = HandEvent(HandEventKind.HANDLED)
+        count = len(self.toss_buttons)
+        if event.type == pygame.KEYDOWN:
+            key = event.key
+            if key == pygame.K_ESCAPE:
+                self.open_pause()
+            elif view.phase is TossPhase.SPIN:
+                if key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                    self.skip_toss_spin()
+            elif view.phase is TossPhase.CALL and key in (pygame.K_h, pygame.K_t):
+                self.call_toss(
+                    FootballCoinTossAction.CALL_HEADS if key == pygame.K_h
+                    else FootballCoinTossAction.CALL_TAILS
+                )
+            elif key in (pygame.K_LEFT, pygame.K_UP) and count:
+                self.toss_focus = (self.toss_focus - 1) % count
+            elif key in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_TAB) and count:
+                self.toss_focus = (self.toss_focus + 1) % count
+            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE) and count:
+                self.toss_buttons[min(self.toss_focus, count - 1)].action()
+            return handled
+        if event.type == pygame.MOUSEMOTION:
+            self.interaction.pointer = event.pos
+            self.toss_hover = next(
+                (index for index, button in enumerate(self.toss_buttons)
+                 if button.rect.collidepoint(event.pos)),
+                None,
+            )
+            return handled
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self._swallow_mouse_up = True
+            if view.phase is TossPhase.SPIN:
+                self.skip_toss_spin()
+                return handled
+            for index, button in enumerate(self.toss_buttons):
+                if button.rect.collidepoint(event.pos):
+                    self.toss_focus = index
+                    button.action()
+                    break
+            return handled
+        if event.type == pygame.MOUSEBUTTONUP and self._swallow_mouse_up:
+            self._swallow_mouse_up = False
+        return handled
+
+    def call_toss(self, call: FootballCoinTossAction) -> None:
+        """HEADS or TAILS: the spin starts now for the call event about to be recorded."""
+        actions = self._toss_actions
+        state_events = len(self._match_events)
+        self.toss_spin = (state_events, self.clock())
+        self.toss_focus = 0
+        self.toss_hover = None
+        if actions is not None:
+            actions.coin_toss(call)
+
+    def skip_toss_spin(self) -> None:
+        self.toss_spin = None
+        self.toss_focus = 0
+
+    def choose_toss(self, choice: FootballCoinTossAction) -> None:
+        self.toss_spin = None
+        if self._toss_actions is not None:
+            self._toss_actions.toss_choice(choice)
+
+    def close_toss(self) -> None:
+        """CONTINUE after the rival won the toss (presentation only)."""
+        if self.toss is not None and self.toss.call_index is not None:
+            self.toss_closed.add(self.toss.call_index)
+        self.toss = None
+        # The round banner (overtime) waited behind the popup: show it now.
+        self.playback.step_started = self.clock()
+        self.toss_spin = None
+        self.toss_focus = 0
+        self.toss_hover = None
+
+    def toss_showing(self) -> bool:
+        """The COIN TOSS popup is on screen (not waiting behind a replay)."""
+        return self.toss is not None and not self.playback.blocking()
+
+    def update_toss(self, state: FootballGameControllerState) -> None:
+        """Work out this frame's COIN TOSS view (None when none is on screen)."""
+        match = state.match
+        assert match is not None
+        key = MatchPlayback._key(match)
+        if key != self._toss_match_key:
+            # A new (or resumed) match: no spin is running, nothing was closed.
+            self._toss_match_key = key
+            self.toss_spin = None
+            self.toss_closed = set()
+            self.toss_focus = 0
+        spinning = None
+        if self.toss_spin is not None:
+            index, started = self.toss_spin
+            if self.clock() - started < SPIN_MS and index < len(match.match_events):
+                spinning = index
+            elif index < len(match.match_events):
+                self.toss_spin = None
+        previous = self.toss
+        self.toss = toss_view(state, spinning=spinning, closed=self.toss_closed)
+        if previous is None or self.toss is None or previous.phase is not self.toss.phase:
+            self.toss_focus = 0
+        if self.toss is None:
+            self.toss_buttons = []
+            self.toss_rect = None
+
+    def _draw_toss(self, surface: pygame.Surface, state: FootballGameControllerState) -> list[Button]:
+        view = self.toss
+        assert view is not None and state.match is not None
+        if view.phase is TossPhase.CALL:
+            actions = (
+                lambda: self.call_toss(FootballCoinTossAction.CALL_HEADS),
+                lambda: self.call_toss(FootballCoinTossAction.CALL_TAILS),
+            )
+        elif view.phase is TossPhase.CHOICE:
+            actions = tuple(
+                (lambda choice=choice: self.choose_toss(choice))
+                for _label, choice in choice_buttons(view.overtime)
+            )
+        elif view.phase is TossPhase.RIVAL:
+            actions = (self.close_toss,)
+        else:
+            actions = ()
+        elapsed = None
+        if view.phase is TossPhase.SPIN and self.toss_spin is not None:
+            elapsed = self.clock() - self.toss_spin[1]
+        buttons, self.toss_rect = draw_toss_popup(
+            surface, view, state.match.team_b.team_name,
+            elapsed_ms=elapsed, actions=actions, focus=self.toss_focus,
+            hover=self.toss_hover, pressed=None,
+        )
+        self.toss_buttons = list(buttons)
+        return list(buttons)
+
     def _handle_kick_event(self, event: pygame.event.Event) -> HandEvent | None:
         """The KICK dropdown and its YES/NO popup: Esc or a click outside closes them
         with nothing spent, K closes the dropdown; arrows, Enter, and clicks on their
@@ -475,9 +642,20 @@ class FootballMatchScreen:
             raise RuntimeError("The controller did not provide an active match state.")
         now = self.sync_playback(match)
         self._match_events = match.match_events
+        self._toss_actions = actions
+        self.update_toss(state)
         playback = self.playback
         box_open = playback.box_open
         display = self.display_match(match)
+        if self.toss is not None and self.toss.phase is TossPhase.SPIN:
+            # The coin is still in the air: show the field as it was before the
+            # toss, so nothing (who has the ball) gives the result away.
+            display = replace(
+                display, possession=FootballTeamSide.TEAM_A, down=1, yards_to_go=10.0,
+                offense_field_position=75.0 if display.period >= 3 else 25.0,
+                awaited_action=FootballAwaitedAction.COIN_TOSS,
+                current_drive_defensive_scheme=None, conversion_team=None,
+            )
         kicking_next = (
             kickoff_pending(match, self.playback.shown)
             if self.playback.match_key == MatchPlayback._key(match)
@@ -523,8 +701,14 @@ class FootballMatchScreen:
                 line, line_is_current = None, False
         elapsed = max(0, now - self.playback.step_started)
         banner = None
-        if events and elapsed < EVENT_DURATION_MS + 300:
+        if events and elapsed < EVENT_DURATION_MS + 300 and not self.toss_showing():
             banner = period_banner(events[-1], events[-2] if len(events) > 1 else None)
+            if banner is None and len(events) > 1 and isinstance(
+                events[-1].action, DefensiveSchemeAction
+            ):
+                # A rival defense call that follows an overtime round's start (or
+                # the toss choice) at once: the round's banner still shows.
+                banner = period_banner(events[-2], events[-3] if len(events) > 2 else None)
             if banner == "FINAL" and match.status is not FootballMatchStatus.COMPLETED:
                 banner = None
         overlay = FieldOverlay(
@@ -575,6 +759,8 @@ class FootballMatchScreen:
         else:
             prompt, strip_actions = decision_actions(state, callbacks)
             prompt = prompt or status_prompt(state)
+            if self.toss is not None and self.toss.phase is TossPhase.SPIN:
+                prompt = ""  # the prompt would give the result away mid-spin
             playback_label = None
         sub_lines = () if blocked else prompt_lines(state)
         # A released possession change names itself while it animates, not the
@@ -583,7 +769,8 @@ class FootballMatchScreen:
             playback.step_first
             if playback.replaying and playback.step_first is not None else len(events) - 1
         )
-        current_outcome = (
+        spinning = self.toss is not None and self.toss.phase is TossPhase.SPIN
+        current_outcome = None if spinning else (
             outcome(events[told], events[told - 1] if told > 0 else None,
                     match.team_a.team_name, match.team_b.team_name,
                     why=why_line(match, told), clock=clock_note(match, told))
@@ -711,6 +898,8 @@ class FootballMatchScreen:
             buttons = self._draw_popup(surface, state, display, focus_index, hover_index, pressed_index, actions)
         elif playback.warning_open(now) and playback.match_key == MatchPlayback._key(match):
             buttons = self._draw_warning(surface, match, hover_index, pressed_index)
+        elif self.toss is not None and not blocked:
+            buttons = self._draw_toss(surface, state)
         self.buttons = buttons
         return buttons
 

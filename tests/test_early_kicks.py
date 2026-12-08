@@ -265,7 +265,6 @@ def test_ai_kicks_a_third_down_field_goal_at_the_end_of_a_half(difficulty) -> No
         _ai_state(clock=20, position=60.0),  # exactly 20 s and 50 yards
         _ai_state(period=2, score=(9, 3)),  # down 6: three points leave it down 3
         _ai_state(period=1, score=(30, 0)),  # any margin before halftime
-        _ai_state(period=3, clock=10, score=(17, 17)),  # overtime
     ):
         rng = ai._rng.getstate()
         assert ai.choose_action(state) is FG
@@ -282,6 +281,7 @@ def test_ai_does_not_kick_early_otherwise(difficulty) -> None:
         _ai_state(position=59.0),  # a 51-yard try
         _ai_state(period=2, score=(10, 0)),  # down 10: still losing by 7
         _ai_state(period=2, clock=5, score=(13, 6)),  # down 7
+        _ai_state(period=3, clock=10, score=(17, 17)),  # overtime has no clock
     ):
         assert isinstance(ai.choose_action(state), OffensivePlayAction)
 

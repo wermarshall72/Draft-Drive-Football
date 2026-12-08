@@ -2,7 +2,7 @@
 docs/card-energy-redesign-proposal.md §2).
 
 Every player on both teams has four bars of energy at the start of every drive,
-every half, and every overtime period. A snap costs the played card's two
+every half, and every overtime round. A snap costs the played card's two
 contributors one bar and the two defenders of the call in force half a bar (a
 quarter on the six basic calls); every other player on each side gets half a bar
 back. Nobody drops below the last bar. Each lost bar costs power by stamina:
@@ -168,7 +168,7 @@ def _apply(event, energy: dict, drive_offense, previous_period, overturned, owne
                 else:
                     energy[key] = min(FULL_BARS, energy[key] + REST_BARS)
     if event.period > action_period:
-        # The half (or an overtime period) ended on this event: everyone is fresh.
+        # The half (or an overtime round) ended on this event: everyone is fresh.
         energy.update(_FULL)
     return drive_offense, event.period
 

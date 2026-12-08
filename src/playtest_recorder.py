@@ -30,6 +30,7 @@ from typing import Any
 from src.engine.football import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
+    FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballPerkDecision,
@@ -157,6 +158,41 @@ def segment_key(state: FootballGameControllerState, activity: str) -> tuple[str,
     return None
 
 
+def toss_summary(events) -> list[dict[str, Any]]:
+    """Each coin toss in a match (the opening one, then overtime's): the human's
+    call, the coin, who won, and the winner's choice. Read from the events only."""
+    tosses: list[dict[str, Any]] = []
+    for event in events:
+        action = event.action
+        if not isinstance(action, FootballCoinTossAction):
+            continue
+        winner = "human" if event.toss_winner is FootballTeamSide.TEAM_A else "rival"
+        if event.toss_result is not None:
+            tosses.append({
+                "overtime": event.period >= 3,
+                "call": "heads" if action is FootballCoinTossAction.CALL_HEADS else "tails",
+                "coin": event.toss_result, "winner": winner, "choice": None,
+            })
+        elif tosses:
+            tosses[-1]["choice"] = action.value
+    return tosses
+
+
+def overtime_rounds(events) -> list[dict[str, Any]]:
+    """Each overtime round played: its number and who had the ball first."""
+    rounds: list[dict[str, Any]] = []
+    for event in events:
+        # A round's first defense call opens its first drive.
+        if event.period >= 3 and isinstance(event.action, DefensiveSchemeAction) and (
+            not rounds or rounds[-1]["round"] != event.period - 2
+        ):
+            rounds.append({
+                "round": event.period - 2,
+                "first": "human" if event.possession is FootballTeamSide.TEAM_A else "rival",
+            })
+    return rounds
+
+
 def _new_shop_totals(shop: FootballShopState | None) -> dict[str, Any]:
     return {
         "ap_start": shop.remaining_ap if shop is not None else None,
@@ -193,6 +229,8 @@ def decision_kind(old: FootballGameControllerState, new: FootballGameControllerS
             return "bonus_card"
         if isinstance(action, FootballPerkDecision):
             return "green_dog"
+        if isinstance(action, FootballCoinTossAction):
+            return "toss_choice" if events[0].toss_result is None else "coin_toss"
     if old.phase is FootballRunPhase.PRE_MATCH_SHOP and old.shop is not None:
         return _shop_decision_kind(old.shop, new.shop)
     if old.human_decision is not None:
@@ -488,6 +526,8 @@ class PlaytestRecorder:
             result=(("W" if result.winner is FootballTeamSide.TEAM_A else "L")
                     if complete else None),
             overtime=match.period > 2,
+            tosses=toss_summary(match.match_events),
+            overtime_rounds=overtime_rounds(match.match_events),
             teams={"human": stats[FootballTeamSide.TEAM_A].to_data(),
                    "rival": stats[FootballTeamSide.TEAM_B].to_data()},
         )

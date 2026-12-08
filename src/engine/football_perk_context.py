@@ -57,8 +57,9 @@ RB_FAMILIES = frozenset((
 
 
 def half_of(period: int) -> int:
-    """1, 2, or 3 (all overtime periods share one half)."""
-    return min(period, 3)
+    """The half a period belongs to: 1, 2, then each overtime round (period 3,
+    4, ...) is its own half, so per-half uses refresh every round."""
+    return period
 
 
 def opponent(side: FootballTeamSide) -> FootballTeamSide:

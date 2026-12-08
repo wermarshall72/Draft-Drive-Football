@@ -3,8 +3,11 @@ import random
 
 import pytest
 
+from tests.football_run_driver import receive_opening_kickoff
+
 
 from src.engine.football import (
+    FootballCoinTossAction,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballAutomaticAction,
@@ -163,6 +166,7 @@ def _start_match(controller: FootballGameController) -> None:
     assert controller.state.shop.remaining_ap == 12
     assert len(controller.state.shop.offer) == 3
     controller.finish_shop()
+    receive_opening_kickoff(controller)
 
 
 def _enter_next_match(controller: FootballGameController) -> None:
@@ -194,6 +198,7 @@ def _force_match_result(monkeypatch, controller, winner: FootballTeamSide) -> No
 
 
 def _complete_forced_match(controller: FootballGameController) -> None:
+    receive_opening_kickoff(controller)
     assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     controller.choose_offensive_play(OffensivePlayAction.RB_RUN)
 
@@ -399,6 +404,9 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
 
     match_view = controller.finish_shop()
     assert match_view.phase is FootballRunPhase.MATCH
+    assert match_view.human_decision is FootballHumanDecision.COIN_TOSS
+    receive_opening_kickoff(controller)
+    match_view = controller.state
     assert match_view.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     rival = match_view.regular_season_teams[0]
     assert match_view.opponent_team is rival
@@ -415,7 +423,10 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
     assert match_view.match.possession is FootballTeamSide.TEAM_A
     assert match_view.match.game_clock_seconds == REGULATION_PERIOD_SECONDS
     assert match_view.match.match_events
-    assert isinstance(match_view.match.match_events[0].action, DefensiveSchemeAction)
+    assert match_view.match.match_events[0].action is FootballCoinTossAction.CALL_HEADS
+    assert any(
+        isinstance(event.action, DefensiveSchemeAction) for event in match_view.match.match_events
+    )
     assert match_view.shop is not None and match_view.shop.finished
 
 
@@ -525,6 +536,13 @@ def test_human_offense_defense_fourth_down_and_ai_progression_complete_a_real_ma
             controller.choose_conversion(FootballConversionAction.EXTRA_POINT)
         elif state.human_decision is FootballHumanDecision.GREEN_DOG:
             controller.respond_to_green_dog(None)
+        elif state.human_decision is FootballHumanDecision.COIN_TOSS:
+            controller.call_coin_toss(FootballCoinTossAction.CALL_TAILS)
+        elif state.human_decision is FootballHumanDecision.TOSS_CHOICE:
+            controller.choose_toss(
+                FootballCoinTossAction.RECEIVE if state.match.period <= 2
+                else FootballCoinTossAction.OFFENSE_FIRST
+            )
         else:
             raise AssertionError(f"Unexpected decision: {state.human_decision}")
 
@@ -671,6 +689,7 @@ def test_invalid_and_out_of_turn_actions_preserve_state_and_all_random_streams()
     assert controller.state.phase is shop_state.phase
 
     controller.finish_shop()
+    receive_opening_kickoff(controller)
     assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     simulator = controller._simulator
     assert simulator is not None
@@ -700,6 +719,8 @@ def test_seeded_runs_are_reproducible_and_random_streams_are_independent() -> No
     replay.buy_upgrade(0)
     first.finish_shop()
     replay.finish_shop()
+    receive_opening_kickoff(first)
+    receive_opening_kickoff(replay)
     assert first.state == replay.state
 
     other_builder_and_shop = _controller(builder_seed=101, shop_seed=103)

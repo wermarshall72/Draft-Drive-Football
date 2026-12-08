@@ -12,6 +12,7 @@ from typing import Any
 from src.engine.football import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
+    FootballCoinTossAction,
     FootballDeckState,
     FootballCoachUpgradeKind,
     FootballConversionAction,
@@ -44,6 +45,7 @@ from src.engine.football_shop import (
 )
 from src.engine.football_simulator import (
     FootballMatchSimulator,
+    toss_winner,
     REGULATION_PERIOD_SECONDS,
 )
 from src.engine.save_data import (
@@ -99,6 +101,10 @@ class FootballHumanDecision(str, Enum):
     CONVERSION = "conversion"
     CHALLENGE = "challenge"
     GREEN_DOG = "green_dog"
+    # The coin toss (plan step 15): the human always calls it; TOSS_CHOICE only
+    # when the human won (the AI's choice is made at once).
+    COIN_TOSS = "coin_toss"
+    TOSS_CHOICE = "toss_choice"
 
 
 class FootballSeasonOutcome(str, Enum):
@@ -166,7 +172,6 @@ class FootballGameController:
 
     REGULAR_SEASON_GAMES = 10
     LOSSES_TO_BE_FIRED = 3
-    OPENING_POSSESSION = FootballTeamSide.TEAM_A
 
     def __init__(
         self,
@@ -556,6 +561,24 @@ class FootballGameController:
         self._phase = FootballRunPhase.PRE_MATCH_SHOP
         return self.state
 
+    def call_coin_toss(self, call: FootballCoinTossAction) -> FootballGameControllerState:
+        """The human calls heads or tails (the opening toss or overtime's)."""
+        if not isinstance(call, FootballCoinTossAction):
+            raise ValueError("A coin-toss call must be a FootballCoinTossAction.")
+        self._require_decision(FootballHumanDecision.COIN_TOSS)
+        self._require_simulator().resolve_coin_toss(call)
+        self._advance_match()
+        return self.state
+
+    def choose_toss(self, choice: FootballCoinTossAction) -> FootballGameControllerState:
+        """The human won the toss: RECEIVE / KICK, or OFFENSE_FIRST / DEFENSE_FIRST."""
+        if not isinstance(choice, FootballCoinTossAction):
+            raise ValueError("A toss choice must be a FootballCoinTossAction.")
+        self._require_decision(FootballHumanDecision.TOSS_CHOICE)
+        self._require_simulator().resolve_toss_choice(choice)
+        self._advance_match()
+        return self.state
+
     def choose_offensive_play(
         self, action: OffensivePlayAction | str | None
     ) -> FootballGameControllerState:
@@ -703,14 +726,15 @@ class FootballGameController:
             random_seed=match_seed,
             team_a_score=0,
             team_b_score=0,
-            possession=self.OPENING_POSSESSION,
+            # Placeholders until the opening coin toss: its winner's choice sets
+            # the opening possession (and so the second-half kickoff).
+            possession=FootballTeamSide.TEAM_A,
             down=1,
             yards_to_go=10.0,
             offense_field_position=25.0,
             game_clock_seconds=REGULATION_PERIOD_SECONDS,
             period=1,
-            awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-            opening_possession=self.OPENING_POSSESSION,
+            awaited_action=FootballAwaitedAction.COIN_TOSS,
             team_a_offense_deck=FootballDeckState(self._require_shop().offensive_deck),
             team_a_defense_deck=FootballDeckState(self._require_shop().defensive_deck),
             team_b_offense_deck=FootballDeckState(opponent_offense),
@@ -739,6 +763,10 @@ class FootballGameController:
                 return
 
             awaited = simulator.state.awaited_action
+            if awaited is FootballAwaitedAction.TOSS_CHOICE:
+                # The rival won the toss and chooses on its own decision stream.
+                simulator.resolve_toss_choice(self._ai.choose_toss_choice(simulator.state))
+                continue
             if awaited is FootballAwaitedAction.GREEN_DOG_DECISION:
                 simulator.resolve_green_dog(self._ai.choose_green_dog(simulator.state))
                 continue
@@ -888,6 +916,12 @@ class FootballGameController:
             return None
         if self._challenge_prompt:
             return FootballHumanDecision.CHALLENGE
+        if match.awaited_action is FootballAwaitedAction.COIN_TOSS:
+            return FootballHumanDecision.COIN_TOSS
+        if match.awaited_action is FootballAwaitedAction.TOSS_CHOICE:
+            if toss_winner(match) is FootballTeamSide.TEAM_A:
+                return FootballHumanDecision.TOSS_CHOICE
+            return None
 
         if match.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
             if match.possession is FootballTeamSide.TEAM_B:

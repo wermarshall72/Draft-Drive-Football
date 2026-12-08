@@ -103,7 +103,12 @@ def tooltip_lines(
         f"~{_percent(estimate.turnover_probability)} fumble" if fumble
         else f"~{_percent(estimate.incomplete_probability)} incomplete"
     )
-    clock = f"{seconds}s clock" if seconds is not None else "No clock on a 2-pt try"
+    if seconds is not None:
+        clock = f"{seconds}s clock"
+    elif match.period >= 3:
+        clock = "No clock in overtime"
+    else:
+        clock = "No clock on a 2-pt try"
     lines = (f"~{whole_yards(estimate.expected_yards)} yds expected", risk, clock)
     if energy_line:
         lines += (energy_line,)
@@ -485,7 +490,8 @@ class HandView:
         """Live expected yards and clock for an offensive card, or printed base values."""
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         if not preview_is_live(match):
-            return CardPreview(f"{whole_yards(definition.base_yards)}", f"{definition.clock_seconds}s", False)
+            clock = "—" if match.period >= 3 else f"{definition.clock_seconds}s"  # no clock in OT
+            return CardPreview(f"{whole_yards(definition.base_yards)}", clock, False)
         key = (id(match), match.match_events[-1].sequence if match.match_events else 0, card_id)
         if self._estimate_cache is None or len(self._estimate_cache) > 64:
             self._estimate_cache = {}
@@ -499,8 +505,9 @@ class HandView:
                 match, definition.action, offense_side=FootballTeamSide.TEAM_A,
                 is_conversion=conversion,
             )
-            # Two-point tries are untimed.
-            seconds = None if conversion else adjusted_offensive_play_clock_seconds(
+            # Two-point tries and overtime are untimed.
+            untimed = conversion or match.period >= 3
+            seconds = None if untimed else adjusted_offensive_play_clock_seconds(
                 definition.clock_seconds, match.team_a_coach_upgrades
             )
             # Your own perks first, then the rival's that change this card.
@@ -522,7 +529,8 @@ class HandView:
             )
             perk_line = notes[0] + (f" (+{len(notes) - 1})" if len(notes) > 1 else "") if notes else None
             cached = (match, CardPreview(
-                f"{whole_yards(estimate.expected_yards)}", f"{seconds or 0}s", True, notes,
+                f"{whole_yards(estimate.expected_yards)}",
+                "—" if match.period >= 3 else f"{seconds or 0}s", True, notes,
                 tooltip=tooltip_lines(
                     match, estimate, seconds,
                     tooltip_energy_line(match, definition.contributors), perk_line,
