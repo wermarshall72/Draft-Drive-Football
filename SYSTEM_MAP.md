@@ -453,10 +453,14 @@ covers extracted interaction state.
   [test_bonus_only_hand.py](tests/test_bonus_only_hand.py)). Fourth-down and early (downs 1-3) punts and field goals share
   `_resolve_kick` (`resolve_fourth_down`, `resolve_early_kick`; the event's
   `kick_down` marks an early kick); `field_goal_success_probability` falls to
-  0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's end-of-half field goal is
-  `FootballAI.wants_early_field_goal`, returned by `choose_action` as a
-  `FootballFourthDownAction` during a play call. Tests:
-  [test_early_kicks.py](tests/test_early_kicks.py). The coin toss and college
+  0% at `FIELD_GOAL_MAX_DISTANCE`. The AI's early field goal is
+  `FootballAI.wants_early_field_goal` (the last-chance kick,
+  `_last_chance_field_goal` / `_longest_snap_clock`, and overtime's tied 3rd
+  down), returned by `choose_action` as a `FootballFourthDownAction` during a
+  play call; its end-of-half and overtime 4th-down choices are
+  `_situational_fourth_down` (plan step 16). Tests:
+  [test_early_kicks.py](tests/test_early_kicks.py),
+  [test_ai_kicking.py](tests/test_ai_kicking.py). The coin toss and college
   overtime (plan step 15): `resolve_coin_toss` / `resolve_toss_choice` (the
   coin from the saved `_toss_rng`; events carry `toss_result` / `toss_winner`;
   `toss_winner(state)`), `FootballAI.choose_toss_choice`, the controller's

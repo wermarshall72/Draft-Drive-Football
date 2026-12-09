@@ -20,6 +20,7 @@ from src.engine.football import (
     FootballFourthDownAction,
     FootballMatchState,
     FootballMatchStatus,
+    FootballPlayerPerkKind,
     FootballPosition,
     FootballRoster,
     FootballSpecialTeams,
@@ -30,7 +31,7 @@ from src.engine.football import (
 from src.engine.football import (
     FOOTBALL_PLAY_MATCHUPS,
     FOOTBALL_SCHEME_MATCHUPS,
-    FootballPlayerPerkKind,
+    PASS_FAMILIES,
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
 from src.engine.football_perk_context import perk_history, team_perks
@@ -44,6 +45,7 @@ from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_habits import blend_guess, habit_shares, recent_families
 from src.engine.football_setups import drive_snap_families, set_up_families, setup_effect
 from src.engine.football_simulator import (
+    adjusted_offensive_play_clock_seconds,
     bonus_card_required,
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
@@ -51,7 +53,9 @@ from src.engine.football_simulator import (
     defense_reset_allowed,
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
+    overtime_possession_number,
     playable_bonus_copy_ids,
+    run_clock,
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -106,12 +110,15 @@ STANDARD_WEEK_ONE_POWER_ADJUSTMENT = -0.5
 HARD_WEEK_ONE_POWER_ADJUSTMENT = -1.0
 POWER_OFFSET_FULL_WEEK = 3
 
-AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY = 0.5
+AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY = 0.5  # "reliable"
+# A "real chance" (plan step 16): the last-chance kick that ties or wins.
+AI_REAL_FIELD_GOAL_CHANCE = 0.10
+# Overtime, second team, 4th down: kick at this make chance or better when
+# tied or down 1-3, else go for it.
+AI_OVERTIME_FIELD_GOAL_CHANCE = 0.30
+# Overtime, first team, in reliable range: go for it on 4th and this or less.
+AI_OVERTIME_GO_FOR_IT_YARDS = 4.0
 LATE_GAME_SECONDS = 120
-# The end-of-half field goal: on 3rd down with this little time left in the
-# half, from this distance or shorter (never in overtime, which has no clock).
-AI_EARLY_FIELD_GOAL_SECONDS = 20
-AI_EARLY_FIELD_GOAL_MAX_DISTANCE = 50.0
 
 # Draft weights for one offered player (two specialists and a basic player).
 DRAFT_BASE_WEIGHT = 1.0
@@ -331,11 +338,11 @@ class FootballAI:
                 raise ValueError("AI cannot make a fourth-down decision while on defense.")
             if state.down != 4:
                 raise ValueError("A fourth-down decision must be awaited on fourth down.")
+            situational = self._situational_fourth_down(state)
+            if situational is not None:
+                return situational
             if self.difficulty is FootballAIDifficulty.EASY:
                 actions = [FootballFourthDownAction.GO_FOR_IT, FootballFourthDownAction.PUNT]
-                if state.period >= 3:
-                    # An overtime punt only ends the drive: the AI never punts there.
-                    actions = [FootballFourthDownAction.GO_FOR_IT]
                 distance = field_goal_distance_for_position(
                     state.offense_field_position
                 )
@@ -373,21 +380,112 @@ class FootballAI:
         return self._rng.choice((FootballCoinTossAction.RECEIVE, FootballCoinTossAction.KICK))
 
     def wants_early_field_goal(self, state: FootballMatchState) -> bool:
-        """The only early kick the AI makes (every difficulty, no random draws):
-        a 3rd-down field goal of 50 yards or less with 20 seconds or less left in
-        a regulation half (never in overtime), unless three points would still leave it
-        losing by more than 3 at the end of regulation. It never punts early."""
+        """The only early kicks (downs 1-3) the AI makes, at every difficulty
+        with no random draws (plan step 16); it never punts early:
+
+        * the last-chance field goal at the end of a regulation half
+          (``_last_chance_field_goal``), on any of downs 1-3;
+        * overtime, as the round's second team, tied, on 3rd down, when the
+          kick is reliable (a make wins the game).
+        """
         if (
-            state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
+            state.status is not FootballMatchStatus.IN_PROGRESS
+            or state.awaited_action is not FootballAwaitedAction.OFFENSIVE_PLAY
             or state.possession is not self.team_side
-            or state.down != 3
-            or state.period >= 3  # overtime has no clock (smarter kicking: step 16)
-            or not 0 < state.game_clock_seconds <= AI_EARLY_FIELD_GOAL_SECONDS
-            or field_goal_distance_for_position(state.offense_field_position)
-            > AI_EARLY_FIELD_GOAL_MAX_DISTANCE
+            or not 1 <= state.down <= 3
         ):
             return False
-        return not (state.period == 2 and self._score_margin(state) + 3 < -3)
+        if state.period >= 3:
+            return (
+                state.down == 3
+                and overtime_possession_number(state) == 2
+                and self._score_margin(state) == 0
+                and self._field_goal_chance(state) >= AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY
+            )
+        return self._last_chance_field_goal(state)
+
+    def _situational_fourth_down(
+        self, state: FootballMatchState
+    ) -> FootballFourthDownAction | None:
+        """The 4th-down choice the end-of-half and overtime rules make at every
+        difficulty (plan step 16), or None to use the difficulty's normal choice.
+
+        Overtime, first team in the round: in reliable range, go for it on 4th
+        and ``AI_OVERTIME_GO_FOR_IT_YARDS`` or less, else kick; out of reliable
+        range, go for it. Second team: tied or down 1-3, kick at
+        ``AI_OVERTIME_FIELD_GOAL_CHANCE`` or better, else go for it; down 4 or
+        more, go for it. It never punts in overtime. In regulation: the
+        last-chance field goal (``_last_chance_field_goal``).
+        """
+        go, kick = FootballFourthDownAction.GO_FOR_IT, FootballFourthDownAction.FIELD_GOAL
+        if state.period >= 3:
+            chance = self._field_goal_chance(state)
+            if overtime_possession_number(state) == 2:
+                if self._score_margin(state) >= -3 and chance >= AI_OVERTIME_FIELD_GOAL_CHANCE:
+                    return kick
+                return go
+            if chance >= AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY:
+                return go if state.yards_to_go <= AI_OVERTIME_GO_FOR_IT_YARDS else kick
+            return go
+        return kick if self._last_chance_field_goal(state) else None
+
+    def _last_chance_field_goal(self, state: FootballMatchState) -> bool:
+        """True when this snap is the last chance to kick in a regulation half
+        and the kick is worth it.
+
+        Last chance: the AI's next snap could end the half, so the clock left is
+        no more than the longest clock a play card in its offensive hand would
+        use (``_longest_snap_clock``), counting the two-minute stop (a snap that
+        starts above 2:00 stops there and never ends the half). Worth it: in
+        the 2nd half, tied or down 1-3, at a real chance
+        (``AI_REAL_FIELD_GOAL_CHANCE``); leading, only when reliable; down more
+        than 3, never (it plays on). In the 1st half, when reliable, at any score.
+        """
+        if state.period not in (1, 2) or state.game_clock_seconds <= 0:
+            return False
+        if run_clock(state, self._longest_snap_clock(state)) > 0:
+            return False
+        chance = self._field_goal_chance(state)
+        margin = self._score_margin(state)
+        if state.period == 2 and -3 <= margin <= 0:
+            return chance >= AI_REAL_FIELD_GOAL_CHANCE
+        if state.period == 2 and margin < -3:
+            return False
+        return chance >= AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY
+
+    def _longest_snap_clock(self, state: FootballMatchState) -> int:
+        """The most clock any play card in this AI's offensive hand would use
+        (the basic run's for an empty or bonus-only hand): the engine's clock
+        step, card time with its coach clock upgrades, then Hurry-Up Captain's
+        cap on a pass inside its window. Reads only its own cards."""
+        upgrades = (
+            state.team_a_coach_upgrades
+            if self.team_side is FootballTeamSide.TEAM_A
+            else state.team_b_coach_upgrades
+        )
+        hurry = team_perks(state, self.team_side).get(FootballPlayerPerkKind.HURRY_UP_CAPTAIN)
+        hurry_perk = hurry[1] if hurry is not None else None
+        plays = self._hand_plays(state) or (OffensivePlayAction.RB_RUN,)
+        longest = 0
+        for play in plays:
+            definition = OFFENSIVE_PLAY_CATALOG[play.value]
+            seconds = adjusted_offensive_play_clock_seconds(definition.clock_seconds, upgrades)
+            if (
+                hurry_perk is not None
+                and definition.family in PASS_FAMILIES
+                and state.period <= 2
+                and state.game_clock_seconds <= hurry_perk.value("window_seconds")
+            ):
+                seconds = min(seconds, int(hurry_perk.value("seconds")))
+            longest = max(longest, seconds)
+        return longest
+
+    def _field_goal_chance(self, state: FootballMatchState) -> float:
+        """This AI's make chance from the live spot, with every bonus."""
+        return field_goal_success_probability_for_team(
+            state, self.team_side,
+            field_goal_distance_for_position(state.offense_field_position),
+        )
 
     def choose_green_dog(self, state: FootballMatchState) -> str | None:
         """Green Dog (L6): swap to the best hand scheme when it outscores the active one.
@@ -516,7 +614,8 @@ class FootballAI:
           The biggest card that qualifies goes first.
 
         Discards come first, then energy cards, then offensive, then defensive
-        draws. Challenge stays a human-only card. No random draws, at every
+        draws, among the copies it may play now (``playable_bonus_copy_ids``).
+        Challenge stays a human-only card. No random draws, at every
         difficulty.
 
         A hand with no play card but a playable bonus card must play one (plan
@@ -579,10 +678,11 @@ class FootballAI:
                 return (2, 0) if offense_moment or spend_now else None
             return (3, 0) if defense_short or spend_now else None
 
+        playable = playable_bonus_copy_ids(state, self.team_side)
         ranked = [
             (rank, index, card)
             for index, card in enumerate(deck.hand)
-            if card.card_id in BONUS_CARD_CATALOG
+            if card.copy_id in playable
             and (rank := priority(card)) is not None
         ]
         return min(ranked)[2].copy_id if ranked else None

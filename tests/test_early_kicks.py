@@ -258,12 +258,13 @@ def _ai_state(*, down=3, clock=15, position=70.0, period=1, score=(0, 0), **over
 
 
 @pytest.mark.parametrize("difficulty", list(FootballAIDifficulty))
-def test_ai_kicks_a_third_down_field_goal_at_the_end_of_a_half(difficulty) -> None:
+def test_ai_kicks_an_end_of_half_field_goal_on_its_last_snap(difficulty) -> None:
+    # The full rules are in test_ai_kicking.py (plan step 16).
     ai = FootballAI(B, difficulty, 11)
     for state in (
         _ai_state(),  # end of the first half, 40 yards
-        _ai_state(clock=20, position=60.0),  # exactly 20 s and 50 yards
-        _ai_state(period=2, score=(9, 3)),  # down 6: three points leave it down 3
+        _ai_state(down=1),  # any of downs 1-3
+        _ai_state(period=2, score=(9, 6)),  # down 3: a make ties
         _ai_state(period=1, score=(30, 0)),  # any margin before halftime
     ):
         rng = ai._rng.getstate()
@@ -275,19 +276,18 @@ def test_ai_kicks_a_third_down_field_goal_at_the_end_of_a_half(difficulty) -> No
 def test_ai_does_not_kick_early_otherwise(difficulty) -> None:
     ai = FootballAI(B, difficulty, 11)
     for state in (
-        _ai_state(down=2),
-        _ai_state(down=1),
-        _ai_state(clock=21),
-        _ai_state(position=59.0),  # a 51-yard try
+        _ai_state(clock=200),  # time for more snaps
+        _ai_state(clock=130),  # the next snap stops at 2:00
+        _ai_state(position=30.0),  # an 80-yard try
         _ai_state(period=2, score=(10, 0)),  # down 10: still losing by 7
         _ai_state(period=2, clock=5, score=(13, 6)),  # down 7
-        _ai_state(period=3, clock=10, score=(17, 17)),  # overtime has no clock
+        _ai_state(period=3, clock=10, score=(17, 17)),  # overtime: no clock rule
     ):
         assert isinstance(ai.choose_action(state), OffensivePlayAction)
 
 
 @pytest.mark.slow
-def test_ai_early_kicks_in_full_runs_are_only_late_third_down_field_goals() -> None:
+def test_ai_early_kicks_in_full_runs_are_only_last_snap_field_goals() -> None:
     # Every match of each run is checked (it was only each run's last match, over six runs).
     for seed in range(3):
         controller = new_controller(seed)
@@ -305,9 +305,11 @@ def test_ai_early_kicks_in_full_runs_are_only_late_third_down_field_goals() -> N
                     continue
                 before = events[index - 1]
                 assert before.possession is B  # the human never kicked early in the driver
-                assert event.action is FG and event.kick_down == 3
-                assert before.game_clock_seconds <= 20
-                assert (event.field_goal_distance or 0) <= 50
+                assert event.action is FG
+                if event.period >= 3:  # overtime, second team, tied, 3rd down
+                    assert event.kick_down == 3
+                else:  # a snap of the AI's longest card could end the half
+                    assert before.game_clock_seconds <= 35
 
 
 @pytest.mark.slow

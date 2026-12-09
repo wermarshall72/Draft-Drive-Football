@@ -83,8 +83,11 @@ from src.engine.football_decks import (
 from src.engine.football_simulator import (
     FootballMatchSimulator,
     REGULATION_PERIOD_SECONDS,
+    field_goal_distance_for_position,
+    field_goal_success_probability_for_team,
     toss_winner,
 )
+from src.engine.football_ai import AI_REAL_FIELD_GOAL_CHANCE
 from src.engine.football import FootballTransferTier
 from src.engine.football_player_catalog import (
     TRANSFER_BASE_STATS,
@@ -617,6 +620,7 @@ def _season_run(args):
                         and event.possession is side] for side in FootballTeamSide}
         drive_stats = match_team_stats(state.match_events)
         rows.append(dict(
+            missed=missed_last_chance(state),
             stopped=_stopped_snaps(state),
             tired=_tired_snaps(state),
             bonus=_bonus_plays(state),
@@ -629,6 +633,36 @@ def _season_run(args):
             coach=len(b_upgrades),
         ))
     return difficulty, rows
+
+
+def missed_last_chance(state: FootballMatchState) -> FootballTeamSide | None:
+    """The team that missed its last chance in regulation (plan step 16), or None.
+
+    Regulation ended (the period-2 clock hit 0) on a snap or bonus card by a team
+    that was tied or trailing by 1-3 before it, with the ball where a field goal
+    had a real chance (``AI_REAL_FIELD_GOAL_CHANCE``, every bonus): it never kicked.
+    """
+    events = state.match_events
+    for index, event in enumerate(events):
+        if event.period != 2 or event.game_clock_seconds != 0 or index == 0:
+            continue
+        if not isinstance(event.action, (OffensivePlayAction, FootballBonusCardAction)):
+            return None
+        if event.play_result is not None and event.play_result.conversion_attempt:
+            return None
+        before = events[index - 1]
+        offense = before.possession
+        own, other = (
+            (before.team_a_score, before.team_b_score)
+            if offense is FootballTeamSide.TEAM_A
+            else (before.team_b_score, before.team_a_score)
+        )
+        if not -3 <= own - other <= 0:
+            return None
+        distance = field_goal_distance_for_position(before.offense_field_position)
+        chance = field_goal_success_probability_for_team(state, offense, distance)
+        return offense if chance >= AI_REAL_FIELD_GOAL_CHANCE else None
+    return None
 
 
 def _stopped_snaps(state: FootballMatchState) -> tuple[int, int]:
@@ -710,6 +744,12 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str =
             + f" | {sum(r['points'][0] for r in rows) / n:.1f}; {sum(r['points'][1] for r in rows) / n:.1f}"
             + f" | {sum(r['yards'][0] for r in rows) / n:.2f}; {sum(r['yards'][1] for r in rows) / n:.2f}"
             + f" | {sum(r['snaps'] for r in rows) / n:.1f}")
+    print("\nmissed last chances (regulation ended on a snap by a team tied or down 1-3 "
+          "with a real field-goal chance): proxy; rival")
+    for difficulty in FootballAIDifficulty:
+        rows = by_difficulty[difficulty]
+        print(f"{difficulty.value} | " + "; ".join(
+            str(sum(r["missed"] is side for r in rows)) for side in FootballTeamSide))
     print("\nproxy snaps that ran into the rival's call")
     for difficulty in FootballAIDifficulty:
         rows = by_difficulty[difficulty]

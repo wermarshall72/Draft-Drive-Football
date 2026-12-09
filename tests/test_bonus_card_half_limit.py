@@ -415,3 +415,154 @@ def test_the_discard_pile_tags_a_used_copy() -> None:
     popup.show("pile", "offense_discard")
     buttons = draw_pile_popup(surface, sim.state, popup, lambda: None)
     assert buttons and buttons[0].label.startswith("CLOSE")
+
+
+# -- a bonus card whose 10 s run out the half ------------------------------------------
+# Its event comes before the halftime redeal and the 2nd-half kickoff (or the
+# overtime toss), so it is a use of the half it was played in, and its copy goes
+# back in the deck at the redeal and is playable again.
+
+
+def _bonus_index(sim, copy_id: str) -> int:
+    events = sim.state.match_events
+    return next(i for i, e in enumerate(events) if e.card_copy_id == copy_id
+                and isinstance(e.action, FootballBonusCardAction))
+
+
+@pytest.mark.parametrize("action", NON_CHALLENGE)
+def test_a_human_bonus_card_that_runs_out_the_first_half_is_a_first_half_use(action) -> None:
+    from src.engine.football import FootballAutomaticAction
+    from src.ui.football_match_events import CLOCK_RAN_OUT_NOTE, clock_note, outcome
+
+    bonus = _bonus("human", action)
+    offense, _ = _offense("human", (bonus,))
+    sim = _sim(offense, clock=8)
+    sim.resolve_bonus_card(bonus.copy_id)
+    events = sim.state.match_events
+    index = _bonus_index(sim, bonus.copy_id)
+    assert events[index - 1].period == 1  # the bonus event follows the 1st half's last event
+    assert events[index].clock_seconds_used == 8  # its real seconds
+    assert events[index + 1].action is FootballAutomaticAction.KICKOFF  # then the 2nd-half kickoff
+    assert events[index + 1].period == 2
+    assert sim.state.period == 2
+    assert used_bonus_copies(sim.state, A) == frozenset()
+    assert _zones(sim.state.team_a_offense_deck, bonus) in ("hand", "draw")
+    # The strip and the Play Log: "... · CLOCK RAN OUT · HALFTIME".
+    note = clock_note(sim.state, index)
+    assert note == CLOCK_RAN_OUT_NOTE
+    line = outcome(events[index], events[index - 1], "HOME", "AWAY", clock=note)
+    assert line.detail.endswith("CLOCK RAN OUT · HALFTIME")
+    # Playable again in the 2nd half.
+    sim.state = replace(
+        sim.state, possession=A, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
+        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+    )
+    if bonus not in sim.state.team_a_offense_deck.hand:
+        _force_into_hand(sim, bonus)
+    sim.resolve_bonus_card(bonus.copy_id)
+    assert used_bonus_copies(sim.state, A) == {bonus.copy_id}
+
+
+def test_a_bonus_card_that_ends_regulation_tied_comes_before_the_overtime_toss() -> None:
+    from src.engine.football import FootballCoinTossAction
+
+    action = FootballBonusCardAction.OFFENSIVE_DRAW
+    bonus = _bonus("human", action)
+    offense, _ = _offense("human", (bonus,))
+    sim = _sim(offense, period=2, clock=6)
+    sim.resolve_bonus_card(bonus.copy_id)
+    events = sim.state.match_events
+    assert isinstance(events[-1].action, FootballBonusCardAction)  # nothing recorded after it yet
+    assert events[-2].period == 2 and sim.state.period == 3
+    assert sim.state.awaited_action is FootballAwaitedAction.COIN_TOSS
+    assert used_bonus_copies(sim.state, A) == frozenset()  # not a round-1 use
+    sim.resolve_coin_toss(FootballCoinTossAction.CALL_HEADS)
+    assert sim.state.match_events[-1].action is FootballCoinTossAction.CALL_HEADS
+    assert used_bonus_copies(sim.state, A) == frozenset()
+    assert _zones(sim.state.team_a_offense_deck, bonus) in ("hand", "draw")
+
+
+def _forced_sim(side, clock: int, period: int = 1):
+    """``side``'s bonus-only hand at its own 20 (no field goal), ``clock`` s left."""
+    prefix = "human" if side is A else "ai:t"
+    hand = (_bonus(prefix, FootballBonusCardAction.OFFENSIVE_DRAW),
+            _bonus(prefix, FootballBonusCardAction.BREATHER))
+    offense, _ = _offense(prefix, hand, plays_in_hand=0)
+    kwargs = {"a_offense": offense} if side is A else {"b_offense": offense}
+    sim = _sim(**kwargs, possession=side, period=period, clock=clock)
+    sim.state = replace(sim.state, offense_field_position=20.0)
+    return sim, hand
+
+
+@pytest.mark.parametrize("side", (A, B))
+def test_the_ai_forced_bonus_card_at_the_end_of_the_half_works_for_both_teams(side) -> None:
+    from src.engine.football_simulator import bonus_card_required
+
+    sim, hand = _forced_sim(side, clock=7)
+    assert bonus_card_required(sim.state, side)
+    ai = FootballAI(side, FootballAIDifficulty.STANDARD, 5)
+    assert not ai.wants_early_field_goal(sim.state)  # a 90-yard try
+    copy_id = ai.choose_bonus_card(sim.state)
+    assert copy_id in {card.copy_id for card in hand}
+    sim.resolve_bonus_card(copy_id)
+    assert sim.state.period == 2
+    assert used_bonus_copies(sim.state, side) == frozenset()
+    deck = getattr(sim.state, f"{side.value}_offense_deck")
+    assert all(_zones(deck, card) in ("hand", "draw") for card in hand)
+
+
+@pytest.mark.slow
+def test_a_save_after_a_bonus_card_ends_the_half_continues_identically() -> None:
+    sys_path_scripts()
+    from measure_football_balance import _play_out
+
+    sim, hand = _forced_sim(A, clock=7)
+    sim.resolve_bonus_card(hand[0].copy_id)  # the 1st half ends on the bonus card
+    restored = FootballMatchSimulator.from_save_data(json.loads(json.dumps(sim.to_save_data())))
+    assert restored.to_save_data() == sim.to_save_data()
+    ais = lambda: (FootballAI(A, FootballAIDifficulty.STANDARD, 1),  # noqa: E731
+                   FootballAI(B, FootballAIDifficulty.HARD, 2))
+    first = _play_out(sim.state, ais())
+    second = _play_out(restored.state, ais())
+    assert first == second and first.final_result is not None
+
+
+def sys_path_scripts() -> None:
+    import sys
+    from pathlib import Path
+
+    scripts = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+
+
+@pytest.mark.parametrize("side", (A, B))
+@pytest.mark.parametrize("opening", (A, B))
+@pytest.mark.parametrize("action", (
+    FootballBonusCardAction.OFFENSIVE_DRAW,
+    FootballBonusCardAction.OPPONENT_DISCARD,
+    FootballBonusCardAction.BREATHER,
+))
+def test_a_bonus_line_that_runs_out_the_half_names_the_team_that_played_it(side, opening, action) -> None:
+    from src.ui.football_match_events import bonus_owner, clock_note, outcome
+
+    prefix = "human" if side is A else "ai:t"
+    bonus = _bonus(prefix, action)
+    offense, _ = _offense(prefix, (bonus,))
+    sim = _sim(**({"a_offense": offense} if side is A else {"b_offense": offense}),
+               possession=side, clock=8)
+    sim.state = replace(sim.state, opening_possession=opening)
+    sim.resolve_bonus_card(bonus.copy_id)
+    match_state = sim.state
+    index = _bonus_index(sim, bonus.copy_id)
+    assert bonus_owner(match_state, index) is side
+    events = match_state.match_events
+    line = outcome(events[index], events[index - 1], "HOME", "AWAY",
+                   clock=clock_note(match_state, index), owner=bonus_owner(match_state, index))
+    mine, theirs = ("HOME", "AWAY") if side is A else ("AWAY", "HOME")
+    assert line.detail.endswith("HALFTIME")
+    assert ("STA" in line.detail) is (side is A)  # never on a rival's line
+    if action is FootballBonusCardAction.OPPONENT_DISCARD:
+        assert line.detail.startswith(f"{theirs} DISCARDED A DEFENSE CALL")
+    else:
+        assert line.detail.startswith(mine) and theirs not in line.detail

@@ -23,6 +23,7 @@ from src.engine.football import (
 )
 from src.engine.football_controller import FootballGameControllerState, FootballRunPhase
 from src.ui.football_match_events import (
+    bonus_owner,
     clock_note,
     drive_chart_lines,
     latest_play_line,
@@ -773,7 +774,8 @@ class FootballMatchScreen:
         current_outcome = None if spinning else (
             outcome(events[told], events[told - 1] if told > 0 else None,
                     match.team_a.team_name, match.team_b.team_name,
-                    why=why_line(match, told), clock=clock_note(match, told))
+                    why=why_line(match, told), clock=clock_note(match, told),
+                    owner=bonus_owner(match, told))
             if events else None
         )
         kick_rect = kick_button_rect(STRIP_RECT)

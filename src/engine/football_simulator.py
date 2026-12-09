@@ -2550,34 +2550,38 @@ class FootballMatchSimulator:
             description = "Challenge accepted; restored the situation before the last human play."
             self._challenge_snapshot = None
             self._challenge_play_copy_id = None
-        else:
-            updated = self._finish_action(updated)
-            self.state = updated
-            self._reset_for_period_boundary(before.period, before.possession)
-            updated = self.state
-            if (
-                self._challenge_snapshot is not None
-                and (
-                    self.state.status is FootballMatchStatus.COMPLETED
-                    or self.state.period != self._challenge_snapshot.period
-                )
-            ):
-                self._challenge_snapshot = None
-                self._challenge_play_copy_id = None
-            description = definition.description + discard_note
+            self.state = _record_event(
+                updated,
+                action=action,
+                card_id=selected.card_id,
+                card_copy_id=selected.copy_id,
+                clock_seconds_used=clock_used(before, clock_cost),
+                description=description,
+                reverses_event_sequences=reversed_sequences,
+            )
+            return self.state
+        # The bonus card's own event comes first, then any period-boundary reset
+        # (the halftime or overtime redeal, the 2nd-half kickoff), as for a snap:
+        # a card whose 10 s run out the half is a use of that half, and its copy
+        # goes back in the deck at the redeal like every other card.
         self.state = _record_event(
-            updated,
+            self._finish_action(updated),
             action=action,
             card_id=selected.card_id,
             card_copy_id=selected.copy_id,
             clock_seconds_used=clock_used(before, clock_cost),
-            description=description,
-            reverses_event_sequences=(
-                reversed_sequences
-                if action is FootballBonusCardAction.CHALLENGE
-                else ()
-            ),
+            description=definition.description + discard_note,
         )
+        self._reset_for_period_boundary(before.period, before.possession)
+        if (
+            self._challenge_snapshot is not None
+            and (
+                self.state.status is FootballMatchStatus.COMPLETED
+                or self.state.period != self._challenge_snapshot.period
+            )
+        ):
+            self._challenge_snapshot = None
+            self._challenge_play_copy_id = None
         return self.state
 
     def decline_challenge(self) -> None:

@@ -34,7 +34,7 @@ from src.engine.football import (
     TOSS_CALLS,
     OffensivePlayAction,
 )
-from src.engine.football_fatigue import is_tired, team_energy
+from src.engine.football_fatigue import bonus_card_owners, is_tired, team_energy
 from src.engine.football_perk_context import scheme_keyed_defense
 from src.engine.football_simulator import (
     BONUS_CARD_CLOCK_SECONDS,
@@ -387,13 +387,16 @@ def outcome(
     team_b: str,
     why: str = "",
     clock: str = "",
+    owner: FootballTeamSide | None = None,
 ) -> Outcome:
     """Outcome-strip headline, detail, perk callouts, and WHY line for one event.
 
     ``clock`` is ``clock_note``'s short reason, joined after the detail and before
-    any period end ("· HALFTIME").
+    any period end ("· HALFTIME"). ``owner`` is a bonus card's team, its copy's
+    owner (``bonus_owner``); without it the event's possession is used, which is
+    the wrong team when the card ran out the half.
     """
-    base = _base_outcome(event, previous, team_a, team_b)
+    base = _base_outcome(event, previous, team_a, team_b, owner)
     if why:
         base = replace(base, why=why)
     ended = _clock_end_label(event, previous)
@@ -408,6 +411,15 @@ def outcome(
         )
     callouts = perk_callouts(event)
     return replace(base, callouts=callouts) if callouts else base
+
+
+def bonus_owner(match: FootballMatchState, index: int) -> FootballTeamSide | None:
+    """The team that played the bonus card at ``match_events[index]`` (its copy's
+    owner, ``bonus_card_owners``), or None for any other event or an unknown copy."""
+    events = match.match_events
+    if not 0 <= index < len(events) or not isinstance(events[index].action, FootballBonusCardAction):
+        return None
+    return bonus_card_owners(match).get(events[index].card_copy_id)
 
 
 # (id of the events tuple, index) -> (that tuple, text); keeping the tuple stops id reuse.
@@ -631,6 +643,7 @@ def _base_outcome(
     previous: FootballMatchEvent | None,
     team_a: str,
     team_b: str,
+    owner: FootballTeamSide | None = None,
 ) -> Outcome:
     action = event.action
     if isinstance(action, FootballCoinTossAction):
@@ -680,13 +693,16 @@ def _base_outcome(
                 PlayLineKind.OTHER,
                 OutcomeEmphasis.TURNOVER,
             )
-        player = team_name(event.possession, team_a, team_b).upper()
+        # The team that played it is its copy's owner: a card that runs out the
+        # half is recorded after the half switched, so the possession may not be.
+        side = owner if owner is not None else event.possession
+        player = team_name(side, team_a, team_b).upper()
         # The human's lines add their team's nominal stamina; a rival's never
         # mention it (a rival's energy is never shown).
-        bars = f"{bars_gained_text(action)} · " if event.possession is not RIVAL_SIDE else ""
+        bars = f"{bars_gained_text(action)} · " if side is not RIVAL_SIDE else ""
         if action in DISCARD_ACTIONS:
             # Only that a defense call was discarded, never which one.
-            victim = team_name(opponent(event.possession), team_a, team_b).upper()
+            victim = team_name(opponent(side), team_a, team_b).upper()
             drew = {
                 FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD: "+1 PLAY · ",
                 FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD: "+1 SCHEME · ",

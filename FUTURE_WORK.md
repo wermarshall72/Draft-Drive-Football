@@ -201,10 +201,41 @@ show the final game. Each step is its own prompt, playtested before the next.
     warning, a rival-won toss result closed and then left via Return to Menu
     before the next choice shows once more on restart. See
     `tests/test_coin_toss_overtime.py` and `tests/test_coin_toss_popup.py`.
-16. [ ] Smarter AI end-of-game kicking: on any down, kick the field goal when
-    time is short and three points tie or win (week 6 of the second playtest:
-    the rival trailed 9-10 within field-goal range and ran out the clock),
-    plus sensible field-goal choices in college overtime.
+16. [x] Smarter AI end-of-game kicking (built 2026-12-07; AI decisions only,
+    every difficulty, no random draws; rules in AGENTS.md's early-kicks
+    bullet). Week 6 of the second playtest had the rival trail 9-10 in range
+    and run out the clock. Now its last chance in a regulation half (the next
+    snap of its longest card could end the half; the 2:00 stop never counts)
+    is a kick on any down: 2nd half tied or down 1-3 at a 10% chance, leading
+    only at 50%, 1st half at 50%. In overtime the first team goes for it on
+    4th and 4 or less in range, else kicks; the second team kicks tied on 3rd
+    down (50%) and tied or down 1-3 on 4th (30%); it never punts there. The
+    kick comes before any bonus card. `measure_football_balance.py --season`
+    counts "missed last chances" (100 runs x 13 weeks per rival, proxy;
+    rival, before -> after):
+    - greedy proxy: Easy 44; 42 -> 1; 1, Standard 41; 38 -> 0; 2, Hard
+      37; 31 -> 1; 0. Proxy win rate 0.717 / 0.542 / 0.469 -> 0.710 / 0.545 /
+      0.458.
+    - standard proxy: Easy 25; 30 -> 0; 2, Standard 62; 39 -> 0; 0, Hard
+      51; 32 -> 0; 1. Proxy win rate 0.728 / 0.547 / 0.448 -> 0.713 / 0.558 /
+      0.464.
+    The few left are snaps that ran longer than the AI's clock read: the
+    rival defense's Keep It Inbounds adding seconds to a completion, and a
+    pass under Hurry-Up Captain (read as 8 s) that was intercepted and used
+    its full card time. The spec reads only the AI's own cards and Hurry-Up;
+    counting those would be a later tweak.
+    Found on the way and fixed (2026-12-08): a bonus card that ran out the
+    1st half (a forced one with 10 s or less) was recorded after the halftime
+    reset, so its copy, redealt for the 2nd half, still counted as used that
+    half and could not be played. `resolve_bonus_card` now records the bonus
+    event before the period-boundary reset, as a snap does (bonus card, then
+    the redeal and the 2nd-half kickoff or the overtime toss), so the copy is
+    playable again; tests in `tests/test_bonus_card_half_limit.py`. A match
+    saved with the old order keeps the old result for that copy (dead until
+    the next redeal). The AI also picks only playable copies
+    (`playable_bonus_copy_ids`; the bug had crashed a balance run). A rival
+    bonus card that runs out the half still shows no drive result box
+    (`rival_drive_end` looks only at snaps and kicks), as before.
 17. [ ] Big cleanup: remove unused code, speed up slow paths, and trim the
     docs (AGENTS.md, SYSTEM_MAP.md, this file) so prompts are shorter and
     cheaper to run.
