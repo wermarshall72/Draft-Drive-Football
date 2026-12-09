@@ -89,7 +89,7 @@ the next.
      5.85 / 6.59; 6.34 / 6.17; 6.47. (The first build, +1 for the playing
      team only and valued by the AI shop, gave 68.5 / 49.4 / 46.7% and 9-12
      bonus plays a game.) Energy cards are strong buys for everyone, which
-     narrows the gap to Standard and Easy; the retune (step 18) should look
+     narrows the gap to Standard and Easy; the retune (step 23) should look
      at energy-card values or limits before the offsets.
 10. [x] Rarity unlocks by week, for every shop item and for AI rivals'
     simulated shops. Shops before weeks 1-2: Common only; Uncommon from the
@@ -133,7 +133,7 @@ the next.
       Rival Transfers now start at week 6 (5-12% of rivals) instead of week 5.
       Easy and Hard rivals lost more early strength than the proxy did
       (Easy +5.5 and Hard +3.9 points overall, Standard unchanged); the
-      retune (step 18) starts from these numbers.
+      retune (step 23) starts from these numbers.
 11. [x] Shop layout and player popup (built 2026-12-06, commit c570ac0). Layout A of [docs/shop-layout-proposal.md](docs/shop-layout-proposal.md),
     with the position tiles restyled in grey glass (your review): a roster
     strip under the title (a tall DEPTH CHART button and eight tiles with the
@@ -239,7 +239,30 @@ show the final game. Each step is its own prompt, playtested before the next.
 17. [ ] Big cleanup: remove unused code, speed up slow paths, and trim the
     docs (AGENTS.md, SYSTEM_MAP.md, this file) so prompts are shorter and
     cheaper to run.
-18. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
+
+Retro pixel-art reskin (added 2026-12-09): every screen gets the 8-bit look
+of the user's mockups (coach pick, player draft, shop, and match screens;
+saved from the "Retro 8-bit game UI mockups" chat; save the mockup code in
+`docs/mockups/` before step 18). It comes after the cleanup, so the prompts
+are smaller and skip dead screens, and before the retune and playtests, so
+the playtests cover the look that ships and How to Play pictures the final
+screens. Presentation only: no rule, save, or balance change. Each step is
+mockups first and playtested like the others. Mockup details that do not
+match the game (TIMEOUTS on the scoreboard; a DRAFT / WK1-3 / BOWL tracker for
+a 10-week run plus 3 playoff rounds) are settled in each step's questions.
+18. [ ] Reskin 1, the style kit: a pixel font with a license that allows a
+    Steam release (for example Press Start 2P or Silkscreen, both SIL Open
+    Font License), the color palette, and shared panel, button, tag, and stat-bar
+    styles, plus the run tracker along the top. Applied where the shared
+    widgets already draw; the screens follow in steps 19-22.
+19. [ ] Reskin 2: coach pick and player draft.
+20. [ ] Reskin 3: the shop, with the Depth Chart, Playbook, player popup,
+    and the shop popups (rarity unlock, Transfer confirm).
+21. [ ] Reskin 4: the match screen and its popups (coin toss, 2:00 warning,
+    kick confirm, rival drive box, Play Log, pause).
+22. [ ] Reskin 5: everything else: the main menu (the old main-menu redesign
+    step), settings, results, the playoff bracket, and the champion screen.
+23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
     after steps 9-16, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
     with the playtest log on ([docs/playtest-checklist.md](docs/playtest-checklist.md)).
@@ -267,25 +290,25 @@ show the final game. Each step is its own prompt, playtested before the next.
     - Card faces: the tooltip keeps "~" on its yards; long names on 72 px
       cards are squeezed to 75% width. Bracket (C4) lasts until halftime but
       docs/player-perks-proposal.md still says "until its drive ends".
-19. [ ] Main menu redesign, mockups first: make it look like a finished game.
-20. [ ] How to Play walkthrough, mockups first: pages with a picture of each
+24. [ ] How to Play walkthrough, mockups first: pages with a picture of each
     screen, highlights, and NEXT buttons: coach pick, player draft, three
     shop pages (player upgrades, plays and schemes, coach upgrades), offense
     plays, bonus cards, defense calls, and special teams.
-21. [ ] First-run coach tips: one-time tips in the first match, each at its
+25. [ ] First-run coach tips: one-time tips in the first match, each at its
     moment (first repeat call, first tired player, first rival drive, first
     energy card, first rarity unlock...), dismissed once and remembered in
     the profile; they can point to the How to Play walkthrough. Covers
     habits, secret stops, setups and repeats, tired players, and energy cards.
-22. [ ] Audio: the looping song and sound effects, once the files exist.
-23. [ ] Visual polish: halftime moment, temporary vs permanent
-    upgrade look, result-screen bar colors, coach pairs sharing a coach.
-24. [ ] More content: plays and schemes, coach upgrades, group upgrades,
+26. [ ] Audio: the looping song and sound effects, once the files exist.
+27. [ ] Visual polish: halftime moment, temporary vs permanent
+    upgrade look, result-screen bar colors, coach pairs sharing a coach
+    (whatever the reskin, steps 18-22, did not already cover).
+28. [ ] More content: plays and schemes, coach upgrades, group upgrades,
     saving AP between shops.
-25. [ ] Release prep: Steam Cloud and the remaining small decisions.
-26. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
+29. [ ] Release prep: Steam Cloud and the remaining small decisions.
+30. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
     store, and matching by week and strength (needs the final AI from steps
-    13-18).
+    13-23).
 
 ## Player redesign
 
@@ -315,7 +338,7 @@ show the final game. Each step is its own prompt, playtested before the next.
   is one half), Challenge included; a played copy stays in the discard pile,
   tagged USED · BACK AT HALFTIME, out of every reshuffle until the redeal.
   Uses are rebuilt from events, so nothing new is saved. Measurements are
-  under Project plan step 18.
+  under Project plan step 23.
 - [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
   Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
 - [ ] Decide whether the AI should read Read Keys during a Green Dog swap too
@@ -325,7 +348,7 @@ show the final game. Each step is its own prompt, playtested before the next.
   +1 yard on a non-turnover run or completed pass when going for it. This value
   is provisional and should be revisited during balance work.
 - [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
-  plan step 18. The AI offsets were retuned with AI shopping (see Planned
+  plan step 23. The AI offsets were retuned with AI shopping (see Planned
   features).
 
 ## Later game systems
@@ -452,7 +475,7 @@ show the final game. Each step is its own prompt, playtested before the next.
   10: seeding by regular-season losses, a shop before each round, tougher
   rivals each round, AI-vs-AI results, a bracket screen, CHAMPION and
   ELIMINATED endings, and save format 3.
-- [ ] Tune playoff difficulty (Project plan step 18). Each round adds +0.25
+- [ ] Tune playoff difficulty (Project plan step 23). Each round adds +0.25
   rival power; the old extra deck card per round is gone, since playoff rivals
   have now shopped for 10-12 weeks. With AI shopping, the Standard-shopping
   proxy wins about 88% / 66% / 41% of playoff games against Easy / Standard /
@@ -475,7 +498,7 @@ A fresh playthrough of the desktop app plus 360 simulated runs (random,
 "biggest number", and Hard-AI-logic players; shop choices were random). Goal:
 one run should take 15-30 minutes, so defense stays light.
 
-- [ ] Difficulty (Project plan step 18): a human playtester reached the
+- [ ] Difficulty (Project plan step 23): a human playtester reached the
   playoffs on the first try while the old random-shopping sims rarely did, so
   sims understate real players. The current reference is the season-long
   Standard-shopping proxy (`measure_football_balance.py --season`): about 79% /
@@ -532,7 +555,7 @@ one run should take 15-30 minutes, so defense stays light.
   menu's "FOCUS" tag is gone; card pictures were replaced by one text card
   face everywhere, 2026-12-05).
 - [ ] Measure real run length against the 15-30 minute goal (Project plan
-  step 18). A match now has about 64-72 offensive snaps between both teams
+  step 23). A match now has about 64-72 offensive snaps between both teams
   (`--season`), so roughly 32-36 human calls, about 6 defensive calls, and
   the rival drive replays with their result boxes.
 
@@ -594,7 +617,7 @@ one run should take 15-30 minutes, so defense stays light.
   Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
   playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
   Angle Tackle's 10 are provisional; three Transfers swing a Standard game
-  strongly, so revisit +10% / +20% in difficulty tuning (step 18).
+  strongly, so revisit +10% / +20% in difficulty tuning (step 23).
 - [x] AI shopping parity ([docs/ai-shopping-proposal.md](docs/ai-shopping-proposal.md),
   approved and built, save format 9): each rival is rebuilt at match start from
   its own seeded draft plus a simulated shopping history through the real shop
@@ -602,7 +625,7 @@ one run should take 15-30 minutes, so defense stays light.
   and offsets that ease in from -1.0 / -0.5 / -1.0 in week 1 to 0 / -1.5 / -2.5 by
   week 3 (`difficulty_power_offset`); today's extra deck cards by difficulty and round
   are gone; rivals play the Draw and Discard cards they buy.
-- [ ] AI shopping follow-ups for difficulty tuning (step 18): the dials are the
+- [ ] AI shopping follow-ups for difficulty tuning (step 23): the dials are the
   power offsets and their week-1 values and ramp (`football_ai.py`), the policy thresholds, horizons, Next Day
   caps, Easy's random-pick and stop chances, and `BONUS_CARD_VALUE_WEIGHT`
   (`football_ai_shop.py`); Easy never opens coach slots; snaps drop a few per game because rivals play bonus
