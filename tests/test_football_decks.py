@@ -5,20 +5,20 @@ import pytest
 
 from tests.overtime_helpers import settle_toss
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCardCopy,
-    FootballCoach,
-    FootballDeckState,
     FootballFourthDownAction,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
+)
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
 )
 from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
@@ -270,7 +270,7 @@ def test_overtime_and_every_later_round_redeal_every_hand() -> None:
 
 
 def test_bonus_card_text_describes_extra_draws_with_stable_ids() -> None:
-    from src.engine.football import FootballBonusCardAction
+    from src.engine.football_enums import FootballBonusCardAction
     from src.engine.football_decks import BONUS_CARD_CATALOG
 
     assert list(BONUS_CARD_CATALOG) == [

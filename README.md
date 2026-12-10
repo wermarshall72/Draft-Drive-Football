@@ -8,8 +8,7 @@ From the project directory, launch the resizable Pygame shell with:
 python -m src.desktop
 ```
 
-The desktop shell reads the same saved team profile and color palette as the
-terminal client. If no profile exists, choose **Create Profile** from the menu,
+If no team profile exists, choose **Create Profile** from the menu,
 enter a team name, and choose different primary and secondary colors. Use
 **Settings** to edit an existing profile. Changes are saved only when you
 select **Save Profile**; canceling leaves the saved profile unchanged. If a
@@ -43,9 +42,10 @@ Its full license is in `src/ui/assets/fonts/`; if the font is missing, the
 desktop falls back to its system UI font and logs a warning.
 
 The active run is saved after every decision (and on Return to Menu or
-quitting), so closing the game resumes on the same decision. The desktop
-gameplay flow uses `FootballGameController` and does not initialize or write
-to the legacy game database.
+quitting), so closing the game resumes on the same decision. The gameplay
+flow uses the framework-independent `FootballGameController` in
+`src/engine/football_controller.py`; `ProfileController` in `src/profile.py`
+loads and saves the team profile for the menus.
 
 ## Save files
 
@@ -64,39 +64,13 @@ another folder, e.g. for debugging. On first launch a profile from the old
 Saves are readable JSON with a checksum; damaged or set-aside saves are kept
 beside them with a timestamped name.
 
-The terminal client's legacy SQLite snapshot database (`cfb_battler.db`)
-lives in the same folder and moves with `DDF_DATA_DIR` too; the desktop app
-never creates it. Nothing is written inside the project or install folder. An
-old `data/cfb_battler.db` in the project folder is no longer used and can be
-deleted.
+Nothing is written inside the project or install folder. A
+`cfb_battler.db` left in the data folder (or `data/cfb_battler.db` in the
+project folder) by the old terminal client is no longer used; the game never
+touches it, and it can be deleted.
 
 For code paths, feature ownership, and relevant tests, see the
 [system map](SYSTEM_MAP.md).
-
-## Run the terminal client
-
-From the project directory, start the game with:
-
-```sh
-python -m src.main
-```
-
-The first launch asks for a team name and two different colors. The saved
-profile and the terminal client's SQLite snapshot database (`cfb_battler.db`,
-created when a run starts) are stored outside the project in the app-data
-folder listed under [Save files](#save-files), so they are not tied to the
-current working directory; set `DDF_DATA_DIR` to move both. An old
-`data/cfb_battler.db` in the project folder is no longer used and can be
-deleted. Profiles can also be created or
-edited in the desktop app.
-
-## Application boundary
-
-The terminal client uses `ApplicationController` in `src/application.py` for
-its game flow. The desktop shell uses that boundary for saved profile and menu
-data, and uses the framework-independent `FootballGameController` for its
-interactive gameplay. It does not route desktop runs through the legacy game,
-shop, simulator, or database persistence.
 
 ## Tests
 

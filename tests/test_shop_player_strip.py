@@ -9,26 +9,31 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import FootballCoachUpgradeKind, FootballPosition
-from src.engine.football_shop import (
+from src.engine.football_enums import (
+    FootballCoachUpgradeKind,
+    FootballPosition,
+    FootballTransferTier,
+)
+from src.engine.football_shop_catalog import (
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
     TRANSFER_CATALOG,
+)
+from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopSection,
-    FootballTransferTier,
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
-from src.ui import football_depth_chart as depth_module
-from src.ui import football_player_popup as popup_module
+from src.ui import football_depth_chart as depth_module, football_player_popup as popup_module
 from src.ui.football_shop_roster import (
     POWER_FLASH_MS,
     PositionTileButton,
     format_power,
 )
-from src.ui.football_shop_view import BODY_TOP, FOOTER_TOP, ShopCardButton
+from src.ui.football_shop_card_paint import ShopCardButton
+from src.ui.football_shop_view import BODY_TOP, FOOTER_TOP
 from src.ui.football_ui_kit import text_audit
 
 from test_football_desktop import _assert_text_fits, _new_desktop, _start_run, _draft_to_shop, _surface
@@ -319,6 +324,7 @@ def test_scaled_click_on_a_tile_opens_the_popup(tmp_path: Path, window_size) -> 
     assert _popup(desktop).position is FootballPosition.CORNERBACKS
 
 
+@pytest.mark.slow
 def test_shop_and_popup_text_fits_for_every_player(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     _buy(desktop, P, _upgrade(FootballPosition.QB))

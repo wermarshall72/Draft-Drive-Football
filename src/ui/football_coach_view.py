@@ -10,7 +10,7 @@ from collections.abc import Callable
 import pygame
 
 from src.engine.football_coaches import FootballCoachProfile
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
 from src.ui.football_draft_interaction import CoachInspection

@@ -25,10 +25,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-from src.engine.football import (
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
-    FootballMatchState,
     FootballPosition,
     FootballTeamSide,
     OffensivePlayAction,
@@ -270,7 +270,7 @@ def team_energy(state: FootballMatchState, side: FootballTeamSide) -> Mapping[Fo
 def effective_stamina(state: FootballMatchState, side: FootballTeamSide, position: FootballPosition) -> float:
     """A player's stamina with their team's coach stamina upgrades (capped)."""
     # Imported here: the simulator imports this module.
-    from src.engine.football_simulator import coach_stamina_bonus, effective_player_stamina
+    from src.engine.football_rules import coach_stamina_bonus, effective_player_stamina
 
     roster = state.team_a if side is FootballTeamSide.TEAM_A else state.team_b
     upgrades = state.team_a_coach_upgrades if side is FootballTeamSide.TEAM_A else state.team_b_coach_upgrades

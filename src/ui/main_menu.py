@@ -5,8 +5,8 @@ from dataclasses import dataclass
 
 import pygame
 
-from src.application import MainMenuState
-from src.engine.football_ai import FootballAIDifficulty
+from src.profile import MainMenuState
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.ui.coach_fonts import staff_font
 from src.ui.football_pause_menu import MenuEntry, draw_menu_panel
 from src.ui.main_menu_art import draw_menu_stadium

@@ -23,17 +23,15 @@ Rules this module encodes (see docs/player-perks-proposal.md §2):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, wraps
 
-from src.engine.football import (
+from src.engine.football import FootballMatchEvent, FootballMatchState, FootballPerkActivation
+from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballBonusCardAction,
     FootballCardFamily,
-    FootballMatchEvent,
-    FootballMatchState,
-    FootballPerkActivation,
     FootballPerkDecision,
     FootballPlayerPerkKind,
     FootballPosition,
@@ -74,6 +72,30 @@ def team_perks(
     return dict(_roster_perks(tuple(
         (position, player.player_type_id) for position, player in roster.players.items()
     )))
+
+
+def _events_memo(maxsize: int):
+    """Like ``lru_cache`` for a function of a match's events tuple and hashable
+    arguments, but keyed on the tuple's identity: hashing it would re-hash every
+    event on every call. A cached tuple is kept alive, so its id stays unique."""
+    def decorate(function):
+        cache: dict = {}
+
+        @wraps(function)
+        def memo(events, *args):
+            key = (id(events), *args)
+            hit = cache.get(key)
+            if hit is not None and hit[0] is events:
+                return hit[1]
+            result = function(events, *args)
+            if len(cache) >= maxsize:
+                del cache[next(iter(cache))]
+            cache[key] = (events, result)
+            return result
+
+        return memo
+
+    return decorate
 
 
 @lru_cache(maxsize=256)
@@ -130,7 +152,6 @@ class FootballPerkHistory:
     activations: tuple[tuple[int, int, int, FootballPerkActivation], ...]
     current_drive: int
     current_half: int
-    drive_start_index: int  # index of the current drive's scheme event, or len(events)
 
     def drive_snaps(self, team: FootballTeamSide) -> tuple[FootballSnapRecord, ...]:
         """The team's non-reversed snaps in the current drive."""
@@ -182,7 +203,7 @@ def perk_history(state: FootballMatchState) -> FootballPerkHistory:
     return _history(state.match_events, state.awaited_action, state.period)
 
 
-@lru_cache(maxsize=64)
+@_events_memo(maxsize=64)
 def _history(
     events: tuple[FootballMatchEvent, ...],
     awaited: FootballAwaitedAction | None,
@@ -194,14 +215,12 @@ def _history(
     snaps: list[FootballSnapRecord] = []
     activations: list[tuple[int, int, int, FootballPerkActivation]] = []
     drive = -1
-    drive_start = len(events)
     scheme: DefensiveSchemeAction | None = None
     for index, event in enumerate(events):
         previous = events[index - 1] if index else None
         pre_period = previous.period if previous is not None else 1
         if isinstance(event.action, DefensiveSchemeAction):
             drive += 1
-            drive_start = index
             scheme = event.action
         result = event.play_result
         if result is not None and previous is not None and not result.conversion_attempt:
@@ -246,13 +265,11 @@ def _history(
     if awaited is FootballAwaitedAction.DEFENSIVE_SCHEME:
         # A new drive is about to start: nothing in it has happened yet.
         current_drive = drive + 1
-        drive_start = len(events)
     return FootballPerkHistory(
         snaps=tuple(snaps),
         activations=tuple(activations),
         current_drive=current_drive,
         current_half=half_of(period),
-        drive_start_index=drive_start,
     )
 
 
@@ -269,7 +286,7 @@ def used_bonus_copies(state: FootballMatchState, side: FootballTeamSide) -> froz
     return _used_bonus_copies(state.match_events, owned, half_of(state.period))
 
 
-@lru_cache(maxsize=64)
+@_events_memo(maxsize=64)
 def _used_bonus_copies(
     events: tuple[FootballMatchEvent, ...],
     owned_copy_ids: frozenset[str],

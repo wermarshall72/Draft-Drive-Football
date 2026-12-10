@@ -14,23 +14,19 @@ from pathlib import Path
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballBonusCardAction,
-    FootballCardCopy,
     FootballConversionAction,
-    FootballDeckState,
     FootballMatchStatus,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_decks import BONUS_CARD_CATALOG, starting_defensive_deck
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
-    bonus_card_required,
-    playable_bonus_copy_ids,
-)
+from src.engine.football_bonus_cards import bonus_card_required, playable_bonus_copy_ids
+from src.engine.football_simulator import FootballMatchSimulator
 
 from perk_helpers import A, B, match
 from test_bonus_card_half_limit import _plays
@@ -148,7 +144,7 @@ def test_bonus_cards_are_never_required_on_a_two_point_try_or_fourth_down() -> N
         fourth.state, down=4, awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
     )
     assert not bonus_card_required(fourth.state)  # bonus cards are not legal here
-    from src.engine.football import FootballFourthDownAction
+    from src.engine.football_enums import FootballFourthDownAction
 
     fourth.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     assert bonus_card_required(fourth.state)  # GO FOR IT's play decision: the rule applies
@@ -194,7 +190,7 @@ def test_the_controller_rejects_the_human_fallback_with_a_bonus_only_hand() -> N
 
     controller = new_controller(3)
     rng = random.Random(3)
-    from src.engine.football_controller import FootballHumanDecision
+    from src.engine.football_run_state import FootballHumanDecision
 
     for _ in range(400):
         if controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY:

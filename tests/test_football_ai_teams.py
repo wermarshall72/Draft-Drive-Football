@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
-from src.engine.football import FootballTeamSide
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_enums import FootballTeamSide
 from src.engine.football_ai_teams import (
     AI_TEAM_CATALOG,
     AI_TEAMS_BY_ID,
@@ -22,11 +23,8 @@ from src.engine.football_ai_teams import (
     playoff_pool,
     validate_run_ai_teams,
 )
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballRunPhase,
-    FootballSeasonOutcome,
-)
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballRunPhase, FootballSeasonOutcome
 
 from src.engine.save_data import UnsupportedSave
 from src.profile import COLOR_BY_ID, validate_team_name
@@ -156,7 +154,7 @@ def test_playoff_fields_mix_rematches_and_new_teams(monkeypatch) -> None:
     from dataclasses import replace as _replace
 
     from src.engine import football_controller as controller_module
-    from src.engine.football_ai import with_power_bonus
+    from src.engine.football_ai_draft import with_power_bonus
 
     # The field, not the games, is under test: weak rivals let the random
     # driver reach the bracket in most runs.

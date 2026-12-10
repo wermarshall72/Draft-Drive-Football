@@ -12,21 +12,21 @@ from dataclasses import dataclass, field
 
 import pygame
 
-from src.engine.football import FootballCoachUpgradeKind
+from src.engine.football_enums import FootballCoachUpgradeKind
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_decks import (
     FootballBonusCardDefinition,
     FootballPlayDefinition,
     FootballSchemeDefinition,
 )
-from src.engine.football_shop import (
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopState,
     FootballUpgrade,
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
-from src.engine.football_simulator import calculate_standardized_play_estimate
+from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.ui.football_coach_perks import (
     coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
 )
@@ -257,10 +257,6 @@ def draw_inspect_panel(
 
 
 # -- content builders ---------------------------------------------------------------
-
-def _rarity_cost_line(rarity: object, cost: int | None) -> str:
-    text = rarity_label(rarity).title()
-    return f"{text}  /  {cost} AP" if cost is not None else text
 
 
 def player_upgrade_effect(upgrade: FootballUpgrade) -> tuple[str, str]:

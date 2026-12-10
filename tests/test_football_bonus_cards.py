@@ -7,38 +7,34 @@ from tests.football_run_driver import receive_opening_kickoff
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
-    FootballCoach,
     FootballConversionAction,
-    FootballDeckState,
     FootballFourthDownAction,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballHumanDecision,
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
 )
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     DEFENSIVE_SCHEME_CATALOG,
     starting_defensive_deck,
 )
-from src.engine.football_shop import (
-    FootballShop,
-    FootballShopRarity,
-    FootballShopSection,
-)
-from src.engine.football_simulator import REGULATION_PERIOD_SECONDS, FootballMatchSimulator
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import FootballShopRarity, FootballShopSection
+from src.engine.football_rules import REGULATION_PERIOD_SECONDS
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_match_hand import HandView
 from src.ui import football_match_hand as football_match_view_module
@@ -990,7 +986,7 @@ def test_a_discarded_defense_call_stays_gone_for_the_rivals_next_defensive_drive
 
 
 def test_an_emptied_defense_hand_uses_the_basic_run_fit_and_draws_one() -> None:
-    from src.engine.football import DefensiveSchemeAction
+    from src.engine.football_enums import DefensiveSchemeAction
 
     simulator, play = _discard_drive()
     deck = simulator.state.team_b_defense_deck

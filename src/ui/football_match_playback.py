@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from src.engine.football import FootballMatchState
-from src.ui.football_match_events import (
-    RivalDriveEnd,
+from src.ui.football_match_replay import (
     is_quiet,
     is_real_play,
     pending_warning,
     rival_drive_end,
     rival_replay,
+    RivalDriveEnd,
     two_minute_warnings,
 )
 
@@ -241,9 +241,6 @@ class MatchPlayback:
 
     def line_progress(self, now: int) -> float:
         return max(0.0, min(1.0, (now - self.step_started) / LINE_DRAW_MS))
-
-    def step_progress(self, now: int) -> float:
-        return max(0.0, min(1.0, (now - self.step_started) / EVENT_DURATION_MS))
 
     @property
     def replay_position(self) -> tuple[int, int]:

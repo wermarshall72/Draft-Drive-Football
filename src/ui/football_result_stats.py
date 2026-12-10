@@ -10,18 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.engine.football import (
-    FootballMatchEvent,
-    FootballTeamSide,
-    FootballTurnoverType,
-    OffensivePlayAction,
-)
-from src.ui.football_match_events import (
-    PlayLineKind,
-    offense_side,
-    overturned_sequences,
-    play_kind,
-)
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import FootballTeamSide, FootballTurnoverType, OffensivePlayAction
+from src.ui.football_match_events import offense_side
+from src.ui.football_match_lines import play_kind, PlayLineKind
+from src.ui.football_match_replay import overturned_sequences
 
 
 @dataclass(frozen=True)

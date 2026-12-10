@@ -10,8 +10,8 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import FootballTeamSide
-from src.engine.football_controller import FootballRunPhase
+from src.engine.football_enums import FootballTeamSide
+from src.engine.football_run_state import FootballRunPhase
 from src.profile import new_team_profile
 from src.ui.application import DesktopApplication
 from src.ui.football_champion import (
@@ -136,6 +136,7 @@ def test_desktop_continue_opens_the_celebration_and_escape_goes_to_the_menu(
     assert desktop.football_controller is None  # the ended run is discarded as before
 
 
+@pytest.mark.slow
 def test_the_celebration_cannot_open_before_the_title(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     from test_football_desktop import _start_match

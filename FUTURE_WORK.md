@@ -238,7 +238,43 @@ show the final game. Each step is its own prompt, playtested before the next.
     (`rival_drive_end` looks only at snaps and kicks), as before.
 17. [ ] Big cleanup: remove unused code, speed up slow paths, and trim the
     docs (AGENTS.md, SYSTEM_MAP.md, this file) so prompts are shorter and
-    cheaper to run.
+    cheaper to run. In three parts:
+    - [x] Part A, the code cleanup (2026-12-09; no rule, random-stream, or save
+      change, no schema bump). A throwaway fingerprint (20 seeded full runs
+      through the controller, drafts to playoffs, save/load every 40 decisions,
+      hashing every match's events, each save's JSON, and the final state)
+      matched after every part. Removed: the terminal client and the old
+      auto-battler (`src/main.py`, `src/application.py`, `src/db/`, and
+      `units` / `shop` / `simulator` / `game_run` / `coaching_actions` in
+      `src/engine/`, with their 8 test files); the desktop's profile and menu
+      data moved to `ProfileController` / `MainMenuState` in `src/profile.py`;
+      the game no longer has any code for `cfb_battler.db` (an existing file is
+      left alone). Dead code (vulture/pyflakes from a temp folder): unused
+      functions, constants, state-view fields, theme colors, parameters,
+      imports, and the `football_match_palette` re-export module. Split (no
+      shims, saved ids unchanged): `football_simulator.py` (4,035 lines) into
+      the simulator core plus rules, clock, matchup, estimates, match flow, and
+      mixins for hands, bonus cards, kicking, conversions, and play
+      resolution; `football.py` into enums, roster, and match save data;
+      `football_shop.py` into models, catalog, and an offers mixin;
+      `football_ai.py` into settings, draft, and offense / defense / kicking
+      mixins; `football_controller.py` into the run-state views and a save
+      mixin; and the match events, match screen, shop view, and run screen UI
+      files. No source file is over about 800 lines. Speed (results
+      unchanged): event-history caches keyed by the events tuple's identity
+      instead of its hash (`_events_memo` in `football_perk_context.py`), a
+      cache for `coach_upgrade_magnitude`, the AI shop's per-family values
+      cached by roster (`_family_values` in `football_ai_shop.py`), the Standard
+      AI reading the blind estimate's perks without building six estimates
+      (`blind_player_perks`), and a leaner deck validation.
+      `measure_football_balance.py --season --runs 20`: 279 s -> 80 s (CPU
+      230 s -> 74 s), same output. Full suite on a loaded machine, back to back
+      with the old tree: 304 s -> 192 s (2,889 -> 2,823 tests; the legacy tests
+      are gone); the slowest test 62 s -> 28 s. src/ 39,131 -> 37,459 lines,
+      tests/ 34,565 -> 32,861.
+    - [ ] Part B.
+    - [ ] Part C: restructure and trim the docs (AGENTS.md, SYSTEM_MAP.md, this
+      file).
 
 Retro pixel-art reskin (added 2026-12-09): every screen gets the 8-bit look
 of the user's mockups (coach pick, player draft, shop, and match screens;

@@ -12,19 +12,27 @@ from collections.abc import Callable
 
 import pygame
 
-from src.engine.football import FootballFourthDownAction, FootballMatchState, FootballTeamSide
-from src.engine.football_controller import FootballGameControllerState, FootballHumanDecision
-from src.engine.football_simulator import (
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballFourthDownAction, FootballTeamSide
+from src.engine.football_run_state import FootballGameControllerState, FootballHumanDecision
+from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
 )
 from src.ui.football_match_events import whole_yards
-from src.ui.football_match_palette import (
-    MATCH_FOCUS, MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, match_font,
-)
 from src.ui.football_ui_kit import (
-    draw_kit_button, draw_popup_button, draw_popup_panel, draw_veil,
+    MATCH_FOCUS,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    blit_text,
+    match_font,
+    draw_kit_button,
+    draw_popup_button,
+    draw_popup_panel,
+    draw_veil,
 )
 from src.ui.text import fit_text
 from src.ui.widgets import Button

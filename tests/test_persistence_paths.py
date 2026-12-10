@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
 import pytest
 
-from src.application import ApplicationController
+import importlib
+import pkgutil
+
+import src
+from src import desktop as desktop_entry
 from src.persistence.paths import (
     APP_DATA_NAME,
     DATA_DIR_ENV,
     LINUX_APP_DATA_NAME,
     app_data_dir,
 )
+from src.persistence.run_save import RunSaveStore
 from src.profile import (
     PROFILE_FILE_NAME,
+    ProfileController,
     default_profile_path,
     legacy_profile_path,
     load_profile,
@@ -105,11 +115,51 @@ def test_no_legacy_profile_means_no_copy(home: Path, tmp_path: Path) -> None:
     assert load_profile(path) is None
 
 
-def test_application_controller_defaults_to_the_data_folder(
+def test_profile_controller_defaults_to_the_data_folder(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     profile = _legacy_profile("Default Owls")
     monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
-    controller = ApplicationController(db_path=tmp_path / "game.db")
+    controller = ProfileController()
     assert Path(controller.profile_path) == tmp_path / "data" / PROFILE_FILE_NAME
     assert controller.load_profile() == profile
+
+
+def test_desktop_entry_point_keeps_its_files_in_the_data_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.ui.application import DesktopApplication
+
+    built: list[DesktopApplication] = []
+    monkeypatch.setattr(DesktopApplication, "run", lambda self: built.append(self))
+    data_dir = tmp_path / "chosen"
+
+    desktop_entry.main(["--data-dir", str(data_dir)])
+
+    (desktop,) = built
+    assert Path(desktop.controller.profile_path) == data_dir / PROFILE_FILE_NAME
+    assert isinstance(desktop.run_store, RunSaveStore)
+    assert desktop.run_store.directory == data_dir
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_no_module_holds_a_writable_path_inside_the_repo() -> None:
+    # Read-only bundled files the game is allowed to point at.
+    read_only = (REPO_ROOT / "src" / "ui" / "assets", REPO_ROOT / "pyproject.toml")
+    offenders: list[str] = []
+    for module_info in pkgutil.walk_packages(src.__path__, "src."):
+        if module_info.name.endswith(".__main__"):
+            continue  # runs the app on import
+        module = importlib.import_module(module_info.name)
+        for name, value in vars(module).items():
+            if not isinstance(value, Path):
+                continue
+            resolved = value.resolve()
+            if not resolved.is_relative_to(REPO_ROOT):
+                continue
+            if any(resolved == root or resolved.is_relative_to(root) for root in read_only):
+                continue
+            offenders.append(f"{module_info.name}.{name} = {value}")
+    assert offenders == []

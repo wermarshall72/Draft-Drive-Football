@@ -11,7 +11,7 @@ from functools import lru_cache
 
 import pytest
 
-from src.engine.football_ai import FootballAIDifficulty
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_ai_shop import FootballRivalTeam, build_rival
 
 shares_week13_rivals = pytest.mark.xdist_group("week13_rivals")

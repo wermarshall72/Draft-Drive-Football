@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.engine.football import FootballCoinTossAction, FootballTeamSide
+from src.engine.football_enums import FootballCoinTossAction, FootballTeamSide
 from src.engine.football_simulator import FootballMatchSimulator
 
 

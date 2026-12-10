@@ -32,12 +32,6 @@ WARNING_OK_VARIANT = "popup-primary"
 WARNING_POPUP_SIZE = (760, 206)
 
 
-def warning_popup_rect(surface_size: tuple[int, int]) -> pygame.Rect:
-    rect = pygame.Rect((0, 0), WARNING_POPUP_SIZE)
-    rect.center = (surface_size[0] // 2, surface_size[1] // 2)
-    return rect
-
-
 def draw_alert_frame(
     surface: pygame.Surface, size: tuple[int, int], title: str,
 ) -> tuple[pygame.Rect, pygame.Rect]:

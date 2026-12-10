@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 import pygame
 
-from src.engine.football_shop import FootballShopRarity
+from src.engine.football_shop_models import FootballShopRarity
 from src.ui.football_ui_kit import (
     MATCH_INK,
     MATCH_PANEL_DEEP,

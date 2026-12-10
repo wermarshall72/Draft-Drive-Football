@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from src.engine.football_controller import FootballGameControllerState, FootballRunPhase
+from src.engine.football_run_state import FootballGameControllerState, FootballRunPhase
 from src.engine.football_playoffs import game_label
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
-from src.ui.football_match_events import period_label
+from src.ui.football_match_replay import period_label
 
 
 def run_summary(state: FootballGameControllerState) -> str:

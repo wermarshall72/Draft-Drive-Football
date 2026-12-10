@@ -6,17 +6,17 @@ import pytest
 from tests.football_run_driver import receive_opening_kickoff
 
 
-from src.engine.football import (
-    FootballCoinTossAction,
+from src.engine.football import FootballMatchResult
+from src.engine.football_enums import (
     DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballAutomaticAction,
-    FootballConversionAction,
-    FootballFourthDownAction,
-    FootballMatchResult,
-    FootballMatchStatus,
+    FootballAwaitedAction,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
+    FootballCoinTossAction,
+    FootballConversionAction,
+    FootballFourthDownAction,
+    FootballMatchStatus,
     FootballPosition,
     FootballTeamSide,
     OffensivePlayAction,
@@ -25,28 +25,30 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.engine.football_ai import FootballAIDifficulty
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_playoffs import FootballPlayoffRound
-from src.engine.football_controller import (
-    FootballGameController,
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import (
     FootballHumanDecision,
     FootballRunPhase,
     FootballSeasonGame,
     FootballSeasonOutcome,
 )
-from src.engine.football_simulator import REGULATION_PERIOD_SECONDS
+from src.engine.football_rules import REGULATION_PERIOD_SECONDS
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_coaches import FootballCoachPair
-from src.engine.football_shop import (
+from src.engine.football_shop_catalog import (
+    _player_upgrade_catalog,
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
+)
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,
     FootballUpgradeDuration,
     FootballUpgradeStat,
-    _player_upgrade_catalog,
 )
 
 

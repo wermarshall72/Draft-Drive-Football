@@ -10,16 +10,17 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballPerkActivation
+from src.engine.football_enums import (
     FootballAwaitedAction,
-    FootballPerkActivation,
-    FootballPlayer,
     FootballPosition,
     FootballTransferTier,
     FootballTurnoverType,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_roster import FootballPlayer
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_perk_context import scheme_keyed_defense
 from src.engine.football_player_catalog import (
     PLAYER_TYPES_BY_ID,
@@ -35,14 +36,13 @@ from src.engine.football_player_catalog import (
     transfer_player,
     transfer_stats_in_range,
 )
-from src.engine.football_shop import (
-    PLAYER_UPGRADE_CATALOG,
-    TRANSFER_CATALOG,
-    FootballShop,
-    FootballShopSection,
-    FootballUpgradeDuration,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG, TRANSFER_CATALOG
+from src.engine.football_shop_models import FootballShopSection, FootballUpgradeDuration
+from src.engine.football_estimates import (
+    calculate_blind_play_estimate,
+    calculate_match_play_estimate,
 )
-from src.engine.football_simulator import calculate_blind_play_estimate, calculate_match_play_estimate
 from src.engine.save_data import UnsupportedSave
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.ui.football_transfer_view import (

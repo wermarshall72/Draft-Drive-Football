@@ -75,29 +75,6 @@ class Button:
         surface.blit(label, label.get_rect(center=button_rect.center))
 
 
-def draw_panel(
-    surface: pygame.Surface,
-    rect: pygame.Rect,
-    theme: Theme,
-    *,
-    selected: bool = False,
-    fill: pygame.Color | None = None,
-) -> None:
-    panel_fill = fill or theme.panel
-    radius = 10
-    pygame.draw.rect(surface, panel_fill, rect, border_radius=radius)
-    pygame.draw.rect(
-        surface,
-        theme.primary_accent if selected else theme.border_soft,
-        rect,
-        width=2 if selected else 1,
-        border_radius=radius,
-    )
-    if selected:
-        marker = pygame.Rect(rect.left + 12, rect.top, rect.width - 24, 3)
-        pygame.draw.rect(surface, theme.secondary_accent, marker, border_radius=2)
-
-
 def _mix(
     first: pygame.Color, second: pygame.Color, amount: float
 ) -> pygame.Color:
@@ -118,32 +95,3 @@ def draw_text(
     surface.blit(font.render(text, True, color), position)
 
 
-def draw_wrapped_text(
-    surface: pygame.Surface,
-    text: str,
-    rect: pygame.Rect,
-    font: pygame.font.Font,
-    color: pygame.Color,
-    *,
-    line_gap: int = 6,
-) -> None:
-    words = text.split()
-    lines: list[str] = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if current and font.size(candidate)[0] > rect.width:
-            lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
-
-    y = rect.top
-    for line in lines:
-        rendered = font.render(line, True, color)
-        if y + rendered.get_height() > rect.bottom:
-            break
-        surface.blit(rendered, (rect.left, y))
-        y += rendered.get_height() + line_gap

@@ -14,8 +14,8 @@ from dataclasses import dataclass
 
 import pygame
 
-from src.engine.football import FootballPosition
-from src.engine.football_shop import FootballShopState
+from src.engine.football_enums import FootballPosition
+from src.engine.football_shop_models import FootballShopState
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (

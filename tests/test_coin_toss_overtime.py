@@ -11,31 +11,32 @@ from pathlib import Path
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballAutomaticAction,
+    FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
     FootballCoinTossAction as C,
     FootballConversionAction,
-    FootballDeckState,
     FootballFourthDownAction,
     FootballMatchStatus,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-from src.engine.football_controller import FootballGameController, FootballHumanDecision
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_perk_context import used_bonus_copies
-from src.engine.football_simulator import (
-    OVERTIME_PERIOD_SECONDS,
-    FootballMatchSimulator,
+from src.engine.football_match_flow import (
     overtime_possession_number,
     overtime_round_offense,
     toss_winner,
 )
+from src.engine.football_rules import OVERTIME_PERIOD_SECONDS
+from src.engine.football_simulator import FootballMatchSimulator
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from tests.football_run_driver import new_controller
 from tests.overtime_helpers import settle_toss

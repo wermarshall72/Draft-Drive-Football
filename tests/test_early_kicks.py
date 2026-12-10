@@ -14,34 +14,33 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import (
     FootballAutomaticAction,
     FootballAwaitedAction,
-    FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchStatus,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
-from src.engine.football_controller import FootballGameController, FootballHumanDecision
-from src.engine.football_simulator import (
-    FIELD_GOAL_CLOCK_SECONDS,
-    FIELD_GOAL_MAX_DISTANCE,
-    PUNT_CLOCK_SECONDS,
-    FootballMatchSimulator,
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
+from src.engine.football_kicking import (
     _FIELD_GOAL_DISTANCE_RATES,
     field_goal_distance_for_position,
+    FIELD_GOAL_MAX_DISTANCE,
     field_goal_success_probability,
 )
+from src.engine.football_rules import FIELD_GOAL_CLOCK_SECONDS, PUNT_CLOCK_SECONDS
+from src.engine.football_simulator import FootballMatchSimulator
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.ui.football_match_events import outcome
 from src.ui.football_match_kick import (
     KICK_CONFIRM, KICK_LABEL, KICK_MENU, NO_LABEL, PUNT_DETAIL, PUNT_OPTION, YES_LABEL,
     field_goal_odds, kick_button_rect,
 )
-from src.ui.football_match_palette import text_audit
-from src.ui.football_match_screen import STRIP_RECT
+from src.ui.football_ui_kit import text_audit
+from src.ui.football_match_layout import STRIP_RECT
 
 from football_run_driver import new_controller, step
 from test_football_desktop import _new_desktop, _play_human_decision, _start_match, _surface

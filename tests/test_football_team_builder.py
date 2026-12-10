@@ -1,9 +1,9 @@
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import FootballPosition
+from src.engine.football_roster import (
     FootballCoach,
     FootballPlayer,
-    FootballPosition,
     FootballRoster,
     FootballSpecialTeams,
 )

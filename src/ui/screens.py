@@ -44,8 +44,6 @@ class Screen:
         self._main_font = _ui_font(16, bold=True)
         self._small_font = _ui_font(12, bold=True)
         self._title_font = _ui_font(27, bold=True)
-        self._body_font = _ui_font(15)
-        self._display_font = _ui_font(48, bold=True)
         self._label_font = _ui_font(15, bold=True)
 
     def on_enter(self) -> None:

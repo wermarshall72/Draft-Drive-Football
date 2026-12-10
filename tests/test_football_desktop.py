@@ -9,89 +9,94 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football_fatigue import team_energy
-
-from src.application import ApplicationController
 from src.engine.football import (
-    FootballPerkDecision,
-    FootballAutomaticAction,
-    FootballCardFamily,
-    DefensiveSchemeAction,
-    FootballBonusCardAction,
     FootballCardCopy,
-    FootballAwaitedAction,
-    FootballConversionAction,
     FootballDeckState,
-    FootballFourthDownAction,
     FootballMatchEvent,
     FootballMatchResult,
-    FootballMatchStatus,
     FootballPlayResult,
+)
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_appearance import POSITION_ART
+from src.engine.football_clock import adjusted_offensive_play_clock_seconds
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
+from src.engine.football_controller import FootballGameController
+from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
+from src.engine.football_enums import (
+    DefensiveSchemeAction,
+    FootballAutomaticAction,
+    FootballAwaitedAction,
+    FootballBonusCardAction,
+    FootballCoachUpgradeKind,
+    FootballConversionAction,
+    FootballFourthDownAction,
+    FootballMatchStatus,
+    FootballPerkDecision,
     FootballPosition,
     FootballTeamSide,
-    FootballCoachUpgradeKind,
     OffensivePlayAction,
 )
-from src.engine.football_decks import (
-    DEFENSIVE_SCHEME_CATALOG,
-    OFFENSIVE_PLAY_CATALOG,
-)
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballHumanDecision,
-    FootballRunPhase,
-)
-from src.engine.football_coaches import (
-    OFFENSIVE_POSITIONS,
-)
-from src.engine.football_simulator import FootballMatchSimulator
-from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
-from src.engine.football_appearance import POSITION_ART
-from src.engine.football_team_builder import FootballPlayerCandidate
+from src.engine.football_fatigue import team_energy
 from src.engine.football_player_catalog import (
     PLAYER_TYPES_BY_POSITION,
     player_from_type,
     player_type_for_id,
 )
-from src.engine.football_shop import (
+from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
+from src.engine.football_shop_catalog import (
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
+    _player_upgrade_catalog,
+)
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,
     FootballUpgradeDuration,
     FootballUpgradeStat,
-    _player_upgrade_catalog,
+)
+from src.engine.football_simulator import FootballMatchSimulator
+from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballPlayerCandidate
+from src.profile import ProfileController
+from src.ui import (
+    football_depth_chart as football_depth_module,
+    football_player_draft_view as football_player_draft_module,
+    football_review_view as football_review_module,
+    football_run_screen as football_run_screen_module,
+    player_art,
 )
 from src.ui.application import DesktopApplication
-from tests.football_run_driver import settle_desktop_toss
-from src.ui import football_run_screen as football_run_screen_module
 from src.ui.football_display import _PLAY_LABELS
-from src.ui import football_review_view as football_review_module
-from src.ui import football_depth_chart as football_depth_module
-from src.ui import football_player_draft_view as football_player_draft_module
-from src.engine.football_simulator import adjusted_offensive_play_clock_seconds
-from src.ui.football_match_events import OutcomeEmphasis, PlayLineKind, outcome
-from src.ui.football_match_hand import HandView, layout_groups
-from src.ui.football_match_outcome import draw_outcome_strip, status_prompt
-from src.ui.football_match_playback import EVENT_DURATION_MS
-from src.ui.football_match_palette import match_font, plain_font, text_audit
-from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
-from src.ui.football_match_piles import pile_cards, pile_counts
-from src.ui.football_match_events import is_real_play, kickoff_pending, replay_label, snapshot_state
+from src.ui.football_match_events import OutcomeEmphasis, outcome
 from src.ui.football_match_field import FieldOverlay, draw_match_field
-from src.ui.football_match_hand import FALLBACK_DISPLAY_ID
+from src.ui.football_match_hand import FALLBACK_DISPLAY_ID, HandView, layout_groups
+from src.ui.football_match_layout import (
+    FIELD_RECT,
+    HAND_RECT,
+    LEFT_PILES_RECT,
+    RIGHT_PILES_RECT,
+    SCOREBOARD_RECT as SCOREBOARD_RECT_FOR_TESTS,
+    STRIP_RECT,
+    MatchActions,
+)
+from src.ui.football_match_lines import PlayLineKind
+from src.ui.football_match_outcome import draw_outcome_strip, status_prompt
+from src.ui.football_match_piles import pile_cards, pile_counts
+from src.ui.football_match_playback import EVENT_DURATION_MS
+from src.ui.football_match_replay import (
+    is_real_play,
+    kickoff_pending,
+    replay_label,
+    snapshot_state,
+)
 from src.ui.football_match_scoreboard import (
     ball_spot_text, down_text, draw_scoreboard, opponent_hand_counts,
 )
-from src.ui.football_match_screen import (
-    FIELD_RECT, HAND_RECT, LEFT_PILES_RECT, RIGHT_PILES_RECT,
-    SCOREBOARD_RECT as SCOREBOARD_RECT_FOR_TESTS, STRIP_RECT, FootballMatchScreen, MatchActions,
-)
-from src.ui import player_art
+from src.ui.football_match_screen import FootballMatchScreen
+from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
+from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-
+from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
     tmp_path: Path,
@@ -102,10 +107,7 @@ def _new_desktop(
     secondary: str = "gold",
 ) -> DesktopApplication:
     tmp_path.mkdir(parents=True, exist_ok=True)
-    application_controller = ApplicationController(
-        tmp_path / "team.json",
-        tmp_path / "legacy-game.db",
-    )
+    application_controller = ProfileController(tmp_path / "team.json")
     application_controller.create_profile(team_name, primary, secondary)
     seed_values = iter(seeds)
     return DesktopApplication(
@@ -314,10 +316,7 @@ def test_menu_uses_selected_difficulty_and_four_independent_seeds(
         calls += 1
         return next(values)
 
-    application_controller = ApplicationController(
-        tmp_path / "team.json",
-        tmp_path / "legacy-game.db",
-    )
+    application_controller = ProfileController(tmp_path / "team.json")
     application_controller.create_profile("Difficulty Owls", "crimson", "gold")
     desktop = DesktopApplication(application_controller, seed_factory=seed_factory)
 
@@ -330,7 +329,6 @@ def test_menu_uses_selected_difficulty_and_four_independent_seeds(
     assert state.team_builder.current_offer == state.team_builder.coach_offer
     assert state.opponent_difficulty is FootballAIDifficulty.HARD
     assert calls == 4
-    assert not (tmp_path / "legacy-game.db").exists()
     with pytest.raises(ValueError, match="Unknown desktop screen"):
         desktop.router.show("roster")
 
@@ -1041,7 +1039,6 @@ def test_result_routes_fired_and_game_ten_to_the_playoffs(
     desktop.router.draw(_surface())
     assert any(button.label == expected_button for button in desktop.run_screen.buttons)
     assert desktop.run_screen.state == final
-    assert not (tmp_path / "legacy-game.db").exists()
 
 
 def _win_to_the_playoffs(desktop: DesktopApplication, monkeypatch) -> None:
@@ -1295,8 +1292,6 @@ def test_repeated_draws_do_not_change_state_or_consume_gameplay_rng(
     _play_first_match_card(replay)
     assert replace(first_controller.state, player_appearances={}) == replace(
         replay_controller.state, player_appearances={})
-    assert not (tmp_path / "first" / "legacy-game.db").exists()
-    assert not (tmp_path / "replay" / "legacy-game.db").exists()
 
 
 def test_escape_opens_the_pause_menu_with_keep_playing_focused(tmp_path: Path) -> None:

@@ -37,12 +37,3 @@ class Layout:
             self.height - top - self.margin - max(26, round(self.height * 0.045)),
         )
 
-    def centered_panel(self, width_ratio: float, height_ratio: float) -> pygame.Rect:
-        width = round(self.width * width_ratio)
-        height = round(self.height * height_ratio)
-        return pygame.Rect(
-            (self.width - width) // 2,
-            (self.height - height) // 2,
-            width,
-            height,
-        )

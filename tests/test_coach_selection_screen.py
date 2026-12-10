@@ -13,7 +13,7 @@ from src.engine.football_coaches import (
     coach_for_id,
     coaches_for_assignment,
 )
-from src.engine.football_controller import FootballRunPhase
+from src.engine.football_run_state import FootballRunPhase
 from src.ui import football_depth_chart as depth_module
 from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
 from src.ui.football_coach_view import SELECT_LABEL, select_button_rect
@@ -368,7 +368,7 @@ def test_every_position_plays_in_three_families_on_each_side():
     # positions no longer mirror one-to-one; each still plays in three families.
     from collections import Counter
 
-    from src.engine.football import FOOTBALL_PLAY_MATCHUPS
+    from src.engine.football_enums import FOOTBALL_PLAY_MATCHUPS
 
     attackers = Counter(p for pair, _ in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
     defenders = Counter(p for _, pair in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)

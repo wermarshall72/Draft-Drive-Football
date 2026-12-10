@@ -12,28 +12,27 @@ from pathlib import Path
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     FootballAwaitedAction,
-    FootballCardCopy,
-    FootballDeckState,
     FootballFourthDownAction,
     FootballMatchStatus,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import (
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import (
     AI_MIN_FIELD_GOAL_SUCCESS_PROBABILITY,
     AI_OVERTIME_FIELD_GOAL_CHANCE,
     AI_REAL_FIELD_GOAL_CHANCE,
-    FootballAI,
     FootballAIDifficulty,
 )
-from src.engine.football_simulator import (
-    bonus_card_required,
+from src.engine.football_bonus_cards import bonus_card_required
+from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
-    overtime_possession_number,
 )
+from src.engine.football_match_flow import overtime_possession_number
 from tests.test_coin_toss_overtime import _defend, _ot_sim
 from tests.test_football_simulator import _match_state
 
@@ -249,13 +248,13 @@ def test_the_ai_never_picks_a_bonus_copy_already_used_this_half(monkeypatch) -> 
     # A bonus card that ran out the 1st half can be redealt for the 2nd yet still
     # count as used (the halftime reset is recorded before the bonus event); the
     # AI picks only playable copies, so it never plays one the engine rejects.
-    import src.engine.football_simulator as simulator
+    import src.engine.football_bonus_cards as bonus_cards
 
     state = _state(clock=600, score=(0, 0), hand=("breather", "offensive_draw", *WEEK_SIX_HAND),
                    down=3)
     ai = FootballAI(B, FootballAIDifficulty.STANDARD, 11)
     assert ai.choose_bonus_card(state) is not None
-    monkeypatch.setattr(simulator, "used_bonus_copies", lambda *_: frozenset(
+    monkeypatch.setattr(bonus_cards, "used_bonus_copies", lambda *_: frozenset(
         card.copy_id for card in state.team_b_offense_deck.hand
         if card.card_id in ("breather", "offensive_draw")))
     assert ai.choose_bonus_card(state) is None

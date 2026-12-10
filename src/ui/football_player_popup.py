@@ -13,9 +13,9 @@ from collections.abc import Callable
 
 import pygame
 
-from src.engine.football import FootballCoachUpgradeKind as K, FootballPosition
+from src.engine.football_enums import FootballCoachUpgradeKind as K, FootballPosition
 from src.engine.football_coaches import coaches_for_assignment
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_player_catalog import player_type_for_id
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER

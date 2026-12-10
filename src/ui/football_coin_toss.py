@@ -23,14 +23,10 @@ from enum import Enum
 
 import pygame
 
-from src.engine.football import (
-    FootballCoinTossAction,
-    FootballMatchEvent,
-    FootballTeamSide,
-    TOSS_CALLS,
-)
-from src.engine.football_controller import FootballGameControllerState, FootballHumanDecision
-from src.ui.football_match_events import human_decided
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import FootballCoinTossAction, FootballTeamSide, TOSS_CALLS
+from src.engine.football_run_state import FootballGameControllerState, FootballHumanDecision
+from src.ui.football_match_replay import human_decided
 from src.ui.football_two_minute import draw_alert_frame, draw_centered_line
 from src.ui.football_ui_kit import (
     MATCH_DIM,
@@ -239,9 +235,9 @@ def draw_toss_popup(
     focus: int,
     hover: int | None,
     pressed: int | None,
-) -> tuple[list[PaintedButton], pygame.Rect]:
+) -> list[PaintedButton]:
     """The popup; ``actions`` holds one callback per button of this phase (none
-    while spinning). Returns the buttons and the panel rect."""
+    while spinning). Returns the buttons."""
     rect, title_box = draw_alert_frame(surface, TOSS_POPUP_SIZE, COIN_TOSS_TITLE)
     coin_center = (rect.centerx, title_box.bottom + 14 + COIN_RADIUS)
     face = view.coin or ""
@@ -271,7 +267,7 @@ def draw_toss_popup(
         draw_popup_button(surface, button, focused=position == focus,
                           hovered=hover == position, pressed=pressed == position)
         buttons.append(button)
-    return buttons, rect
+    return buttons
 
 
 def button_labels(view: TossView) -> tuple[str, ...]:

@@ -1,0 +1,52 @@
+"""Match-screen layout: the fixed rectangles every match panel is drawn in, and the decision
+callbacks."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import pygame
+
+from src.engine.football_enums import (
+    FootballCoinTossAction,
+    FootballConversionAction,
+    FootballFourthDownAction,
+)
+from src.ui.football_match_field import FIELD_HEIGHT
+from src.ui.football_match_outcome import STRIP_HEIGHT
+from src.ui.football_match_scoreboard import SCOREBOARD_HEIGHT
+
+MARGIN = 16
+GAP = 8
+SCOREBOARD_RECT = pygame.Rect(MARGIN, 8, 1280 - MARGIN * 2, SCOREBOARD_HEIGHT)
+FIELD_RECT = pygame.Rect(MARGIN, SCOREBOARD_RECT.bottom + GAP, 1280 - MARGIN * 2, FIELD_HEIGHT)
+STRIP_RECT = pygame.Rect(MARGIN, FIELD_RECT.bottom + 6, 1280 - MARGIN * 2, STRIP_HEIGHT)
+BOTTOM_TOP = STRIP_RECT.bottom + GAP
+BOTTOM_HEIGHT = 720 - 8 - BOTTOM_TOP
+LEFT_PILES_RECT = pygame.Rect(MARGIN, BOTTOM_TOP, 256 - MARGIN - 8, BOTTOM_HEIGHT)
+HAND_RECT = pygame.Rect(256, BOTTOM_TOP, 768, BOTTOM_HEIGHT)
+RIGHT_PILES_RECT = pygame.Rect(1024 + 8, BOTTOM_TOP, 256 - MARGIN - 8, BOTTOM_HEIGHT)
+PAUSE_RECT = pygame.Rect(SCOREBOARD_RECT.centerx + 94, SCOREBOARD_RECT.top + 10, 84, 26)
+# Every perk the human's roster carries, in the team block between the score and the
+# clock panel: offense chips on the top row, defense chips below.
+PERK_TRAY_RECT = pygame.Rect(SCOREBOARD_RECT.left + 190, SCOREBOARD_RECT.top + 36, 250, 48)
+# The tray's hover tooltip and click popup sit just under the scoreboard, over the field.
+PERK_OVERLAY_TOP = SCOREBOARD_RECT.bottom + 4
+PERK_CHIP_VARIANT = "perk-chip"
+
+
+@dataclass(frozen=True)
+class MatchActions:
+    play_card: Callable[[str], None]
+    fallback: Callable[[bool], None]
+    fourth_down: Callable[[FootballFourthDownAction], None]
+    conversion: Callable[[FootballConversionAction, str | None], None]
+    challenge: Callable[[bool], None]
+    challenge_touchdown: Callable[[], None]
+    return_to_menu: Callable[[], None]
+    quit_run: Callable[[], None]
+    green_dog: Callable[[str | None], None] = lambda _copy_id: None
+    early_kick: Callable[[FootballFourthDownAction], None] = lambda _action: None
+    coin_toss: Callable[[FootballCoinTossAction], None] = lambda _call: None
+    toss_choice: Callable[[FootballCoinTossAction], None] = lambda _choice: None

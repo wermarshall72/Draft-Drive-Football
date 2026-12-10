@@ -8,7 +8,7 @@ full rules appear only in the coach selection inspect panel.
 
 from __future__ import annotations
 
-from src.engine.football import FootballPosition
+from src.engine.football_enums import FootballPosition
 from src.engine.football_coaches import FootballCoachPerkKind, FootballCoachProfile
 
 # Coach modifier rows always use this order and these labels, matching the card

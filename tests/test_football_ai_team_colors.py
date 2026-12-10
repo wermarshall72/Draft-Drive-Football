@@ -50,7 +50,7 @@ def test_team_chip_shows_both_colors() -> None:
 
 def test_match_field_and_scoreboard_wear_the_rivals_colors() -> None:
     from src.engine.football_controller import FootballGameController
-    from src.engine.football_ai import FootballAIDifficulty
+    from src.engine.football_ai_settings import FootballAIDifficulty
     from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
     from src.ui.football_match_field import FieldOverlay, draw_match_field, field_geometry
     from src.ui.football_match_scoreboard import draw_scoreboard

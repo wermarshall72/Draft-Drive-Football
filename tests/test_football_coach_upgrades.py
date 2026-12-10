@@ -5,57 +5,60 @@ import pytest
 from tests.football_run_driver import receive_opening_kickoff
 
 from src.engine.football import (
+    FootballCardCopy,
+    FootballDeckState,
+    FootballMatchResult,
+    FootballMatchState,
+)
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballAwaitedAction,
-    FootballCardCopy,
     FootballCardFamily,
-    FootballCoach,
-    FootballCoachAssignment,
-    FootballConversionAction,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
-    FootballDeckState,
+    FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchResult,
-    FootballMatchState,
     FootballMatchStatus,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_coaches import COACH_PAIR_OFFERS
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballRunPhase,
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballCoachAssignment,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
 )
+from src.engine.football_coaches import COACH_PAIR_OFFERS
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-from src.engine.football_shop import (
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+from src.engine.football_shop_models import (
     ACTION_POINT_BUDGET,
-    COACH_UPGRADE_CATALOG,
-    FootballShop,
     FootballShopRarity,
     FootballShopSection,
 )
-from src.engine.football_simulator import (
-    FAMILY_PROFILES,
-    FIELD_GOAL_BLOCK_CHANCE,
-    FootballMatchSimulator,
-    adjusted_offensive_play_clock_seconds,
+from src.engine.football_clock import adjusted_offensive_play_clock_seconds
+from src.engine.football_estimates import calculate_match_play_estimate, calculate_play_estimate
+from src.engine.football_kicking import (
     blocked_kick_probability,
-    calculate_match_play_estimate,
-    calculate_matchup_power,
-    calculate_play_estimate,
-    coach_stamina_bonus,
-    effective_player_stamina,
     field_goal_distance_for_position,
     field_goal_success_probability,
     field_goal_success_probability_for_team,
 )
+from src.engine.football_matchup import calculate_matchup_power
+from src.engine.football_rules import (
+    coach_stamina_bonus,
+    effective_player_stamina,
+    FAMILY_PROFILES,
+    FIELD_GOAL_BLOCK_CHANCE,
+)
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_fatigue import power_kept
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 

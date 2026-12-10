@@ -9,8 +9,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.application import ApplicationController
-from src.engine.football_ai import FootballAIDifficulty
+from src.profile import ProfileController
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui import main_menu, main_menu_art
@@ -19,7 +19,7 @@ from src.ui.theme import readable_ink, relative_luminance
 
 
 def _desktop(tmp_path: Path, *, profile: bool = True) -> DesktopApplication:
-    controller = ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+    controller = ProfileController(tmp_path / "team.json")
     if profile:
         controller.create_profile("Mountain State University", "navy", "gold")
     return DesktopApplication(controller, seed_factory=lambda: 42)

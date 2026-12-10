@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from src.engine.football import (
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballCoinTossAction,
@@ -37,14 +37,14 @@ from src.engine.football import (
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_controller import (
+from src.engine.football_run_state import (
     FootballGameControllerState,
     FootballRunPhase,
     FootballSeasonOutcome,
 )
 from src.engine.football_match_stats import match_team_stats
 from src.engine.football_playoffs import game_label
-from src.engine.football_shop import FootballShopSection, FootballShopState
+from src.engine.football_shop_models import FootballShopSection, FootballShopState
 from src.persistence.playtest_log import (
     PLAYTEST_LOG_FORMAT, PlaytestLogFile, source_commit, utc_now, utc_stamp,
 )
@@ -65,7 +65,6 @@ PAUSED = "paused"
 OUTSIDE = "outside"  # the main menu, Settings, or How to Play: not run time
 MATCH_ACTIVITIES = (OFFENSE_CALL, DEFENSE_CALL, OTHER_DECISION, REPLAY, RESULT_BOX,
                     RESULT_SCREEN)
-ACTIVITIES = (DRAFT, SHOP, *MATCH_ACTIVITIES, PAUSED, OUTSIDE)
 SEGMENT_EVENTS = ("draft", "shop", "match", "bye")
 
 ENDED = {

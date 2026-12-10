@@ -14,15 +14,13 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.ui.football_card_faces import card_identity, draw_mini_face
-from src.ui.football_match_palette import (
+from src.ui.football_ui_kit import (
     MATCH_DIM, MATCH_FOCUS, MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT,
     blit_text, match_font, mix, plain_font,
 )
 from src.ui.football_match_scoreboard import draw_football_icon
 from src.ui.widgets import Button
-
-PILE_IDS = ("offense_draw", "offense_discard", "defense_draw", "defense_discard")
 
 
 @dataclass(frozen=True)

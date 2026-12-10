@@ -1,4 +1,4 @@
-from src.engine.football import FootballPosition
+from src.engine.football_enums import FootballPosition
 from src.engine.football_player_catalog import FootballPlayerType
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 

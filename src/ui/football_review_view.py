@@ -7,8 +7,9 @@ from typing import Literal
 
 import pygame
 
-from src.engine.football import FootballCardCopy, FootballPosition
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football import FootballCardCopy
+from src.engine.football_enums import FootballPosition
+from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     DEFENSIVE_SCHEME_CATALOG,
@@ -17,11 +18,11 @@ from src.engine.football_decks import (
     FootballPlayDefinition,
     FootballSchemeDefinition,
 )
-from src.engine.football_shop import (
-    MIN_PLAYBOOK_DECK_SIZE,
-    PLAYBOOK_CARD_RARITIES,
+from src.engine.football_shop_catalog import PLAYBOOK_CARD_RARITIES
+from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopState,
+    MIN_PLAYBOOK_DECK_SIZE,
 )
 from src.ui.football_card_faces import definition_identity, draw_identity_tile, draw_play_card_face
 from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
@@ -124,7 +125,7 @@ class FootballReviewView:
     ) -> list[Button]:
         return draw_depth_chart(
             surface, content, state, self.theme, self._small_font,
-            self._label_font, self.interaction, self.leave, error=self.error,
+            self.interaction, self.leave, error=self.error,
         )
 
     def draw_playbook(

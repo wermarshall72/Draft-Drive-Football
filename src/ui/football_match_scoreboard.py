@@ -7,12 +7,14 @@ from functools import lru_cache
 
 import pygame
 
-from src.engine.football import FootballAwaitedAction, FootballMatchState, FootballTeamSide
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballAwaitedAction, FootballTeamSide
 from src.engine.football_playoffs import game_label
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
-from src.engine.football_simulator import overtime_possession_number
-from src.ui.football_match_events import period_label, whole_yards
-from src.ui.football_match_palette import (
+from src.engine.football_match_flow import overtime_possession_number
+from src.ui.football_match_events import whole_yards
+from src.ui.football_match_replay import period_label
+from src.ui.football_ui_kit import (
     MATCH_DIM, MATCH_INK, MATCH_MUTED,
     MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT, blit_text, match_font, mix, plain_font,

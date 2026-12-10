@@ -4,8 +4,8 @@ from typing import Literal
 
 import pygame
 
-from src.engine.football import FootballPosition
-from src.engine.football_shop import FootballShopRarity
+from src.engine.football_enums import FootballPosition
+from src.engine.football_shop_models import FootballShopRarity
 from src.ui.football_inspect import InspectState
 
 FLIP_MS = 360

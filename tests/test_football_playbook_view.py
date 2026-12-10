@@ -7,11 +7,11 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import (
-    FootballCardCopy,
+from src.engine.football import FootballCardCopy
+from src.engine.football_enums import FootballPosition
+from src.engine.football_roster import (
     FootballCoach,
     FootballPlayer,
-    FootballPosition,
     FootballRoster,
     FootballSpecialTeams,
 )
@@ -20,9 +20,9 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.engine.football_shop import (
-    PLAYBOOK_CARD_RARITIES,
-    FootballShop,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import PLAYBOOK_CARD_RARITIES
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,

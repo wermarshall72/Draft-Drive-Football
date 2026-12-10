@@ -7,16 +7,16 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
-    FootballDeckState,
     FootballFourthDownAction,
     FootballMatchStatus,
     FootballTeamSide,
 )
-from src.engine.football_controller import FootballGameController, FootballHumanDecision
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_simulator import FootballMatchSimulator
 
@@ -282,7 +282,7 @@ def test_the_trim_keeps_a_challenge_after_a_failed_kick(seed) -> None:
 
 @pytest.mark.parametrize("seed", range(20))
 def test_the_trim_keeps_a_challenge_after_a_turnover(seed) -> None:
-    from src.engine.football import DefensiveSchemeAction
+    from src.engine.football_enums import DefensiveSchemeAction
 
     simulator = _big_hand(seed, 2, 40.0, current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS)
     simulator.rng = _TurnoverRng(seed)

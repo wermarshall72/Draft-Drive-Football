@@ -9,12 +9,12 @@ from math import ceil, floor, isfinite
 from types import MappingProxyType
 from typing import Mapping
 
-from src.engine.football import (
-    FootballPlayer,
+from src.engine.football_enums import (
     FootballPlayerPerkKind,
     FootballPosition,
     FootballTransferTier,
 )
+from src.engine.football_roster import FootballPlayer
 
 # The uniform stats every player had before save format 5 (old saves keep them);
 # still the neutral reference for hand-built test rosters.

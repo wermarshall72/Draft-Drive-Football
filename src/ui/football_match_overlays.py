@@ -1,0 +1,408 @@
+"""The match screen's overlays: pause, Depth Chart, Play Log, and pile popups, the kick menu, the
+perk tray, and card tooltips."""
+
+from __future__ import annotations
+
+import pygame
+
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballFourthDownAction
+from src.engine.football_run_state import FootballGameControllerState
+from src.ui.football_match_interaction import HandEvent, HandEventKind
+from src.ui.football_match_kick import (
+    KICK_CONFIRM,
+    KICK_MENU,
+    draw_kick_confirm,
+    draw_kick_menu,
+    kick_button_rect,
+)
+from src.ui.football_match_layout import (
+    PERK_CHIP_VARIANT,
+    PERK_OVERLAY_TOP,
+    PERK_TRAY_RECT,
+    STRIP_RECT,
+    MatchActions,
+)
+from src.ui.football_match_perks import (
+    draw_perk_popup,
+    draw_perk_tray,
+    draw_tray_tooltip,
+    tray_perks,
+)
+from src.ui.football_match_popups import (
+    DEPTH,
+    LOG,
+    PAUSE,
+    PILE,
+    draw_depth_popup,
+    draw_log_popup,
+    draw_pile_popup,
+)
+from src.ui.football_pause_menu import (
+    DEPTH_CHART,
+    PLAY_LOG,
+    MenuEntry,
+    draw_pause_audio,
+    draw_pause_menu,
+)
+from src.ui.football_ui_kit import (
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_TEXT,
+    blit_text,
+    draw_popup_button,
+    plain_font,
+)
+from src.ui.text import fit_text
+from src.ui.widgets import Button
+
+TOOLTIP_FONT_SIZE = 13
+
+
+def draw_card_tooltip(
+    surface: pygame.Surface,
+    lines: tuple[str, ...],
+    anchor: pygame.Rect,
+    *,
+    right_limit: int = STRIP_RECT.right,
+) -> pygame.Rect:
+    """A compact tooltip over the outcome strip, above the hovered card.
+
+    Lines fill columns of two, top to bottom then left to right (expected yards
+    and risk; clock and, when a contributor is tired, its energy line; then the
+    secret call), so a fifth line adds a third column. It sits inside the strip
+    so it never covers the hand or the field, and it never takes clicks. The last
+    line (the rival's call is secret) is muted.
+    """
+    font = plain_font(TOOLTIP_FONT_SIZE, False)
+    pad, gap = 14, 22
+    columns = [tuple(lines[index:index + 2]) for index in range(0, len(lines), 2)]
+    max_width = max(200, right_limit - STRIP_RECT.left - 8)
+    widths = [max(font.size(line)[0] for line in column) for column in columns]
+    # Over the limit: later columns give way first (their text is fitted).
+    room = max_width - pad * 2 - gap * (len(columns) - 1)
+    for index in range(len(widths) - 1, 0, -1):
+        excess = sum(widths) - room
+        if excess <= 0:
+            break
+        widths[index] = max(40, widths[index] - excess)
+    rect = pygame.Rect(0, 0, pad * 2 + sum(widths) + gap * (len(columns) - 1), STRIP_RECT.height - 8)
+    rect.centerx = anchor.centerx
+    rect.centery = STRIP_RECT.centery
+    rect.right = min(rect.right, right_limit)
+    rect.left = max(rect.left, STRIP_RECT.left + 4)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=10)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=10)
+    row_height = font.get_height() + 4
+    top = rect.centery - row_height
+    x = rect.left + pad
+    last = len(lines) - 1
+    for column_index, (column, width) in enumerate(zip(columns, widths)):
+        for row, line in enumerate(column):
+            color = MATCH_MUTED if column_index * 2 + row == last else MATCH_TEXT
+            box = pygame.Rect(x, top + row * row_height, width, row_height)
+            blit_text(surface, font, fit_text(line, font, width), color, box,
+                      midleft=(x, box.centery))
+        x += width + gap
+    return rect
+
+
+class MatchOverlaysMixin:
+    """Popups, the kick menu, the perk tray, and tooltips for ``FootballMatchScreen``."""
+
+    def toggle_perk_popup(self, key: tuple[str, str]) -> None:
+        """Open a chip's rules popup, or close it when that chip's popup is open."""
+        self.perk_popup_key = None if self.perk_popup_key == key else key
+        self.perk_tip.reset()
+
+    def close_perk_popup(self) -> None:
+        self.perk_popup_key = None
+        self.perk_popup_rect = None
+
+    def _handle_perk_popup_event(self, event: pygame.event.Event) -> HandEvent | None:
+        """While the rules popup is open it takes every key but Tab and every click.
+
+        Esc, Enter, and Space close it; a click on a chip switches to (or closes)
+        that chip's popup; any other click closes it. Nothing reaches the hand or
+        strip, so the popup never makes a match decision or advances a replay.
+        """
+        if self.perk_popup_key is None or self.popup.open:
+            return None
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_TAB:
+                return None
+            if event.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self.close_perk_popup()
+            return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button != 1:
+                return HandEvent(HandEventKind.HANDLED)
+            chip = next((item for item, rect in self._tray if rect.collidepoint(event.pos)), None)
+            if chip is not None:
+                self.toggle_perk_popup(chip.key)
+            elif self.perk_popup_rect is None or not self.perk_popup_rect.collidepoint(event.pos):
+                self.close_perk_popup()
+            return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            return HandEvent(HandEventKind.HANDLED)
+        return None
+
+    def open_pause(self) -> None:
+        self.close_perk_popup()
+        self._freeze()
+        self.interaction.cancel_drag()
+        self.pause_menu.leave_audio()
+        self.popup.show(PAUSE)
+        self._popup_from_pause = False
+
+    def open_depth_chart(self) -> None:
+        self.close_perk_popup()
+        self._freeze()
+        self.pause_menu.cancel_quit()
+        self._popup_from_pause = self.popup.kind == PAUSE
+        self.popup.show(DEPTH)
+
+    def open_play_log(self) -> None:
+        self.close_perk_popup()
+        self._freeze()
+        self.pause_menu.cancel_quit()
+        self._popup_from_pause = self.popup.kind == PAUSE
+        self.popup.show(LOG)
+
+    def open_pile(self, pile_id: str) -> None:
+        self.close_perk_popup()
+        self._freeze()
+        self.interaction.cancel_drag()
+        self._popup_from_pause = False
+        self.popup.show(PILE, pile_id)
+
+    def open_kick_menu(self) -> None:
+        """The KICK dropdown; while it or its YES/NO popup is open no card can be played."""
+        self.close_perk_popup()
+        self._freeze()
+        self.interaction.cancel_drag()
+        self.card_tip.reset()
+        self._popup_from_pause = False
+        self.kick_choice = None
+        self.popup.show(KICK_MENU)
+
+    def toggle_kick_menu(self) -> None:
+        if self.popup.kind == KICK_MENU:
+            self.close_popups()
+        else:
+            self.open_kick_menu()
+
+    def choose_kick(self, action: FootballFourthDownAction) -> None:
+        """A dropdown option: ask YES/NO before kicking."""
+        self.kick_choice = action
+        self.popup.show(KICK_CONFIRM)
+
+    def _confirm_kick(self, actions: MatchActions) -> None:
+        action = self.kick_choice
+        self.close_popups()
+        if action is not None:
+            actions.early_kick(action)
+
+    def close_popups(self) -> None:
+        self.kick_choice = None
+        self.kick_panel_rect = None
+        self.pause_menu.cancel_quit()
+        self.pause_menu.leave_audio()
+        self.popup.close()
+        self._popup_from_pause = False
+        self._thaw()
+
+    def back_from_popup(self) -> None:
+        if self.popup.kind == PAUSE and self.pause_menu.audio_open:
+            self.pause_menu.close_audio()
+            return
+        if self.popup.kind == PAUSE and self.pause_menu.cancel_quit():
+            return
+        if self.popup.kind == DEPTH and self.popup.review.team_popup:
+            self.popup.review.close_team_upgrades()
+            return
+        if self._popup_from_pause and self.popup.kind in (DEPTH, LOG):
+            self.popup.show(PAUSE)
+            self._popup_from_pause = False
+            return
+        self.close_popups()
+
+    def _handle_kick_event(self, event: pygame.event.Event) -> HandEvent | None:
+        """The KICK dropdown and its YES/NO popup: Esc or a click outside closes them
+        with nothing spent, K closes the dropdown; arrows, Enter, and clicks on their
+        own buttons pass through to the screen's focus handling."""
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE or (
+                event.key == pygame.K_k and self.popup.kind == KICK_MENU
+            ):
+                self.close_popups()
+                return HandEvent(HandEventKind.HANDLED)
+            if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_TAB,
+                             pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
+                return None
+            return HandEvent(HandEventKind.HANDLED)  # number keys and the rest do nothing
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            inside = self.kick_panel_rect is not None and self.kick_panel_rect.collidepoint(event.pos)
+            on_kick = self.popup.kind == KICK_MENU and kick_button_rect(STRIP_RECT).collidepoint(event.pos)
+            if not inside or on_kick:
+                self.close_popups()
+                self._swallow_mouse_up = True
+                return HandEvent(HandEventKind.HANDLED)
+        if event.type == pygame.MOUSEWHEEL:
+            return HandEvent(HandEventKind.HANDLED)
+        return None
+
+    def _draw_popup(
+        self,
+        surface: pygame.Surface,
+        state: FootballGameControllerState,
+        display: FootballMatchState,
+        focus_index: int,
+        hover_index: int | None,
+        pressed_index: int | None,
+        actions: MatchActions,
+    ) -> list[Button]:
+        kind = self.popup.kind
+        match = state.match
+        assert match is not None
+        if kind == KICK_MENU:
+            buttons, self.kick_panel_rect = draw_kick_menu(
+                surface, match, kick_button_rect(STRIP_RECT), self.choose_kick,
+                focus_index=focus_index, hover_index=hover_index, pressed_index=pressed_index,
+            )
+            return buttons
+        if kind == KICK_CONFIRM:
+            assert self.kick_choice is not None
+            buttons, self.kick_panel_rect = draw_kick_confirm(
+                surface, match, self.kick_choice, lambda: self._confirm_kick(actions),
+                self.close_popups,
+                focus_index=focus_index, hover_index=hover_index, pressed_index=pressed_index,
+            )
+            return buttons
+        if kind == PAUSE and self.pause_menu.audio_open:
+            return draw_pause_audio(
+                surface, self.pause_menu, focus_index=focus_index,
+                hover_index=hover_index, pressed_index=pressed_index,
+            )
+        if kind == PAUSE:
+            entries = self.pause_menu.entries(
+                keep_playing=self.close_popups,
+                return_to_menu=actions.return_to_menu,
+                quit_run=actions.quit_run,
+                extra=(MenuEntry(DEPTH_CHART, self.open_depth_chart),
+                       MenuEntry(PLAY_LOG, self.open_play_log)),
+            )
+            return draw_pause_menu(
+                surface, self.pause_menu, entries, focus_index=focus_index,
+                hover_index=hover_index, pressed_index=pressed_index,
+            )
+        elif kind == DEPTH:
+            buttons = draw_depth_popup(
+                surface, state, self.theme, self._small_font, self._label_font,
+                self.popup, self.back_from_popup,
+            )
+            for index, button in enumerate(buttons):
+                button.focused = focus_index == index
+                button.draw(surface, self._label_font, self.theme,
+                            hovered=hover_index == index, pressed=pressed_index == index)
+            return buttons
+        elif kind == LOG:
+            buttons = draw_log_popup(surface, display, self.popup, self.back_from_popup)
+        else:
+            buttons = draw_pile_popup(surface, match, self.popup, self.back_from_popup)
+        for index, button in enumerate(buttons):
+            draw_popup_button(surface, button, focused=focus_index == index,
+                              hovered=hover_index == index, pressed=pressed_index == index)
+        return buttons
+
+    def _draw_tray(
+        self, surface: pygame.Surface, display: FootballMatchState, offset: int,
+        focus_index: int, hover_index: int | None,
+    ) -> list[Button]:
+        """The perk chips, focusable right after the hand; each opens its rules popup."""
+        def local(index: int | None) -> int | None:
+            return index - offset if index is not None and index >= offset else None
+
+        keys = [item.key for item in tray_perks(display)]
+        if self.perk_popup_key is not None and self.perk_popup_key not in keys:
+            self.close_perk_popup()
+        open_index = keys.index(self.perk_popup_key) if self.perk_popup_key in keys else None
+        self._tray = draw_perk_tray(
+            surface, PERK_TRAY_RECT, display,
+            focused=local(focus_index), hovered=local(hover_index), open_index=open_index,
+        )
+        return [
+            Button(f"PERK {item.perk.name.upper()}", lambda key=item.key: self.toggle_perk_popup(key),
+                   rect, variant=PERK_CHIP_VARIANT)
+            for item, rect in self._tray
+        ]
+
+    def _draw_perk_overlays(
+        self, surface: pygame.Surface, display: FootballMatchState, buttons: list[Button],
+        focus_index: int, hover_index: int | None,
+    ) -> None:
+        """The tray's open rules popup, or its hover tooltip, just under the scoreboard."""
+        self.perk_tip_rect = None
+        self.perk_popup_rect = None
+        if self.popup.open or not self._tray:
+            self.perk_tip.reset()
+            return
+        by_key = {item.key: (item, rect) for item, rect in self._tray}
+        if self.perk_popup_key is not None:
+            self.perk_tip.reset()
+            item, rect = by_key[self.perk_popup_key]
+            self.perk_popup_rect = draw_perk_popup(
+                surface, item, display, (rect.left - 12, PERK_OVERLAY_TOP),
+            )
+            return
+        chip_keys = {
+            index: item.key
+            for index, (item, _rect) in enumerate(self._tray, start=self._tray_offset(buttons))
+        }
+        shown = self.perk_tip.update(
+            chip_keys.get(hover_index) if hover_index is not None else None,
+            chip_keys.get(focus_index),
+        )
+        self.perk_tip.shown_key = shown
+        if shown is None:
+            return
+        item, rect = by_key[shown]
+        self.perk_tip_rect = draw_tray_tooltip(surface, item, rect, PERK_OVERLAY_TOP)
+
+    @staticmethod
+    def _tray_offset(buttons: list[Button]) -> int:
+        return next(
+            (index for index, button in enumerate(buttons) if button.variant == PERK_CHIP_VARIANT),
+            len(buttons),
+        )
+
+    def _draw_card_tooltip(
+        self,
+        surface: pygame.Surface,
+        display: FootballMatchState,
+        buttons: list[Button],
+        focus_index: int,
+        hover_index: int | None,
+    ) -> None:
+        targets = self.hand.tooltip_targets or {}
+
+        def key(index: int | None):
+            target = targets.get(index) if index is not None else None
+            return target[0] if target is not None else None
+
+        shown = self.card_tip.update(key(hover_index), key(focus_index))
+        self.card_tip.shown_key = shown
+        if shown is None:
+            return
+        _copy_id, card_id, anchor = next(
+            target for target in targets.values() if target[0] == shown
+        )
+        lines = self.hand.card_tooltip(display, card_id)
+        if not lines:
+            return
+        strip_buttons = [b.rect for b in buttons if b.variant.startswith("strip")]
+        limit = min((rect.left for rect in strip_buttons), default=STRIP_RECT.right) - 8
+        self.card_tip_rect = draw_card_tooltip(surface, lines, anchor, right_limit=limit)

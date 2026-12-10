@@ -2,8 +2,8 @@
 
 Start with [AGENTS.md](AGENTS.md) for the current gameplay direction and
 [FUTURE_WORK.md](FUTURE_WORK.md) for incomplete systems and open decisions.
-The desktop interactive game is the current implementation; the older
-auto-battler is a separate legacy reference.
+The desktop interactive game is the only client (the old auto-battler and its
+terminal client were removed in plan step 17).
 
 ## Launch, navigate, or change profile setup
 
@@ -54,9 +54,8 @@ auto-battler is a separate legacy reference.
   (`update_audio_settings`, `music_gain`/`effects_gain`), which saves instantly
   to `settings.json` beside the profile via [audio_settings.py](src/audio_settings.py)
   (defaults on a missing or damaged file; never part of the run save).
-  Saving flows through `DesktopApplication` and the profile methods of
-  [ApplicationController](src/application.py) to validation and JSON storage
-  in [profile.py](src/profile.py); the application refreshes the theme and
+  Saving flows through `DesktopApplication` and `ProfileController` to
+  validation and JSON storage in [profile.py](src/profile.py); the application refreshes the theme and
   screen data; a remembered run keeps its own team name. `profile.json` has an
   optional `seen_tips` list (`TeamProfile.seen_tips`; missing or malformed means
   none seen). One-time tips live in [football_tips.py](src/ui/football_tips.py)
@@ -79,9 +78,13 @@ auto-battler is a separate legacy reference.
 ## Follow a run or change a screen
 
 [football_run_screen.py](src/ui/football_run_screen.py) coordinates run
-phases, buttons, input, the pause menu, view callbacks, and error display.
+phases, buttons, input, the pause menu, view callbacks, and error display; its
+match input, match drawing and tips, and hand-card submissions are the
+`RunMatchMixin` in [football_run_match.py](src/ui/football_run_match.py).
 It renders controller state and submits actions; football rules and progression
-belong in [football_controller.py](src/engine/football_controller.py) and the
+belong in [football_controller.py](src/engine/football_controller.py) (state
+views in [football_run_state.py](src/engine/football_run_state.py), save data in
+[football_controller_save.py](src/engine/football_controller_save.py)) and the
 engine, not Pygame. `begin` resets transient UI state for a new run; `restore`
 starts on a run loaded from disk (settled, reopening a pending removal's
 Playbook); `resume` returns to a remembered run without resetting it (draft
@@ -154,7 +157,7 @@ covers extracted interaction state.
   [football_player_perks.py](src/ui/football_player_perks.py) (card line,
   full rules, partner and limit tags, callouts, preview notes). AI drafting is a
   seeded weighted choice that favors partners and deck fit (`draft_weight` in
-  [football_ai.py](src/engine/football_ai.py)). See
+  [football_ai_draft.py](src/engine/football_ai_draft.py)). See
   [test_football_team_builder.py](tests/test_football_team_builder.py),
   [test_football_coaches.py](tests/test_football_coaches.py), and
   [test_coach_draft_redesign.py](tests/test_coach_draft_redesign.py),
@@ -197,7 +200,7 @@ covers extracted interaction state.
   or focus moves away or on Esc, sits beside its card, and never takes clicks. [football_ui_kit.py](src/ui/football_ui_kit.py) holds the shared
   navy palette, fonts, `text_audit`, stadium backdrop, popup panel and buttons,
   kit/painted buttons, card shell, and the single rarity palette (Rare blue);
-  `football_match_palette.py` re-exports it for the match modules.
+  the match modules import it directly.
   [football_review_view.py](src/ui/football_review_view.py) renders the
   filterable 6-column Playbook grid with rarity-colored borders and labels,
   copy badges, inspect panels, and the removal mode's exact-copy REMOVE
@@ -221,12 +224,18 @@ covers extracted interaction state.
   A removal purchase
   opens the same Playbook layout for exact-copy selection or cancellation; the
   coordinator submits the action through the controller to
-  [football_shop.py](src/engine/football_shop.py), which owns offers, AP,
-  player upgrades, the run-unique coach-upgrade catalog and effects, decks,
-  repeatable bonus-card purchases, independent 58/24/12/6 playbook rarity
-  rolls, the rarity unlocks by week (`RARITY_UNLOCK_WEEKS`, `unlocked_rarities`,
-  Remove One Card's own `REMOVE_ONE_CARD_CHANCE` pre-roll in `_draw_card`), and
-  removal validation. A bought play, scheme, or bonus card stays in
+  [football_shop.py](src/engine/football_shop.py) (`FootballShop`), which owns
+  AP, purchases, player upgrades, coach-upgrade effects, decks, repeatable
+  bonus-card purchases, and removal validation. Its data types, constants, the
+  rarity unlocks by week (`RARITY_UNLOCK_WEEKS`, `unlocked_rarities`), and the
+  roster upgrade helpers (`apply_player_upgrade(s)`, `transfer_loss`) are in
+  [football_shop_models.py](src/engine/football_shop_models.py); the catalogs
+  (plays and schemes with independent 58/24/12/6 playbook rarity rolls, player
+  upgrades, Transfers, the run-unique coach upgrades) in
+  [football_shop_catalog.py](src/engine/football_shop_catalog.py); offer rolls
+  and slot states (`ShopOffersMixin`: `_draw_card` with Remove One Card's own
+  `REMOVE_ONE_CARD_CHANCE` pre-roll, `_choose_entry`, `_section_state`) in
+  [football_shop_offers.py](src/engine/football_shop_offers.py). A bought play, scheme, or bonus card stays in
   its slot as purchased until Next Day (each slot is its own offer: another slot
   showing the same card stays buyable; the view buys the clicked slot by index)
   or the next visit, like player upgrades; other shop sections keep their
@@ -237,7 +246,7 @@ covers extracted interaction state.
   projects raw run and next-match roster effects and
   coach-adjusted next-match effects; the Depth Chart separates pending
   summaries from permanent modified stats, with combined effects in details.
-  [football_simulator.py](src/engine/football_simulator.py) shares the coach
+  [football_rules.py](src/engine/football_rules.py) shares the coach
   bonus, cap, and baseline player-stat calculations with these projections.
   Power projections exclude energy (tired players), partnership, and scheme.
   Player-upgrade cards show the stat icon and nominal value plus the duration
@@ -272,10 +281,20 @@ covers extracted interaction state.
   outcome strip, hands in the middle 60% and deck/discard piles in each outer
   20%), owns playback and popup state, and forwards choices to the run screen
   through `MatchActions`; the run screen only submits them to the controller.
-  [football_match_events.py](src/ui/football_match_events.py) is pure: it
-  turns recorded events into absolute-yard play lines (run red, pass blue,
+  The fixed rectangles and `MatchActions` are in
+  [football_match_layout.py](src/ui/football_match_layout.py); the coin-toss and
+  2:00-warning popups are `MatchAlertsMixin` in
+  [football_match_alerts.py](src/ui/football_match_alerts.py); the pause, Depth
+  Chart, Play Log, and pile popups, the kick menu, the perk tray, and card
+  tooltips are `MatchOverlaysMixin` in
+  [football_match_overlays.py](src/ui/football_match_overlays.py).
+  [football_match_events.py](src/ui/football_match_events.py),
+  [football_match_lines.py](src/ui/football_match_lines.py), and
+  [football_match_replay.py](src/ui/football_match_replay.py) are pure: they
+  turn recorded events into absolute-yard play lines (lines: run red, pass blue,
   other grey; incomplete X, turnover/return, blocked, scoring end-zone flash),
-  outcome-strip wording, period banners, and display snapshots, including a
+  outcome-strip wording (events), and period banners, the 2:00 warning, the
+  rival drive result box, and display snapshots (replay), including a
   kickoff-pending view in place of the placeholder drive the simulator records
   between a score and its automatic kickoff. `why_line(match, index)` gives a
   snap's WHY reason (`Outcome.why`), drawn after the detail on the strip
@@ -362,8 +381,7 @@ covers extracted interaction state.
   `football_pause_menu` panel with Depth Chart and Play Log added).
   [football_match_interaction.py](src/ui/football_match_interaction.py)
   tracks drag, drop areas, and group scroll. Colors, fonts, and the
-  `text_audit` fit recorder are re-exported by [football_match_palette.py](src/ui/football_match_palette.py)
-  from the shared [football_ui_kit.py](src/ui/football_ui_kit.py).
+  `text_audit` fit recorder come from the shared [football_ui_kit.py](src/ui/football_ui_kit.py).
   [football_result.py](src/ui/football_result.py) owns the full-screen
   result (no shared app header): a compact GAME/round FINAL header, scoreboard
   hero with WIN/LOSS banner and OT label, a verdict ribbon (next shop, FIRED,
@@ -405,16 +423,20 @@ covers extracted interaction state.
 
 ## Change cards, simulation, or progression
 
-- **Play and scheme cards:** [football.py](src/engine/football.py) defines
-  actions, the six families (three runs and three passes, `RUN_FAMILIES` /
-  `PASS_FAMILIES`), matchups, card copies, and deck/match state (spec:
+- **Play and scheme cards:** [football_enums.py](src/engine/football_enums.py)
+  defines actions, the six families (three runs and three passes, `RUN_FAMILIES` /
+  `PASS_FAMILIES`), and matchups; [football.py](src/engine/football.py) card
+  copies and deck/match state;
+  [football_roster.py](src/engine/football_roster.py) players and rosters (spec:
   [docs/play-rebalance-proposal.md](docs/play-rebalance-proposal.md));
   [football_decks.py](src/engine/football_decks.py) defines the 36-play,
   24-scheme, and six-bonus-card catalogs plus the starter decks. The shop adds
   repeatable owned copies and removes explicitly selected copies. The
   controller passes those decks into the simulator, which deals and cycles
-  match hands (`_deal_deck`, `_cycle_played_card`, `_draw_one_into_hand`;
-  bonus effects in `resolve_bonus_card`). Each bonus-card copy is once per half
+  match hands (`HandsMixin` in [football_hands.py](src/engine/football_hands.py):
+  `_deal_deck`, `_cycle_played_card`, `_draw_one_into_hand`; bonus effects in
+  `resolve_bonus_card`, `BonusCardsMixin` in
+  [football_bonus_cards.py](src/engine/football_bonus_cards.py)). Each bonus-card copy is once per half
   (each overtime round is its own half): `used_bonus_copies` in
   [football_perk_context.py](src/engine/football_perk_context.py) rebuilds the
   uses from events, `used_bonus_copy_ids` keeps played copies in the discard
@@ -441,11 +463,26 @@ covers extracted interaction state.
   [test_football_bonus_cards.py](tests/test_football_bonus_cards.py), and
   [test_football_shop.py](tests/test_football_shop.py).
 - **Resolution and AI:** [football_simulator.py](src/engine/football_simulator.py)
-  owns matchup estimates (`FootballPlayEstimate.big_play_chances`, `clean_yards`),
-  the per-family `FAMILY_PROFILES` risk and big-play model (tackles for loss,
-  breakaways; the big-play roll in `resolve_offensive_play`), play resolution, tactical bonus effects, Challenge
-  rollback, clock, scoring, deck cycling, and special-teams/conversion
-  outcomes. Every clock subtraction uses `run_clock` / `clock_used` (the 2:00
+  holds `FootballMatchSimulator` (its init and save data, the coin toss, defense
+  calls, Green Dog, Hard's defense reset, and period boundaries), built from
+  mixins: `PlayResolutionMixin` in
+  [football_play_resolution.py](src/engine/football_play_resolution.py)
+  (`resolve_offensive_play`, with the big-play roll), `HandsMixin`
+  ([football_hands.py](src/engine/football_hands.py)), `BonusCardsMixin`
+  ([football_bonus_cards.py](src/engine/football_bonus_cards.py): bonus effects
+  and Challenge rollback), `KickingMixin`
+  ([football_kicking.py](src/engine/football_kicking.py): field-goal odds,
+  blocks, kickoffs, punts, field goals), and `ConversionsMixin`
+  ([football_conversions.py](src/engine/football_conversions.py)). The
+  per-family `FAMILY_PROFILES` risk and big-play model (tackles for loss,
+  breakaways), the rule constants, and coach-upgrade math are in
+  [football_rules.py](src/engine/football_rules.py); matchup power in
+  [football_matchup.py](src/engine/football_matchup.py); estimates
+  (`FootballPlayEstimate.big_play_chances`, `clean_yards`, the blind estimate,
+  `blind_player_perks`) in [football_estimates.py](src/engine/football_estimates.py);
+  the clock in [football_clock.py](src/engine/football_clock.py); periods,
+  overtime, the toss winner, possession changes, `defense_reset_allowed`, and
+  event recording in [football_match_flow.py](src/engine/football_match_flow.py). Every clock subtraction uses `run_clock` / `clock_used` (the 2:00
   stop; `is_two_minute_warning`, `full_clock_seconds`). `playable_bonus_copy_ids`
   / `bonus_card_required` decide when a bonus-only hand must play a bonus card
   instead of the fallback (`_select_offensive_card` raises;
@@ -512,8 +549,9 @@ covers extracted interaction state.
   [test_energy_cards.py](tests/test_energy_cards.py).
 - **Player perks:** the typed catalog (`FootballPlayerPerk`, kind, limit, values)
   is in [football_player_catalog.py](src/engine/football_player_catalog.py);
-  `FootballPlayerPerkKind` and `FootballPerkActivation` (recorded on events and
-  play results) are in [football.py](src/engine/football.py).
+  `FootballPlayerPerkKind` is in [football_enums.py](src/engine/football_enums.py)
+  and `FootballPerkActivation` (recorded on events and play results) in
+  [football.py](src/engine/football.py).
   [football_perk_context.py](src/engine/football_perk_context.py) rebuilds
   per-team drive/half/game history from events (`perk_history`, `team_perks`)
   and computes estimate perks (`estimate_perk_inputs`: power, counters, yards,
@@ -528,7 +566,9 @@ covers extracted interaction state.
   cards); drive-start perks run in `select_defensive_scheme`; kick perks use
   `kick_rush_bonus` and `range_denial_yards`; Green Dog is
   `FootballAwaitedAction.GREEN_DOG_DECISION` / `resolve_green_dog`. AI Read
-  Keys, Green Dog, and Keep Read logic are in [football_ai.py](src/engine/football_ai.py).
+  Keys, Green Dog, and Keep Read logic are in
+  [football_ai_defense.py](src/engine/football_ai_defense.py) and
+  [football_ai_offense.py](src/engine/football_ai_offense.py).
   Match UI: callouts and Play Log text in
   [football_match_events.py](src/ui/football_match_events.py) (`shown_activations`
   and `shown_perk_effects` hide what would reveal the rival's call; the rival's
@@ -548,8 +588,18 @@ covers extracted interaction state.
   (helpers in [perk_helpers.py](tests/perk_helpers.py)) and
   [test_football_perk_ui.py](tests/test_football_perk_ui.py), and
   [test_secret_defense.py](tests/test_secret_defense.py) (no reveal anywhere,
-  blind estimate, blind AI offense, the tray). [football_ai.py](src/engine/football_ai.py) drafts AI rosters
-  (`draft_roster`; the week-by-week difficulty offsets are `difficulty_power_offset`) and selects actions, including
+  blind estimate, blind AI offense, the tray). The AI is `FootballAI` in
+  [football_ai.py](src/engine/football_ai.py) (`choose_action`, the toss, save
+  data) with mixins for offense
+  ([football_ai_offense.py](src/engine/football_ai_offense.py): play calls,
+  two-point cards, bonus cards), defense
+  ([football_ai_defense.py](src/engine/football_ai_defense.py): calls, habits,
+  Green Dog, the defense reset), and kicking
+  ([football_ai_kicking.py](src/engine/football_ai_kicking.py)); difficulty and
+  tuning constants are in [football_ai_settings.py](src/engine/football_ai_settings.py)
+  (the week-by-week difficulty offsets are `difficulty_power_offset`) and drafting
+  in [football_ai_draft.py](src/engine/football_ai_draft.py) (`draft_roster`). It
+  drafts AI rosters and selects actions, including
   its bought bonus cards (`choose_bonus_card`: one per snap, each copy once per
   half, none when trailing late; discards early while the opponent holds a
   call, Offensive Draw on 3rd down or inside the 40, Defensive Draw when its
@@ -578,8 +628,9 @@ covers extracted interaction state.
   `TRANSFER_BASE_STATS` with the +10% / +20% rule checked by
   `_validate_transfer_stats`; `roll_transfer_stats`, `transfer_player`,
   `FootballTransferPick`) and `FootballPlayer.transfer` / `FootballTransferTier`
-  in [football.py](src/engine/football.py). The shop
-  ([football_shop.py](src/engine/football_shop.py)) holds `TRANSFER_CATALOG` (48
+  in [football_roster.py](src/engine/football_roster.py) /
+  [football_enums.py](src/engine/football_enums.py). The shop holds
+  `TRANSFER_CATALOG` ([football_shop_catalog.py](src/engine/football_shop_catalog.py), 48
   Rare + 8 Very Rare cards, `FootballTransfer` on the card; their tiers follow
   the rarity unlocks, Rare from week 5 and Very Rare from week 7), the one-entry-per-position draw (`_choose_entry`), each
   visible offer's rolled stats (`_roll_transfer_stats`, saved as
@@ -629,15 +680,16 @@ covers extracted interaction state.
   [test_football_playoffs.py](tests/test_football_playoffs.py), and
   [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py).
 
-## Persistence, legacy, and tooling
+## Persistence and tooling
 
 [src/persistence/](src/persistence/__init__.py) does all save-file I/O and
 imports no Pygame. [paths.py](src/persistence/paths.py) resolves the per-OS
-app-data folder (`APP_DATA_NAME`, `DDF_DATA_DIR`, `app_data_dir`) and, on
-each call, the legacy terminal client's `cfb_battler.db` (`legacy_database_path`);
+app-data folder (`APP_DATA_NAME`, `DDF_DATA_DIR`, `app_data_dir`), resolved on
+each call;
 [atomic_io.py](src/persistence/atomic_io.py) writes temp-fsync-replace files
 (also used by [profile.py](src/profile.py), whose `default_profile_path`
-copies a legacy `~/.cfb-auto-battler` profile once);
+copies a legacy `~/.cfb-auto-battler` profile once, and whose `ProfileController`
+and `MainMenuState` give the desktop its profile load/create/save and menu data);
 [run_save.py](src/persistence/run_save.py) owns `RunSaveStore`, the
 checksummed envelope, `run.json`/`run.backup.json` rotation, load fallbacks
 (`LoadResult`/`LoadStatus`), moving damaged or abandoned files aside, and the
@@ -657,7 +709,8 @@ rival learns your habits) rewrites nothing: a snap event may carry
 simulator's `toss_rng` and sends a match saved in the old sudden-death
 overtime to a fresh round 1 with its toss pending). The engine owns
 the payload: `to_save_data`/`from_save_data` on the controller, team builder,
-shop, AI, simulator, and match models in [football.py](src/engine/football.py),
+shop, AI, simulator, and match models in [football.py](src/engine/football.py)
+(match event and state save data in [football_match_save.py](src/engine/football_match_save.py)),
 with shared helpers and `UnsupportedSave` in [save_data.py](src/engine/save_data.py).
 See [test_run_save.py](tests/test_run_save.py) (round trips, determinism,
 envelope, atomic writes, migrations), [test_run_save_desktop.py](tests/test_run_save_desktop.py)
@@ -670,21 +723,9 @@ driver [football_run_driver.py](tests/football_run_driver.py) (with
 holds the suite options (`--find-slow`, `--shuffle`, parallel worker sizing;
 the quick group is `-m "not slow"`, see AGENTS.md "Development and Tests" and
 [test-suite-report.md](docs/test-suite-report.md)).
-The interactive run does not use the snapshot database.
-The still-reachable terminal entry point [src/main.py](src/main.py) uses the
-legacy run methods in [src/application.py](src/application.py), legacy
-[game_run.py](src/engine/game_run.py), [shop.py](src/engine/shop.py),
-[simulator.py](src/engine/simulator.py), and
-[units.py](src/engine/units.py), with action definitions in
-[coaching_actions.py](src/engine/coaching_actions.py). Its snapshot storage is
-[schema.py](src/db/schema.py); a `None` `db_path` (the default everywhere)
-means `legacy_database_path()` in the app-data folder, resolved when
-`start_run` or a schema helper opens it, so the desktop never creates it.
-These are not the redesigned match engine.
-See [test_cli.py](tests/test_cli.py), [test_application.py](tests/test_application.py),
-[test_snapshots.py](tests/test_snapshots.py), and
-[test_legacy_database_location.py](tests/test_legacy_database_location.py)
-(location, desktop never opens it, no repo-relative writable paths).
+[test_persistence_paths.py](tests/test_persistence_paths.py) also checks the
+desktop entry point's data folder and that no module holds a writable path
+inside the repo.
 
 **Playtest log** (opt-in, Settings > RECORD PLAYTEST LOG, off by default; how
 to use it: [docs/playtest-checklist.md](docs/playtest-checklist.md)): the switch
@@ -727,18 +768,21 @@ are in [README.md](README.md).
 ## Common starting points
 
 - **Add a play card:** start with action/family mappings in
-  [football.py](src/engine/football.py) and the catalog in
+  [football_enums.py](src/engine/football_enums.py) and the catalog in
   [football_decks.py](src/engine/football_decks.py); follow it through the
   shop, simulator, and catalog/deck tests above.
 - **Change a shop screen:** start in [football_shop_view.py](src/ui/football_shop_view.py)
+  (offer-card painters in [football_shop_card_paint.py](src/ui/football_shop_card_paint.py))
   or [football_review_view.py](src/ui/football_review_view.py); trace actions
   through the run coordinator and controller to `FootballShop`.
 - **Change match resolution or special teams:** start in
-  [football_simulator.py](src/engine/football_simulator.py), then check AI,
+  [football_play_resolution.py](src/engine/football_play_resolution.py) or
+  [football_kicking.py](src/engine/football_kicking.py) (the simulator's mixins;
+  see "Resolution and AI"), then check AI,
   previews, and simulator/controller tests for affected behavior.
 - **Adjust profile setup:** start in [profile_screen.py](src/ui/profile_screen.py),
   then follow save and validation through `DesktopApplication`,
-  `ApplicationController`, and [profile.py](src/profile.py).
+  and `ProfileController` in [profile.py](src/profile.py).
 - **Add audio playback:** read `DesktopApplication.audio_settings` (or
   `music_gain` / `effects_gain`); volumes come from [audio_settings.py](src/audio_settings.py)
   and the shared slider in [volume_slider.py](src/ui/volume_slider.py).

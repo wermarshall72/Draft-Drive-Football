@@ -12,25 +12,24 @@ from dataclasses import replace
 import pytest
 
 from src.engine import football_ai_shop
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
     FootballCoachUpgradeKind,
-    FootballDeckState,
     FootballMatchStatus,
     OffensivePlayAction,
 )
-from src.engine.football_ai import (
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_draft import draft_roster
+from src.engine.football_ai_settings import (
     AI_BONUS_HOLD_UNTIL_SECONDS,
     DIFFICULTY_POWER_ADJUSTMENTS,
+    difficulty_power_offset,
+    FootballAIDifficulty,
     POWER_OFFSET_FULL_WEEK,
     WEEK_ONE_POWER_ADJUSTMENTS,
-    FootballAI,
-    FootballAIDifficulty,
-    difficulty_power_offset,
-    draft_roster,
 )
 from src.engine.football_ai_shop import (
     FootballAIShopPolicy,
@@ -40,20 +39,21 @@ from src.engine.football_ai_shop import (
     stable_seed,
 )
 from src.engine.football_ai_teams import AI_TEAM_CATALOG, ai_team
-from src.engine.football_controller import FootballGameController, FootballRunPhase
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_decks import BONUS_CARD_CATALOG, OFFENSIVE_PLAY_CATALOG
-from src.engine.football_shop import (
-    COACH_UPGRADE_CATALOG,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+from src.engine.football_shop_models import (
+    FootballShopSection,
     MAX_FUTURE_SHOP_AP_BONUS,
     MIN_PLAYBOOK_DECK_SIZE,
-    FootballShop,
-    FootballShopSection,
 )
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
+from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
 )
+from src.engine.football_simulator import FootballMatchSimulator
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.engine.save_data import UnsupportedSave
 from tests.rival_cache import shares_week13_rivals, week13_rival

@@ -1,0 +1,452 @@
+"""Shop data: AP and slot constants, sections, rarities and their week unlocks, upgrades,
+Transfers, shop cards, and the shop's state view."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from types import MappingProxyType
+
+from src.engine.football import FootballCardCopy
+from src.engine.football_decks import (
+    FootballBonusCardDefinition,
+    FootballPlayDefinition,
+    FootballSchemeDefinition,
+)
+from src.engine.football_enums import (
+    FootballCoachUpgradeEffect,
+    FootballPosition,
+    FootballTransferTier,
+)
+from src.engine.football_player_catalog import transfer_player
+from src.engine.football_playoffs import REGULAR_SEASON_GAMES
+from src.engine.football_roster import FootballPlayer, FootballRoster
+from src.engine.football_rules import coached_player_baseline_stats
+
+ACTION_POINT_BUDGET = 12
+PLAY_SCHEME_SLOT_COUNT = 4
+PLAYER_UPGRADE_SLOT_COUNT = 3
+MAX_PLAYER_UPGRADE_SLOTS = 4
+MAX_PLAY_SCHEME_SLOTS = 6
+MAX_COACH_UPGRADE_SLOTS = 2
+MAX_FUTURE_SHOP_AP_BONUS = 2
+CARD_REMOVAL_COST = 2
+MIN_PLAYBOOK_DECK_SIZE = 4
+TRANSFER_COSTS = MappingProxyType({
+    FootballTransferTier.RARE: 4,
+    FootballTransferTier.VERY_RARE: 6,
+})
+class FootballShopSection(str, Enum):
+    PLAYER_UPGRADES = "player_upgrades"
+    PLAYS_SCHEMES = "plays_schemes"
+    COACH_UPGRADES = "coach_upgrades"
+
+
+class FootballShopRarity(str, Enum):
+    COMMON = "common"
+    UNCOMMON = "uncommon"
+    RARE = "rare"
+    VERY_RARE = "very_rare"
+
+
+RARITY_WEIGHTS = MappingProxyType(
+    {
+        FootballShopRarity.COMMON: 40,
+        FootballShopRarity.UNCOMMON: 30,
+        FootballShopRarity.RARE: 20,
+        FootballShopRarity.VERY_RARE: 10,
+    }
+)
+
+PLAY_SCHEME_RARITY_WEIGHTS = MappingProxyType(
+    {
+        FootballShopRarity.COMMON: 58,
+        FootballShopRarity.UNCOMMON: 24,
+        FootballShopRarity.RARE: 12,
+        FootballShopRarity.VERY_RARE: 6,
+    }
+)
+
+
+# Each rarity is offered from the shop before this week on (plan step 10),
+# counted by week (``game_number``), so a Bye Week does not shift it; playoff
+# shops come after week 7 and offer everything.
+RARITY_UNLOCK_WEEKS = MappingProxyType(
+    {
+        FootballShopRarity.COMMON: 1,
+        FootballShopRarity.UNCOMMON: 3,
+        FootballShopRarity.RARE: 5,
+        FootballShopRarity.VERY_RARE: 7,
+    }
+)
+
+# Remove One Card ignores the rarity lock: it keeps the per-slot chance it had
+# as one of three Rare Plays & Schemes cards (12% x 1/3) as its own pre-roll in
+# every shop, and those 4 points come out of the Rare weight while it can show.
+REMOVE_ONE_CARD_CHANCE = 0.04
+
+
+def rarity_unlocked(rarity: FootballShopRarity, game_number: int) -> bool:
+    """Whether the shop before week ``game_number`` offers this rarity."""
+    return game_number >= RARITY_UNLOCK_WEEKS[rarity]
+
+
+def unlocked_rarities(game_number: int) -> tuple[FootballShopRarity, ...]:
+    return tuple(
+        rarity for rarity in FootballShopRarity if rarity_unlocked(rarity, game_number)
+    )
+
+
+def rarity_unlocking_at(game_number: int) -> FootballShopRarity | None:
+    """The rarity the shop before week ``game_number`` unlocks, if any (the
+    shop's one-time unlock popup); never a playoff shop."""
+    if game_number > REGULAR_SEASON_GAMES:
+        return None
+    for rarity, week in RARITY_UNLOCK_WEEKS.items():
+        if week == game_number and week > 1:
+            return rarity
+    return None
+
+
+class FootballUpgradeStat(str, Enum):
+    POWER = "power"
+    STAMINA = "stamina"
+    VOLATILITY = "volatility"
+
+
+class FootballUpgradeDuration(str, Enum):
+    PERMANENT = "permanent"
+    TEMPORARY = "temporary"
+
+
+@dataclass(frozen=True)
+class FootballUpgrade:
+    """A repeatable single-player stat upgrade."""
+
+    upgrade_id: str
+    name: str
+    description: str
+    position: FootballPosition
+    stat: FootballUpgradeStat
+    amount: float
+    cost: int
+    rarity: FootballShopRarity = FootballShopRarity.COMMON
+    duration: FootballUpgradeDuration = FootballUpgradeDuration.PERMANENT
+
+
+@dataclass(frozen=True)
+class FootballTransfer:
+    """A Transfer offer: who joins at ``position`` (docs/transfers-proposal.md)."""
+
+    position: FootballPosition
+    tier: FootballTransferTier
+    type_id: str
+
+    @property
+    def card_id(self) -> str:
+        if self.tier is FootballTransferTier.VERY_RARE:
+            return f"transfer_very_rare_{self.position.value.lower()}"
+        return f"transfer_rare_{self.type_id}"
+
+    @property
+    def cost(self) -> int:
+        return TRANSFER_COSTS[self.tier]
+
+
+@dataclass(frozen=True)
+class FootballTransferLoss:
+    """What leaves with the current player when a Transfer replaces them."""
+
+    player: FootballPlayer
+    permanent_upgrades: tuple["FootballUpgrade", ...]
+    pending_upgrades: tuple["FootballUpgrade", ...]
+
+    @property
+    def upgrade_count(self) -> int:
+        return len(self.permanent_upgrades) + len(self.pending_upgrades)
+
+
+@dataclass(frozen=True)
+class FootballStatProjection:
+    before: float
+    after: float
+
+    @property
+    def change(self) -> float:
+        return self.after - self.before
+
+
+@dataclass(frozen=True)
+class FootballUpgradeProjection:
+    run: FootballStatProjection
+    next_match: FootballStatProjection
+    effective_next_match: FootballStatProjection
+
+
+FootballShopEligibility = Callable[[FootballRoster], bool]
+FootballShopEffect = Callable[[FootballRoster], FootballRoster]
+
+
+@dataclass(frozen=True)
+class FootballShopCard:
+    """Typed catalog entry shared by future shop sections and live upgrades."""
+
+    card_id: str
+    name: str
+    description: str
+    section: FootballShopSection
+    rarity: FootballShopRarity
+    cost: int
+    eligible: FootballShopEligibility = field(compare=False, repr=False)
+    effect: FootballShopEffect = field(compare=False, repr=False)
+    upgrade: FootballUpgrade | None = None
+    football_card: FootballPlayDefinition | FootballSchemeDefinition | None = None
+    bonus_card: FootballBonusCardDefinition | None = None
+    is_removal: bool = False
+    coach_upgrade_effect: FootballCoachUpgradeEffect | None = None
+    transfer: FootballTransfer | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.card_id, str) or not self.card_id.strip():
+            raise ValueError("Shop card id must be a non-empty string.")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Shop card name must be a non-empty string.")
+        if not isinstance(self.description, str) or not self.description.strip():
+            raise ValueError("Shop card description must be a non-empty string.")
+        if not isinstance(self.section, FootballShopSection):
+            raise ValueError("Shop card section must be a FootballShopSection.")
+        if not isinstance(self.rarity, FootballShopRarity):
+            raise ValueError("Shop card rarity must be a FootballShopRarity.")
+        if isinstance(self.cost, bool) or not isinstance(self.cost, int) or self.cost <= 0:
+            raise ValueError("Shop card cost must be a positive integer.")
+        if not callable(self.eligible) or not callable(self.effect):
+            raise ValueError("Shop cards must define eligibility and an effect.")
+        if not isinstance(self.is_removal, bool):
+            raise ValueError("Removal status must be a boolean.")
+        if self.upgrade is not None and (
+            self.section is not FootballShopSection.PLAYER_UPGRADES
+            or not isinstance(self.upgrade, FootballUpgrade)
+        ):
+            raise ValueError("Player upgrade data is only valid for player cards.")
+        if self.upgrade is not None and (
+            self.card_id != self.upgrade.upgrade_id
+            or self.name != self.upgrade.name
+            or self.description != self.upgrade.description
+            or self.rarity is not self.upgrade.rarity
+            or self.cost != self.upgrade.cost
+        ):
+            raise ValueError("Player card metadata must match its upgrade.")
+        if self.football_card is not None and (
+            self.section is not FootballShopSection.PLAYS_SCHEMES
+            or not isinstance(
+                self.football_card,
+                (FootballPlayDefinition, FootballSchemeDefinition),
+            )
+        ):
+            raise ValueError("Football playbook data is only valid for play/scheme cards.")
+        if self.bonus_card is not None and (
+            self.section is not FootballShopSection.PLAYS_SCHEMES
+            or not isinstance(self.bonus_card, FootballBonusCardDefinition)
+            or self.card_id != f"bonus:{self.bonus_card.card_id}"
+            or self.name != self.bonus_card.name
+        ):
+            raise ValueError("Bonus-card data is only valid for matching playbook cards.")
+        if self.football_card is not None and self.bonus_card is not None:
+            raise ValueError("A shop card cannot be both a play and a bonus card.")
+        if self.is_removal and self.section is not FootballShopSection.PLAYS_SCHEMES:
+            raise ValueError("Removal offers are only valid in the play/scheme section.")
+        if self.section is FootballShopSection.COACH_UPGRADES:
+            if (
+                not isinstance(
+                    self.coach_upgrade_effect, FootballCoachUpgradeEffect
+                )
+                or self.card_id != self.coach_upgrade_effect.upgrade_id
+            ):
+                raise ValueError("Coach cards require a matching typed effect.")
+        elif self.coach_upgrade_effect is not None:
+            raise ValueError("Coach upgrade effects are only valid on coach cards.")
+        if self.transfer is not None and (
+            self.section is not FootballShopSection.PLAYER_UPGRADES
+            or not isinstance(self.transfer, FootballTransfer)
+            or self.upgrade is not None
+            or self.card_id != self.transfer.card_id
+            or self.cost != self.transfer.cost
+        ):
+            raise ValueError("Transfer data is only valid on matching player cards.")
+
+
+@dataclass(frozen=True)
+class FootballShopSlotState:
+    section: FootballShopSection
+    slot_number: int
+    unlocked: bool
+    card: FootballShopCard | None
+    purchased: bool
+    unlock_cost: int | None
+    can_unlock: bool
+    disabled_reason: str | None
+
+
+@dataclass(frozen=True)
+class FootballShopSectionState:
+    section: FootballShopSection
+    title: str
+    slots: tuple[FootballShopSlotState, ...]
+    catalog_available: bool
+
+
+@dataclass(frozen=True)
+class FootballShopState:
+    game_number: int
+    day: int
+    remaining_ap: int
+    sections: tuple[FootballShopSectionState, ...]
+    purchased_cards: tuple[FootballShopCard, ...]
+    roster: FootballRoster
+    finished: bool
+    run_purchased_upgrades: tuple[FootballUpgrade, ...]
+    offensive_deck: tuple[FootballCardCopy, ...]
+    defensive_deck: tuple[FootballCardCopy, ...]
+    pending_removal: FootballShopCard | None
+    owned_coach_upgrades: tuple[FootballShopCard, ...] = ()
+    future_shop_ap_bonus: int = 0
+    pending_player_upgrades: tuple[FootballUpgrade, ...] = ()
+    # Each visible Transfer offer's rolled stats (power, volatility %, stamina %).
+    transfer_offer_stats: Mapping[str, tuple[int, int, int]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+
+    @property
+    def next_match_roster(self) -> FootballRoster:
+        return apply_player_upgrades(self.roster, self.pending_player_upgrades)
+
+    def coached_player_stats(
+        self, roster: FootballRoster, position: FootballPosition
+    ) -> tuple[float, float, float]:
+        effects = tuple(card.coach_upgrade_effect for card in self.owned_coach_upgrades
+                        if card.coach_upgrade_effect is not None)
+        return coached_player_baseline_stats(roster, position, effects)
+
+    def coached_player_stat(
+        self, roster: FootballRoster, position: FootballPosition, stat: FootballUpgradeStat
+    ) -> float:
+        index = {FootballUpgradeStat.POWER: 0, FootballUpgradeStat.VOLATILITY: 1,
+                 FootballUpgradeStat.STAMINA: 2}[stat]
+        return self.coached_player_stats(roster, position)[index]
+
+    def project_player_upgrade(self, upgrade: FootballUpgrade) -> FootballUpgradeProjection:
+        """Preview both scopes in the same order used by purchases and matches."""
+        before_run = self.roster
+        before_match = self.next_match_roster
+        if upgrade.duration is FootballUpgradeDuration.PERMANENT:
+            after_run = apply_player_upgrade(before_run, upgrade)
+            after_match = apply_player_upgrades(after_run, self.pending_player_upgrades)
+        else:
+            after_run = before_run
+            after_match = apply_player_upgrade(before_match, upgrade)
+
+        def value(roster: FootballRoster) -> float:
+            return player_upgrade_stat_value(roster.players[upgrade.position], upgrade.stat)
+
+        return FootballUpgradeProjection(
+            FootballStatProjection(value(before_run), value(after_run)),
+            FootballStatProjection(value(before_match), value(after_match)),
+            FootballStatProjection(
+                self.coached_player_stat(before_match, upgrade.position, upgrade.stat),
+                self.coached_player_stat(after_match, upgrade.position, upgrade.stat),
+            ),
+        )
+
+    @property
+    def offer(self) -> tuple[FootballUpgrade, ...]:
+        section = self.section(FootballShopSection.PLAYER_UPGRADES)
+        return tuple(
+            slot.card.upgrade
+            for slot in section.slots
+            if slot.unlocked and slot.card is not None and slot.card.upgrade is not None
+        )
+
+    @property
+    def purchased_upgrades(self) -> tuple[FootballUpgrade, ...]:
+        return self.run_purchased_upgrades
+
+    def transfer_stats(self, card: FootballShopCard) -> tuple[int, int, int] | None:
+        """The rolled stats a visible Transfer offer brings, or None."""
+        return self.transfer_offer_stats.get(card.card_id) if card.transfer else None
+
+    def transfer_player(self, card: FootballShopCard) -> FootballPlayer | None:
+        """The player a visible Transfer offer would bring, with its rolled stats."""
+        stats = self.transfer_stats(card)
+        if card.transfer is None or stats is None:
+            return None
+        return transfer_player(card.transfer.position, card.transfer.tier,
+                               card.transfer.type_id, stats)
+
+    def transfer_loss(self, position: FootballPosition) -> FootballTransferLoss:
+        """The current player at ``position`` and every upgrade that leaves with them."""
+        return transfer_loss(self.roster, position, self.run_purchased_upgrades,
+                             self.pending_player_upgrades)
+
+    def section(self, section: FootballShopSection) -> FootballShopSectionState:
+        for state in self.sections:
+            if state.section is section:
+                return state
+        raise ValueError(f"Unknown shop section: {section!r}.")
+
+
+def transfer_loss(
+    roster: FootballRoster,
+    position: FootballPosition,
+    run_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
+    pending_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
+) -> FootballTransferLoss:
+    """The player at ``position`` plus their permanent and still-pending upgrades."""
+    return FootballTransferLoss(
+        player=roster.players[position],
+        permanent_upgrades=tuple(
+            upgrade for upgrade in run_upgrades
+            if upgrade.position is position
+            and upgrade.duration is FootballUpgradeDuration.PERMANENT
+        ),
+        pending_upgrades=tuple(
+            upgrade for upgrade in pending_upgrades if upgrade.position is position
+        ),
+    )
+
+
+def player_upgrade_effect_text(stat: FootballUpgradeStat, amount: float) -> str:
+    if stat is FootballUpgradeStat.POWER:
+        return f"+{amount:g} Power"
+    if stat is FootballUpgradeStat.STAMINA:
+        return f"+{amount * 100:g} percentage points Stamina"
+    return f"-{amount * 100:g} percentage points Volatility"
+
+
+def player_upgrade_stat_value(player: FootballPlayer, stat: FootballUpgradeStat) -> float:
+    if stat is FootballUpgradeStat.POWER:
+        return player.power
+    if stat is FootballUpgradeStat.STAMINA:
+        return player.stamina
+    return player.volatility
+
+
+def apply_player_upgrade(roster: FootballRoster, upgrade: FootballUpgrade) -> FootballRoster:
+    player = roster.players[upgrade.position]
+    if upgrade.stat is FootballUpgradeStat.POWER:
+        updated_player = replace(player, power=player.power + upgrade.amount)
+    elif upgrade.stat is FootballUpgradeStat.STAMINA:
+        updated_player = replace(player, stamina=min(1.0, player.stamina + upgrade.amount))
+    else:
+        updated_player = replace(player, volatility=max(0.0, player.volatility - upgrade.amount))
+    players = dict(roster.players)
+    players[upgrade.position] = updated_player
+    return replace(roster, players=players)
+
+
+def apply_player_upgrades(
+    roster: FootballRoster, upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade]
+) -> FootballRoster:
+    for upgrade in upgrades:
+        roster = apply_player_upgrade(roster, upgrade)
+    return roster

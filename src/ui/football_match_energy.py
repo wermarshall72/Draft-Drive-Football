@@ -13,12 +13,8 @@ from typing import Iterable
 
 import pygame
 
-from src.engine.football import (
-    FootballBonusCardAction,
-    FootballMatchState,
-    FootballPosition,
-    FootballTeamSide,
-)
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballBonusCardAction, FootballPosition, FootballTeamSide
 from src.engine.football_fatigue import (
     bars_text,
     energy_label,

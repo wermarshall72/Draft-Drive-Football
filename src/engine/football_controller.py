@@ -4,71 +4,60 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from enum import Enum
 from types import MappingProxyType
-from typing import Any
 
-from src.engine.football import (
+from src.engine.football import FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCoinTossAction,
-    FootballDeckState,
     FootballCoachUpgradeKind,
+    FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchState,
     FootballMatchStatus,
-    FootballPlayer,
     FootballPosition,
     FootballTeamSide,
     OffensivePlayAction,
 )
+from src.engine.football_roster import FootballPlayer
 from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
-from src.engine.football_ai_shop import RIVAL_BUILDER_VERSION, build_rival, stable_seed
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_ai_shop import build_rival, stable_seed
 from src.engine.football_ai_teams import (
     SCHEDULED_AI_TEAMS,
     FootballAITeam,
     ai_team,
     draw_run_ai_teams,
     playoff_pool,
-    validate_run_ai_teams,
 )
-from src.engine.football_shop import (
-    FootballShop,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopSection,
-    FootballShopState,
     FootballUpgrade,
 )
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
-    toss_winner,
-    REGULATION_PERIOD_SECONDS,
-)
-from src.engine.save_data import (
-    UnsupportedSave,
-    build,
-    enum_value,
-    required,
-    items,
-    optional,
-    rng_from_data,
-    rng_to_data,
-)
+from src.engine.football_match_flow import toss_winner
+from src.engine.football_rules import REGULATION_PERIOD_SECONDS
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER,
     FootballPlayoffBracket,
-    FootballPlayoffBracketState,
     FootballPlayoffRound,
     playoff_round_for_game,
 )
 from src.engine.football_team_builder import (
     FootballPlayerCandidate,
     FootballTeamBuilder,
-    FootballTeamBuilderState,
+)
+from src.engine.football_controller_save import ControllerSaveMixin
+from src.engine.football_run_state import (
+    FootballGameControllerState,
+    FootballHumanDecision,
+    FootballRunPhase,
+    FootballSeasonGame,
+    FootballSeasonOutcome,
 )
 
 
@@ -78,96 +67,15 @@ PLAYOFF_BRACKET_SEED_SALT = 0x5EED_B4AC
 AI_TEAMS_SEED_SALT = 0x7EA4_5C4D
 
 
-class FootballRunPhase(str, Enum):
-    COACH_DRAFT = "coach_draft"
-    PLAYER_DRAFT = "player_draft"
-    PRE_MATCH_SHOP = "pre_match_shop"
-    MATCH = "match"
-    READY_FOR_NEXT_GAME = "ready_for_next_game"
-    # Run endings: three regular-season losses, a playoff loss, or the title.
-    FIRED = "fired"
-    ELIMINATED = "eliminated"
-    CHAMPION = "champion"
-
-
-class FootballHumanDecision(str, Enum):
-    CHOOSE_COACH = "choose_coach"
-    DRAFT_PLAYER = "draft_player"
-    SHOP = "shop"
-    OPEN_NEXT_SHOP = "open_next_shop"
-    OFFENSIVE_PLAY = "offensive_play"
-    DEFENSIVE_SCHEME = "defensive_scheme"
-    FOURTH_DOWN = "fourth_down"
-    CONVERSION = "conversion"
-    CHALLENGE = "challenge"
-    GREEN_DOG = "green_dog"
-    # The coin toss (plan step 15): the human always calls it; TOSS_CHOICE only
-    # when the human won (the AI's choice is made at once).
-    COIN_TOSS = "coin_toss"
-    TOSS_CHOICE = "toss_choice"
-
-
-class FootballSeasonOutcome(str, Enum):
-    WIN = "W"
-    LOSS = "L"
-    BYE = "BYE"
-
-
-@dataclass(frozen=True)
-class FootballSeasonGame:
-    """Read-only record of one scheduled game: a played result or a Bye Week skip."""
-
-    game_number: int
-    outcome: FootballSeasonOutcome
-    team_score: int | None = None
-    opponent_score: int | None = None
-    overtime: bool = False
-
-
-@dataclass(frozen=True)
-class FootballGameControllerState:
-    """Immutable view of run progress and the data needed by a future UI."""
-
-    phase: FootballRunPhase
-    team_builder: FootballTeamBuilderState
-    shop: FootballShopState | None
-    match: FootballMatchState | None
-    human_decision: FootballHumanDecision | None
-    opponent_name: str
-    opponent_difficulty: FootballAIDifficulty
-    selected_coach_pair: FootballCoachPair | None
-    game_number: int
-    wins: int
-    losses: int
-    games_played: int = 0
-    skipped_games: tuple[int, ...] = ()
-    transition_message: str | None = None
-    player_appearances: Mapping[FootballPosition, FootballPlayerAppearance] = field(
-        default_factory=lambda: MappingProxyType({})
-    )
-    drafted_players: Mapping[FootballPosition, FootballPlayer] = field(
-        default_factory=lambda: MappingProxyType({})
-    )
-    challenge_available: bool = False
-    season_history: tuple[FootballSeasonGame, ...] = ()
-    # The bracket exists once the regular season is complete (game 10 played or
-    # skipped without a third loss). ``playoff_round`` is the current game's round.
-    playoffs: FootballPlayoffBracketState | None = None
-    playoff_round: FootballPlayoffRound | None = None
-    # The current game's AI team (the bracket opponent in the playoffs) and the
-    # ten regular-season rivals in schedule order (``regular_season_teams[n - 1]``
-    # is scheduled game n, including a game later skipped by Bye Week).
-    opponent_team: FootballAITeam | None = None
-    regular_season_teams: tuple[FootballAITeam, ...] = ()
-
-
-class FootballGameController:
+class FootballGameController(ControllerSaveMixin):
     """Coordinate drafting, recurring shops, local AI, the season, and the playoffs.
 
     Each random stream has its own seed: builder, shop, AI, and match. Team A
     is always the human roster and Team B is always the local AI roster. The
     playoff bracket's RNG is seeded from the AI seed when the regular season ends. Scheduled games 11-13 are the playoff rounds; ``wins``,
     ``losses``, ``games_played``, and ``season_history`` stay regular-season only.
+    Save data is in ``ControllerSaveMixin`` (``football_controller_save.py``):
+    a new ``__init__`` attribute must be saved there or documented.
     """
 
     REGULAR_SEASON_GAMES = 10
@@ -234,155 +142,6 @@ class FootballGameController:
         self._player_appearances: dict[FootballPosition, FootballPlayerAppearance] = {}
         self._drafted_players: dict[FootballPosition, FootballPlayer] = {}
         self._playoffs: FootballPlayoffBracket | None = None
-
-    # -- save data -------------------------------------------------------------
-    # Saved: every attribute set in ``__init__`` and the shop and simulator once
-    # they exist, including all random streams (builder, shared shop RNG, AI,
-    # match-seed stream, and the simulator's play and deck RNGs), so a restored
-    # run continues exactly like an uninterrupted one. Rivals are not saved
-    # between weeks: ``build_rival`` rebuilds each one at match start from the
-    # AI seed, the team list, the week, and the difficulty; ``rival_builder``
-    # records which builder that is (a match in progress keeps its rival). Rebuilt: the shop
-    # catalogs, which come from the current game (or ``shop_catalogs``). The
-    # team name is the builder's; difficulty is the AI's. The human's primary
-    # color is used only for the opening AI-team draw, which is saved.
-
-    def to_save_data(self) -> dict[str, Any]:
-        return {
-            "builder": self._builder.to_save_data(),
-            "shop_rng": rng_to_data(self._shop_rng),
-            "ai": self._ai.to_save_data(),
-            "match_seed_rng": rng_to_data(self._match_seed_rng),
-            "difficulty": self._difficulty.value,
-            "ai_teams": list(self._ai_teams),
-            "rival_builder": RIVAL_BUILDER_VERSION,
-            "shop": (
-                self._shop.to_save_data(include_rng=False)
-                if self._shop is not None else None
-            ),
-            "simulator": (
-                self._simulator.to_save_data() if self._simulator is not None else None
-            ),
-            "phase": self._phase.value,
-            "game_number": self._game_number,
-            "wins": self._wins,
-            "losses": self._losses,
-            "games_played": self._games_played,
-            "skipped_games": list(self._skipped_games),
-            "season_history": [
-                _season_game_to_save_data(game) for game in self._season_history
-            ],
-            "transition_message": self._transition_message,
-            "challenge_prompt": self._challenge_prompt,
-            "player_appearances": [
-                _appearance_to_save_data(position, appearance)
-                for position, appearance in self._player_appearances.items()
-            ],
-            "drafted_players": [
-                player.to_save_data() for player in self._drafted_players.values()
-            ],
-            "playoffs": (
-                self._playoffs.to_save_data() if self._playoffs is not None else None
-            ),
-        }
-
-    @classmethod
-    def from_save_data(
-        cls,
-        data: Any,
-        *,
-        shop_catalogs: Mapping[
-            FootballShopSection, tuple[FootballShopCard, ...]
-        ] | None = None,
-    ) -> "FootballGameController":
-        """Rebuild a run from ``to_save_data``; raises ``UnsupportedSave`` if it can't."""
-        what = "Run"
-        controller = cls.__new__(cls)
-        controller._builder = FootballTeamBuilder.from_save_data(
-            required(data, "builder", dict, what)
-        )
-        controller._shop_rng = rng_from_data(required(data, "shop_rng", list, what), "shop RNG")
-        controller._shop_catalogs = (
-            {section: tuple(cards) for section, cards in shop_catalogs.items()}
-            if shop_catalogs is not None
-            else None
-        )
-        controller._ai = FootballAI.from_save_data(required(data, "ai", dict, what))
-        controller._match_seed_rng = rng_from_data(
-            required(data, "match_seed_rng", list, what), "match-seed RNG"
-        )
-        controller._difficulty = enum_value(
-            FootballAIDifficulty, required(data, "difficulty", str, what), "difficulty"
-        )
-        builder_version = required(data, "rival_builder", int, what)
-        if builder_version != RIVAL_BUILDER_VERSION:
-            raise UnsupportedSave(f"Unknown rival builder {builder_version!r}.")
-        controller._ai_teams = tuple(
-            team.team_id
-            for team in validate_run_ai_teams(
-                items(required(data, "ai_teams", list, what), "AI teams")
-            )
-        )
-        shop = optional(data, "shop", dict, what)
-        controller._shop = (
-            FootballShop.from_save_data(
-                shop, rng=controller._shop_rng, catalogs=controller._shop_catalogs
-            )
-            if shop is not None else None
-        )
-        simulator = optional(data, "simulator", dict, what)
-        controller._simulator = (
-            FootballMatchSimulator.from_save_data(simulator) if simulator is not None else None
-        )
-        controller._phase = enum_value(
-            FootballRunPhase, required(data, "phase", str, what), "run phase"
-        )
-        controller._game_number = required(data, "game_number", int, what)
-        controller._wins = required(data, "wins", int, what)
-        controller._losses = required(data, "losses", int, what)
-        controller._games_played = required(data, "games_played", int, what)
-        skipped = items(required(data, "skipped_games", list, what), "Skipped games")
-        if any(isinstance(game, bool) or not isinstance(game, int) for game in skipped):
-            raise UnsupportedSave("Skipped games must be game numbers.")
-        controller._skipped_games = list(skipped)
-        controller._season_history = [
-            _season_game_from_save_data(item)
-            for item in items(required(data, "season_history", list, what), "Season history")
-        ]
-        controller._transition_message = optional(data, "transition_message", str, what)
-        controller._challenge_prompt = required(data, "challenge_prompt", bool, what)
-        controller._player_appearances = dict(
-            _appearance_from_save_data(item)
-            for item in items(
-                required(data, "player_appearances", list, what), "Player appearances"
-            )
-        )
-        drafted = [
-            FootballPlayer.from_save_data(item)
-            for item in items(required(data, "drafted_players", list, what), "Drafted players")
-        ]
-        controller._drafted_players = {player.position: player for player in drafted}
-        playoffs = optional(data, "playoffs", dict, what)
-        controller._playoffs = (
-            FootballPlayoffBracket.from_save_data(playoffs) if playoffs is not None else None
-        )
-        if (
-            controller._playoffs is None
-            and controller._phase is FootballRunPhase.READY_FOR_NEXT_GAME
-            and controller._game_number == cls.REGULAR_SEASON_GAMES
-        ):
-            # A save from before playoff games existed, left at the end of the
-            # regular season (see the version 3 migration): seed its bracket now.
-            controller._create_playoffs()
-        if controller._game_number > cls.REGULAR_SEASON_GAMES and controller._playoffs is None:
-            raise UnsupportedSave("A run in the playoffs must have a bracket.")
-        if controller._phase in (
-            FootballRunPhase.PRE_MATCH_SHOP, FootballRunPhase.READY_FOR_NEXT_GAME,
-        ) and controller._shop is None:
-            raise UnsupportedSave("A run past the draft must have a shop.")
-        if controller._phase is FootballRunPhase.MATCH and controller._simulator is None:
-            raise UnsupportedSave("A run in a match must have a match.")
-        return controller
 
     @property
     def team_name(self) -> str:
@@ -966,57 +725,3 @@ class FootballGameController:
         return self._simulator
 
 
-def _season_game_to_save_data(game: FootballSeasonGame) -> dict[str, Any]:
-    data: dict[str, Any] = {"game_number": game.game_number, "outcome": game.outcome.value}
-    if game.outcome is not FootballSeasonOutcome.BYE:
-        data.update(
-            team_score=game.team_score,
-            opponent_score=game.opponent_score,
-            overtime=game.overtime,
-        )
-    return data
-
-
-def _season_game_from_save_data(data: Any) -> FootballSeasonGame:
-    what = "Season game"
-    return FootballSeasonGame(
-        game_number=required(data, "game_number", int, what),
-        outcome=enum_value(
-            FootballSeasonOutcome, required(data, "outcome", str, what), "season outcome"
-        ),
-        team_score=optional(data, "team_score", int, what),
-        opponent_score=optional(data, "opponent_score", int, what),
-        overtime=optional(data, "overtime", bool, what, False),
-    )
-
-
-def _appearance_to_save_data(
-    position: FootballPosition, appearance: FootballPlayerAppearance
-) -> dict[str, Any]:
-    return {
-        "position": position.value,
-        "asset_key": appearance.asset_key,
-        "skin": list(appearance.skin),
-        "primary": list(appearance.primary),
-        "secondary": list(appearance.secondary),
-    }
-
-
-def _appearance_from_save_data(
-    data: Any,
-) -> tuple[FootballPosition, FootballPlayerAppearance]:
-    what = "Player appearance"
-    position = enum_value(FootballPosition, required(data, "position", str, what), "position")
-
-    def color(key: str) -> tuple[int, ...]:
-        return tuple(items(required(data, key, list, what), f"Appearance {key}"))
-
-    appearance = build("player appearance", lambda: FootballPlayerAppearance(
-        asset_key=required(data, "asset_key", str, what),
-        skin=color("skin"),
-        primary=color("primary"),
-        secondary=color("secondary"),
-    ))
-    if appearance.asset_key != POSITION_ART[position]:
-        raise UnsupportedSave("Appearance artwork must match its position.")
-    return position, appearance

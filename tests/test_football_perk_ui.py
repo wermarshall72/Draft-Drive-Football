@@ -8,20 +8,19 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballDeckState,
-    FootballMatchState,
     FootballPerkDecision,
-    FootballPosition,
     FootballPlayerPerkKind as K,
+    FootballPosition,
     FootballTeamSide,
 )
-from src.engine.football_controller import FootballHumanDecision
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK, player_from_type
 from src.engine.football_simulator import FootballMatchSimulator
-from src.ui.football_match_events import snapshot_state
+from src.ui.football_match_replay import snapshot_state
 from src.ui.football_match_outcome import CALLOUT_CYCLE_MS, GREEN_DOG_PROMPT
 from src.ui.football_match_perks import GREEN_DOG_TITLE, READ_KEYS_TITLE
 from src.ui.football_ui_kit import text_audit
@@ -289,7 +288,7 @@ _SPECIALISTS_BY_POSITION = {
 def _specialist_rosters(roster):
     """Seven rosters that together field all 48 specialists and the 8 transfer-only
     types, one per position each."""
-    from src.engine.football import FootballTransferTier
+    from src.engine.football_enums import FootballTransferTier
     from src.engine.football_player_catalog import (
         TRANSFER_BASE_STATS, TRANSFER_TYPE_IDS, transfer_player,
     )

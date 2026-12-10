@@ -6,21 +6,21 @@ import random
 from dataclasses import replace
 
 from src.engine.football import (
-    DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballCardCopy,
-    FootballCoach,
     FootballDeckState,
     FootballMatchState,
     FootballPerkActivation,
+)
+from src.engine.football_enums import (
+    DefensiveSchemeAction,
+    FootballAwaitedAction,
     FootballPlayerPerkKind,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     FootballTransferTier,
     OffensivePlayAction,
 )
+from src.engine.football_roster import FootballCoach, FootballRoster, FootballSpecialTeams
 from src.engine.football_player_catalog import (
     TRANSFER_TYPE_IDS,
     PLAYER_BASE_POWER,
@@ -30,7 +30,8 @@ from src.engine.football_player_catalog import (
     player_from_type,
     player_types_for_position,
 )
-from src.engine.football_simulator import FootballMatchSimulator, calculate_match_play_estimate
+from src.engine.football_estimates import calculate_match_play_estimate
+from src.engine.football_simulator import FootballMatchSimulator
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 K = FootballPlayerPerkKind
@@ -215,7 +216,7 @@ def with_hand(sim: FootballMatchSimulator, side: FootballTeamSide, card_ids, *, 
 def interception_roll(sim: FootballMatchSimulator, play: str) -> float:
     """A catch roll in the middle of this snap's interception band (live estimate),
     so tests don't depend on how tired the passer is."""
-    from src.engine.football import OffensivePlayAction
+    from src.engine.football_enums import OffensivePlayAction
 
     estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction(play))
     incomplete = estimate.incomplete_probability

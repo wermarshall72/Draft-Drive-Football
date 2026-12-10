@@ -13,30 +13,29 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballDeckState, FootballPerkActivation
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballDeckState,
-    FootballPerkActivation,
     FootballPerkDecision,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_perk_context import (
     DEFENSE_SCHEME_KEYED_PERKS,
     OFFENSE_SCHEME_KEYED_PERKS,
     scheme_keyed_defense,
 )
-from src.engine.football_simulator import (
+from src.engine.football_estimates import (
+    blind_player_perks,
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
     defense_call_weights,
 )
 from src.ui.football_match_events import outcome, perk_callouts, perk_log_text, shown_perk_effects, whole_yards
 from src.ui.football_match_perks import ALWAYS_ON, tray_perks
-from src.ui.football_match_screen import (
-    FIELD_RECT, HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT,
-)
+from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
 from src.ui.football_player_perks import perk_card_line, perk_rules
 from src.ui.football_tips import TIP_IDS
 from src.ui.football_ui_kit import text_audit
@@ -340,7 +339,7 @@ def test_tray_shows_every_specialist_with_status_and_fits(tmp_path: Path) -> Non
         assert not rect.colliderect(name_rect) and not rect.colliderect(score_rect)
         assert rect.left > score_rect.right + 40  # clear of the football icon too
     # Basic players carry no chip.
-    desktop2, controller2, _ = _ai_defends_deep(tmp_path / "two", (K.SILENT_COUNT, K.TIP_DRILL), ())
+    desktop2, _, _ = _ai_defends_deep(tmp_path / "two", (K.SILENT_COUNT, K.TIP_DRILL), ())
     _show(desktop2)
     assert len(_chips(desktop2)) == 2
 
@@ -443,3 +442,22 @@ def test_tray_works_during_replays_without_advancing_them(tmp_path: Path) -> Non
     _draw(desktop)
     assert screen.perk_popup_key is None
     _skip_match_playback(desktop)
+
+
+@pytest.mark.slow
+def test_blind_player_perks_match_the_blind_estimate() -> None:
+    # The Standard AI reads only the blind estimate's perks; this shortcut skips
+    # the six estimates and must give the same activations for every perk.
+    plays = {}
+    for definition in OFFENSIVE_PLAY_CATALOG.values():
+        plays.setdefault(definition.family, definition.action)
+    for kind in K:
+        sim = simulator((kind,), (kind,))
+        snap(sim, "rb_run", yards=4.0)
+        state = sim.state
+        for play in plays.values():
+            for conversion in (False, True):
+                assert blind_player_perks(state, play, is_conversion=conversion) == (
+                    calculate_blind_play_estimate(state, play, is_conversion=conversion)
+                    .player_perks
+                ), (kind, play, conversion)

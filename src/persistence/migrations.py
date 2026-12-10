@@ -327,9 +327,9 @@ def _v7_offense_deck(deck: Any) -> None:
     owned = deck.get("owned") if isinstance(deck, dict) else deck
     if not isinstance(owned, list):
         return
-    for copy in owned:
-        if isinstance(copy, list) and len(copy) == 2:
-            copy[1] = _v7_play(copy[1])
+    for card in owned:
+        if isinstance(card, list) and len(card) == 2:
+            card[1] = _v7_play(card[1])
 
 
 def _v7_match(state: Any) -> None:

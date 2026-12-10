@@ -8,30 +8,25 @@ after one of your first downs. Nothing about it is shown to the human.
 from __future__ import annotations
 
 import json
-import random
 from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCardCopy,
     FootballCardFamily,
-    FootballDeckState,
     FootballFourthDownAction,
     FootballTeamSide,
     OffensivePlayAction,
-    match_state_from_save_data,
-    match_state_to_save_data,
 )
-from src.engine.football_ai import HABIT_WEIGHTS, FootballAI, FootballAIDifficulty
+from src.engine.football_match_save import match_state_from_save_data, match_state_to_save_data
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty, HABIT_WEIGHTS
 from src.engine.football_habits import blend_guess, habit_shares, recent_families
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
-    active_scheme_copy_id,
-    defense_reset_allowed,
-)
+from src.engine.football_match_flow import active_scheme_copy_id, defense_reset_allowed
+from src.engine.football_simulator import FootballMatchSimulator
 from src.persistence.migrations import MIGRATIONS
 from src.ui.football_match_events import outcome, why_line
 
@@ -144,7 +139,7 @@ def test_easy_leans_only_slightly_and_stays_random() -> None:
 
 def test_hard_without_habits_is_the_old_hard() -> None:
     # With no habit weight, Hard's call value is exactly its old matchup score.
-    from src.engine import football_ai
+    from src.engine import football_ai_settings
 
     state = _next_drive(_human_drive((P.DEEP_PASS,) * 6), ("rb_run", "deep_pass"))
     ai = FootballAI(B, DIFF.HARD, 1)
@@ -152,14 +147,14 @@ def test_hard_without_habits_is_the_old_hard() -> None:
         scheme: ai._hard_defensive_scheme_score(state, scheme, state.team_a, state.team_b)
         for scheme in (D.RB_RUN, D.DEEP_PASS)
     }
-    weights = dict(football_ai.HABIT_WEIGHTS)
+    weights = dict(football_ai_settings.HABIT_WEIGHTS)
     try:
-        football_ai.HABIT_WEIGHTS[DIFF.HARD] = 0.0
+        football_ai_settings.HABIT_WEIGHTS[DIFF.HARD] = 0.0
         guess = ai.offense_guess(state)
         for scheme, value in old.items():
             assert ai._call_value(state, guess, scheme) == pytest.approx(value)
     finally:
-        football_ai.HABIT_WEIGHTS.update(weights)
+        football_ai_settings.HABIT_WEIGHTS.update(weights)
 
 
 def test_read_keys_limits_the_guess_to_the_revealed_hand() -> None:
@@ -292,7 +287,7 @@ def test_a_hard_controller_match_plays_through_with_resets() -> None:
 
 
 def test_challenging_the_first_down_keeps_the_swapped_call_consistent() -> None:
-    from src.engine.football import FootballBonusCardAction
+    from src.engine.football_enums import FootballBonusCardAction
 
     deep = FootballCardCopy("a:play:deep", P.DEEP_PASS.value)
     challenge = FootballCardCopy("a:bonus:challenge", FootballBonusCardAction.CHALLENGE.value)

@@ -10,26 +10,32 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import FootballPosition, FootballTeamSide
+from src.engine.football_enums import FootballPosition, FootballTeamSide
 from tests.football_run_driver import settle_desktop_toss
-from src.engine.football_controller import FootballRunPhase
-from src.engine.football_shop import (
+from src.engine.football_run_state import FootballRunPhase
+from src.engine.football_shop_catalog import (
+    _play_scheme_catalog,
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
+)
+from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopSection,
     FootballShopSectionState,
     FootballShopSlotState,
     FootballUpgradeDuration,
     FootballUpgradeStat,
-    _play_scheme_catalog,
 )
-from src.ui import football_depth_chart as depth_module
-from src.ui import football_inspect as inspect_module
-from src.ui import football_shop_view as shop_module
+from src.ui import (
+    football_depth_chart as depth_module,
+    football_inspect as inspect_module,
+    football_shop_card_paint as paint_module,
+    football_shop_view as shop_module,
+)
 from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES
 from src.ui.football_inspect import HOVER_DELAY_MS
-from src.ui.football_shop_view import SHORT_HINT, ShopCardButton
+from src.ui.football_shop_card_paint import ShopCardButton
+from src.ui.football_shop_view import SHORT_HINT
 from src.ui.football_ui_kit import RARITY_COLORS, rarity_color, text_audit
 
 from test_football_desktop import (
@@ -379,8 +385,8 @@ def test_coach_unlock_and_bye_week_through_shop_router(
 def test_coach_cards_show_portrait_name_and_short_line_only(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     portraits = []
-    original = shop_module.draw_coach_portrait
-    monkeypatch.setattr(shop_module, "draw_coach_portrait",
+    original = paint_module.draw_coach_portrait
+    monkeypatch.setattr(paint_module, "draw_coach_portrait",
                         lambda surface, rect, coach_id, primary: portraits.append(coach_id)
                         or original(surface, rect, coach_id, primary))
     ids = list(COACHES)
@@ -409,8 +415,8 @@ def test_coach_short_lines_cover_the_whole_catalog() -> None:
 def test_player_cards_use_icons_and_no_stat_or_duration_words(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     stats, icons = [], []
-    original_stat = shop_module.draw_stat_value
-    original_icon = shop_module.asset_icon
+    original_stat = paint_module.draw_stat_value
+    original_icon = paint_module.asset_icon
 
     def capture_stat(surface, stat, value, container, **kwargs):
         stats.append((stat, value))
@@ -420,8 +426,8 @@ def test_player_cards_use_icons_and_no_stat_or_duration_words(tmp_path: Path, mo
         icons.append(filename)
         return original_icon(filename, height)
 
-    monkeypatch.setattr(shop_module, "draw_stat_value", capture_stat)
-    monkeypatch.setattr(shop_module, "asset_icon", capture_icon)
+    monkeypatch.setattr(paint_module, "draw_stat_value", capture_stat)
+    monkeypatch.setattr(paint_module, "asset_icon", capture_icon)
     P = FootballShopSection.PLAYER_UPGRADES
     catalog = list(PLAYER_UPGRADE_CATALOG)
     for start in range(0, len(catalog), 4):
@@ -448,6 +454,7 @@ def test_player_cards_use_icons_and_no_stat_or_duration_words(tmp_path: Path, mo
 def test_rarity_palette_is_shared_and_rare_is_blue() -> None:
     assert RARITY_COLORS["rare"] == pygame.Color("#65b5ff")
     assert shop_module.__dict__.get("_RARITY_COLORS") is None
+    assert paint_module.__dict__.get("_RARITY_COLORS") is None
     assert [rarity_color(r) for r in FootballShopRarity] == [
         pygame.Color("#abb6c2"), pygame.Color("#68c58a"), pygame.Color("#65b5ff"), pygame.Color("#c18be8")]
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballConversionAction,
@@ -22,22 +22,22 @@ from src.engine.football import (
     FootballTurnoverType,
     OffensivePlayAction,
 )
-from src.engine.football_controller import FootballHumanDecision
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.ui.football_match_drive import (
     BOX_BUTTON_VARIANT, SKIP_DRIVE_LABEL, SKIP_LABEL, box_rect, skip_button_rect,
 )
-from src.ui.football_match_events import (
+from src.ui.football_match_replay import (
     CONTINUE_BUTTON,
-    KICKOFF_BUTTON,
-    TAKE_BALL_BUTTON,
     drive_chart_lines,
+    KICKOFF_BUTTON,
     rival_drive_end,
+    TAKE_BALL_BUTTON,
 )
 from src.ui.football_match_field import field_geometry
-from src.ui.football_match_palette import text_audit
+from src.ui.football_ui_kit import text_audit
 from src.ui.football_match_playback import EVENT_DURATION_MS, MatchPlayback
-from src.ui.football_match_screen import FIELD_RECT
+from src.ui.football_match_layout import FIELD_RECT
 
 from test_football_desktop import (
     _new_desktop, _play_human_decision, _start_match, _surface,
@@ -399,7 +399,7 @@ def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     from measure_football_balance import _full_game
-    from src.engine.football_ai import FootballAIDifficulty
+    from src.engine.football_ai_settings import FootballAIDifficulty
 
     checked = 0
     for seed in (75, 76):  # seeds known to end a half on a rival turnover

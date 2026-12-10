@@ -11,11 +11,11 @@ import pygame
 import pytest
 
 from src.ui import main_menu, screens
-from src.ui.football_match_events import PlayLine, PlayLineKind, PlaySegment
+from src.ui.football_match_lines import PlayLine, PlayLineKind, PlaySegment
 from src.ui.football_match_field import (
     CHART_BOTTOM_CLEAR, chart_rows, draw_drive_chart, field_geometry,
 )
-from src.ui.football_match_screen import FIELD_RECT
+from src.ui.football_match_layout import FIELD_RECT
 from src.ui.football_tips import TIP_OFFENSE, TIP_TEXT
 from src.ui.screens import GAME_NAME, Screen
 from src.ui.theme import Theme

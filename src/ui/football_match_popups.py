@@ -10,27 +10,41 @@ from dataclasses import dataclass, field
 
 import pygame
 
-from src.engine.football import FootballMatchState, FootballTeamSide
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.ui.football_card_faces import draw_identity_tile
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_match_events import (
-    OutcomeEmphasis,
-    outcome,
-    why_line,
     bonus_owner,
     clock_note,
-    overturned_sequences,
+    outcome,
+    OutcomeEmphasis,
     perk_log_text,
     shown_perk_effects,
-    log_period_label,
+    why_line,
 )
+from src.ui.football_match_replay import log_period_label, overturned_sequences
 from src.ui.football_match_outcome import OUTCOME_COLORS
-from src.ui.football_match_palette import (
-    MATCH_CANVAS, MATCH_DANGER, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK,
-    MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, match_font, plain_font,
+from src.ui.football_ui_kit import (
+    MATCH_CANVAS,
+    MATCH_DANGER,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    blit_text,
+    match_font,
+    plain_font,
+    draw_popup_panel,
+    draw_veil,
 )
 from src.ui.football_match_piles import card_label, pile_cards
 
@@ -39,7 +53,6 @@ from src.ui.football_match_piles import card_label, pile_cards
 USED_TAG = "USED · BACK AT HALFTIME"
 from src.ui.football_match_scoreboard import clock_text
 from src.ui.football_shop_review import ShopReviewInteraction
-from src.ui.football_ui_kit import draw_popup_button, draw_popup_panel, draw_veil  # noqa: F401  (re-exported)
 from src.ui.text import fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -59,7 +72,6 @@ class PopupState:
     pile_id: str | None = None
     log_scroll: int = 0
     log_max_scroll: int = 0
-    log_viewport: pygame.Rect | None = None
     pile_scroll: int = 0
     pile_max_scroll: int = 0
     review: ShopReviewInteraction = field(default_factory=ShopReviewInteraction)
@@ -127,7 +139,7 @@ def draw_depth_popup(
     pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=16)
     content = rect.inflate(-32, -24)
     return draw_depth_chart(
-        surface, content, state, theme, small_font, label_font, popup.review, close,
+        surface, content, state, theme, small_font, popup.review, close,
         back_label="CLOSE [ESC]", subtitle="THIS MATCH · READ ONLY", in_match=True,
     )
 
@@ -164,7 +176,6 @@ def draw_log_popup(
         total_height += row_height(kind, payload)
     popup.log_max_scroll = max(0, total_height - viewport.height)
     popup.log_scroll = max(0, min(popup.log_scroll, popup.log_max_scroll))
-    popup.log_viewport = viewport
     clip = surface.get_clip()
     surface.set_clip(viewport)
     y = viewport.top - popup.log_scroll

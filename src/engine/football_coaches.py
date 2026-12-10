@@ -8,12 +8,8 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Mapping
 
-from src.engine.football import (
-    DefensiveSchemeAction,
-    FootballCoachAssignment,
-    FootballPosition,
-    OffensivePlayAction,
-)
+from src.engine.football_enums import DefensiveSchemeAction, FootballPosition, OffensivePlayAction
+from src.engine.football_roster import FootballCoachAssignment
 from src.engine.football_decks import (
     STARTING_DEFENSIVE_ACTIONS,
     STARTING_OFFENSIVE_ACTIONS,

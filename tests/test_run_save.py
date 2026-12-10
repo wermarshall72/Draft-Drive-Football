@@ -11,14 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from src.engine.football_ai import FootballAIDifficulty
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_decks import BONUS_CARD_CATALOG
-from src.engine.football_shop import FootballShopSection
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballHumanDecision,
-    FootballRunPhase,
-)
+from src.engine.football_shop_models import FootballShopSection
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.save_data import UnsupportedSave
 from src.persistence import migrations
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, MIGRATIONS, migrate_payload
@@ -50,11 +47,11 @@ def _weaker_rivals(monkeypatch):
     """These save tests reach phases deep in a season (a Bye Week, the playoffs)
     with a random test player. What is saved doesn't depend on rival strength,
     so Standard keeps the old held offset and Easy is made very weak."""
-    from src.engine import football_ai
+    from src.engine import football_ai_settings
 
-    for table in (football_ai.DIFFICULTY_POWER_ADJUSTMENTS, football_ai.WEEK_ONE_POWER_ADJUSTMENTS):
+    for table in (football_ai_settings.DIFFICULTY_POWER_ADJUSTMENTS, football_ai_settings.WEEK_ONE_POWER_ADJUSTMENTS):
         monkeypatch.setitem(table, FootballAIDifficulty.EASY, WEAK_EASY_POWER)
-    monkeypatch.setitem(football_ai.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.STANDARD, -1.5)
+    monkeypatch.setitem(football_ai_settings.DIFFICULTY_POWER_ADJUSTMENTS, FootballAIDifficulty.STANDARD, -1.5)
 
 
 FIXED_TIME = datetime(2026, 11, 23, 18, 4, 5, tzinfo=timezone.utc)
@@ -187,6 +184,7 @@ def test_round_trip_at_every_phase_and_decision() -> None:
     assert set(reached) == set(PHASES)
 
 
+@pytest.mark.slow
 def test_round_trip_preserves_challenge_snapshot_and_rng_state() -> None:
     # Random runs rarely own and hold a Challenge at a turnover; search enough
     # seeds that a rival-shopping change does not leave none.
@@ -269,7 +267,7 @@ def _continues_identically(controller: FootballGameController, seed: int, steps:
 
 def _perk_state_reached(controller: FootballGameController) -> str | None:
     """'charge' when a perk charge or rest-of-drive effect is armed; 'green dog' mid-prompt."""
-    from src.engine.football import FootballPlayerPerkKind as K
+    from src.engine.football_enums import FootballPlayerPerkKind as K
     from src.engine.football_perk_context import perk_history
 
     if controller.state.human_decision is FootballHumanDecision.GREEN_DOG:
@@ -630,6 +628,7 @@ def _deep_run_snapshots() -> dict[str, dict]:
     return copy.deepcopy(_DEEP_RUN_CACHE)
 
 
+@pytest.mark.slow
 @deep_run_group
 def test_version_2_save_at_the_old_playoffs_marker_migrates_into_the_playoffs(
     tmp_path: Path,
@@ -782,7 +781,7 @@ def test_persistence_package_does_not_import_pygame() -> None:
 
 def _half_limited_perk_fired_this_half(controller: FootballGameController):
     """The Bait & Jump or Keep Read kind that fired earlier in the match's current half."""
-    from src.engine.football import FootballPlayerPerkKind as K, FootballTeamSide
+    from src.engine.football_enums import FootballPlayerPerkKind as K, FootballTeamSide
     from src.engine.football_perk_context import perk_history
 
     match = controller.state.match

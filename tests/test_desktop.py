@@ -7,19 +7,17 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.application import ApplicationController
-from src.engine.football_controller import FootballRunPhase
-from src.profile import load_profile
+from src.profile import ProfileController, load_profile
+from src.engine.football_run_state import FootballRunPhase
 from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.theme import Theme
 
 
-def test_desktop_startup_uses_saved_profile_without_initializing_database(
+def test_desktop_startup_uses_saved_profile(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "must-not-exist.db"
-    controller = ApplicationController(tmp_path / "team.json", database_path)
+    controller = ProfileController(tmp_path / "team.json")
     profile = controller.create_profile("Arcade Owls", "navy", "gold")
 
     desktop = DesktopApplication(controller)
@@ -29,13 +27,12 @@ def test_desktop_startup_uses_saved_profile_without_initializing_database(
     assert desktop.menu_state.profile == profile
     assert desktop.theme.primary == pygame.Color(profile.primary_color.hex_value)
     assert desktop.theme.secondary == pygame.Color(profile.secondary_color.hex_value)
-    assert not database_path.exists()
 
 
 def test_dark_team_color_gets_a_saturated_readable_interface_accent(
     tmp_path: Path,
 ) -> None:
-    controller = ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+    controller = ProfileController(tmp_path / "team.json")
     profile = controller.create_profile("Blue Team", "navy", "gold")
 
     theme = Theme.from_profile(profile)
@@ -49,9 +46,8 @@ def test_dark_team_color_gets_a_saturated_readable_interface_accent(
 def test_missing_profile_has_clear_fallback_and_start_is_disabled(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "game.db"
     desktop = DesktopApplication(
-        ApplicationController(tmp_path / "missing.json", database_path)
+        ProfileController(tmp_path / "missing.json")
     )
     surface = pygame.Surface(LOGICAL_SIZE)
 
@@ -62,14 +58,12 @@ def test_missing_profile_has_clear_fallback_and_start_is_disabled(
     assert any(button.label == "START RUN" and not button.enabled for button in menu.buttons)
     assert desktop.theme.primary == Theme.from_profile(None).primary
     assert not (tmp_path / "missing.json").exists()
-    assert not database_path.exists()
 
 
 def test_keyboard_starts_a_controller_run_without_game_side_effects(
     tmp_path: Path,
 ) -> None:
-    database_path = tmp_path / "game.db"
-    controller = ApplicationController(tmp_path / "team.json", database_path)
+    controller = ProfileController(tmp_path / "team.json")
     controller.create_profile("Route Team", "crimson", "gold")
     desktop = DesktopApplication(controller)
     batches = iter(
@@ -84,12 +78,11 @@ def test_keyboard_starts_a_controller_run_without_game_side_effects(
     assert desktop.router.current_id == "football_run"
     assert desktop.football_controller is not None
     assert desktop.football_controller.state.team_builder.selected_coach_pair is None
-    assert not database_path.exists()
     assert not pygame.get_init()
 
 
 def test_mouse_routes_to_settings_preview(tmp_path: Path) -> None:
-    controller = ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+    controller = ProfileController(tmp_path / "team.json")
     controller.create_profile("Mouse Team", "crimson", "gold")
     desktop = DesktopApplication(controller)
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
@@ -112,12 +105,11 @@ def test_mouse_routes_to_settings_preview(tmp_path: Path) -> None:
     desktop.router.handle_event(up_event)
 
     assert desktop.router.current_id == "settings"
-    assert not (tmp_path / "game.db").exists()
 
 
 def test_quit_button_exits_the_window_loop(tmp_path: Path) -> None:
     desktop = DesktopApplication(
-        ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+        ProfileController(tmp_path / "team.json")
     )
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     quit_button = next(
@@ -144,14 +136,13 @@ def test_quit_button_exits_the_window_loop(tmp_path: Path) -> None:
 
     assert not desktop.running
     assert not pygame.get_init()
-    assert not (tmp_path / "game.db").exists()
 
 
 def test_route_transition_is_brief_and_does_not_block_quit(
     tmp_path: Path,
 ) -> None:
     desktop = DesktopApplication(
-        ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+        ProfileController(tmp_path / "team.json")
     )
     pygame.init()
     try:
@@ -185,7 +176,7 @@ def test_corrupt_profile_shows_recovery_message_and_quit_button_exits(
     profile_path = tmp_path / "bad-profile.json"
     profile_path.write_text("{", encoding="utf-8")
     desktop = DesktopApplication(
-        ApplicationController(profile_path, tmp_path / "game.db")
+        ProfileController(profile_path)
     )
     surface = pygame.Surface(LOGICAL_SIZE)
 
@@ -203,7 +194,7 @@ def test_corrupt_profile_shows_recovery_message_and_quit_button_exits(
 
 def test_resize_preserves_aspect_ratio_and_transforms_mouse_coordinates(tmp_path: Path) -> None:
     desktop = DesktopApplication(
-        ApplicationController(tmp_path / "team.json", tmp_path / "game.db"),
+        ProfileController(tmp_path / "team.json"),
         window_size=(1600, 900),
     )
     desktop.window_size = (1600, 900)
@@ -234,8 +225,7 @@ def _type_name(desktop: DesktopApplication, text: str) -> None:
 
 def test_create_profile_in_desktop_and_start_run(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    database = tmp_path / "game.db"
-    desktop = DesktopApplication(ApplicationController(path, database))
+    desktop = DesktopApplication(ProfileController(path))
     _click(desktop, "CREATE PROFILE")
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     _type_name(desktop, "New Owls")
@@ -256,12 +246,11 @@ def test_create_profile_in_desktop_and_start_run(tmp_path: Path) -> None:
     _click(desktop, "START RUN")
     assert desktop.football_controller is not None
     assert desktop.football_controller.state.phase is FootballRunPhase.COACH_DRAFT
-    assert not database.exists()
 
 
 def test_edit_profile_preserves_id_updates_theme_and_reloads(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    controller = ApplicationController(path, tmp_path / "game.db")
+    controller = ProfileController(path)
     original = controller.create_profile("Old Team", "crimson", "gold")
     desktop = DesktopApplication(controller)
     _click(desktop, "SETTINGS")
@@ -283,7 +272,7 @@ def test_edit_profile_preserves_id_updates_theme_and_reloads(tmp_path: Path) -> 
     assert desktop.profile == updated
     assert desktop.run_screen.theme == desktop.theme
     assert desktop.run_screen.team_name == "New Team"
-    restarted = DesktopApplication(ApplicationController(path, tmp_path / "other.db"))
+    restarted = DesktopApplication(ProfileController(path))
     assert restarted.profile == updated
     _click(desktop, "START RUN")
     assert desktop.football_controller is not None
@@ -297,7 +286,7 @@ def test_edit_profile_preserves_id_updates_theme_and_reloads(tmp_path: Path) -> 
 
 def test_profile_validation_and_cancel_do_not_change_saved_profile(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    controller = ApplicationController(path, tmp_path / "game.db")
+    controller = ProfileController(path)
     original = controller.create_profile("Safe Team", "crimson", "gold")
     desktop = DesktopApplication(controller)
     _click(desktop, "SETTINGS")
@@ -325,7 +314,7 @@ def test_profile_validation_and_cancel_do_not_change_saved_profile(tmp_path: Pat
 
 def test_profile_keyboard_entry_validation_and_navigation(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    desktop = DesktopApplication(ApplicationController(path, tmp_path / "game.db"))
+    desktop = DesktopApplication(ProfileController(path))
     _click(desktop, "CREATE PROFILE")
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     _click(desktop, "SAVE PROFILE")
@@ -343,7 +332,7 @@ def test_profile_keyboard_entry_validation_and_navigation(tmp_path: Path) -> Non
 
 def test_existing_profile_appearing_during_creation_is_not_overwritten(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    desktop = DesktopApplication(ApplicationController(path, tmp_path / "game.db"))
+    desktop = DesktopApplication(ProfileController(path))
     _click(desktop, "CREATE PROFILE")
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     _type_name(desktop, "New Team")
@@ -357,7 +346,7 @@ def test_profile_save_error_is_visible_and_keeps_existing_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     path = tmp_path / "team.json"
-    controller = ApplicationController(path, tmp_path / "game.db")
+    controller = ProfileController(path)
     original = controller.create_profile("Safe Team", "crimson", "gold")
     desktop = DesktopApplication(controller)
     _click(desktop, "SETTINGS")
@@ -374,7 +363,7 @@ def test_profile_save_error_is_visible_and_keeps_existing_state(
 
 def test_profile_name_focus_survives_mouse_motion(tmp_path: Path) -> None:
     desktop = DesktopApplication(
-        ApplicationController(tmp_path / "team.json", tmp_path / "game.db")
+        ProfileController(tmp_path / "team.json")
     )
     _click(desktop, "CREATE PROFILE")
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
@@ -389,7 +378,7 @@ def test_profile_name_focus_survives_mouse_motion(tmp_path: Path) -> None:
 @pytest.mark.slow
 def test_window_loop_creates_profile_and_enters_run(tmp_path: Path) -> None:
     path = tmp_path / "team.json"
-    desktop = DesktopApplication(ApplicationController(path, tmp_path / "game.db"))
+    desktop = DesktopApplication(ProfileController(path))
     stage = 0
 
     def click_events(label: str) -> list[pygame.event.Event]:
@@ -423,4 +412,3 @@ def test_window_loop_creates_profile_and_enters_run(tmp_path: Path) -> None:
     assert desktop.router.current_id == "football_run"
     assert desktop.football_controller is not None
     assert desktop.football_controller.state.phase is FootballRunPhase.COACH_DRAFT
-    assert not (tmp_path / "game.db").exists()

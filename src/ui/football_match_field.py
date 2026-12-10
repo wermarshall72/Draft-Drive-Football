@@ -8,16 +8,12 @@ from functools import lru_cache
 
 import pygame
 
-from src.engine.football import FootballMatchState, FootballTeamSide
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballTeamSide
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
-from src.ui.football_match_events import (
-    PlayLine,
-    PlayLineKind,
-    absolute_spot,
-    direction,
-)
-from src.ui.football_match_palette import (
+from src.ui.football_match_lines import absolute_spot, direction, PlayLine, PlayLineKind
+from src.ui.football_ui_kit import (
     FIRST_DOWN_LINE, LINE_OF_SCRIMMAGE, MATCH_FOCUS, MATCH_INK,
     MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_TEXT, PLAY_LINE_CASING, PLAY_LINE_OTHER,
     PLAY_LINE_PASS, PLAY_LINE_RUN, TURF_DARK, TURF_EDGE, TURF_LIGHT, TURF_LINE,

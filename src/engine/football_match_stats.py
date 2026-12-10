@@ -19,15 +19,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from src.engine.football import (
-    OFFENSIVE_PLAY_FAMILIES,
-    PASS_FAMILIES,
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballFourthDownAction,
-    FootballMatchEvent,
     FootballTeamSide,
     FootballTurnoverType,
+    OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
+    PASS_FAMILIES,
 )
 
 # Gain buckets (yards per snap), in report order.

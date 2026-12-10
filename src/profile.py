@@ -2,12 +2,10 @@ import json
 import logging
 import os
 import re
-import sys
 import unicodedata
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, TextIO
 
 from src.persistence.atomic_io import atomic_write_bytes, atomic_write_text
 from src.persistence.paths import app_data_dir
@@ -51,41 +49,39 @@ class TeamColor:
     id: str
     display_name: str
     hex_value: str
-    ansi_foreground_code: str
-    ansi_background_code: str
 
 
 COLOR_CHOICES = (
-    TeamColor("crimson", "Crimson", "#D70000", "38;5;160", "48;5;160"),
-    TeamColor("scarlet", "Scarlet", "#FF0000", "38;5;196", "48;5;196"),
-    TeamColor("rose", "Rose", "#FF005F", "38;5;197", "48;5;197"),
-    TeamColor("coral", "Coral", "#FF5F5F", "38;5;203", "48;5;203"),
-    TeamColor("salmon", "Salmon", "#FF8787", "38;5;210", "48;5;210"),
-    TeamColor("hot-pink", "Hot Pink", "#FF0087", "38;5;198", "48;5;198"),
-    TeamColor("orange", "Orange", "#FF8700", "38;5;208", "48;5;208"),
-    TeamColor("amber", "Amber", "#FFAF00", "38;5;214", "48;5;214"),
-    TeamColor("gold", "Gold", "#FFD700", "38;5;220", "48;5;220"),
-    TeamColor("yellow", "Yellow", "#FFFF00", "38;5;226", "48;5;226"),
-    TeamColor("lime", "Lime", "#AFFF00", "38;5;154", "48;5;154"),
-    TeamColor("green", "Green", "#00FF00", "38;5;46", "48;5;46"),
-    TeamColor("emerald", "Emerald", "#00D700", "38;5;40", "48;5;40"),
-    TeamColor("teal", "Teal", "#00D7AF", "38;5;43", "48;5;43"),
-    TeamColor("cyan", "Cyan", "#00FFFF", "38;5;51", "48;5;51"),
-    TeamColor("sky-blue", "Sky Blue", "#00AFFF", "38;5;39", "48;5;39"),
-    TeamColor("azure", "Azure", "#0087FF", "38;5;33", "48;5;33"),
-    TeamColor("blue", "Blue", "#0000FF", "38;5;21", "48;5;21"),
-    TeamColor("royal-blue", "Royal Blue", "#005FFF", "38;5;27", "48;5;27"),
-    TeamColor("navy", "Navy", "#00005F", "38;5;17", "48;5;17"),
-    TeamColor("indigo", "Indigo", "#5F00FF", "38;5;57", "48;5;57"),
-    TeamColor("violet", "Violet", "#8700FF", "38;5;93", "48;5;93"),
-    TeamColor("purple", "Purple", "#AF00FF", "38;5;129", "48;5;129"),
-    TeamColor("magenta", "Magenta", "#FF00FF", "38;5;201", "48;5;201"),
-    TeamColor("lavender", "Lavender", "#D7AFFF", "38;5;183", "48;5;183"),
-    TeamColor("brown", "Brown", "#AF5F00", "38;5;130", "48;5;130"),
-    TeamColor("copper", "Copper", "#D75F00", "38;5;166", "48;5;166"),
-    TeamColor("olive", "Olive", "#878700", "38;5;100", "48;5;100"),
-    TeamColor("slate", "Slate", "#5F8787", "38;5;67", "48;5;67"),
-    TeamColor("silver", "Silver", "#BCBCBC", "38;5;250", "48;5;250"),
+    TeamColor("crimson", "Crimson", "#D70000"),
+    TeamColor("scarlet", "Scarlet", "#FF0000"),
+    TeamColor("rose", "Rose", "#FF005F"),
+    TeamColor("coral", "Coral", "#FF5F5F"),
+    TeamColor("salmon", "Salmon", "#FF8787"),
+    TeamColor("hot-pink", "Hot Pink", "#FF0087"),
+    TeamColor("orange", "Orange", "#FF8700"),
+    TeamColor("amber", "Amber", "#FFAF00"),
+    TeamColor("gold", "Gold", "#FFD700"),
+    TeamColor("yellow", "Yellow", "#FFFF00"),
+    TeamColor("lime", "Lime", "#AFFF00"),
+    TeamColor("green", "Green", "#00FF00"),
+    TeamColor("emerald", "Emerald", "#00D700"),
+    TeamColor("teal", "Teal", "#00D7AF"),
+    TeamColor("cyan", "Cyan", "#00FFFF"),
+    TeamColor("sky-blue", "Sky Blue", "#00AFFF"),
+    TeamColor("azure", "Azure", "#0087FF"),
+    TeamColor("blue", "Blue", "#0000FF"),
+    TeamColor("royal-blue", "Royal Blue", "#005FFF"),
+    TeamColor("navy", "Navy", "#00005F"),
+    TeamColor("indigo", "Indigo", "#5F00FF"),
+    TeamColor("violet", "Violet", "#8700FF"),
+    TeamColor("purple", "Purple", "#AF00FF"),
+    TeamColor("magenta", "Magenta", "#FF00FF"),
+    TeamColor("lavender", "Lavender", "#D7AFFF"),
+    TeamColor("brown", "Brown", "#AF5F00"),
+    TeamColor("copper", "Copper", "#D75F00"),
+    TeamColor("olive", "Olive", "#878700"),
+    TeamColor("slate", "Slate", "#5F8787"),
+    TeamColor("silver", "Silver", "#BCBCBC"),
 )
 COLOR_BY_ID = {color.id: color for color in COLOR_CHOICES}
 
@@ -213,58 +209,36 @@ def save_profile(
     atomic_write_text(path, text + "\n")
 
 
-def supports_ansi_color(
-    stream: TextIO | None = None,
-    environ: Mapping[str, str] | None = None,
-) -> bool:
-    terminal = sys.stdout if stream is None else stream
-    environment = os.environ if environ is None else environ
-    if "NO_COLOR" in environment or environment.get("TERM") == "dumb":
-        return False
-    return bool(getattr(terminal, "isatty", lambda: False)())
+@dataclass(frozen=True)
+class MainMenuState:
+    profile: TeamProfile
 
 
-def style_text(
-    text: str,
-    *,
-    foreground: TeamColor | None = None,
-    background: TeamColor | None = None,
-    enabled: bool | None = None,
-) -> str:
-    use_color = supports_ansi_color() if enabled is None else enabled
-    if not use_color:
-        return text
-    codes = []
-    if foreground is not None:
-        codes.append(foreground.ansi_foreground_code)
-    if background is not None:
-        codes.append(background.ansi_background_code)
-    if not codes:
-        return text
-    return f"\033[{';'.join(codes)}m{text}\033[0m"
+class ProfileController:
+    """Load, create, and save the team profile for the desktop's menus."""
 
+    def __init__(self, profile_path: str | os.PathLike[str] | None = None) -> None:
+        self.profile_path = profile_path if profile_path is not None else default_profile_path()
+        self._profile: TeamProfile | None = None
 
-def format_color_grid(
-    primary_color_id: str | None = None,
-    secondary_color_id: str | None = None,
-    *,
-    ansi_enabled: bool | None = None,
-) -> str:
-    rows = []
-    for row_start in range(0, len(COLOR_CHOICES), 6):
-        cells = []
-        for index, color in enumerate(
-            COLOR_CHOICES[row_start : row_start + 6], start=row_start + 1
-        ):
-            marker = (
-                "P"
-                if color.id == primary_color_id
-                else "S"
-                if color.id == secondary_color_id
-                else "-"
-            )
-            label = f"{index:02d} {color.display_name:<10} {marker}"
-            swatch = style_text("  ", background=color, enabled=ansi_enabled)
-            cells.append(label + swatch)
-        rows.append("  ".join(cells))
-    return "\n".join(rows)
+    def load_profile(self) -> TeamProfile | None:
+        self._profile = load_profile(self.profile_path)
+        return self._profile
+
+    def create_profile(
+        self, team_name: str, primary_color_id: str, secondary_color_id: str
+    ) -> TeamProfile:
+        profile = new_team_profile(team_name, primary_color_id, secondary_color_id)
+        save_profile(profile, self.profile_path)
+        self._profile = profile
+        return profile
+
+    def save_profile(self, profile: TeamProfile) -> None:
+        save_profile(profile, self.profile_path)
+        self._profile = profile
+
+    def main_menu_state(self) -> MainMenuState:
+        profile = self._profile if self._profile is not None else self.load_profile()
+        if profile is None:
+            raise RuntimeError("Load or create a team profile before opening the menu.")
+        return MainMenuState(profile=profile)

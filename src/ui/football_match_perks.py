@@ -14,15 +14,10 @@ from dataclasses import dataclass
 
 import pygame
 
-from src.engine.football import (
-    FootballMatchState,
-    FootballPlayerPerkKind,
-    FootballPosition,
-    FootballTeamSide,
-)
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, FootballTeamSide
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
-    DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_perk_context import opponent, perk_history, team_perks

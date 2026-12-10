@@ -1,5 +1,5 @@
-from src.engine.football import FootballCoachUpgradeKind
-from src.engine.football_shop import FootballShopCard
+from src.engine.football_enums import FootballCoachUpgradeKind
+from src.engine.football_shop_models import FootballShopCard
 
 
 def coach_upgrade_detail_sections(card: FootballShopCard) -> tuple[str, ...]:

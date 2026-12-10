@@ -22,11 +22,11 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.application import ApplicationController
+from src.profile import ProfileController
 from src.audio_settings import AudioSettings, load_audio_settings, save_audio_settings
-from src.engine.football import FootballTeamSide
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import FootballHumanDecision, FootballRunPhase
+from src.engine.football_enums import FootballTeamSide
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.football_match_stats import match_team_stats
 from src.persistence.playtest_log import (
     PLAYTEST_DIR_NAME, PlaytestLogFile, find_run_log, log_file_name, playtest_dir, read_events,
@@ -60,7 +60,7 @@ class FakeClock:
 def _desktop(data_dir: Path, clock: FakeClock | None = None, seed: int = 11,
              *, playtest: bool | None = None) -> DesktopApplication:
     data_dir.mkdir(parents=True, exist_ok=True)
-    controller = ApplicationController(data_dir / "profile.json", data_dir / "legacy.db")
+    controller = ProfileController(data_dir / "profile.json")
     if controller.load_profile() is None:
         controller.create_profile(TEAM_NAME, "navy", "gold")
     if playtest is not None:

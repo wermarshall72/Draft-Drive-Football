@@ -1,7 +1,7 @@
 import pygame
 import pytest
 
-from src.engine.football import FootballPosition
+from src.engine.football_enums import FootballPosition
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.ui import player_art
 from src.ui.player_art import SKIN_TONES, _player_layers, _tinted_player

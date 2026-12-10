@@ -6,12 +6,14 @@ from functools import lru_cache
 
 import pygame
 
-from src.engine.football import FootballPlayer, FootballPosition, FootballTeamSide
+from src.engine.football_enums import FootballPosition, FootballTeamSide
 from src.engine.football_coaches import coaches_for_assignment
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_player_catalog import player_type_for_id
-from src.engine.football_shop import (
-    FootballUpgradeDuration, FootballUpgradeStat, player_upgrade_stat_value,
+from src.engine.football_shop_models import (
+    player_upgrade_stat_value,
+    FootballUpgradeDuration,
+    FootballUpgradeStat,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.coach_art import draw_coach_portrait
@@ -19,7 +21,7 @@ from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area, coach_upgrade_detail_sections, coach_upgrade_short_line,
 )
 from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
-from src.ui.football_display import _POSITION_LABELS, player_partnership_text, player_perk_text
+from src.ui.football_display import _POSITION_LABELS, player_partnership_text
 from src.ui.football_player_draft_view import _draft_percentage, draw_perk_heading, perk_heading_extra
 from src.ui.football_player_perks import limit_label, partner_tag, perk_card_line, perk_rules
 from src.ui.football_match_perks import perk_status_for
@@ -28,7 +30,7 @@ from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.football_shop_roster import format_power
 from src.ui.player_art import draw_draft_player
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
-from src.ui.text import wrap_text_lines
+from src.ui.text import fit_text, wrap_text_lines
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 from src.ui.football_ui_kit import (
@@ -39,9 +41,7 @@ from src.ui.football_ui_kit import (
     MODIFIER_NEGATIVE as _NEGATIVE, MODIFIER_NEUTRAL as _NEUTRAL, MODIFIER_POSITIVE as _POSITIVE,
 )
 from src.ui.stat_icons import stat_icon
-from src.ui.text import fit_text
 from src.ui.football_match_energy import draw_energy_row, human_energy
-
 
 
 def modified_player_stats(state: FootballGameControllerState, position: FootballPosition) -> tuple[float, float, float]:
@@ -51,12 +51,6 @@ def modified_player_stats(state: FootballGameControllerState, position: Football
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
     return shop.coached_player_stats(shop.roster, position)
-
-
-def _player_details(player: FootballPlayer) -> tuple[str, str | None, str]:
-    player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
-    partner, explanation = player_partnership_text(player_type)
-    return partner, explanation, player_perk_text(player_type)
 
 
 class DepthChartButton(PaintedButton):
@@ -349,8 +343,6 @@ def _draw_roster(surface: pygame.Surface, rect: pygame.Rect, state: FootballGame
         if flips is not None:
             flips.append(_flip_button(f"FLIP {_POSITION_LABELS[position]}", key, card, interaction))
     return max(rect.height, 46 + rows * height + (rows - 1) * gap)
-
-
 
 
 # -- flipping cards ------------------------------------------------------------------
@@ -702,7 +694,7 @@ def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
 
 def draw_depth_chart(
     surface: pygame.Surface, content: pygame.Rect, state: FootballGameControllerState,
-    theme: Theme, font: pygame.font.Font, heading_font: pygame.font.Font,
+    theme: Theme, font: pygame.font.Font,
     interaction: ShopReviewInteraction, leave: Callable[[], None],
     *, back_label: str = "BACK TO SHOP", subtitle: str = "CURRENT RUN",
     in_match: bool = False, error: str | None = None,

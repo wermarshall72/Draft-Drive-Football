@@ -6,22 +6,24 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
-    FootballPosition,
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballFourthDownAction,
     FootballConversionAction,
+    FootballFourthDownAction,
+    FootballPosition,
     FootballTurnoverType,
     OffensivePlayAction,
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_perk_context import perk_history
 from src.engine.football_fatigue import player_power_kept, team_energy
-from src.engine.football_simulator import (
+from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
     calculate_play_estimate,
+)
+from src.engine.football_kicking import (
     field_goal_success_probability,
     field_goal_success_probability_for_team,
 )
@@ -422,7 +424,8 @@ def test_bait_and_jump_refreshes_each_overtime_round_and_idles_after_a_deep_miss
 
 
 def test_challenge_does_not_refund_a_bait_and_jump_or_keep_read_use() -> None:
-    from src.engine.football import FootballBonusCardAction, FootballCardCopy
+    from src.engine.football import FootballCardCopy
+    from src.engine.football_enums import FootballBonusCardAction
 
     def with_challenge(sim):
         challenge = FootballCardCopy("bonus:challenge", FootballBonusCardAction.CHALLENGE.value)
@@ -466,7 +469,8 @@ def test_resolution_uses_the_estimate_and_records_its_perks() -> None:
 
 
 def test_hard_ai_scores_plays_with_the_same_perk_estimate() -> None:
-    from src.engine.football_ai import FootballAI, FootballAIDifficulty
+    from src.engine.football_ai import FootballAI
+    from src.engine.football_ai_settings import FootballAIDifficulty
 
     sim = simulator((), (K.CHECKDOWN,), offense=B, scheme="rb_run")
     snap(sim, "deep_pass", randoms=(0.0,))
@@ -1018,7 +1022,7 @@ def test_conversion_ends_the_scoring_drive_and_normalizes_both_hands() -> None:
 
 
 def test_draw_bonus_cards_and_kept_cards_only_last_for_the_drive() -> None:
-    from src.engine.football import FootballBonusCardAction
+    from src.engine.football_enums import FootballBonusCardAction
     from src.engine.football import FootballCardCopy
 
     sim = simulator((K.OUTLET_REPEAT,), scheme="rb_run")
@@ -1077,7 +1081,8 @@ def test_a_conversion_pending_at_the_end_of_the_half_still_resolves_first() -> N
 
 
 def _ai(side, difficulty):
-    from src.engine.football_ai import FootballAI, FootballAIDifficulty
+    from src.engine.football_ai import FootballAI
+    from src.engine.football_ai_settings import FootballAIDifficulty
 
     return FootballAI(side, FootballAIDifficulty(difficulty), 5)
 
@@ -1110,7 +1115,8 @@ def test_easy_ignores_read_keys() -> None:
 
     choices = set()
     for seed in range(12):
-        from src.engine.football_ai import FootballAI, FootballAIDifficulty
+        from src.engine.football_ai import FootballAI
+        from src.engine.football_ai_settings import FootballAIDifficulty
 
         ai = FootballAI(B, FootballAIDifficulty.EASY, seed)
         state = match((), (K.READ_KEYS,), a_decks={
@@ -1179,7 +1185,8 @@ def test_ai_green_dog_swaps_only_when_a_hand_scheme_outscores_the_active_one() -
 
 
 def test_controller_prompts_the_human_and_saves_mid_prompt() -> None:
-    from src.engine.football_controller import FootballGameController, FootballHumanDecision
+    from src.engine.football_controller import FootballGameController
+    from src.engine.football_run_state import FootballHumanDecision
     from tests.football_run_driver import new_controller, seeds_first, step
     import random
 
@@ -1206,7 +1213,8 @@ def test_controller_prompts_the_human_and_saves_mid_prompt() -> None:
 
 
 def test_challenge_restore_keeps_a_green_dog_swap_and_spent_uses() -> None:
-    from src.engine.football import FootballBonusCardAction, FootballCardCopy
+    from src.engine.football import FootballCardCopy
+    from src.engine.football_enums import FootballBonusCardAction
 
     sim = simulator((K.MOTION_JUMP,), (K.GREEN_DOG,), scheme="rb_run")
     challenge = FootballCardCopy("bonus:challenge", FootballBonusCardAction.CHALLENGE.value)
@@ -1228,7 +1236,9 @@ def test_challenge_restore_keeps_a_green_dog_swap_and_spent_uses() -> None:
 
 
 def test_ai_drafting_prefers_partners_and_deck_fit_but_stays_seeded_and_varied() -> None:
-    from src.engine.football_ai import FootballAI, FootballAIDifficulty, draft_weight
+    from src.engine.football_ai import FootballAI
+    from src.engine.football_ai_draft import draft_weight
+    from src.engine.football_ai_settings import FootballAIDifficulty
     from src.engine.football_coaches import COACH_PAIR_OFFERS
     from src.engine.football_player_catalog import PLAYER_TYPES_BY_ID
 
@@ -1257,7 +1267,7 @@ def test_ai_drafting_prefers_partners_and_deck_fit_but_stays_seeded_and_varied()
 
 
 def test_ai_goes_for_two_with_keep_read_and_a_toss_run_card() -> None:
-    from src.engine.football import FootballConversionAction as C
+    from src.engine.football_enums import FootballConversionAction as C
     from tests.perk_helpers import deck
 
     def conversion(kinds, hand):
@@ -1278,7 +1288,7 @@ def test_ai_goes_for_two_with_keep_read_and_a_toss_run_card() -> None:
 
 
 def test_ai_goes_for_two_with_keep_read_only_while_that_halfs_use_is_unused() -> None:
-    from src.engine.football import FootballConversionAction as C
+    from src.engine.football_enums import FootballConversionAction as C
 
     sim = simulator((), (K.KEEP_READ,), offense=B, scheme="deep_pass", offense_field_position=60.0)
     sim.state = replace(sim.state, down=3, yards_to_go=5.0)

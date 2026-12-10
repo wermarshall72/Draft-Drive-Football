@@ -10,9 +10,11 @@ from types import MappingProxyType
 import pytest
 
 from src.engine import football_player_catalog as catalog
-from src.engine.football import FootballPosition, FootballTeamSide
-from src.engine.football_ai import STANDARD_POWER_ADJUSTMENT, FootballAI, FootballAIDifficulty
-from src.engine.football_controller import FootballGameController, FootballRunPhase
+from src.engine.football_enums import FootballPosition, FootballTeamSide
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty, STANDARD_POWER_ADJUSTMENT
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_player_catalog import (
     BASIC_PLAYER_TYPES,
     PLAYER_TYPES,

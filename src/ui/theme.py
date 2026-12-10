@@ -58,9 +58,7 @@ class Theme:
     canvas: pygame.Color
     canvas_lift: pygame.Color
     panel: pygame.Color
-    panel_alt: pygame.Color
     panel_high: pygame.Color
-    panel_top: pygame.Color
     text: pygame.Color
     muted: pygame.Color
     border: pygame.Color
@@ -71,7 +69,6 @@ class Theme:
     primary_accent: pygame.Color
     primary_ink: pygame.Color
     secondary: pygame.Color
-    secondary_dark: pygame.Color
     secondary_accent: pygame.Color
     danger: pygame.Color
     warning: str | None
@@ -98,9 +95,7 @@ class Theme:
             canvas=pygame.Color("#0d1216"),
             canvas_lift=pygame.Color("#141d22"),
             panel=pygame.Color("#172127"),
-            panel_alt=pygame.Color("#1d292f"),
             panel_high=pygame.Color("#27353b"),
-            panel_top=pygame.Color("#2b3940"),
             text=pygame.Color("#f4f3ed"),
             muted=pygame.Color("#a6b0b1"),
             border=pygame.Color("#3a484d"),
@@ -111,7 +106,6 @@ class Theme:
             primary_accent=primary_accent,
             primary_ink=_contrast_ink(primary_accent),
             secondary=secondary,
-            secondary_dark=_shade(secondary, 0.18),
             secondary_accent=secondary_accent,
             danger=pygame.Color("#f06a57"),
             warning=(

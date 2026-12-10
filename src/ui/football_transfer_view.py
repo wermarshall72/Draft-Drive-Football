@@ -11,9 +11,14 @@ from collections.abc import Callable
 
 import pygame
 
-from src.engine.football import FootballPlayer, FootballPosition, FootballTransferTier
+from src.engine.football_enums import FootballPosition, FootballTransferTier
+from src.engine.football_roster import FootballPlayer
 from src.engine.football_player_catalog import player_type_for_id
-from src.engine.football_shop import FootballShopCard, FootballShopState, FootballTransferLoss
+from src.engine.football_shop_models import (
+    FootballShopCard,
+    FootballShopState,
+    FootballTransferLoss,
+)
 from src.ui.football_ui_kit import (
     MATCH_DANGER,
     MATCH_GOLD,
@@ -135,7 +140,7 @@ def stat_rows(current: FootballPlayer, incoming: FootballPlayer) -> tuple[tuple[
 def loss_lines(loss: FootballTransferLoss) -> tuple[str, ...]:
     """Every line of the inspect panel's 'You will lose' section."""
     from src.engine.football_player_catalog import player_type_for_id as type_for
-    from src.engine.football_shop import player_upgrade_effect_text
+    from src.engine.football_shop_models import player_upgrade_effect_text
 
     player = loss.player
     perk = type_for(player.player_type_id).perk if player.player_type_id else None

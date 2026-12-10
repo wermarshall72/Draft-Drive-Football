@@ -13,13 +13,10 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.application import ApplicationController
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballHumanDecision,
-    FootballRunPhase,
-)
+from src.profile import ProfileController
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION
 from src.persistence.run_save import (
     BACKUP_FILE_NAME,
@@ -42,7 +39,7 @@ from tests.football_run_driver import new_controller, step
 
 def _desktop(data_dir: Path, seed: int = 11) -> DesktopApplication:
     data_dir.mkdir(parents=True, exist_ok=True)
-    controller = ApplicationController(data_dir / "profile.json", data_dir / "legacy.db")
+    controller = ProfileController(data_dir / "profile.json")
     if controller.load_profile() is None:
         controller.create_profile("Save Owls", "navy", "gold")
     seeds = random.Random(seed)
@@ -129,7 +126,7 @@ def test_continue_run_after_restart_resumes_the_same_match_decision(tmp_path: Pa
 def test_continue_run_reopens_a_pending_removal_in_the_playbook(tmp_path: Path) -> None:
     # The first shop is given Remove One Card and buys it through the real purchase
     # path (searching seeded runs for one that bought it took about 5 s).
-    from src.engine.football_shop import FootballShopSection
+    from src.engine.football_shop_models import FootballShopSection
 
     controller = new_controller(2)
     rng = random.Random(2)
@@ -374,7 +371,7 @@ def test_profile_color_edit_keeps_the_saved_run_jerseys(tmp_path: Path) -> None:
 def test_startup_without_a_profile_leaves_a_save_alone(tmp_path: Path) -> None:
     tmp_path.mkdir(exist_ok=True)
     RunSaveStore(tmp_path).save(new_controller(1))
-    controller = ApplicationController(tmp_path / "missing.json", tmp_path / "legacy.db")
+    controller = ProfileController(tmp_path / "missing.json")
     desktop = DesktopApplication(controller, run_store=RunSaveStore(tmp_path))
     assert desktop.remembered_run_summary() is None
     assert (tmp_path / RUN_FILE_NAME).exists()

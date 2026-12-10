@@ -10,13 +10,14 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import (
     FootballAwaitedAction,
     FootballCoinTossAction as C,
     FootballMatchStatus,
     FootballTeamSide,
 )
-from src.engine.football_controller import FootballGameController, FootballHumanDecision
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
 from src.ui.football_coin_toss import (
     CONTINUE_LABEL,
     HEADS_LABEL,
@@ -27,14 +28,9 @@ from src.ui.football_coin_toss import (
     TossPhase,
     pending_toss,
 )
-from src.ui.football_match_events import (
-    clock_note,
-    log_period_label,
-    outcome,
-    period_banner,
-    period_label,
-)
-from src.ui.football_match_palette import text_audit
+from src.ui.football_match_events import clock_note, outcome
+from src.ui.football_match_replay import log_period_label, period_banner, period_label
+from src.ui.football_ui_kit import text_audit
 from src.ui.football_match_screen import FootballMatchScreen
 from tests.overtime_helpers import settle_toss
 from tests.test_coin_toss_overtime import _ot_sim, _punt, _toss_sim
@@ -256,7 +252,7 @@ def test_the_overtime_scoreboard_shows_the_round_and_possession(tmp_path: Path) 
 
 
 def test_the_rival_drive_box_says_continue_in_overtime() -> None:
-    from src.ui.football_match_events import CONTINUE_BUTTON, rival_drive_end
+    from src.ui.football_match_replay import CONTINUE_BUTTON, rival_drive_end
 
     sim = _ot_sim(B)
     start = len(sim.state.match_events)

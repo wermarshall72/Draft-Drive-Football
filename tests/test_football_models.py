@@ -1,19 +1,19 @@
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballMatchResult, FootballMatchState, FootballPlayResult
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCoach,
-    FootballMatchResult,
-    FootballMatchState,
     FootballMatchStatus,
-    FootballPlayer,
     FootballPosition,
+    FootballTeamSide,
+    OffensivePlayAction,
+)
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
     FootballRoster,
     FootballSpecialTeams,
-    FootballTeamSide,
-    FootballPlayResult,
-    OffensivePlayAction,
 )
 
 

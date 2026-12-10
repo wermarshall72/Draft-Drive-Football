@@ -1,32 +1,31 @@
 import random
-import random
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardFamily,
-    FootballCardCopy,
-    FootballCoach,
-    FootballDeckState,
     FootballFourthDownAction,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine import football_ai as football_ai_module
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
+)
+from src.engine import football_ai_defense
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.engine.football_ai import (
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import (
     EASY_POWER_ADJUSTMENT,
-    FootballAI,
     FootballAIDifficulty,
     HARD_POWER_ADJUSTMENT,
     STANDARD_POWER_ADJUSTMENT,
@@ -559,7 +558,7 @@ def test_hard_defense_breaks_tied_variant_scores_deterministically(
     offense = _roster("Offense")
     defense = _roster("Defense")
     selected_plays: list[OffensivePlayAction] = []
-    calculate_estimate = football_ai_module.calculate_match_play_estimate
+    calculate_estimate = football_ai_defense.calculate_match_play_estimate
 
     def record_estimate(state, play, **kwargs):
         selected_plays.append(play)
@@ -571,7 +570,7 @@ def test_hard_defense_breaks_tied_variant_scores_deterministically(
         lambda _state, _play: 1.0,
     )
     monkeypatch.setattr(
-        football_ai_module,
+        football_ai_defense,
         "calculate_match_play_estimate",
         record_estimate,
     )

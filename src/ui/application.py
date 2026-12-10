@@ -6,18 +6,18 @@ import secrets
 
 import pygame
 
-from src.application import ApplicationController
 from src.audio_settings import (
     SETTINGS_FILE_NAME, AudioSettings, load_audio_settings, save_audio_settings,
 )
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import FootballGameController, FootballRunPhase
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_appearance import FootballPlayerAppearance
 from src.persistence.playtest_log import PLAYTEST_DIR_NAME, open_run_log
 from src.persistence.run_save import LoadResult, LoadStatus, RunSaveStore, SaveBlocked
 from src.playtest_recorder import PlaytestRecorder
 from src.playtest_settings import load_playtest_log_enabled, save_playtest_log_enabled
-from src.profile import ProfileError, TeamProfile, validate_team_name
+from src.profile import ProfileController, ProfileError, TeamProfile, validate_team_name
 from src.ui.football_run_screen import ENDED_PHASES, FootballRunScreen
 from src.ui.football_ui_kit import match_font, plain_font
 from src.ui.football_run_summary import replace_run_summary, run_summary
@@ -27,12 +27,11 @@ from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
 from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.navigation import ScreenManager
-from src.ui.profile_screen import ProfileScreen
+from src.ui.profile_screen import ProfileScreen, PlaytestBinding
 from src.ui.screens import GAME_NAME
 from src.ui.player_art import draw_draft_player
 from src.ui.theme import Theme
 from src.ui.volume_slider import AudioBinding
-from src.ui.profile_screen import PlaytestBinding
 
 EventSource = Callable[[], Iterable[pygame.event.Event]]
 LOGGER = logging.getLogger(__name__)
@@ -59,14 +58,14 @@ class DesktopApplication:
     TRANSITION_MS = 260
     def __init__(
         self,
-        controller: ApplicationController | None = None,
+        controller: ProfileController | None = None,
         *,
         window_size: tuple[int, int] = LOGICAL_SIZE,
         seed_factory: Callable[[], int] | None = None,
         run_store: RunSaveStore | None = None,
         playtest_clock: Callable[[], float] | None = None,
     ) -> None:
-        self.controller = controller or ApplicationController()
+        self.controller = controller or ProfileController()
         # The single saved run, kept beside the profile (both in the app-data
         # folder by default); the disk copy is the source of truth across launches.
         self.run_store = run_store or RunSaveStore(Path(self.controller.profile_path).parent)

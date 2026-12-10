@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.engine.football import FootballPlayerPerkKind
+from src.engine.football_enums import FootballPlayerPerkKind, FootballTeamSide
 from src.engine.football_player_catalog import (
     PLAYER_TYPES,
     PLAYER_TYPES_BY_ID,
@@ -21,7 +21,7 @@ from src.ui.football_player_perks import (
     perk_card_line,
     perk_rules,
 )
-from src.engine.football import FootballPerkActivation, FootballTeamSide
+from src.engine.football import FootballPerkActivation
 
 SPECIALISTS = [item for item in PLAYER_TYPES if item.perk is not None]
 

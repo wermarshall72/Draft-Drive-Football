@@ -15,18 +15,17 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballMatchEvent, FootballPlayResult
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballConversionAction,
-    FootballMatchEvent,
     FootballMatchStatus,
-    FootballPlayResult,
     FootballTeamSide,
     OffensivePlayAction,
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-from src.engine.football_shop import FootballShopRarity
-from src.engine.football_simulator import calculate_blind_play_estimate
+from src.engine.football_shop_models import FootballShopRarity
+from src.engine.football_estimates import calculate_blind_play_estimate
 from src.ui import stat_icons
 from src.ui.football_card_faces import (
     card_identity,
@@ -39,9 +38,8 @@ from src.ui.football_card_faces import (
 from src.ui.football_inspect import draw_inspect_panel, play_inspect
 from src.ui.football_match_events import format_yards, outcome, whole_yards
 from src.ui.football_match_hand import tooltip_lines
-from src.ui.football_match_palette import match_font
+from src.ui.football_ui_kit import match_font, text_audit
 from src.ui.football_match_perks import draw_read_keys_panel
-from src.ui.football_ui_kit import text_audit
 from tests.perk_helpers import snap, with_hand
 from tests.test_football_desktop import _assert_text_fits, _surface
 from tests.test_football_perk_ui import _scenario, _select, _show, _texts

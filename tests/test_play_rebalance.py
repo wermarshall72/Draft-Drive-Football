@@ -6,20 +6,19 @@ from __future__ import annotations
 import copy
 import json
 import random
-from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
-    FOOTBALL_PLAY_MATCHUPS,
-    PASS_FAMILIES,
-    RUN_FAMILIES,
+from src.engine.football_enums import (
     DefensiveSchemeAction,
+    FOOTBALL_PLAY_MATCHUPS,
     FootballAwaitedAction,
     FootballCardFamily,
     FootballConversionAction,
     FootballTeamSide,
     OffensivePlayAction,
+    PASS_FAMILIES,
+    RUN_FAMILIES,
 )
 from src.engine.football_controller import FootballGameController
 from src.engine.football_decks import (
@@ -27,12 +26,9 @@ from src.engine.football_decks import (
     STARTING_DEFENSIVE_ACTIONS,
     STARTING_OFFENSIVE_ACTIONS,
 )
-from src.engine.football_simulator import (
-    FAMILY_PROFILES,
-    MAX_PLAY_YARDAGE,
-    FootballMatchSimulator,
-    calculate_match_play_estimate,
-)
+from src.engine.football_estimates import calculate_match_play_estimate
+from src.engine.football_rules import FAMILY_PROFILES, MAX_PLAY_YARDAGE
+from src.engine.football_simulator import FootballMatchSimulator
 from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.ui.football_match_events import outcome
 

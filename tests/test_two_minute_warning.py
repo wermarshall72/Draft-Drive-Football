@@ -18,37 +18,32 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import (
     DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballAutomaticAction,
+    FootballAwaitedAction,
     FootballBonusCardAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchStatus,
     FootballPlayerPerkKind,
     OffensivePlayAction,
 )
-from src.engine.football_controller import FootballHumanDecision
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
-from src.engine.football_simulator import (
-    TWO_MINUTE_WARNING_SECONDS,
-    FootballMatchSimulator,
-    is_two_minute_warning,
-    run_clock,
-)
+from src.engine.football_clock import is_two_minute_warning, run_clock
+from src.engine.football_rules import TWO_MINUTE_WARNING_SECONDS
+from src.engine.football_simulator import FootballMatchSimulator
 from src.ui.football_match_events import (
+    clock_note,
     CLOCK_RAN_OUT_NOTE,
     CLOCK_STOPPED_NOTE,
-    clock_note,
     outcome,
-    pending_warning,
-    warning_subline,
 )
+from src.ui.football_match_replay import pending_warning, warning_subline
 from src.ui.football_match_outcome import StripAction, draw_outcome_strip
-from src.ui.football_match_palette import text_audit
+from src.ui.football_ui_kit import text_audit
 from src.ui.football_match_playback import LINE_DRAW_MS, MatchPlayback
-from src.ui.football_match_screen import STRIP_RECT
+from src.ui.football_match_layout import STRIP_RECT
 from src.ui.football_two_minute import WARNING_TITLE
 
 from perk_helpers import A, B, K, ScriptedRNG, match, simulator, snap
@@ -523,8 +518,9 @@ def test_the_longest_reason_line_fits_the_strip() -> None:
     pygame.font.init()
     from src.engine.football_ai_teams import AI_TEAM_CATALOG
     from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-    from src.ui.football_match_events import Outcome, PlayLineKind
-    from src.ui.football_match_palette import plain_font
+    from src.ui.football_match_events import Outcome
+    from src.ui.football_match_lines import PlayLineKind
+    from src.ui.football_ui_kit import plain_font
 
     font = plain_font(14)
     play = max((d.name.upper() for d in OFFENSIVE_PLAY_CATALOG.values() if d.action is not None),

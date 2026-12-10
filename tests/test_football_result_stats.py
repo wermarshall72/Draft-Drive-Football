@@ -1,11 +1,10 @@
-from src.engine.football import (
+from src.engine.football import FootballMatchEvent, FootballPlayResult
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchEvent,
     FootballMatchStatus,
-    FootballPlayResult,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,

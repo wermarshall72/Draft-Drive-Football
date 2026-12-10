@@ -17,20 +17,15 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import (
-    FootballBonusCardAction,
-    FootballPosition,
-    FootballTeamSide,
-    match_state_from_save_data,
-    match_state_to_save_data,
-)
-from src.engine.football_ai import (
+from src.engine.football_enums import FootballBonusCardAction, FootballPosition
+from src.engine.football_match_save import match_state_from_save_data, match_state_to_save_data
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import (
     AI_BONUS_HOLD_UNTIL_SECONDS,
-    FootballAI,
-    FootballAIDifficulty,
     energy_card_restores,
+    FootballAIDifficulty,
 )
-from src.engine.football_ai_shop import _TeamValues, build_rival
+from src.engine.football_ai_shop import _TeamValues
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_decks import (
@@ -39,7 +34,8 @@ from src.engine.football_decks import (
     bonus_offense_bars,
 )
 from src.engine.football_fatigue import FULL_BARS, match_energy, restored_drive_power, team_energy
-from src.engine.football_shop import FootballShop, FootballShopRarity, FootballShopSection
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import FootballShopRarity, FootballShopSection
 from src.engine.football_simulator import FootballMatchSimulator
 from src.ui import football_card_faces as faces
 from src.ui.football_card_faces import (
@@ -51,7 +47,7 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_match_events import outcome
 from src.ui.football_match_hand import REFILL_FLASH_MS, HandView, layout_groups
-from src.ui.football_match_screen import HAND_RECT
+from src.ui.football_match_layout import HAND_RECT
 from tests.rival_cache import shares_week13_rivals, week13_rival
 
 from perk_helpers import A, B, simulator, snap, with_hand
@@ -214,7 +210,7 @@ def test_rivals_buy_energy_cards_but_never_challenge() -> None:
 
 def test_energy_card_values_come_from_the_energy_model_and_owned_ones_diminish() -> None:
     from src.engine.football import FootballCardCopy
-    from src.engine.football_ai import draft_roster
+    from src.engine.football_ai_draft import draft_roster
 
     # A bar back is worth more to a more tired player, and nothing to a fresh one.
     assert restored_drive_power(0.5, 0.0, 1.0) == 0.0

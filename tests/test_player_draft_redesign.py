@@ -6,9 +6,9 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import FootballPosition
+from src.engine.football_enums import FootballPosition
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
-from src.engine.football_controller import FootballRunPhase
+from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_player_catalog import (
     BASIC_PLAYER_TYPES, player_contribution_modifier, player_type_for_id,
 )

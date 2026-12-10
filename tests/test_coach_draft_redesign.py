@@ -4,10 +4,14 @@ import pygame
 import pytest
 
 from src.engine.football_coaches import COACH_PAIR_OFFERS
-from src.engine.football_controller import FootballRunPhase
+from src.engine.football_run_state import FootballRunPhase
 from src.ui import coach_art, football_coach_view
-from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
-from src.ui.football_coach_perks import COACH_POSITION_LABELS
+from src.ui.football_coach_perks import (
+    coach_perk_rules,
+    coach_perk_short,
+    modifier_text,
+    COACH_POSITION_LABELS,
+)
 from src.ui.football_ui_kit import (
     MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE, text_audit,
 )
@@ -23,6 +27,7 @@ EXPECTED_PORTRAITS = {
 }
 
 
+@pytest.mark.slow
 def test_portrait_mapping_assets_and_color_isolation():
     assert coach_art.COACH_PORTRAITS == EXPECTED_PORTRAITS
     for coach_id in EXPECTED_PORTRAITS:

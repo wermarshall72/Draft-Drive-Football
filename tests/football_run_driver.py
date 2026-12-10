@@ -11,19 +11,17 @@ from __future__ import annotations
 
 import random
 
-from src.engine.football import (
+from src.engine.football_enums import (
     FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballPosition,
 )
-from src.engine.football_ai import FootballAIDifficulty
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearance
-from src.engine.football_controller import (
-    FootballGameController,
-    FootballHumanDecision,
-)
-from src.engine.football_shop import MIN_PLAYBOOK_DECK_SIZE
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
+from src.engine.football_shop_models import MIN_PLAYBOOK_DECK_SIZE
 
 
 def receive_opening_kickoff(controller: FootballGameController) -> None:

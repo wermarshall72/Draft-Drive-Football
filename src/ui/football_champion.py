@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import pygame
 
 from src.engine.football_ai_teams import FootballAITeam
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_playoffs import FootballPlayoffBracketState, FootballPlayoffRound
 from src.ui.football_ai_team_colors import draw_team_chip, opponent_colors
 from src.ui.football_ui_kit import (

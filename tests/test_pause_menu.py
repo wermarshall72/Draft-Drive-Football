@@ -9,9 +9,9 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import FootballTeamSide
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import FootballRunPhase
+from src.engine.football_enums import FootballTeamSide
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_run_state import FootballRunPhase
 from src.ui.football_pause_menu import QUIT_CONFIRM_MS, PauseMenu
 from src.ui.football_run_summary import replace_run_summary, run_summary
 from src.ui.football_ui_kit import text_audit

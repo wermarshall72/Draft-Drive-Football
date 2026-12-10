@@ -338,12 +338,6 @@ def draw_popup_button(
     surface.blit(label, label.get_rect(center=rect.center))
 
 
-# Variants drawn by ``draw_kit_button``; screens route them here from ``_draw_buttons``.
-KIT_VARIANTS = frozenset({
-    "kit", "kit-primary", "kit-danger", "kit-toggle-on", "kit-small",
-})
-
-
 def draw_kit_button(
     surface: pygame.Surface,
     button,
@@ -381,27 +375,6 @@ def draw_kit_button(
 
 
 # -- portrait card shell -------------------------------------------------------------
-
-def draw_two_cells(
-    surface: pygame.Surface,
-    stats: pygame.Rect,
-    rows: tuple[tuple[str, str], tuple[str, str]],
-    *,
-    value_size: int = 17,
-    caption_size: int = 9,
-) -> None:
-    """Two side-by-side value/caption cells split by a soft divider."""
-    half = stats.width // 2
-    for index, (value, caption) in enumerate(rows):
-        cell = pygame.Rect(stats.left + index * half, stats.top, half, stats.height)
-        value_font = plain_font(value_size)
-        blit_text(surface, value_font, fit_text(value, value_font, cell.width - 4), MATCH_TEXT,
-                  cell, midtop=(cell.centerx, cell.top + 3))
-        caption_font = plain_font(caption_size)
-        blit_text(surface, caption_font, fit_text(caption, caption_font, cell.width - 2),
-                  MATCH_MUTED, cell, midbottom=(cell.centerx, cell.bottom - 3))
-    pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (stats.centerx, stats.top + 6),
-                     (stats.centerx, stats.bottom - 6))
 
 
 def draw_alpha_veil(surface: pygame.Surface, rect: pygame.Rect, alpha: int, radius: int = 9) -> None:

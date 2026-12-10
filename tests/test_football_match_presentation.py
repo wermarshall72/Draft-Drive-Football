@@ -7,35 +7,25 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import (
-    OFFENSIVE_PLAY_FAMILIES,
-    RUN_FAMILIES,
+from src.engine.football import FootballMatchEvent, FootballPlayResult
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballBonusCardAction,
-    FootballCardFamily,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballMatchEvent,
     FootballMatchStatus,
-    FootballPlayResult,
     FootballTeamSide,
     FootballTurnoverType,
+    OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
+    RUN_FAMILIES,
 )
-from src.ui.football_match_events import (
-    CLEAR_LINE,
-    OutcomeEmphasis,
-    PlayLineKind,
-    active_scheme,
-    format_yards,
-    latest_play_line,
-    outcome,
-    period_banner,
-    play_line,
-)
+from src.ui.football_match_events import format_yards, outcome, OutcomeEmphasis
+from src.ui.football_match_lines import CLEAR_LINE, latest_play_line, play_line, PlayLineKind
+from src.ui.football_match_replay import active_scheme, period_banner
 from src.ui.football_match_field import PLAY_LINE_COLORS
-from src.ui.football_match_palette import (
+from src.ui.football_ui_kit import (
     MATCH_OPPONENT,
     PLAY_LINE_CASING,
     TURF_DARK,
@@ -420,7 +410,7 @@ def test_bonus_effect_wording_matches_the_new_draw_rules() -> None:
 def test_replay_snapshot_after_a_draw_card_keeps_live_hand_and_pile_counts() -> None:
     from src.engine.football import FootballCardCopy, FootballDeckState
     from src.engine.football_simulator import FootballMatchSimulator
-    from src.ui.football_match_events import snapshot_state
+    from src.ui.football_match_replay import snapshot_state
     from src.ui.football_match_piles import pile_counts
     from tests.test_football_bonus_cards import _deck, _match_state
 

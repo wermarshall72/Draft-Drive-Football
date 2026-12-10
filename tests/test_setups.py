@@ -10,24 +10,22 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardFamily,
-    FootballConversionAction,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_setups import (
     REPEAT_YARDS,
     SETUP_RULES,
     set_up_families,
     setup_effect,
 )
-from src.engine.football_simulator import (
-    FAMILY_PROFILES,
-    FootballMatchSimulator,
+from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
     calculate_play_estimate,
@@ -36,7 +34,7 @@ from src.engine.football_simulator import (
 )
 from src.engine.football_fatigue import team_energy
 
-from test_football_simulator import SequenceRNG, _match_state, _roster, _sim_with_scheme
+from test_football_simulator import SequenceRNG, _roster, _sim_with_scheme
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 F = FootballCardFamily
@@ -199,7 +197,7 @@ def test_standard_offense_leans_toward_a_set_up_play() -> None:
 
 
 def test_hard_defense_reads_the_chain() -> None:
-    from src.engine.football_ai import HABIT_WEIGHTS, HARD_CHAIN_GUESS
+    from src.engine.football_ai_settings import HABIT_WEIGHTS, HARD_CHAIN_GUESS
     from src.engine.football_habits import blend_guess, habit_shares, recent_families
 
     sim = _after((P.RB_RUN,), D.DEEP_PASS)

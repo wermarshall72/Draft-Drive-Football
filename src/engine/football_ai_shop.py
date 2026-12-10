@@ -17,25 +17,21 @@ from collections import Counter
 from dataclasses import dataclass
 from math import comb
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy
+from src.engine.football_enums import (
     FOOTBALL_PLAY_MATCHUPS,
     FOOTBALL_SCHEME_MATCHUPS,
-    PASS_FAMILIES,
     FootballBonusCardAction,
-    FootballCardCopy,
     FootballCardFamily,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
     FootballPosition,
-    FootballRoster,
     FootballTransferTier,
+    PASS_FAMILIES,
 )
-from src.engine.football_ai import (
-    difficulty_power_offset,
-    FootballAIDifficulty,
-    draft_roster,
-    with_power_bonus,
-)
+from src.engine.football_roster import FootballRoster
+from src.engine.football_ai_draft import draft_roster, with_power_bonus
+from src.engine.football_ai_settings import difficulty_power_offset, FootballAIDifficulty
 from src.engine.football_ai_teams import ai_team
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_decks import (
@@ -55,14 +51,14 @@ from src.engine.football_playoffs import (
     PLAYOFF_POWER_STEP,
     playoff_round_for_game,
 )
-from src.engine.football_shop import (
-    MIN_PLAYBOOK_DECK_SIZE,
-    FootballShop,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopSection,
     FootballUpgrade,
     FootballUpgradeDuration,
     FootballUpgradeStat,
+    MIN_PLAYBOOK_DECK_SIZE,
 )
 from src.engine.football_fatigue import (
     AVERAGE_DRIVE_SNAPS,
@@ -72,12 +68,12 @@ from src.engine.football_fatigue import (
     average_drive_power,
     restored_drive_power,
 )
-from src.engine.football_simulator import (
-    POWER_YARDAGE_MULTIPLIER,
-    calculate_play_estimate,
+from src.engine.football_estimates import calculate_play_estimate
+from src.engine.football_rules import (
     coach_power_multiplier,
     coach_stamina_bonus,
     effective_player_stamina,
+    POWER_YARDAGE_MULTIPLIER,
 )
 
 # Saved with the run (save format 9): which rival builder made this run's rivals.
@@ -311,6 +307,48 @@ def expected_best(values: list[float], hand: int) -> float:
     )
 
 
+# ``_family_values`` results by the repr of (roster, coach upgrades): a rival's
+# roster is often unchanged between shop days, and each week's rebuild replays the
+# same earlier shops. The values depend on nothing else.
+_FAMILY_VALUES: dict[str, tuple[dict, dict]] = {}
+_FAMILY_VALUES_SIZE = 512
+
+
+def _family_values(
+    roster: FootballRoster, upgrades: tuple[FootballCoachUpgradeEffect, ...],
+) -> tuple[dict, dict]:
+    """Each family's offensive play value and defense-call value for ``roster``
+    (yards per snap against the reference team, averaged over the other side's
+    six families)."""
+    key = repr((roster, upgrades))
+    cached = _FAMILY_VALUES.get(key)
+    if cached is not None:
+        return cached
+    offense = {}
+    for family in _FAMILIES:
+        offense[family] = sum(
+            _snap_value(calculate_play_estimate(
+                roster, REFERENCE_ROSTER, _REPRESENTATIVE_PLAY[family],
+                _REPRESENTATIVE_SCHEME[other], offense_coach_upgrades=upgrades,
+            ))
+            for other in _FAMILIES
+        ) / len(_FAMILIES)
+    scheme_value = {
+        family: -sum(
+            _snap_value(calculate_play_estimate(
+                REFERENCE_ROSTER, roster, _REPRESENTATIVE_PLAY[other],
+                _REPRESENTATIVE_SCHEME[family], defense_coach_upgrades=upgrades,
+            ))
+            for other in _FAMILIES
+        ) / len(_FAMILIES)
+        for family in _FAMILIES
+    }
+    if len(_FAMILY_VALUES) >= _FAMILY_VALUES_SIZE:
+        del _FAMILY_VALUES[next(iter(_FAMILY_VALUES))]
+    _FAMILY_VALUES[key] = (offense, scheme_value)
+    return offense, scheme_value
+
+
 class _TeamValues:
     """The linear value model for one shop's team (yards per game)."""
 
@@ -323,16 +361,7 @@ class _TeamValues:
     # each shop day and after a Transfer or coach upgrade (lazy re-scoring).
     def rescore(self) -> None:
         self.roster = self.shop.match_roster()
-        upgrades = self.coach_effects()
-        offense = {}
-        for family in _FAMILIES:
-            offense[family] = sum(
-                _snap_value(calculate_play_estimate(
-                    self.roster, REFERENCE_ROSTER, _REPRESENTATIVE_PLAY[family],
-                    _REPRESENTATIVE_SCHEME[other], offense_coach_upgrades=upgrades,
-                ))
-                for other in _FAMILIES
-            ) / len(_FAMILIES)
+        offense, scheme_value = _family_values(self.roster, self.coach_effects())
         self.play_value = {
             definition.card_id: offense[definition.family] + NAMED_CARD_YARDS_WEIGHT * (
                 definition.base_yards
@@ -340,16 +369,7 @@ class _TeamValues:
             )
             for definition in OFFENSIVE_PLAY_CATALOG.values()
         }
-        self.scheme_value = {
-            family: -sum(
-                _snap_value(calculate_play_estimate(
-                    REFERENCE_ROSTER, self.roster, _REPRESENTATIVE_PLAY[other],
-                    _REPRESENTATIVE_SCHEME[family], defense_coach_upgrades=upgrades,
-                ))
-                for other in _FAMILIES
-            ) / len(_FAMILIES)
-            for family in _FAMILIES
-        }
+        self.scheme_value = dict(scheme_value)
         self._usage: Counter | None = None
 
     def after_purchase(self) -> None:

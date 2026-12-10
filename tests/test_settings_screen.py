@@ -204,10 +204,10 @@ def test_keyboard_steps_save_each_change(tmp_path: Path) -> None:
 
 
 def test_audio_is_available_while_creating_the_first_profile(tmp_path: Path) -> None:
-    from src.application import ApplicationController
+    from src.profile import ProfileController
     from src.ui.application import DesktopApplication
 
-    desktop = DesktopApplication(ApplicationController(tmp_path / "team.json", tmp_path / "x.db"))
+    desktop = DesktopApplication(ProfileController(tmp_path / "team.json"))
     desktop.navigate("settings")
     labels = _labels(desktop)
     assert {"Music", "Sound effects"} <= set(labels)
@@ -270,7 +270,7 @@ def test_preview_uses_primary_for_the_helmet_and_secondary_for_the_letter(
         return original(surface, box, name, primary, secondary, height=height)
 
     monkeypatch.setattr(profile_module, "draw_team_helmet", spy)
-    desktop = _open_settings(tmp_path, team_name="Mustangs", primary="navy", secondary="gold")
+    _open_settings(tmp_path, team_name="Mustangs", primary="navy", secondary="gold")
     navy = tuple(pygame.Color(COLOR_BY_ID["navy"].hex_value)[:3])
     gold = tuple(pygame.Color(COLOR_BY_ID["gold"].hex_value)[:3])
     assert calls[-1][:3] == ("Mustangs", navy, gold)
@@ -492,10 +492,10 @@ def test_settings_uses_the_run_screen_header_not_the_old_one(tmp_path: Path, mon
 
 
 def test_create_mode_title(tmp_path: Path) -> None:
-    from src.application import ApplicationController
+    from src.profile import ProfileController
     from src.ui.application import DesktopApplication
 
-    desktop = DesktopApplication(ApplicationController(tmp_path / "team.json", tmp_path / "x.db"))
+    desktop = DesktopApplication(ProfileController(tmp_path / "team.json"))
     desktop.navigate("settings")
     texts = _texts(desktop)
     assert "CREATE YOUR TEAM" in texts and "NEW TEAM" in texts
@@ -528,11 +528,11 @@ def test_settings_and_pause_audio_share_one_slider_palette(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("mode", ["profile", "create", "error", "long-name"])
 def test_nothing_on_settings_overflows(tmp_path: Path, mode: str) -> None:
-    from src.application import ApplicationController
+    from src.profile import ProfileController
     from src.ui.application import DesktopApplication
 
     if mode == "create":
-        desktop = DesktopApplication(ApplicationController(tmp_path / "t.json", tmp_path / "x.db"))
+        desktop = DesktopApplication(ProfileController(tmp_path / "t.json"))
         desktop.navigate("settings")
     else:
         desktop = _open_settings(tmp_path)

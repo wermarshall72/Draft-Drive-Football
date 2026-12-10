@@ -7,17 +7,16 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from src.engine.football import (
+from src.engine.football_enums import FootballPosition
+from src.engine.football_roster import (
     FootballCoach,
     FootballPlayer,
-    FootballPosition,
     FootballRoster,
     FootballSpecialTeams,
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
 from src.engine.football_player_catalog import (
     PLAYER_TYPES_BY_ID,
-    FootballPlayerType,
     player_from_type,
     player_type_offer,
     roll_prospect,

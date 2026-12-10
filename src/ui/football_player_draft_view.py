@@ -13,10 +13,11 @@ from decimal import Decimal
 
 import pygame
 
-from src.engine.football import FootballPlayer, FootballPosition
+from src.engine.football_enums import FootballPosition
+from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
-from src.engine.football_controller import FootballGameControllerState
+from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_player_catalog import coached_player_power, player_type_for_id
 from src.engine.football_team_builder import (
     PLAYER_DRAFT_ORDER, FootballPlayerCandidate, FootballTeamBuilderState,

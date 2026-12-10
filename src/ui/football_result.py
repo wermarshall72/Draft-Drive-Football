@@ -16,9 +16,10 @@ from enum import Enum
 
 import pygame
 
-from src.engine.football import FootballMatchState, FootballTeamSide
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import FootballTeamSide
 from src.engine.football_ai_teams import FootballAITeam
-from src.engine.football_controller import (
+from src.engine.football_run_state import (
     FootballGameControllerState,
     FootballRunPhase,
     FootballSeasonGame,
@@ -30,7 +31,7 @@ from src.engine.football_playoffs import (
     game_label,
 )
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, draw_team_chip, opponent_colors
-from src.ui.football_match_events import period_label
+from src.ui.football_match_replay import period_label
 from src.ui.football_match_scoreboard import _helmet_sprite
 from src.ui.football_result_stats import TeamGameStats, match_team_stats
 from src.ui.football_ui_kit import (
@@ -77,9 +78,6 @@ class ResultVariant(Enum):
     CHAMPION = "champion"
 
 
-PLAYOFF_VARIANTS = frozenset({
-    ResultVariant.PLAYOFF_WIN, ResultVariant.ELIMINATED, ResultVariant.CHAMPION,
-})
 # Variants whose primary button opens the bracket before the next playoff shop.
 BRACKET_NEXT_VARIANTS = frozenset({
     ResultVariant.SEASON_COMPLETE, ResultVariant.BYE_WEEK, ResultVariant.PLAYOFF_WIN,

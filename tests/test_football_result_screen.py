@@ -5,15 +5,11 @@ import pytest
 
 from tests.football_run_driver import receive_opening_kickoff
 
-from src.engine.football import (
-    FootballMatchResult,
-    FootballMatchStatus,
-    FootballTeamSide,
-    OffensivePlayAction,
-)
-from src.engine.football_ai import FootballAIDifficulty
-from src.engine.football_controller import (
-    FootballGameController,
+from src.engine.football import FootballMatchResult
+from src.engine.football_enums import FootballMatchStatus, FootballTeamSide
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import (
     FootballGameControllerState,
     FootballRunPhase,
     FootballSeasonGame,
@@ -84,10 +80,10 @@ def finished() -> FootballGameControllerState:
             elif state.human_decision.value == "defensive_scheme":
                 controller.choose_defensive_scheme(state.match.team_a_defense_deck.hand[0].copy_id)
             elif state.human_decision.value == "fourth_down":
-                from src.engine.football import FootballFourthDownAction
+                from src.engine.football_enums import FootballFourthDownAction
                 controller.choose_fourth_down(FootballFourthDownAction.PUNT)
             elif state.human_decision.value == "conversion":
-                from src.engine.football import FootballConversionAction
+                from src.engine.football_enums import FootballConversionAction
                 controller.choose_conversion(FootballConversionAction.EXTRA_POINT)
             else:
                 controller.respond_to_challenge(False)

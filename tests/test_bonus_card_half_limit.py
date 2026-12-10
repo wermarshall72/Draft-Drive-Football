@@ -18,18 +18,17 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
-    FootballDeckState,
-    FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import AI_BONUS_HOLD_UNTIL_SECONDS, FootballAI, FootballAIDifficulty
-from src.engine.football_controller import FootballGameController, FootballHumanDecision
-from src.engine.football_controller import FootballGameControllerState  # noqa: F401
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import AI_BONUS_HOLD_UNTIL_SECONDS, FootballAIDifficulty
+from src.engine.football_controller import FootballGameController
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import starting_defensive_deck
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_simulator import FootballMatchSimulator
@@ -431,7 +430,7 @@ def _bonus_index(sim, copy_id: str) -> int:
 
 @pytest.mark.parametrize("action", NON_CHALLENGE)
 def test_a_human_bonus_card_that_runs_out_the_first_half_is_a_first_half_use(action) -> None:
-    from src.engine.football import FootballAutomaticAction
+    from src.engine.football_enums import FootballAutomaticAction
     from src.ui.football_match_events import CLOCK_RAN_OUT_NOTE, clock_note, outcome
 
     bonus = _bonus("human", action)
@@ -464,7 +463,7 @@ def test_a_human_bonus_card_that_runs_out_the_first_half_is_a_first_half_use(act
 
 
 def test_a_bonus_card_that_ends_regulation_tied_comes_before_the_overtime_toss() -> None:
-    from src.engine.football import FootballCoinTossAction
+    from src.engine.football_enums import FootballCoinTossAction
 
     action = FootballBonusCardAction.OFFENSIVE_DRAW
     bonus = _bonus("human", action)
@@ -496,7 +495,7 @@ def _forced_sim(side, clock: int, period: int = 1):
 
 @pytest.mark.parametrize("side", (A, B))
 def test_the_ai_forced_bonus_card_at_the_end_of_the_half_works_for_both_teams(side) -> None:
-    from src.engine.football_simulator import bonus_card_required
+    from src.engine.football_bonus_cards import bonus_card_required
 
     sim, hand = _forced_sim(side, clock=7)
     assert bonus_card_required(sim.state, side)

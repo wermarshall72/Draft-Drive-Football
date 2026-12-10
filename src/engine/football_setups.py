@@ -12,12 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-from src.engine.football import (
-    RUN_FAMILIES,
-    FootballCardFamily,
-    FootballMatchEvent,
-    OffensivePlayAction,
-)
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import FootballCardFamily, OffensivePlayAction, RUN_FAMILIES
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 
 F = FootballCardFamily

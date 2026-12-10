@@ -11,13 +11,22 @@ from dataclasses import dataclass
 
 import pygame
 
-from src.ui.football_match_events import RivalDriveEnd
+from src.ui.football_match_replay import RivalDriveEnd
 from src.ui.football_match_field import field_geometry
-from src.ui.football_match_palette import (
-    MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_EDGE, MATCH_PANEL_HIGH, MATCH_TEXT,
-    blit_text, match_font, mix, plain_font,
+from src.ui.football_ui_kit import (
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    blit_text,
+    match_font,
+    mix,
+    plain_font,
+    MATCH_FOCUS,
+    team_accent,
 )
-from src.ui.football_ui_kit import MATCH_FOCUS, team_accent
 from src.ui.text import fit_text
 
 SKIP_DRIVE_LABEL = "SKIP TO END OF DRIVE"

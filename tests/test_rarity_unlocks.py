@@ -14,21 +14,25 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import FootballCoachUpgradeKind, FootballTeamSide, FootballTransferTier
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_enums import (
+    FootballCoachUpgradeKind,
+    FootballTeamSide,
+    FootballTransferTier,
+)
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_ai_shop import build_rival
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
-from src.engine.football_controller import FootballRunPhase
-from src.engine.football_shop import (
-    COACH_UPGRADE_CATALOG,
-    PLAY_SCHEME_RARITY_WEIGHTS,
-    RARITY_WEIGHTS,
-    REMOVE_ONE_CARD_CHANCE,
-    TRANSFER_CATALOG,
-    FootballShop,
+from src.engine.football_run_state import FootballRunPhase
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG, TRANSFER_CATALOG
+from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopSection,
+    PLAY_SCHEME_RARITY_WEIGHTS,
     rarity_unlocking_at,
+    RARITY_WEIGHTS,
+    REMOVE_ONE_CARD_CHANCE,
     unlocked_rarities,
 )
 from src.ui.football_ui_kit import RARITY_COLORS
@@ -108,6 +112,7 @@ def test_new_slot_unlocks_follow_the_schedule() -> None:
             assert card.is_removal or card.rarity is R.COMMON
 
 
+@pytest.mark.slow
 def test_early_plays_and_schemes_slots_are_never_empty() -> None:
     for week in (1, 2):
         for seed in range(100):

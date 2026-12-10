@@ -3,50 +3,55 @@ import random
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCoach,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
+)
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_player_catalog import player_type_for_id
-from src.engine.football_shop import (
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import (
+    _player_upgrade_catalog,
+    COACH_UPGRADE_CATALOG,
+    PLAYER_UPGRADE_CATALOG,
+)
+from src.engine.football_shop_models import (
+    apply_player_upgrade,
+    apply_player_upgrades,
+    player_upgrade_effect_text,
     ACTION_POINT_BUDGET,
     CARD_REMOVAL_COST,
-    COACH_UPGRADE_CATALOG,
-    MIN_PLAYBOOK_DECK_SIZE,
-    PLAYER_UPGRADE_CATALOG,
-    PLAY_SCHEME_RARITY_WEIGHTS,
-    RARITY_WEIGHTS,
-    FootballShop,
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,
     FootballUpgrade,
     FootballUpgradeDuration,
     FootballUpgradeStat,
-    _player_upgrade_catalog,
-    apply_player_upgrade,
-    apply_player_upgrades,
-    player_upgrade_effect_text,
+    MIN_PLAYBOOK_DECK_SIZE,
+    PLAY_SCHEME_RARITY_WEIGHTS,
+    RARITY_WEIGHTS,
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS
-from src.engine.football_simulator import (
-    FootballMatchSimulator, calculate_matchup_power, calculate_play_estimate,
-)
+from src.engine.football_estimates import calculate_play_estimate
+from src.engine.football_matchup import calculate_matchup_power
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
 
 # Every rarity is offered from the shop before week 7 (plan step 10).

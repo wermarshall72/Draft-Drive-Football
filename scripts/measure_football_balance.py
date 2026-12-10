@@ -30,70 +30,69 @@ proxy's snaps ran into the rival's call.
 from __future__ import annotations
 
 import argparse
+import random
+import time
+from collections import Counter
 from dataclasses import dataclass, replace
 from math import sqrt
 
-from collections import Counter
-
 from src.engine import football_perk_context
-from src.engine.football import (
-    DefensiveSchemeAction,
-    FootballBonusCardAction,
-    FootballPlayerPerkKind,
-    FootballAwaitedAction,
-    FootballCardFamily,
-    PASS_FAMILIES,
-    FootballCardCopy,
-    FootballCoach,
-    FootballCoachAssignment,
-    FootballConversionAction,
-    FootballDeckState,
-    FootballFourthDownAction,
-    FootballMatchState,
-    FootballMatchStatus,
-    FootballPlayer,
-    FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
-    FootballTeamSide,
-    OffensivePlayAction,
-)
-import random
-import time
-
-from src.engine.football_ai import FootballAI, FootballAIDifficulty, draft_roster, with_power_bonus
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_draft import draft_roster, with_power_bonus
+from src.engine.football_ai_settings import AI_REAL_FIELD_GOAL_CHANCE, FootballAIDifficulty
 from src.engine.football_ai_shop import FootballAIShopPolicy, build_rival, stable_seed
 from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
 from src.engine.football_coaches import coaches_for_assignment
-from src.engine.football_decks import starting_defensive_deck, starting_offensive_deck
-from src.engine.football_player_catalog import player_contribution_modifier
-from src.engine.football_playoffs import (
-    FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
-)
-from src.engine.football_shop import FootballShop
-from src.engine.football_fatigue import bonus_card_owners, energy_before_events, is_tired
-from src.engine.football import FootballCardFamily
-from src.engine.football_habits import habit_shares, recent_families
-from src.engine.football_simulator import _scheme_matches_play, calculate_blind_play_estimate
-from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
+    starting_defensive_deck,
+    starting_offensive_deck,
 )
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
-    REGULATION_PERIOD_SECONDS,
+from src.engine.football_enums import (
+    PASS_FAMILIES,
+    DefensiveSchemeAction,
+    FootballAwaitedAction,
+    FootballBonusCardAction,
+    FootballCardFamily,
+    FootballConversionAction,
+    FootballFourthDownAction,
+    FootballMatchStatus,
+    FootballPlayerPerkKind,
+    FootballPosition,
+    FootballTeamSide,
+    FootballTransferTier,
+    OffensivePlayAction,
+)
+from src.engine.football_estimates import calculate_blind_play_estimate
+from src.engine.football_fatigue import bonus_card_owners, energy_before_events, is_tired
+from src.engine.football_habits import habit_shares, recent_families
+from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
-    toss_winner,
 )
-from src.engine.football_ai import AI_REAL_FIELD_GOAL_CHANCE
-from src.engine.football import FootballTransferTier
+from src.engine.football_match_flow import toss_winner
+from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_player_catalog import (
     TRANSFER_BASE_STATS,
+    player_contribution_modifier,
     player_types_for_position,
     transfer_player,
 )
+from src.engine.football_playoffs import (
+    FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
+)
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballCoachAssignment,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
+)
+from src.engine.football_rules import REGULATION_PERIOD_SECONDS, _scheme_matches_play
+from src.engine.football_shop import FootballShop
+from src.engine.football_simulator import FootballMatchSimulator
 
 # Team A's Transfers for the full-game samples: position -> tier (set by --transfers).
 TEAM_A_TRANSFERS: dict[FootballPosition, FootballTransferTier] = {}

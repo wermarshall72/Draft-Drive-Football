@@ -9,11 +9,8 @@ notes describe one ``FootballPerkActivation``.
 
 from __future__ import annotations
 
-from src.engine.football import (
-    FootballPerkActivation,
-    FootballPlayerPerkKind as K,
-    FootballPosition,
-)
+from src.engine.football import FootballPerkActivation
+from src.engine.football_enums import FootballPlayerPerkKind as K, FootballPosition
 from src.engine.football_player_catalog import (
     FootballPerkLimit,
     FootballPlayerPerk,
@@ -419,11 +416,6 @@ def partner_tag(perk: FootballPlayerPerk) -> str | None:
 def limit_label(perk: FootballPlayerPerk) -> str | None:
     """'1/DRIVE', '1/HALF', '1/GAME', or 'CHARGE' for limited perks."""
     return _LIMIT_LABELS.get(perk.limit)
-
-
-def _signed(value: float, unit: str) -> str:
-    sign = "+" if value >= 0 else MINUS
-    return f"{sign}{_n(abs(round(value, 1)))}{unit}"
 
 
 def activation_result(activation: FootballPerkActivation) -> str:

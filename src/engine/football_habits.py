@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterable, Mapping
 
-from src.engine.football import (
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballCardFamily,
-    FootballMatchEvent,
     FootballTeamSide,
     OffensivePlayAction,
 )

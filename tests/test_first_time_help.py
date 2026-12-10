@@ -18,22 +18,18 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.application import ApplicationController
-from src.engine.football import (
+from src.profile import ProfileController, TeamProfile, load_profile, save_profile
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCardCopy,
     FootballCardFamily,
-    FootballDeckState,
     FootballTeamSide,
 )
-from src.engine.football_controller import FootballHumanDecision, FootballRunPhase
+from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
-from src.engine.football_simulator import (
-    adjusted_offensive_play_clock_seconds,
-    calculate_blind_play_estimate,
-)
-from src.profile import TeamProfile, load_profile, save_profile
+from src.engine.football_clock import adjusted_offensive_play_clock_seconds
+from src.engine.football_estimates import calculate_blind_play_estimate
 from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
@@ -44,7 +40,7 @@ from src.ui.football_match_outcome import (
     scouting_line,
     status_prompt,
 )
-from src.ui.football_match_screen import FIELD_RECT, HAND_RECT, SCOREBOARD_RECT, STRIP_RECT
+from src.ui.football_match_layout import FIELD_RECT, HAND_RECT, SCOREBOARD_RECT, STRIP_RECT
 from src.ui.football_tips import (
     GOT_IT,
     TIP_DEFENSE,
@@ -52,7 +48,6 @@ from src.ui.football_tips import (
     TIP_IDS,
     TIP_OFFENSE,
     TIP_SHOP,
-    TIP_TEXT,
     TIP_TWO_POINT,
     TipState,
 )
@@ -319,7 +314,7 @@ def test_shop_tip_shows_once_and_is_saved_to_the_profile(tmp_path: Path) -> None
     assert saved["seen_tips"] == [TIP_SHOP]
     assert desktop.profile.seen_tips == (TIP_SHOP,)
     # A later launch remembers it.
-    reopened = DesktopApplication(ApplicationController(tmp_path / "team.json", tmp_path / "legacy.db"))
+    reopened = DesktopApplication(ProfileController(tmp_path / "team.json"))
     assert TIP_SHOP in reopened.run_screen.tips.seen
 
 
@@ -419,7 +414,7 @@ def test_tips_wait_out_replays(tmp_path: Path) -> None:
 
 
 def test_tips_never_show_during_a_real_replay(tmp_path: Path) -> None:
-    from src.ui.football_run_screen import MATCH_TIPS
+    from src.ui.football_run_match import MATCH_TIPS
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     controller = desktop.football_controller

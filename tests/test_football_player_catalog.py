@@ -2,7 +2,8 @@ import random
 
 import pytest
 
-from src.engine.football import FootballPlayer, FootballPosition
+from src.engine.football_enums import FootballPosition
+from src.engine.football_roster import FootballPlayer
 from src.engine.football_player_catalog import (
     BASIC_PLAYER_TYPES,
     DEFENSIVE_POSITIONS,

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from src.engine.football import FootballPosition
+from src.engine.football_enums import FootballPosition
 
 
 POSITION_ART = MappingProxyType({

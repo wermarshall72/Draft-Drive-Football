@@ -8,24 +8,24 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from src.engine.football import (
-    PASS_FAMILIES,
-    RUN_FAMILIES,
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCardFamily,
     FootballConversionAction,
     FootballTeamSide,
     OffensivePlayAction,
+    RUN_FAMILIES,
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-from src.engine.football_simulator import (
-    FAMILY_PROFILES,
-    FootballMatchSimulator,
+from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
 )
-from src.ui.football_match_events import Outcome, PlayLineKind, outcome, why_line
+from src.engine.football_rules import FAMILY_PROFILES
+from src.engine.football_simulator import FootballMatchSimulator
+from src.ui.football_match_events import Outcome, outcome, why_line
+from src.ui.football_match_lines import PlayLineKind
 
 from test_football_simulator import SequenceRNG, _match_state, _roster, _sim_with_scheme
 

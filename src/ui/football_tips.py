@@ -18,7 +18,6 @@ from src.ui.football_ui_kit import (
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     blit_text,

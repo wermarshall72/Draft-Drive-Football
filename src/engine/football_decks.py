@@ -6,17 +6,17 @@ from dataclasses import dataclass
 from math import isfinite
 from types import MappingProxyType
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy
+from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballCardFamily,
-    FootballCardCopy,
     FootballPosition,
-    OffensivePlayAction,
-    OFFENSIVE_PLAY_FAMILIES,
-    matchup_for_scheme,
     matchup_for_play,
+    matchup_for_scheme,
+    OFFENSIVE_PLAY_FAMILIES,
+    OffensivePlayAction,
 )
 
 @dataclass(frozen=True)

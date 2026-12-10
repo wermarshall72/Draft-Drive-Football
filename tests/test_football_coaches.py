@@ -3,24 +3,25 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCardCopy,
-    FootballCoach,
-    FootballCoachAssignment,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballDeckState,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballCoachAssignment,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
+)
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_coaches import (
     COACH_PAIR_OFFERS,
     COACHES_BY_ID,
@@ -32,11 +33,8 @@ from src.engine.football_coaches import (
     OFFENSIVE_POSITIONS,
     FootballCoachPerkKind,
 )
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
-    calculate_match_play_estimate,
-    calculate_play_estimate,
-)
+from src.engine.football_estimates import calculate_match_play_estimate, calculate_play_estimate
+from src.engine.football_simulator import FootballMatchSimulator
 
 
 class FixedRNG(random.Random):

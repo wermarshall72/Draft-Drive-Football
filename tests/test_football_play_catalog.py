@@ -5,27 +5,27 @@ from collections import Counter
 
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
-    OFFENSIVE_PLAY_FAMILIES,
-    PASS_FAMILIES,
-    RUN_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballCardCopy,
     FootballCardFamily,
-    FootballCoach,
     FootballConversionAction,
-    FootballDeckState,
-    FootballMatchState,
-    FootballPlayer,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
-    OffensivePlayAction,
     matchup_for_play,
     matchup_for_scheme,
+    OFFENSIVE_PLAY_FAMILIES,
+    OffensivePlayAction,
+    PASS_FAMILIES,
+    RUN_FAMILIES,
+)
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -33,18 +33,18 @@ from src.engine.football_decks import (
     STARTING_DEFENSIVE_ACTIONS,
     STARTING_OFFENSIVE_ACTIONS,
 )
-from src.engine.football_shop import (
-    FootballShop,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,
 )
-from src.engine.football_simulator import (
-    FAMILY_PROFILES,
-    FootballMatchSimulator,
+from src.engine.football_estimates import (
     calculate_play_estimate,
     calculate_standardized_play_estimate,
 )
+from src.engine.football_rules import FAMILY_PROFILES
+from src.engine.football_simulator import FootballMatchSimulator
 
 
 class CenteredRng(random.Random):

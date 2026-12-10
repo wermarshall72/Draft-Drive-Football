@@ -6,38 +6,44 @@ import pytest
 from tests.overtime_helpers import settle_toss
 
 from src.engine.football import (
-    DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballCardCopy,
-    FootballCoach,
-    FootballCoachAssignment,
-    FootballAutomaticAction,
-    FootballConversionAction,
-    FootballFourthDownAction,
+    FootballDeckState,
     FootballMatchEvent,
     FootballMatchState,
-    FootballMatchStatus,
-    FootballDeckState,
-    FootballPlayer,
     FootballPlayResult,
+)
+from src.engine.football_enums import (
+    DefensiveSchemeAction,
+    FootballAutomaticAction,
+    FootballAwaitedAction,
+    FootballConversionAction,
+    FootballFourthDownAction,
+    FootballMatchStatus,
     FootballPosition,
-    FootballRoster,
-    FootballSpecialTeams,
     FootballTeamSide,
-    OffensivePlayAction,
     matchup_for_play,
     matchup_for_scheme,
+    OffensivePlayAction,
 )
-from src.engine.football_simulator import (
-    MIN_PLAY_YARDAGE_SPREAD,
-    FootballMatchSimulator,
-    KICKOFF_CLOCK_SECONDS,
-    OVERTIME_PERIOD_SECONDS,
-    REGULATION_PERIOD_SECONDS,
-    calculate_play_estimate,
+from src.engine.football_roster import (
+    FootballCoach,
+    FootballCoachAssignment,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
+)
+from src.engine.football_estimates import calculate_play_estimate
+from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability,
 )
+from src.engine.football_rules import (
+    KICKOFF_CLOCK_SECONDS,
+    MIN_PLAY_YARDAGE_SPREAD,
+    OVERTIME_PERIOD_SECONDS,
+    REGULATION_PERIOD_SECONDS,
+)
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_player_catalog import (
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
@@ -49,9 +55,13 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.engine.football_shop import (
-    PLAYER_UPGRADE_CATALOG, FootballShop, FootballShopRarity, FootballUpgradeDuration,
-    FootballUpgradeStat, apply_player_upgrade,
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG
+from src.engine.football_shop_models import (
+    apply_player_upgrade,
+    FootballShopRarity,
+    FootballUpgradeDuration,
+    FootballUpgradeStat,
 )
 
 

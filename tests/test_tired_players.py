@@ -16,22 +16,21 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from src.engine.football import (
+from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardCopy,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
     FootballConversionAction,
-    FootballDeckState,
     FootballPosition,
     FootballTeamSide,
     OffensivePlayAction,
-    match_state_from_save_data,
-    match_state_to_save_data,
 )
-from src.engine.football_ai import FootballAI, FootballAIDifficulty
+from src.engine.football_match_save import match_state_from_save_data, match_state_to_save_data
+from src.engine.football_ai import FootballAI
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_controller import FootballGameController
 from src.engine.football_fatigue import (
     BASIC_DEFENSE_BAR_COST,
@@ -49,13 +48,13 @@ from src.engine.football_fatigue import (
     team_energy,
 )
 from src.engine.football_perk_context import FootballPerkEstimateInputs
-from src.engine.football_simulator import (
-    FootballMatchSimulator,
+from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
-    calculate_matchup_power,
     defense_call_weights,
 )
+from src.engine.football_matchup import calculate_matchup_power
+from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.ui.football_match_energy import tooltip_energy_line
 from src.ui.football_match_events import outcome, why_line
@@ -408,7 +407,8 @@ def test_the_in_match_depth_chart_draws_energy() -> None:
 
 
 def test_a_five_line_tooltip_keeps_the_secret_line_inside_the_strip() -> None:
-    from src.ui.football_match_screen import STRIP_RECT, draw_card_tooltip
+    from src.ui.football_match_layout import STRIP_RECT
+    from src.ui.football_match_overlays import draw_card_tooltip
 
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
@@ -424,7 +424,7 @@ def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
     """A human play inside a real drive costs its contributors a bar; accepting a
     Challenge on it puts everyone's bars back to what they were before it, plus
     the Challenge's own bar for everyone."""
-    from src.engine.football_controller import FootballHumanDecision
+    from src.engine.football_run_state import FootballHumanDecision
     from test_bonus_card_half_limit import (
         _NoTurnoverRng,
         _TurnoverRng,
