@@ -12,9 +12,17 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui.style import (
+    OPPONENT_DARK,
+    OPPONENT_TEAM_CHIP,
+    RADIUS_3,
+    STROKE_1,
+    MATCH_OPPONENT,
+    MATCH_OPPONENT_DARK,
+)
 from src.engine.football_ai_teams import FootballAITeam
 from src.profile import COLOR_BY_ID
-from src.ui.football_ui_kit import MATCH_OPPONENT, MATCH_OPPONENT_DARK, mix, team_accent
+from src.ui.football_ui_kit import mix, team_accent
 
 
 @dataclass(frozen=True)
@@ -42,7 +50,7 @@ def opponent_colors(team: FootballAITeam | None) -> OpponentColors:
         primary=primary,
         secondary=secondary,
         accent=team_accent(primary),
-        dark=mix(primary, pygame.Color("#000000"), 0.55),
+        dark=mix(primary, pygame.Color(OPPONENT_DARK), 0.55),
     )
 
 
@@ -50,9 +58,9 @@ def draw_team_chip(
     surface: pygame.Surface, rect: pygame.Rect, colors: OpponentColors
 ) -> None:
     """A small two-color swatch: primary on the left half, secondary on the right."""
-    pygame.draw.rect(surface, colors.primary, rect, border_radius=3)
+    pygame.draw.rect(surface, colors.primary, rect, border_radius=RADIUS_3)
     half = pygame.Rect(rect.centerx, rect.top, rect.right - rect.centerx, rect.height)
     pygame.draw.rect(surface, colors.secondary, half,
-                     border_top_right_radius=3, border_bottom_right_radius=3)
-    pygame.draw.rect(surface, mix(colors.accent, pygame.Color("#f4f3ed"), 0.4), rect, 1,
-                     border_radius=3)
+                     border_top_right_radius=RADIUS_3, border_bottom_right_radius=RADIUS_3)
+    pygame.draw.rect(surface, mix(colors.accent, pygame.Color(OPPONENT_TEAM_CHIP), 0.4), rect, STROKE_1,
+                     border_radius=RADIUS_3)

@@ -16,6 +16,43 @@ from dataclasses import dataclass, field
 
 import pygame
 
+from src.ui.style import (
+    CARD_FACE_ROW_GAP,
+    CARD_BONUS_FILL,
+    CARD_TIRED_FILL,
+    FRESH_GREEN,
+    REFILL_GREEN,
+    TIRED_ORANGE,
+    RADIUS_6,
+    RADIUS_7,
+    RADIUS_8,
+    RADIUS_10,
+    STROKE_1,
+    TEXT_8,
+    TEXT_9,
+    TEXT_10,
+    TEXT_11,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    PLAY_LINE_OTHER,
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_16,
+    TEXT_17,
+    TEXT_18,
+    TEXT_20,
+    TEXT_22,
+    TEXT_24,
+)
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     BONUS_CARD_TEAM_BARS,
@@ -32,16 +69,6 @@ from src.ui.football_match_lines import play_family_kind
 from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
-    MATCH_FOCUS,
-    MATCH_GOLD,
-    MATCH_INK,
-    MATCH_MUTED,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
-    MATCH_TEXT,
-    PLAY_LINE_OTHER,
     audit_text,
     blit_text,
     fit_wrapped,
@@ -53,15 +80,9 @@ from src.ui.text import fit_text, wrap_text_lines
 
 CardDefinition = FootballPlayDefinition | FootballSchemeDefinition | FootballBonusCardDefinition | None
 
-ORANGE = pygame.Color("#ffa04d")  # a TIRED player (1½ bars or fewer)
-FRESH_GREEN = pygame.Color("#9fe4ad")
-REFILL_GREEN = pygame.Color("#5cff7a")  # bars a bonus card just gave back (a brief flash)
-BONUS_FILL = pygame.Color("#2e343c")
-TIRED_FILL = pygame.Color("#3c2618")
 BAND_HEIGHT = 22
 NARROW_WIDTH = 90  # below this, the smaller size set
 STATS_HEIGHT = 40
-ROW_GAP = 4
 
 
 @dataclass(frozen=True)
@@ -110,7 +131,7 @@ def bar_color(bars: float) -> pygame.Color:
         return FRESH_GREEN
     if bars > 1.5:
         return MATCH_GOLD
-    return ORANGE
+    return TIRED_ORANGE
 
 
 def draw_energy_bar(
@@ -229,7 +250,7 @@ def blit_name_line(
 def _fit_body(text: str, width: int, height: int) -> tuple[pygame.font.Font, tuple[str, ...]]:
     """The largest body size (13 down to 8) whose wrapped lines fit the box, never
     splitting a word while a smaller size keeps it whole."""
-    sizes = (13, 12, 11, 10, 9, 8)
+    sizes = (TEXT_13, TEXT_12, TEXT_11, TEXT_10, TEXT_9, TEXT_8)
     for index, size in enumerate(sizes):
         if any(plain_font(size).size(word)[0] > width for word in text.split()):
             continue
@@ -264,26 +285,26 @@ def draw_card_face(
     """Draw ``face`` in ``rect`` (a ``bottom_gap`` strip left free at the bottom,
     for example the shop's price button) and return where each region went."""
     narrow = rect.width < NARROW_WIDTH
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=10)
-    pygame.draw.rect(surface, face.fill, rect, border_radius=10)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_10)
+    pygame.draw.rect(surface, face.fill, rect, border_radius=RADIUS_10)
     band = pygame.Rect(rect.left + border, rect.top + border, rect.width - 2 * border, BAND_HEIGHT)
     pygame.draw.rect(surface, face.band_color, band,
-                     border_top_left_radius=8, border_top_right_radius=8)
+                     border_top_left_radius=RADIUS_8, border_top_right_radius=RADIUS_8)
     blit_text(surface, *_band_text(face, band.width - 6, narrow), MATCH_INK, band, center=band.center)
-    pygame.draw.rect(surface, edge, rect, border, border_radius=10)
+    pygame.draw.rect(surface, edge, rect, border, border_radius=RADIUS_10)
 
     inner = rect.inflate(-12, 0)
     stats = pygame.Rect(inner.left, rect.bottom - bottom_gap - STATS_HEIGHT, inner.width, STATS_HEIGHT)
     row_height = 38 if any(row.bars is not None for row in face.rows) else 34
-    middle_height = 2 * row_height + ROW_GAP
+    middle_height = 2 * row_height + CARD_FACE_ROW_GAP
     middle = pygame.Rect(inner.left, stats.top - 5 - middle_height, inner.width, middle_height)
 
     # Name (and the family when the name doesn't say it) between the band and rows.
     name_width = rect.width - 2 * border - 2
     name_area = pygame.Rect(0, band.bottom + 4, name_width, max(10, middle.top - band.bottom - 7))
     name_area.centerx = rect.centerx
-    sizes = (16, 15, 14, 13, 12, 11, 10, 9, 8) if not narrow else (14, 13, 12, 11, 10, 9, 8)
-    subtitle_font = plain_font(10, False)
+    sizes = (TEXT_16, TEXT_15, TEXT_14, TEXT_13, TEXT_12, TEXT_11, TEXT_10, TEXT_9, TEXT_8) if not narrow else (TEXT_14, TEXT_13, TEXT_12, TEXT_11, TEXT_10, TEXT_9, TEXT_8)
+    subtitle_font = plain_font(TEXT_10, False)
     subtitle_height = subtitle_font.get_height() if face.subtitle else 0
     font, lines, line_height = fit_name(face.name, name_area.width, name_area.height - subtitle_height, sizes)
     subtitle = face.subtitle
@@ -305,27 +326,27 @@ def draw_card_face(
     # The two players (or a bonus card's effect).
     row_rects: list[pygame.Rect] = []
     if face.body is not None:
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, middle, border_radius=6)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, middle, border_radius=RADIUS_6)
         body_font, body_lines = _fit_body(face.body, middle.width - 8, middle.height - 6)
         top = middle.centery - len(body_lines) * body_font.get_height() // 2
         for index, line in enumerate(body_lines):
             blit_text(surface, body_font, line, MATCH_TEXT, middle,
                       midtop=(middle.centerx, top + index * body_font.get_height()))
     for index, row in enumerate(face.rows[:2]):
-        row_rect = pygame.Rect(middle.left, middle.top + index * (row_height + ROW_GAP), middle.width, row_height)
+        row_rect = pygame.Rect(middle.left, middle.top + index * (row_height + CARD_FACE_ROW_GAP), middle.width, row_height)
         _draw_row(surface, row_rect, row, narrow)
         row_rects.append(row_rect)
 
     # Bottom.
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, stats, border_radius=7)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, stats, border_radius=RADIUS_7)
     if face.cells is not None:
         half = stats.width // 2
-        value_font = match_font(15 if narrow else 17)
+        value_font = match_font(TEXT_15 if narrow else TEXT_17)
         for index, (value, caption) in enumerate(face.cells):
             cell = pygame.Rect(stats.left + index * half, stats.top, half, stats.height)
             blit_text(surface, value_font, fit_text(value, value_font, cell.width - 4), MATCH_TEXT, cell,
                       center=(cell.centerx, cell.centery - 5))
-            caption_font = plain_font(8)
+            caption_font = plain_font(TEXT_8)
             if caption_font.size(caption)[0] > cell.width - 2:
                 caption = caption.split()[-1]  # 'EST YDS' -> 'YDS' on narrow cards
             blit_text(surface, caption_font, fit_text(caption, caption_font, cell.width - 2), MATCH_MUTED,
@@ -334,29 +355,29 @@ def draw_card_face(
                          (stats.left + half, stats.bottom - 7))
     elif face.stops is not None:
         label, color = face.stops
-        blit_text(surface, plain_font(9), "STOPS", MATCH_MUTED, stats, midtop=(stats.centerx, stats.top + 4))
-        stops_font, stops_lines = fit_wrapped(label, stats.width - 6, (14, 13, 12, 11, 10), 1)
+        blit_text(surface, plain_font(TEXT_9), "STOPS", MATCH_MUTED, stats, midtop=(stats.centerx, stats.top + 4))
+        stops_font, stops_lines = fit_wrapped(label, stats.width - 6, (TEXT_14, TEXT_13, TEXT_12, TEXT_11, TEXT_10), 1)
         blit_text(surface, stops_font, stops_lines[0], color, stats,
                   midbottom=(stats.centerx, stats.bottom - 4))
     elif face.single is not None:
         value, caption, color = face.single
-        value_font = match_font(15 if narrow else 17)
+        value_font = match_font(TEXT_15 if narrow else TEXT_17)
         blit_text(surface, value_font, fit_text(value, value_font, stats.width - 4), color, stats,
                   center=(stats.centerx, stats.centery - 5))
-        blit_text(surface, plain_font(8), caption, MATCH_MUTED, stats, center=(stats.centerx, stats.bottom - 8))
+        blit_text(surface, plain_font(TEXT_8), caption, MATCH_MUTED, stats, center=(stats.centerx, stats.bottom - 8))
     return FaceLayout(band, name_area, tuple(row_rects), middle, stats)
 
 
 def _draw_row(surface: pygame.Surface, rect: pygame.Rect, row: FaceRow, narrow: bool) -> None:
     tired = row.bars is not None and row.bars <= 1.5
-    pygame.draw.rect(surface, TIRED_FILL if tired else MATCH_PANEL_DEEP, rect, border_radius=6)
+    pygame.draw.rect(surface, CARD_TIRED_FILL if tired else MATCH_PANEL_DEEP, rect, border_radius=RADIUS_6)
     if tired:
-        pygame.draw.rect(surface, ORANGE, rect, 1, border_radius=6)
-    color = ORANGE if tired else MATCH_TEXT
+        pygame.draw.rect(surface, TIRED_ORANGE, rect, STROKE_1, border_radius=RADIUS_6)
+    color = TIRED_ORANGE if tired else MATCH_TEXT
     if row.bars is None:
-        blit_text(surface, match_font(18 if narrow else 20), row.code, color, rect, center=rect.center)
+        blit_text(surface, match_font(TEXT_18 if narrow else TEXT_20), row.code, color, rect, center=rect.center)
     else:
-        blit_text(surface, match_font(16 if narrow else 18), row.code, color, rect,
+        blit_text(surface, match_font(TEXT_16 if narrow else TEXT_18), row.code, color, rect,
                   center=(rect.centerx, rect.top + 13))
         draw_energy_bar(surface, pygame.Rect(rect.left + 6, rect.bottom - 13, rect.width - 12, 8), row.bars,
                         flash_from=row.flash_from, flash=row.flash)
@@ -454,7 +475,7 @@ def bonus_face(definition: FootballBonusCardDefinition) -> CardFace:
         name=definition.name.upper(),
         body=bonus_box_text(definition),
         single=("NO TIME" if challenge else "10s", "1/HALF", MATCH_GOLD),
-        fill=BONUS_FILL,
+        fill=CARD_BONUS_FILL,
     )
 
 
@@ -538,14 +559,14 @@ def draw_identity_tile(
     """A tile in place of the old artwork (inspect panels, popups): the band and the
     positions big ("QB · OL"), or BONUS / SERVICE."""
     _name, band_text, band_color, codes = identity
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=7)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_7)
     band = pygame.Rect(rect.left, rect.top, rect.width, min(20, rect.height // 3))
-    pygame.draw.rect(surface, band_color, band, border_top_left_radius=7, border_top_right_radius=7)
-    band_font = plain_font(12 if band.height >= 18 else 10)
+    pygame.draw.rect(surface, band_color, band, border_top_left_radius=RADIUS_7, border_top_right_radius=RADIUS_7)
+    band_font = plain_font(TEXT_12 if band.height >= 18 else TEXT_10)
     blit_text(surface, band_font, band_text, MATCH_INK, band, center=band.center)
     body = pygame.Rect(rect.left, band.bottom, rect.width, rect.bottom - band.bottom)
     text = codes or band_text
-    for size in (24, 22, 20, 18, 16, 14, 12):
+    for size in (TEXT_24, TEXT_22, TEXT_20, TEXT_18, TEXT_16, TEXT_14, TEXT_12):
         font = plain_font(size)
         if font.size(text)[0] <= body.width - 8 and font.get_height() <= body.height:
             break
@@ -558,20 +579,20 @@ def draw_mini_face(
 ) -> None:
     """A small card (deck / discard pile top, pile list): band, positions, name."""
     name, band_text, band_color, codes = identity
-    fill = BONUS_FILL if band_text == "BONUS" else MATCH_PANEL_HIGH
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 2), border_radius=8)
-    pygame.draw.rect(surface, fill, rect, border_radius=8)
+    fill = CARD_BONUS_FILL if band_text == "BONUS" else MATCH_PANEL_HIGH
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 2), border_radius=RADIUS_8)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_8)
     band = pygame.Rect(rect.left + border, rect.top + border, rect.width - 2 * border, 16)
-    pygame.draw.rect(surface, band_color, band, border_top_left_radius=6, border_top_right_radius=6)
-    band_font = plain_font(11)
+    pygame.draw.rect(surface, band_color, band, border_top_left_radius=RADIUS_6, border_top_right_radius=RADIUS_6)
+    band_font = plain_font(TEXT_11)
     blit_text(surface, band_font, fit_text(band_text, band_font, band.width - 4), MATCH_INK, band,
               center=band.center)
-    pygame.draw.rect(surface, MATCH_GOLD if band_text == "BONUS" else edge, rect, border, border_radius=8)
-    name_font, name_lines = fit_wrapped(name.upper(), rect.width - 8, (11, 10, 9, 8), 2)
+    pygame.draw.rect(surface, MATCH_GOLD if band_text == "BONUS" else edge, rect, border, border_radius=RADIUS_8)
+    name_font, name_lines = fit_wrapped(name.upper(), rect.width - 8, (TEXT_11, TEXT_10, TEXT_9, TEXT_8), 2)
     name_height = len(name_lines) * (name_font.get_height() - 2)
     middle = pygame.Rect(rect.left, band.bottom, rect.width, rect.bottom - 5 - name_height - band.bottom)
     if codes:
-        for size in (18, 16, 14, 12):
+        for size in (TEXT_18, TEXT_16, TEXT_14, TEXT_12):
             font = plain_font(size)
             if font.size(codes)[0] <= rect.width - 8:
                 break

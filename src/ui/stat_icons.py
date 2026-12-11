@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pygame
 
+from src.ui.style import STAT_ICON_GAP
+from src.ui.font_cache import CachedFont
+
 ICON_DIR = Path(__file__).parent / "assets" / "stat_icons"
 STAT_ICON_FILES = {
     "power": "power.png",
@@ -15,7 +18,6 @@ STAT_ICON_FILES = {
 STAT_PATTERN = re.compile(r"\b(power|stamina|volatility)\b", re.IGNORECASE)
 _ICON_HEIGHT_RATIO = 0.8
 _MIN_ICON_HEIGHT = 8
-_ICON_GAP = 2
 
 
 @lru_cache(maxsize=None)
@@ -102,7 +104,8 @@ class StatIconFont:
     """
 
     def __init__(self, font: pygame.font.Font) -> None:
-        self._font = font
+        # Plain text renders and sizes are cached (font_cache.py).
+        self._font = font if isinstance(font, CachedFont) else CachedFont(font)
 
     def __getattr__(self, name: str):
         return getattr(self._font, name)
@@ -118,7 +121,7 @@ class StatIconFont:
         for piece, stat in _segments(text):
             width += self._font.size(piece)[0]
             if stat:
-                width += self._icon(stat).get_width() + _ICON_GAP
+                width += self._icon(stat).get_width() + STAT_ICON_GAP
         return width, height
 
     def render(self, text, antialias, color, background=None):
@@ -136,7 +139,7 @@ class StatIconFont:
             if stat:
                 icon = self._icon(stat)
                 result.blit(icon, (x, (height - icon.get_height()) // 2))
-                x += icon.get_width() + _ICON_GAP
+                x += icon.get_width() + STAT_ICON_GAP
             if piece:
                 rendered = self._font.render(piece, antialias, color)
                 result.blit(rendered, (x, 0))

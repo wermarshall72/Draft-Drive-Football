@@ -12,6 +12,28 @@ from dataclasses import dataclass, field
 
 import pygame
 
+from src.ui.style import (
+    INSPECT_PAD,
+    MATCH_FOCUS,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    RADIUS_8,
+    RADIUS_14,
+    STROKE_2,
+    TEXT_11,
+    TEXT_13,
+    TEXT_14,
+    TEXT_16,
+    TEXT_18,
+    TEXT_20,
+    TEXT_12,
+)
+from src.ui import frame_clock
 from src.engine.football_enums import FootballCoachUpgradeKind
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_decks import (
@@ -34,14 +56,6 @@ from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_ui_kit import (
-    MATCH_FOCUS,
-    MATCH_INK,
-    MATCH_MUTED,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
-    MATCH_TEXT,
     blit_text,
     fit_wrapped,
     match_font,
@@ -56,7 +70,6 @@ PANEL_MAX_HEIGHT = 470
 HOVER_DELAY_MS = 450
 # Keys that move keyboard focus; only these hand panels from the pointer to focus.
 FOCUS_KEYS = frozenset({pygame.K_TAB, pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT})
-_PAD = 16
 _ART = 64
 
 
@@ -77,7 +90,7 @@ class InspectContent:
 class InspectState:
     """Which card's panel is open, independent of how cards are drawn."""
 
-    def __init__(self, clock: Callable[[], int] = pygame.time.get_ticks) -> None:
+    def __init__(self, clock: Callable[[], int] = frame_clock.now) -> None:
         self.clock = clock
         self.keyboard = False
         self.shown_key: Hashable | None = None
@@ -106,6 +119,7 @@ class InspectState:
             return None
         if now - self._since >= HOVER_DELAY_MS:
             return active
+        frame_clock.wake_at(self._since + HOVER_DELAY_MS)  # the panel opens then
         return None
 
     def prepare(self, contents: dict, hover_key: Hashable | None,
@@ -158,7 +172,7 @@ class InspectState:
 def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple[pygame.font.Font, str, pygame.Color, int]]:
     """(font, line, color, gap-before) rows for the sections at ``size``."""
     rows: list[tuple[pygame.font.Font, str, pygame.Color, int]] = []
-    head_font = plain_font(11)
+    head_font = plain_font(TEXT_11)
     body_font = match_font(size, False)
     strong = plain_font(size + 1)
     for index, (heading, text, *accent) in enumerate(content.sections):
@@ -183,16 +197,16 @@ def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple[p
 
 def layout_panel(anchor: pygame.Rect, content: InspectContent,
                  bounds: pygame.Rect) -> tuple[pygame.Rect, list, pygame.font.Font, tuple[str, ...], int]:
-    inner_width = PANEL_WIDTH - 2 * _PAD
+    inner_width = PANEL_WIDTH - 2 * INSPECT_PAD
     title_width = inner_width - (_ART + 12 if content.art else 0)
-    title_font, title_lines = fit_wrapped(content.title.upper(), title_width, (20, 18, 16, 14), 3)
+    title_font, title_lines = fit_wrapped(content.title.upper(), title_width, (TEXT_20, TEXT_18, TEXT_16, TEXT_14), 3)
     header = max(_ART if content.art else 0,
                  len(title_lines) * title_font.get_height() + (16 if content.tag else 0)
                  + (22 if content.rarity is not None or content.cost is not None else 6))
-    for size in (14, 13, 12, 11):
+    for size in (TEXT_14, TEXT_13, TEXT_12, TEXT_11):
         rows = _body_layout(content, inner_width, size)
         body = sum(font.get_height() + gap for font, _line, _color, gap in rows)
-        height = _PAD + header + 14 + body + _PAD
+        height = INSPECT_PAD + header + 14 + body + INSPECT_PAD
         if height <= PANEL_MAX_HEIGHT:
             break
     rect = pygame.Rect(0, 0, PANEL_WIDTH, height)
@@ -216,28 +230,28 @@ def draw_inspect_panel(
     bounds: pygame.Rect,
 ) -> pygame.Rect:
     rect, rows, title_font, title_lines, header = layout_panel(anchor, content, bounds)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=14)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=14)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_14)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_14)
     edge = rarity_color(content.rarity) if content.rarity is not None else MATCH_PANEL_EDGE
-    pygame.draw.rect(surface, edge, rect, 2, border_radius=14)
-    x = rect.left + _PAD
-    y = rect.top + _PAD
+    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_14)
+    x = rect.left + INSPECT_PAD
+    y = rect.top + INSPECT_PAD
     if content.art is not None:
         art = pygame.Rect(x, y, _ART, _ART)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH, art, border_radius=8)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH, art, border_radius=RADIUS_8)
         content.art(surface, art.inflate(-6, -6))
         x = art.right + 12
-    text_box = pygame.Rect(x, y, rect.right - _PAD - x, header)
+    text_box = pygame.Rect(x, y, rect.right - INSPECT_PAD - x, header)
     ty = y
     for line in title_lines:
         blit_text(surface, title_font, line, MATCH_TEXT, text_box, topleft=(x, ty))
         ty += title_font.get_height()
     if content.tag:
-        tag_font = plain_font(11)
+        tag_font = plain_font(TEXT_11)
         blit_text(surface, tag_font, content.tag.upper(), MATCH_MUTED, text_box, topleft=(x, ty + 2))
         ty += 16
     if content.rarity is not None or content.cost is not None:
-        meta_font = plain_font(13)
+        meta_font = plain_font(TEXT_13)
         meta_x = x
         if content.rarity is not None:
             drawn = blit_text(surface, meta_font, rarity_label(content.rarity), rarity_color(content.rarity),
@@ -245,10 +259,10 @@ def draw_inspect_panel(
             meta_x = drawn.right + 8
         if content.cost is not None:
             blit_text(surface, meta_font, f"{content.cost} AP", MATCH_FOCUS, text_box, topleft=(meta_x, ty + 4))
-    y = rect.top + _PAD + header + 6
-    pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + _PAD, y), (rect.right - _PAD, y))
+    y = rect.top + INSPECT_PAD + header + 6
+    pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + INSPECT_PAD, y), (rect.right - INSPECT_PAD, y))
     y += 8
-    body = pygame.Rect(rect.left + _PAD, y, rect.width - 2 * _PAD, rect.bottom - y)
+    body = pygame.Rect(rect.left + INSPECT_PAD, y, rect.width - 2 * INSPECT_PAD, rect.bottom - y)
     for font, line, color, gap in rows:
         y += gap
         blit_text(surface, font, line, color, body, topleft=(body.left, y))

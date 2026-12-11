@@ -8,10 +8,21 @@ from __future__ import annotations
 
 import pygame
 
-from src.ui.football_ui_kit import (
+from src.ui.style import (
+    HOW_TO_PLAY_COLUMN_GAP,
+    HOW_TO_PLAY_MARGIN,
+    HOW_TO_PLAY_ROW_GAP,
     MATCH_MUTED,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
+    TEXT_12,
+    TEXT_15,
+    TEXT_34,
+    TEXT_13,
+    TEXT_14,
+    TEXT_16,
+)
+from src.ui.football_ui_kit import (
     blit_text,
     draw_card,
     draw_kit_button,
@@ -69,12 +80,9 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
 )
 
-MARGIN = 28
-COLUMN_GAP = 16
-ROW_GAP = 14
 PANEL_TOP = 104
 PANEL_BOTTOM = 640
-BACK_RECT = pygame.Rect(1280 - MARGIN - 160, 656, 160, 42)
+BACK_RECT = pygame.Rect(1280 - HOW_TO_PLAY_MARGIN - 160, 656, 160, 42)
 
 
 class HowToPlayScreen(Screen):
@@ -92,24 +100,24 @@ class HowToPlayScreen(Screen):
     def draw(self, surface: pygame.Surface) -> None:
         surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
         page = surface.get_rect()
-        blit_text(surface, plain_font(34), TITLE, MATCH_TEXT, page, topleft=(MARGIN, 22))
-        blit_text(surface, match_font(15, False), SUBTITLE, MATCH_MUTED, page, topleft=(MARGIN + 2, 66))
-        pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (MARGIN, 92), (page.right - MARGIN, 92))
+        blit_text(surface, plain_font(TEXT_34), TITLE, MATCH_TEXT, page, topleft=(HOW_TO_PLAY_MARGIN, 22))
+        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page, topleft=(HOW_TO_PLAY_MARGIN + 2, 66))
+        pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (HOW_TO_PLAY_MARGIN, 92), (page.right - HOW_TO_PLAY_MARGIN, 92))
 
         columns, rows = 2, (len(SECTIONS) + 1) // 2
-        width = (page.width - 2 * MARGIN - COLUMN_GAP) // columns
-        height = (PANEL_BOTTOM - PANEL_TOP - ROW_GAP * (rows - 1)) // rows
+        width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns
+        height = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (rows - 1)) // rows
         for index, (heading, paragraphs) in enumerate(SECTIONS):
             column, row = index % columns, index // columns
-            rect = pygame.Rect(MARGIN + column * (width + COLUMN_GAP),
-                               PANEL_TOP + row * (height + ROW_GAP), width, height)
+            rect = pygame.Rect(HOW_TO_PLAY_MARGIN + column * (width + HOW_TO_PLAY_COLUMN_GAP),
+                               PANEL_TOP + row * (height + HOW_TO_PLAY_ROW_GAP), width, height)
             draw_section(surface, rect, heading, paragraphs)
 
         back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, variant="kit-primary")
         self._set_buttons([back])
         draw_kit_button(surface, back, focused=back.focused,
                         hovered=self.hover_index == 0, pressed=self.pressed_index == 0)
-        blit_text(surface, plain_font(12), "ESC ALSO RETURNS TO THE MENU", MATCH_MUTED, page,
+        blit_text(surface, plain_font(TEXT_12), "ESC ALSO RETURNS TO THE MENU", MATCH_MUTED, page,
                   midright=(BACK_RECT.left - 16, BACK_RECT.centery))
 
 
@@ -117,7 +125,7 @@ def draw_section(surface: pygame.Surface, rect: pygame.Rect, heading: str,
                  paragraphs: tuple[str, ...]) -> None:
     draw_card(surface, rect, heading)
     body = pygame.Rect(rect.left + 22, rect.top + 44, rect.width - 40, rect.height - 52)
-    for size in (16, 15, 14, 13, 12):
+    for size in (TEXT_16, TEXT_15, TEXT_14, TEXT_13, TEXT_12):
         font = match_font(size, False)
         laid_out = [wrap_text_lines(paragraph, font, body.width) for paragraph in paragraphs]
         needed = sum(len(lines) for lines in laid_out) * font.get_height() + 6 * (len(paragraphs) - 1)

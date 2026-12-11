@@ -4,6 +4,7 @@ from typing import Literal
 
 import pygame
 
+from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
 from src.engine.football_shop_models import FootballShopRarity
 from src.ui.football_inspect import InspectState
@@ -52,7 +53,7 @@ class ShopReviewInteraction:
     back_areas: dict[Hashable, tuple] = field(default_factory=dict, compare=False, repr=False)
     pointer: tuple[int, int] | None = field(default=None, compare=False, repr=False)
     focused_flip: Hashable | None = field(default=None, compare=False, repr=False)
-    clock: Callable[[], int] = field(default=pygame.time.get_ticks, compare=False, repr=False)
+    clock: Callable[[], int] = field(default=frame_clock.now, compare=False, repr=False)
     depth_viewport_size: tuple[int, int] | None = None
     inspect: InspectState = field(default_factory=InspectState, compare=False, repr=False)
 
@@ -91,7 +92,10 @@ class ShopReviewInteraction:
     def flip_progress(self, key: Hashable) -> tuple[bool, float]:
         """(back showing at the end of the flip, progress from 0 to 1)."""
         back, started = self.flips.get(key, (False, -FLIP_MS))
-        return back, max(0.0, min(1.0, (self.clock() - started) / FLIP_MS))
+        progress = max(0.0, min(1.0, (self.clock() - started) / FLIP_MS))
+        if progress < 1.0:
+            frame_clock.keep_drawing()  # the card is still turning
+        return back, progress
 
     def open_team_upgrades(self) -> None:
         self.team_popup = True

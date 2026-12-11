@@ -36,7 +36,8 @@ from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.football_shop_view import SHORT_HINT
-from src.ui.football_ui_kit import RARITY_COLORS, rarity_color, text_audit
+from src.ui.football_ui_kit import rarity_color, text_audit
+from src.ui.style import RARITY_COLORS
 
 from test_football_desktop import (
     _activate,

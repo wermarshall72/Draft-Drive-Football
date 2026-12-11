@@ -16,6 +16,28 @@ terminal client were removed in plan step 17).
   screens; [screens.py](src/ui/screens.py), [layout.py](src/ui/layout.py),
   [widgets.py](src/ui/widgets.py), and [theme.py](src/ui/theme.py) provide
   shared screen, layout, input, and visual components.
+- **Styles:** every typeface, font size (`TEXT_n`), corner radius (`RADIUS_n`),
+  stroke width (`STROKE_n`), named spacing (gaps, pads, margins), and color lives
+  in [style.py](src/ui/style.py), grouped TYPE / SHAPE / SPACING / PALETTE /
+  ILLUSTRATIONS for the reskin (plan steps 18-22); screens import names, never
+  raw values (geometry inside a layout stays local). [theme.py](src/ui/theme.py)
+  derives the team colors from the profile around style's fixed `THEME_*` colors.
+- **Redraw and caching:** `DesktopApplication.run` draws and presents a frame
+  only after input or when the last frame asked for one, plus one "settle" frame
+  each time (a draw may itself fix focus or buttons, as `_set_buttons` does),
+  through [frame_clock.py](src/ui/frame_clock.py) (`ticks` / `keep_drawing` while
+  something moves: replays and their step animations, the coin spin, flashes,
+  card flips, count-ups, the confetti; `wake_at` / `wake_in` for one change at a
+  known time: hover-panel delays, a ribbon or banner that expires, the next strip
+  callout, the caret blink); an idle screen costs only event polling. Any drawing
+  that changes without input must ask there itself (never rely on which clock it
+  was given), or its screen keeps the old picture
+  (`FootballMatchScreen._request_frames` is the match screen's check).
+  [font_cache.py](src/ui/font_cache.py) caches text renders and sizes per font,
+  text, colors, and style (`CachedFont`, wrapped inside every `StatIconFont`;
+  rendered surfaces are shared and never drawn onto; `font_cache.clear()` runs
+  when the window closes). Presenting at exactly 1280x720 copies instead of
+  smooth-scaling (identical pixels). See [test_idle_frames.py](tests/test_idle_frames.py).
 - [main_menu.py](src/ui/main_menu.py) presents profile status and selects
   difficulty to start a run. Its title is the game name (`GAME_NAME` in
   [screens.py](src/ui/screens.py), also the window caption and the fallback
@@ -198,9 +220,9 @@ covers extracted interaction state.
   owns hover/focus inspect panels (`InspectState`) and their content for
   every card type: a panel appears after a short delay, hides when the pointer
   or focus moves away or on Esc, sits beside its card, and never takes clicks. [football_ui_kit.py](src/ui/football_ui_kit.py) holds the shared
-  navy palette, fonts, `text_audit`, stadium backdrop, popup panel and buttons,
-  kit/painted buttons, card shell, and the single rarity palette (Rare blue);
-  the match modules import it directly.
+  fonts (`match_font`, `plain_font`), `text_audit`, stadium backdrop, popup panel
+  and buttons, kit/painted buttons, card shell, and `rarity_color` (the navy
+  palette and `RARITY_COLORS` are in [style.py](src/ui/style.py)).
   [football_review_view.py](src/ui/football_review_view.py) renders the
   filterable 6-column Playbook grid with rarity-colored borders and labels,
   copy badges, inspect panels, and the removal mode's exact-copy REMOVE
@@ -270,7 +292,8 @@ covers extracted interaction state.
   [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py).
 - **Stat icons:** [stat_icons.py](src/ui/stat_icons.py) wraps every UI font (built only in
   [screens.py](src/ui/screens.py) and [coach_fonts.py](src/ui/coach_fonts.py)) so any rendered or
-  measured text places the Power, Stamina, or Volatility icon from `assets/stat_icons/` inline
+  measured text (renders and sizes cached by `font_cache.CachedFont`) places the
+  Power, Stamina, or Volatility icon from `assets/stat_icons/` inline
   before its word, except inside a play / defense-call / bonus card name (Power Toss); text
   without those words renders unchanged. Assets come from
   [process_stat_icons.py](scripts/process_stat_icons.py); see
@@ -380,8 +403,9 @@ covers extracted interaction state.
   and read-only pile lists (the match pause menu is the shared
   `football_pause_menu` panel with Depth Chart and Play Log added).
   [football_match_interaction.py](src/ui/football_match_interaction.py)
-  tracks drag, drop areas, and group scroll. Colors, fonts, and the
-  `text_audit` fit recorder come from the shared [football_ui_kit.py](src/ui/football_ui_kit.py).
+  tracks drag, drop areas, and group scroll. Colors come from
+  [style.py](src/ui/style.py); fonts and the `text_audit` fit recorder from the
+  shared [football_ui_kit.py](src/ui/football_ui_kit.py).
   [football_result.py](src/ui/football_result.py) owns the full-screen
   result (no shared app header): a compact GAME/round FINAL header, scoreboard
   hero with WIN/LOSS banner and OT label, a verdict ribbon (next shop, FIRED,

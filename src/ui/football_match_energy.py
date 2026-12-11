@@ -22,12 +22,17 @@ from src.engine.football_fatigue import (
     player_power_kept,
     team_energy,
 )
-from src.ui.football_card_faces import FRESH_GREEN, ORANGE, draw_energy_bar
+from src.ui.football_card_faces import draw_energy_bar
+from src.ui.style import (
+    FRESH_GREEN,
+    TIRED_ORANGE,
+    TEXT_11,
+)
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import blit_text, plain_font
 
 HUMAN_SIDE = FootballTeamSide.TEAM_A
-LABEL_COLORS = {"FRESH": FRESH_GREEN, "TIRED": ORANGE}
+LABEL_COLORS = {"FRESH": FRESH_GREEN, "TIRED": TIRED_ORANGE}
 
 
 def human_energy(match: FootballMatchState) -> dict[FootballPosition, float]:
@@ -69,7 +74,7 @@ def draw_energy_row(surface: pygame.Surface, row: pygame.Rect, bars: float) -> N
     label = energy_label(bars)
     right = row.right
     if label:
-        text = blit_text(surface, plain_font(11), label, LABEL_COLORS[label], row,
+        text = blit_text(surface, plain_font(TEXT_11), label, LABEL_COLORS[label], row,
                          midright=(row.right, row.centery))
         right = text.left - 6
     draw_energy_bar(surface, pygame.Rect(right - 44, row.centery - 4, 44, 8), bars)

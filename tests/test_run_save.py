@@ -666,6 +666,7 @@ def test_version_2_payload_gains_an_empty_bracket() -> None:
     }
 
 
+@pytest.mark.slow
 @deep_run_group
 def test_a_run_in_the_playoffs_without_a_bracket_is_unsupported() -> None:
     data = _deep_run_snapshots()["quarterfinal shop"]
@@ -881,6 +882,7 @@ def test_version_3_mid_match_save_meets_its_legacy_rival(tmp_path: Path) -> None
         step(restored, rng)
 
 
+@pytest.mark.slow
 @deep_run_group
 def test_version_3_playoff_save_maps_placeholders_to_catalog_teams(tmp_path: Path) -> None:
     old = _as_version_3(_deep_run_snapshots()["semifinal match"])

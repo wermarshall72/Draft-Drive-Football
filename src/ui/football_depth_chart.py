@@ -34,11 +34,60 @@ from src.ui.text import fit_text, wrap_text_lines
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 from src.ui.football_ui_kit import (
-    MATCH_DANGER, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT, PaintedButton,
-    asset_icon, blit_text, draw_popup_button, draw_popup_panel, draw_stat_value, draw_veil, fit_wrapped,
-    match_font, mix, plain_font, rarity_color, rarity_label, smooth_icon, team_accent,
-    MODIFIER_NEGATIVE as _NEGATIVE, MODIFIER_NEUTRAL as _NEUTRAL, MODIFIER_POSITIVE as _POSITIVE,
+    asset_icon,
+    blit_text,
+    draw_popup_button,
+    draw_popup_panel,
+    draw_stat_value,
+    draw_veil,
+    fit_wrapped,
+    match_font,
+    mix,
+    PaintedButton,
+    plain_font,
+    rarity_color,
+    rarity_label,
+    smooth_icon,
+    team_accent,
+)
+from src.ui.style import (
+    MATCH_DANGER,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    MODIFIER_NEGATIVE as _NEGATIVE,
+    MODIFIER_NEUTRAL as _NEUTRAL,
+    MODIFIER_POSITIVE as _POSITIVE,
+    RADIUS_2,
+    RADIUS_3,
+    RADIUS_6,
+    RADIUS_7,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_10,
+    RADIUS_12,
+    RADIUS_13,
+    RADIUS_16,
+    STROKE_1,
+    STROKE_2,
+    TEXT_9,
+    TEXT_10,
+    TEXT_11,
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_16,
+    TEXT_17,
+    TEXT_30,
 )
 from src.ui.stat_icons import stat_icon
 from src.ui.football_match_energy import draw_energy_row, human_energy
@@ -68,49 +117,49 @@ def _comparison(value: float, base: float, *, lower_is_better: bool, percentage:
 
 def _kit_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, accent: pygame.Color,
                note: str | None = None) -> None:
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, 2, border_radius=12)
-    pygame.draw.rect(surface, accent, (rect.left + 12, rect.top + 11, 4, 16), border_radius=2)
-    title_rect = blit_text(surface, plain_font(17), title, MATCH_TEXT, rect, topleft=(rect.left + 22, rect.top + 8))
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, accent, (rect.left + 12, rect.top + 11, 4, 16), border_radius=RADIUS_2)
+    title_rect = blit_text(surface, plain_font(TEXT_17), title, MATCH_TEXT, rect, topleft=(rect.left + 22, rect.top + 8))
     if note:
-        font = plain_font(12)
+        font = plain_font(TEXT_12)
         box = pygame.Rect(title_rect.right + 12, rect.top + 6, rect.right - title_rect.right - 26, 24)
         blit_text(surface, font, fit_text(note, font, box.width), MATCH_GOLD, box,
                   midright=(box.right, box.centery))
 
 
 def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, theme: Theme) -> None:
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=9)
+    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_9)
     inner = rect.inflate(-20, -16)
-    blit_text(surface, plain_font(11), side, MATCH_MUTED,
+    blit_text(surface, plain_font(TEXT_11), side, MATCH_MUTED,
               inner, topleft=inner.topleft)
     name = coach.name.upper() if coach is not None else "NO COACH"
-    blit_text(surface, plain_font(17), fit_text(name, plain_font(17), inner.width - FLIP_SIZE - 6), MATCH_TEXT,
+    blit_text(surface, plain_font(TEXT_17), fit_text(name, plain_font(TEXT_17), inner.width - FLIP_SIZE - 6), MATCH_TEXT,
               inner, topleft=(inner.left, inner.top + 14))
     # The short perk line needs one compact strip; the portrait and modifiers get the rest.
     perk = pygame.Rect(inner.left, inner.bottom - 46, inner.width, 46)
     portrait_height = max(64, min(132, perk.top - 10 - (inner.top + 40)))
     portrait = pygame.Rect(inner.left, inner.top + 40, 96, portrait_height)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=8)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=RADIUS_8)
     if coach is not None:
         draw_coach_portrait(surface, portrait.inflate(-6, -4), coach.coach_id, theme.primary)
     items = coach_modifier_rows(coach) if coach is not None else ()
     row_step = min(28, portrait.height // 4)
     mods = pygame.Rect(portrait.right + 12, 0, inner.right - portrait.right - 12, row_step * 4)
     mods.centery = portrait.centery
-    row_font = plain_font(15)
+    row_font = plain_font(TEXT_15)
     for row, (position_label, value) in enumerate(items[:4]):
         y = mods.top + row * row_step + (row_step - 23) // 2
         color = _POSITIVE if value > 0 else _NEGATIVE if value < 0 else _NEUTRAL
-        blit_text(surface, plain_font(13, False), fit_text(position_label, plain_font(13, False), mods.width - 52),
+        blit_text(surface, plain_font(TEXT_13, False), fit_text(position_label, plain_font(TEXT_13, False), mods.width - 52),
                   MATCH_MUTED, mods, topleft=(mods.left, y + 2))
         blit_text(surface, row_font, modifier_text(value), color, mods, topright=(mods.right, y))
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, perk, border_radius=6)
-    blit_text(surface, plain_font(10), "COACH PERK", MATCH_MUTED, perk, topleft=(perk.left + 8, perk.top + 5))
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, perk, border_radius=RADIUS_6)
+    blit_text(surface, plain_font(TEXT_10), "COACH PERK", MATCH_MUTED, perk, topleft=(perk.left + 8, perk.top + 5))
     box = pygame.Rect(perk.left + 8, perk.top + 20, perk.width - 16, perk.height - 24)
-    font, lines = fit_wrapped(coach_perk_short(coach), box.width, (13, 12, 11), 1)
+    font, lines = fit_wrapped(coach_perk_short(coach), box.width, (TEXT_13, TEXT_12, TEXT_11), 1)
     blit_text(surface, font, lines[0], MATCH_TEXT, perk, topleft=(box.left, box.top))
 
 
@@ -165,13 +214,13 @@ def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
 
 def _fit_card_line(text: str, width: int, height: int) -> tuple[pygame.font.Font, tuple[str, ...]]:
     """The largest size whose wrapped card line (at most two lines) fits ``height``."""
-    for size in (11, 10, 9):
+    for size in (TEXT_11, TEXT_10, TEXT_9):
         max_lines = min(2, height // plain_font(size).get_height())
         if max_lines >= 1:
             font, lines = fit_wrapped(text, width, (size,), max_lines)
             if len(wrap_text_lines(text, font, width)) <= max_lines:
                 return font, lines
-    return fit_wrapped(text, width, (9,), max(1, min(2, height // plain_font(9).get_height())))
+    return fit_wrapped(text, width, (TEXT_9,), max(1, min(2, height // plain_font(TEXT_9).get_height())))
 
 
 def _perk_status(state: FootballGameControllerState, perk, in_match: bool) -> str | None:
@@ -195,9 +244,9 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
                  theme: Theme | None, in_match: bool = False, heading_extra: int | None = None) -> None:
     shop = state.shop
     player = shop.roster.players[position]
-    pygame.draw.rect(surface, MATCH_INK, card.move(0, 3), border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, card, border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, card, 2, border_radius=9)
+    pygame.draw.rect(surface, MATCH_INK, card.move(0, 3), border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_HIGH, card, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, card, STROKE_2, border_radius=RADIUS_9)
     inner = card.inflate(-16, -16)
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     perk = player_type.perk if player_type is not None else None
@@ -208,26 +257,26 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     # (down to the flip button's height) so the card line keeps its two lines.
     tile_height = max(28 if heading_extra else 40, min(100, card.height - 210) - heading_extra)
     tile = pygame.Rect(inner.left, inner.top, inner.width, tile_height)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, tile, border_radius=7)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, tile, border_radius=RADIUS_7)
     if theme is not None:
         pygame.draw.rect(surface, team_accent(theme.primary), (tile.left + 10, tile.bottom - 5, tile.width - 20, 3),
-                         border_radius=2)
+                         border_radius=RADIUS_2)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
         draw_draft_player(surface, tile.inflate(-8, -8), appearance,
                           transfer=player.transfer is not None)
     else:
-        blit_text(surface, plain_font(11), "NO ARTWORK", MATCH_DIM, tile, center=tile.center)
+        blit_text(surface, plain_font(TEXT_11), "NO ARTWORK", MATCH_DIM, tile, center=tile.center)
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
     _draw_pending_chips(surface, tile, _pending_badges(shop, position))
     y = tile.bottom + 6
-    blit_text(surface, plain_font(11), _POSITION_LABELS[position], MATCH_MUTED, inner, topleft=(inner.left, y))
+    blit_text(surface, plain_font(TEXT_11), _POSITION_LABELS[position], MATCH_MUTED, inner, topleft=(inner.left, y))
     if in_match and state.match is not None:
         # Your player's energy this match (the rival's is never shown).
         draw_energy_row(surface, pygame.Rect(inner.left, y, inner.width, 14),
                         human_energy(state.match)[position])
-    name_font = plain_font(16)
+    name_font = plain_font(TEXT_16)
     blit_text(surface, name_font, fit_text(player.name.upper(), name_font, inner.width), MATCH_TEXT, inner,
               topleft=(inner.left, y + 14))
     y += 40
@@ -235,7 +284,7 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     values = modified_player_stats(state, position) if interaction.modified_stats else (
         start.power, start.volatility, start.stamina)
     stats = pygame.Rect(inner.left, y, inner.width, 72)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, stats, border_radius=6)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, stats, border_radius=RADIUS_6)
     for index, (stat, base, current, percentage) in enumerate((
         ("power", start.power, values[0], False),
         ("volatility", start.volatility, values[1], True),
@@ -243,18 +292,18 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     )):
         row = pygame.Rect(stats.left + 8, stats.top + 3 + index * 22, stats.width - 16, 22)
         base_text = _draft_percentage(round(base, 8)) if percentage else f"{base:g}"
-        draw_stat_value(surface, stat, base_text, row, size=15, midleft=row.midleft)
+        draw_stat_value(surface, stat, base_text, row, size=TEXT_15, midleft=row.midleft)
         if interaction.modified_stats:
             shown, color = _comparison(current, base, lower_is_better=stat == "volatility",
                                        percentage=percentage)
-            blit_text(surface, plain_font(15), f"-> {shown}", color, row, midright=row.midright)
+            blit_text(surface, plain_font(TEXT_15), f"-> {shown}", color, row, midright=row.midright)
     y = stats.bottom + 6
     partner, _explanation = player_partnership_text(player_type)
     partner_label = partner.removeprefix("Partner: ").upper()
-    chip_font = plain_font(11)
+    chip_font = plain_font(TEXT_11)
     chip_text = f"PARTNER  {partner_label}"
     chip = pygame.Rect(inner.left, y, min(inner.width, chip_font.size(chip_text)[0] + 14), 20)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
     blit_text(surface, chip_font, fit_text(chip_text, chip_font, chip.width - 10), MATCH_TEXT, chip,
               center=chip.center)
     perk_row = pygame.Rect(inner.left, chip.bottom + 5, inner.width, 16)
@@ -285,7 +334,7 @@ def _draw_pending_chips(surface: pygame.Surface, tile: pygame.Rect, badges: list
     """Pending temporary upgrades as chips; a "+N" chip counts any that do not fit."""
     if not badges:
         return
-    font = plain_font(13)
+    font = plain_font(TEXT_13)
     icon = asset_icon("upgrade_temporary.png", 14)
     widths = [icon.get_width() + stat_icon(stat, 14).get_width() + font.size(value)[0] + 16
               for stat, value in badges]
@@ -296,8 +345,8 @@ def _draw_pending_chips(surface: pygame.Surface, tile: pygame.Rect, badges: list
     for (stat, value), width in zip(badges[:shown], widths):
         stat_img = stat_icon(stat, 14)
         chip = pygame.Rect(x, tile.top + 4, width, 20)
-        pygame.draw.rect(surface, MATCH_INK, chip, border_radius=6)
-        pygame.draw.rect(surface, MATCH_GOLD, chip, 1, border_radius=6)
+        pygame.draw.rect(surface, MATCH_INK, chip, border_radius=RADIUS_6)
+        pygame.draw.rect(surface, MATCH_GOLD, chip, STROKE_1, border_radius=RADIUS_6)
         surface.blit(icon, icon.get_rect(midleft=(chip.left + 4, chip.centery)))
         surface.blit(stat_img, stat_img.get_rect(midleft=(chip.left + 8 + icon.get_width(), chip.centery)))
         blit_text(surface, font, value, MATCH_GOLD, chip,
@@ -306,7 +355,7 @@ def _draw_pending_chips(surface: pygame.Surface, tile: pygame.Rect, badges: list
     hidden = len(badges) - shown
     if hidden:
         chip = pygame.Rect(x, tile.top + 4, plus_width(hidden), 20)
-        pygame.draw.rect(surface, MATCH_GOLD, chip, border_radius=6)
+        pygame.draw.rect(surface, MATCH_GOLD, chip, border_radius=RADIUS_6)
         blit_text(surface, font, f"+{hidden}", MATCH_INK, chip, center=chip.center)
 
 
@@ -394,9 +443,9 @@ def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInte
         lit = hovered or button.focused
         target = button.rect.move(0, 1) if pressed else button.rect
         if button.focused:
-            pygame.draw.circle(surface, MATCH_TEXT, target.center, FLIP_SIZE // 2 + 4, 2)
+            pygame.draw.circle(surface, MATCH_TEXT, target.center, FLIP_SIZE // 2 + 4, STROKE_2)
         pygame.draw.circle(surface, MATCH_INK, target.center, FLIP_SIZE // 2)
-        pygame.draw.circle(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target.center, FLIP_SIZE // 2, 2)
+        pygame.draw.circle(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target.center, FLIP_SIZE // 2, STROKE_2)
         icon = smooth_icon("flip_arrows.png", FLIP_SIZE - 10)
         surface.blit(icon, icon.get_rect(center=target.center))
 
@@ -406,12 +455,12 @@ def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInte
 # -- card backs ----------------------------------------------------------------------
 
 def _back_frame(surface: pygame.Surface, rect: pygame.Rect, eyebrow: str, title: str) -> pygame.Rect:
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=9)
-    pygame.draw.rect(surface, mix(MATCH_PANEL_HIGH, MATCH_PANEL_DEEP, 0.55), rect, border_radius=9)
-    pygame.draw.rect(surface, MATCH_GOLD, rect, 2, border_radius=9)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=RADIUS_9)
+    pygame.draw.rect(surface, mix(MATCH_PANEL_HIGH, MATCH_PANEL_DEEP, 0.55), rect, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_GOLD, rect, STROKE_2, border_radius=RADIUS_9)
     inner = rect.inflate(-16, -16)
-    blit_text(surface, plain_font(10), eyebrow, MATCH_GOLD, inner, topleft=inner.topleft)
-    font = plain_font(14)
+    blit_text(surface, plain_font(TEXT_10), eyebrow, MATCH_GOLD, inner, topleft=inner.topleft)
+    font = plain_font(TEXT_14)
     blit_text(surface, font, fit_text(title, font, inner.width - FLIP_SIZE - 6), MATCH_TEXT, inner,
               topleft=(inner.left, inner.top + 13))
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (inner.left, inner.top + 34), (inner.right, inner.top + 34))
@@ -436,12 +485,12 @@ def _back_lines(rows: list[tuple], width: int) -> list[tuple]:
     for row in rows:
         kind = row[0]
         if kind == "head":
-            lines.append(("text", plain_font(10), row[1], MATCH_MUTED, 6))
+            lines.append(("text", plain_font(TEXT_10), row[1], MATCH_MUTED, 6))
         elif kind == "stat":
             lines.append(row + (2,))
         else:
-            font = {"name": plain_font(12), "small": plain_font(10, False),
-                    "text": match_font(11, False)}[kind]
+            font = {"name": plain_font(TEXT_12), "small": plain_font(TEXT_10, False),
+                    "text": match_font(TEXT_11, False)}[kind]
             color = row[2] if len(row) > 2 else (MATCH_MUTED if kind == "small" else MATCH_TEXT)
             for index, text in enumerate(_wrapped(row[1], font, width)):
                 lines.append(("text", font, text, color, 2 if index == 0 else 0))
@@ -471,24 +520,24 @@ def _flow(surface: pygame.Surface, box: pygame.Rect, rows: list[tuple], scroll: 
             if line[0] == "stat":
                 _, stat, value, label, color, _gap = line
                 row = pygame.Rect(box.left, y, width, 19)
-                draw_stat_value(surface, stat, value, row, size=14, midleft=row.midleft)
-                blit_text(surface, plain_font(10), label, color, row, midright=row.midright)
+                draw_stat_value(surface, stat, value, row, size=TEXT_14, midleft=row.midleft)
+                blit_text(surface, plain_font(TEXT_10), label, color, row, midright=row.midright)
             else:
                 _, font, text, color, _gap = line
                 blit_text(surface, font, text, color, box, topleft=(box.left, y))
         y += height
     if max_scroll:
         track = pygame.Rect(box.right - 3, box.top, 3, box.height)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, track, border_radius=2)
+        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, track, border_radius=RADIUS_2)
         thumb_height = max(16, round(track.height * box.height / content))
         thumb_top = track.top + round((track.height - thumb_height) * scroll / max_scroll)
-        pygame.draw.rect(surface, MATCH_GOLD, (track.left, thumb_top, 3, thumb_height), border_radius=2)
+        pygame.draw.rect(surface, MATCH_GOLD, (track.left, thumb_top, 3, thumb_height), border_radius=RADIUS_2)
     if more_below:
-        font = plain_font(10)
+        font = plain_font(TEXT_10)
         pill = pygame.Rect(0, 0, font.size("MORE")[0] + 24, 15)
         pill.midbottom = (box.left + width // 2, box.bottom)
-        pygame.draw.rect(surface, MATCH_INK, pill, border_radius=7)
-        pygame.draw.rect(surface, MATCH_GOLD, pill, 1, border_radius=7)
+        pygame.draw.rect(surface, MATCH_INK, pill, border_radius=RADIUS_7)
+        pygame.draw.rect(surface, MATCH_GOLD, pill, STROKE_1, border_radius=RADIUS_7)
         label = blit_text(surface, font, "MORE", MATCH_GOLD, pill.inflate(2, 2),
                           midleft=(pill.left + 6, pill.centery))
         cx, cy = label.right + 6, pill.centery
@@ -621,18 +670,18 @@ def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteracti
         lit = hovered or button.focused
         target = button.rect.move(0, 1) if pressed else button.rect
         if button.focused:
-            pygame.draw.rect(surface, MATCH_TEXT, target.inflate(6, 6), 2, border_radius=16)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, target, border_radius=13)
-        pygame.draw.rect(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target, 2, border_radius=13)
+            pygame.draw.rect(surface, MATCH_TEXT, target.inflate(6, 6), STROKE_2, border_radius=RADIUS_16)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, target, border_radius=RADIUS_13)
+        pygame.draw.rect(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target, STROKE_2, border_radius=RADIUS_13)
         icon = smooth_icon("info_badge.png", target.height - 8)
         surface.blit(icon, icon.get_rect(midleft=(target.left + 5, target.centery)))
-        font = plain_font(12)
+        font = plain_font(TEXT_12)
         label = blit_text(surface, font, "TEAM UPGRADES", MATCH_TEXT, target,
                           midleft=(target.left + 10 + icon.get_width(), target.centery))
-        chip_font = plain_font(11)
+        chip_font = plain_font(TEXT_11)
         chip = pygame.Rect(0, 0, chip_font.size(str(count))[0] + 12, 16)
         chip.midleft = (label.right + 6, target.centery)
-        pygame.draw.rect(surface, MATCH_GOLD if count else MATCH_DIM, chip, border_radius=8)
+        pygame.draw.rect(surface, MATCH_GOLD if count else MATCH_DIM, chip, border_radius=RADIUS_8)
         blit_text(surface, chip_font, str(count), MATCH_INK, chip.inflate(2, 2), center=chip.center)
 
     return DepthChartButton("TEAM UPGRADES", interaction.open_team_upgrades, rect, variant="depth-info",
@@ -645,15 +694,15 @@ def _team_rows(cards: list, width: int, size: int) -> list[tuple[pygame.font.Fon
     for index, card in enumerate(cards):
         gap = 0 if index == 0 else 14
         area = coach_upgrade_area(card.coach_upgrade_effect.kind)
-        rows.append((plain_font(16), card.name.upper(), MATCH_TEXT, gap))
-        rows.append((plain_font(11), f"{area}  ·  {rarity_label(card.rarity)}", rarity_color(card.rarity), 1))
-        rows.append((plain_font(14), coach_upgrade_short_line(card), MATCH_GOLD, 3))
+        rows.append((plain_font(TEXT_16), card.name.upper(), MATCH_TEXT, gap))
+        rows.append((plain_font(TEXT_11), f"{area}  ·  {rarity_label(card.rarity)}", rarity_color(card.rarity), 1))
+        rows.append((plain_font(TEXT_14), coach_upgrade_short_line(card), MATCH_GOLD, 3))
         sections = coach_upgrade_detail_sections(card)
         for text in sections[1:3]:
             for line_index, line in enumerate(wrap_text_lines(text, body, width)):
                 rows.append((body, line, MATCH_MUTED, 3 if line_index == 0 else 0))
     if not cards:
-        rows.append((plain_font(16), "NO TEAM UPGRADES YET", MATCH_TEXT, 0))
+        rows.append((plain_font(TEXT_16), "NO TEAM UPGRADES YET", MATCH_TEXT, 0))
         for line in wrap_text_lines("Special-teams, future-shop AP, and Bye Week coach upgrades appear here.",
                                     body, width):
             rows.append((body, line, MATCH_MUTED, 4))
@@ -666,7 +715,7 @@ def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
     cards = team_upgrades(shop)
     width = min(760, content.width - 40)
     max_height = content.height - 20
-    for size in (13, 12, 11):
+    for size in (TEXT_13, TEXT_12, TEXT_11):
         rows = _team_rows(cards, width - 40, size)
         body = sum(font.get_height() + gap for font, _t, _c, gap in rows)
         height = 86 + body + 72
@@ -702,21 +751,21 @@ def draw_depth_chart(
     shop = state.shop
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
-    title = blit_text(surface, plain_font(30), "DEPTH CHART", MATCH_TEXT, content,
+    title = blit_text(surface, plain_font(TEXT_30), "DEPTH CHART", MATCH_TEXT, content,
                       topleft=(content.left, content.top))
     accent = team_accent(theme.primary)
-    pygame.draw.rect(surface, accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=2)
-    sub_font = plain_font(13)
+    pygame.draw.rect(surface, accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=RADIUS_2)
+    sub_font = plain_font(TEXT_13)
     team = fit_text(shop.roster.team_name.upper(), sub_font, 360)
     team_rect = blit_text(surface, sub_font, team, MATCH_TEXT, content, topleft=(content.left + 18, content.top + 38))
     swatch = pygame.Rect(content.left, content.top + 40, 12, 12)
-    pygame.draw.rect(surface, theme.primary, swatch, border_radius=3)
-    pygame.draw.rect(surface, mix(accent, MATCH_TEXT, 0.4), swatch, 1, border_radius=3)
-    chip_font = plain_font(11)
+    pygame.draw.rect(surface, theme.primary, swatch, border_radius=RADIUS_3)
+    pygame.draw.rect(surface, mix(accent, MATCH_TEXT, 0.4), swatch, STROKE_1, border_radius=RADIUS_3)
+    chip_font = plain_font(TEXT_11)
     chip = pygame.Rect(0, 0, chip_font.size(subtitle)[0] + 16, 20)
     chip.midleft = (team_rect.right + 10, team_rect.centery)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, 1, border_radius=10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, STROKE_1, border_radius=RADIUS_10)
     blit_text(surface, chip_font, subtitle, MATCH_MUTED, chip.inflate(2, 2), center=chip.center)
     team_rect_button = pygame.Rect(chip.right + 12, team_rect.centery - 13, 186, 26)
 
@@ -766,7 +815,7 @@ def draw_depth_chart(
     ]
     hint = ("WHEEL / PAGE UP / PAGE DOWN TO SCROLL" if interaction.depth_max_scroll else
             "FLIP A CARD FOR ITS UPGRADES AND PERKS  ·  MODIFIED POWER EXCLUDES PARTNERSHIP, ENERGY, AND SCHEME")
-    hint_font = plain_font(11)
+    hint_font = plain_font(TEXT_11)
     hint_box = pygame.Rect(content.left + 340, footer_y, content.right - back_width - 10 - content.left - 340, 42)
     if error:
         hint = f"CHECK: {error}"

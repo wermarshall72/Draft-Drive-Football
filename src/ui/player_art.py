@@ -5,13 +5,10 @@ from pathlib import Path
 
 import pygame
 
+from src.ui.style import TRANSFER_GOLD, TRANSFER_VISOR
 from src.engine.football_appearance import FootballPlayerAppearance
 
 _ASSET_DIR = Path(__file__).parent / "assets" / "draft_players"
-SKIN_TONES = (
-    (255, 213, 180), (235, 181, 139), (201, 143, 102),
-    (165, 108, 73), (126, 76, 48), (91, 52, 33),
-)
 
 
 @lru_cache(maxsize=7)
@@ -40,12 +37,8 @@ def _tinted_player(
     return sprite
 
 
-# Transfer gear (docs/transfers-proposal.md §6.3), drawn in code over the normal
-# sprite: a gold helmet stripe and outline and a dark visor over the face opening.
 # Each helmet is an ellipse (center x, center y, x radius, y radius) on the 500x540
 # source art, measured from the sprites; tint layers are opaque grayscale masks.
-TRANSFER_GOLD = (232, 186, 64)
-TRANSFER_VISOR = (8, 10, 20, 236)
 _HELMETS = {
     "quarterback": (245, 72, 76, 54),
     "running_back": (240, 72, 80, 54),

@@ -16,62 +16,44 @@ import pygame
 
 from src.ui.coach_fonts import staff_font
 from src.ui.stat_icons import StatIconFont, stat_icon, without_stat_icons
+from src.ui.style import (
+    STADIUM_FLARE,
+    MATCH_CANVAS,
+    MATCH_CANVAS_GLOW,
+    MATCH_DANGER,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    RARITY_COLORS,
+    RADIUS_1,
+    RADIUS_2,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_10,
+    RADIUS_11,
+    RADIUS_12,
+    RADIUS_16,
+    STROKE_1,
+    STROKE_2,
+    TEXT_13,
+    TEXT_16,
+    TEXT_17,
+    TEXT_19,
+    TEXT_22,
+    TEXT_28,
+    TEXT_11,
+    TEXT_12,
+    TEXT_14,
+    TEXT_15,
+)
 from src.ui.text import fit_text, wrap_text_lines
-
-# Stadium shell, matching the navy draft/shop/menu screens.
-MATCH_CANVAS = pygame.Color("#061629")
-MATCH_CANVAS_GLOW = pygame.Color("#0c2747")
-MATCH_PANEL = pygame.Color("#0e2b47")
-MATCH_PANEL_DEEP = pygame.Color("#0a2038")
-MATCH_PANEL_HIGH = pygame.Color("#173d63")
-MATCH_PANEL_EDGE = pygame.Color("#507397")
-MATCH_PANEL_EDGE_SOFT = pygame.Color("#2a4a6b")
-MATCH_TEXT = pygame.Color("#eef5ff")
-MATCH_MUTED = pygame.Color("#a9bdd2")
-MATCH_DIM = pygame.Color("#6f87a1")
-MATCH_FOCUS = pygame.Color("#ffd75e")
-MATCH_INK = pygame.Color("#08182b")
-MATCH_DANGER = pygame.Color("#ff8a80")
-MATCH_GOLD = pygame.Color("#ffd75e")
-MATCH_GOOD = pygame.Color("#7ee2a0")
-
-# Coach position modifiers (Depth Chart and coach selection): up, down, unchanged.
-MODIFIER_POSITIVE = pygame.Color("#9fe4ad")
-MODIFIER_NEGATIVE = pygame.Color("#ff9d98")
-MODIFIER_NEUTRAL = pygame.Color("#c1cbd5")
-
-# Neutral steel for an AI side without a catalog team (see football_ai_team_colors).
-MATCH_OPPONENT = pygame.Color("#7d8ea3")
-MATCH_OPPONENT_DARK = pygame.Color("#3f4d5e")
-
-# Turf.
-TURF_DARK = pygame.Color("#1f6b34")
-TURF_LIGHT = pygame.Color("#257a3c")
-TURF_LINE = pygame.Color("#e9f5e7")
-TURF_EDGE = pygame.Color("#123f20")
-
-# Play-line meaning is fixed: run red, pass blue, everything else grey. Each is
-# drawn over a dark casing so it reads on turf and on any end-zone color.
-PLAY_LINE_RUN = pygame.Color("#ff4f4f")
-PLAY_LINE_PASS = pygame.Color("#45b6ff")
-PLAY_LINE_OTHER = pygame.Color("#d5dbe3")
-PLAY_LINE_CASING = pygame.Color("#06111f")
-
-# Outcome text uses lighter tints of the same meanings for contrast on navy.
-OUTCOME_RUN = pygame.Color("#ff6b6b")
-OUTCOME_PASS = pygame.Color("#5cc2ff")
-OUTCOME_OTHER = pygame.Color("#dfe5ec")
-
-LINE_OF_SCRIMMAGE = pygame.Color("#3fa9ff")
-FIRST_DOWN_LINE = pygame.Color("#ffe03d")
-
-# One rarity palette for every screen: border and rarity text share the color.
-RARITY_COLORS = {
-    "common": pygame.Color("#abb6c2"),
-    "uncommon": pygame.Color("#68c58a"),
-    "rare": pygame.Color("#65b5ff"),
-    "very_rare": pygame.Color("#c18be8"),
-}
 
 
 def rarity_color(rarity: object) -> pygame.Color:
@@ -214,7 +196,7 @@ def draw_stat_value(
     value: str,
     container: pygame.Rect,
     *,
-    size: int = 22,
+    size: int = TEXT_22,
     color: pygame.Color = MATCH_TEXT,
     center: tuple[int, int] | None = None,
     midleft: tuple[int, int] | None = None,
@@ -258,7 +240,7 @@ def draw_lock(surface: pygame.Surface, center: tuple[int, int], size: int,
     pygame.draw.rect(surface, color, body, border_radius=max(2, size // 6))
     hole = pygame.Rect(0, 0, max(2, size // 6), max(3, size // 4))
     hole.center = (cx, body.centery)
-    pygame.draw.rect(surface, MATCH_INK, hole, border_radius=1)
+    pygame.draw.rect(surface, MATCH_INK, hole, border_radius=RADIUS_1)
 
 
 # -- stadium backdrop and popups -----------------------------------------------------
@@ -277,12 +259,12 @@ def stadium_backdrop(size: tuple[int, int]) -> pygame.Surface:
     for x in (40, width - 40):
         flare = pygame.Surface((180, 140), pygame.SRCALPHA)
         for radius, alpha in ((80, 18), (52, 26), (28, 40)):
-            pygame.draw.circle(flare, (190, 220, 255, alpha), (90, 50), radius)
+            pygame.draw.circle(flare, (*STADIUM_FLARE, alpha), (90, 50), radius)
         surface.blit(flare, (x - 90, -20))
     # A faint crowd band behind the hands.
     for y in range(height - 260, height, 6):
         shade = 12 + (y % 18)
-        pygame.draw.line(surface, (shade // 2, 20 + shade // 3, 40 + shade // 2), (0, y), (width, y), 1)
+        pygame.draw.line(surface, (shade // 2, 20 + shade // 3, 40 + shade // 2), (0, y), (width, y), STROKE_1)
     return surface
 
 
@@ -290,11 +272,11 @@ def draw_card(surface: pygame.Surface, rect: pygame.Rect, heading: str,
               accent: pygame.Color = MATCH_FOCUS) -> None:
     """A navy titled panel (How to Play sections, Settings cards): ink shadow,
     2 px edge, a small vertical accent bar, and an uppercase heading."""
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=12)
-    pygame.draw.rect(surface, accent, (rect.left + 10, rect.top + 14, 4, 20), border_radius=2)
-    blit_text(surface, plain_font(19), heading.upper(), MATCH_TEXT, rect,
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, accent, (rect.left + 10, rect.top + 14, 4, 20), border_radius=RADIUS_2)
+    blit_text(surface, plain_font(TEXT_19), heading.upper(), MATCH_TEXT, rect,
               topleft=(rect.left + 22, rect.top + 11))
 
 
@@ -305,12 +287,12 @@ def draw_veil(surface: pygame.Surface) -> None:
 
 
 def draw_popup_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, subtitle: str) -> pygame.Rect:
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=16)
-    blit_text(surface, plain_font(28), title, MATCH_TEXT, rect, topleft=(rect.left + 24, rect.top + 16))
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
+    blit_text(surface, plain_font(TEXT_28), title, MATCH_TEXT, rect, topleft=(rect.left + 24, rect.top + 16))
     if subtitle:
-        blit_text(surface, match_font(13, False), subtitle, MATCH_MUTED, rect,
+        blit_text(surface, match_font(TEXT_13, False), subtitle, MATCH_MUTED, rect,
                   topleft=(rect.left + 26, rect.top + 52))
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 20, rect.top + 76),
                      (rect.right - 20, rect.top + 76))
@@ -330,10 +312,10 @@ def draw_popup_button(
         fill = MATCH_PANEL_HIGH if focused or hovered else MATCH_PANEL
         ink = MATCH_DANGER if danger else MATCH_TEXT
     if focused:
-        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), 2, border_radius=11)
-    pygame.draw.rect(surface, fill, rect, border_radius=9)
-    pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, rect, 2, border_radius=9)
-    font = match_font(17)
+        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_11)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_9)
+    font = match_font(TEXT_17)
     label = font.render(fit_text(button.label, font, rect.width - 20), True, ink)
     surface.blit(label, label.get_rect(center=rect.center))
 
@@ -345,7 +327,7 @@ def draw_kit_button(
     focused: bool,
     hovered: bool,
     pressed: bool,
-    font_size: int = 16,
+    font_size: int = TEXT_16,
 ) -> None:
     """Match-strip style footer/toolbar buttons."""
     rect = button.rect.move(0, 2) if pressed and button.enabled else button.rect
@@ -365,10 +347,10 @@ def draw_kit_button(
                                             mix(MATCH_DANGER, MATCH_PANEL_DEEP, 0.45))
         ink = MATCH_DANGER if variant == "kit-danger" else MATCH_TEXT
     if focused and button.enabled:
-        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), 2, border_radius=10)
-    pygame.draw.rect(surface, fill, rect, border_radius=8)
-    pygame.draw.rect(surface, edge, rect, 2, border_radius=8)
-    size = 13 if variant == "kit-small" else font_size
+        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_8)
+    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_8)
+    size = TEXT_13 if variant == "kit-small" else font_size
     font = match_font(size)
     text = fit_text(button.label, font, rect.width - 16)
     blit_text(surface, font, text, ink, rect, center=rect.center)
@@ -377,7 +359,7 @@ def draw_kit_button(
 # -- portrait card shell -------------------------------------------------------------
 
 
-def draw_alpha_veil(surface: pygame.Surface, rect: pygame.Rect, alpha: int, radius: int = 9) -> None:
+def draw_alpha_veil(surface: pygame.Surface, rect: pygame.Rect, alpha: int, radius: int = RADIUS_9) -> None:
     veil = pygame.Surface(rect.size, pygame.SRCALPHA)
     pygame.draw.rect(veil, (*MATCH_CANVAS[:3], alpha), veil.get_rect(), border_radius=radius)
     surface.blit(veil, rect.topleft)
@@ -409,19 +391,19 @@ def kit_button(label: str, action: Callable[[], None], rect: pygame.Rect, *,
     return PaintedButton(label, action, pygame.Rect(rect), enabled=enabled, variant=variant)
 
 
-def draw_focus_ring(surface: pygame.Surface, rect: pygame.Rect, radius: int = 9) -> None:
-    pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(8, 8), 2, border_radius=radius + 3)
+def draw_focus_ring(surface: pygame.Surface, rect: pygame.Rect, radius: int = RADIUS_9) -> None:
+    pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(8, 8), STROKE_2, border_radius=radius + 3)
 
 
 def draw_message_banner(surface: pygame.Surface, rect: pygame.Rect, text: str, *,
                         danger: bool = False) -> None:
     """A 2-line pill for transition and error messages."""
     accent = MATCH_DANGER if danger else MATCH_FOCUS
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=10)
-    pygame.draw.rect(surface, mix(accent, MATCH_PANEL_DEEP, 0.45), rect, 2, border_radius=10)
-    pygame.draw.rect(surface, accent, (rect.left + 6, rect.top + 8, 4, rect.height - 16), border_radius=2)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, mix(accent, MATCH_PANEL_DEEP, 0.45), rect, STROKE_2, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, accent, (rect.left + 6, rect.top + 8, 4, rect.height - 16), border_radius=RADIUS_2)
     box = pygame.Rect(rect.left + 18, rect.top + 4, rect.width - 26, rect.height - 8)
-    font, lines = fit_wrapped(text, box.width, (15, 14, 13, 12, 11), 2)
+    font, lines = fit_wrapped(text, box.width, (TEXT_15, TEXT_14, TEXT_13, TEXT_12, TEXT_11), 2)
     total = len(lines) * font.get_height()
     y = box.centery - total // 2
     for line in lines:

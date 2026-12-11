@@ -7,13 +7,14 @@ import pygame
 
 from src.ui.screens import _ui_font
 from src.ui.stat_icons import StatIconFont
+from src.ui.style import BODY_FONT_FILE, BODY_FONT_FILE_SEMIBOLD
 
 _LOG = logging.getLogger(__name__)
 _FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 
 
 def staff_font(size: int, *, semibold: bool = False) -> StatIconFont:
-    filename = "Barlow-SemiBold.ttf" if semibold else "Barlow-Regular.ttf"
+    filename = BODY_FONT_FILE_SEMIBOLD if semibold else BODY_FONT_FILE
     try:
         return StatIconFont(pygame.font.Font(str(_FONT_DIR / filename), size))
     except (OSError, pygame.error) as error:

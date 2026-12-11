@@ -12,6 +12,20 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui.style import (
+    KICK_MENU_PAD,
+    KICK_MENU_SHADOW,
+    RADIUS_8,
+    RADIUS_12,
+    STROKE_2,
+    TEXT_15,
+    MATCH_FOCUS,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+)
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballFourthDownAction, FootballTeamSide
 from src.engine.football_run_state import FootballGameControllerState, FootballHumanDecision
@@ -21,18 +35,12 @@ from src.engine.football_kicking import (
 )
 from src.ui.football_match_events import whole_yards
 from src.ui.football_ui_kit import (
-    MATCH_FOCUS,
-    MATCH_PANEL,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
-    MATCH_TEXT,
     blit_text,
-    match_font,
     draw_kit_button,
     draw_popup_button,
     draw_popup_panel,
     draw_veil,
+    match_font,
 )
 from src.ui.text import fit_text
 from src.ui.widgets import Button
@@ -53,7 +61,6 @@ PUNT_DETAIL = "Ends your drive"
 KICK_BUTTON_SIZE = (96, 40)
 MENU_WIDTH = 300
 OPTION_HEIGHT = 40
-MENU_PAD = 8
 CONFIRM_SIZE = (580, 164)
 
 
@@ -100,7 +107,7 @@ def kick_button_rect(strip: pygame.Rect) -> pygame.Rect:
 
 
 def menu_rect(anchor: pygame.Rect) -> pygame.Rect:
-    height = MENU_PAD * 2 + OPTION_HEIGHT * 2 + 6
+    height = KICK_MENU_PAD * 2 + OPTION_HEIGHT * 2 + 6
     rect = pygame.Rect(0, 0, MENU_WIDTH, height)
     rect.topright = (anchor.right, anchor.bottom + 6)
     return rect
@@ -121,7 +128,7 @@ def draw_kick_button(
                    variant="kit-toggle-on" if open_ else "kit")
     draw_kit_button(surface, label, focused=focused, hovered=hovered, pressed=pressed)
     rect = button.rect.move(0, 2) if pressed else button.rect
-    font = match_font(15)
+    font = match_font(TEXT_15)
     text = font.size(button.label)[0]
     caret = 10
     left = rect.centerx - (text + 8 + caret) // 2
@@ -143,26 +150,26 @@ def draw_kick_menu(
 ) -> tuple[list[Button], pygame.Rect]:
     """The dropdown under the KICK button: PUNT, then KICK FG with its live odds."""
     rect = menu_rect(anchor)
-    pygame.draw.rect(surface, (0, 0, 0), rect.move(0, 5), border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=12)
+    pygame.draw.rect(surface, KICK_MENU_SHADOW, rect.move(0, 5), border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_12)
     options = (
         (PUNT_OPTION, FootballFourthDownAction.PUNT),
         (field_goal_option(match), FootballFourthDownAction.FIELD_GOAL),
     )
     buttons: list[Button] = []
-    font = match_font(15)
+    font = match_font(TEXT_15)
     for index, (label, action) in enumerate(options):
-        row = pygame.Rect(rect.left + MENU_PAD, rect.top + MENU_PAD + index * (OPTION_HEIGHT + 6),
-                          rect.width - MENU_PAD * 2, OPTION_HEIGHT)
+        row = pygame.Rect(rect.left + KICK_MENU_PAD, rect.top + KICK_MENU_PAD + index * (OPTION_HEIGHT + 6),
+                          rect.width - KICK_MENU_PAD * 2, OPTION_HEIGHT)
         button = Button(label, lambda action=action: choose(action), row, variant=KICK_OPTION_VARIANT)
         buttons.append(button)
         focused, hovered = focus_index == index, hover_index == index
         drawn = row.move(0, 1) if pressed_index == index else row
         fill = MATCH_PANEL_HIGH if focused or hovered else MATCH_PANEL
-        pygame.draw.rect(surface, fill, drawn, border_radius=8)
-        pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, drawn, 2,
-                         border_radius=8)
+        pygame.draw.rect(surface, fill, drawn, border_radius=RADIUS_8)
+        pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, drawn, STROKE_2,
+                         border_radius=RADIUS_8)
         blit_text(surface, font, fit_text(label, font, drawn.width - 28), MATCH_TEXT, drawn,
                   midleft=(drawn.left + 14, drawn.centery))
     return buttons, rect

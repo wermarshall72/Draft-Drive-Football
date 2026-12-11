@@ -14,11 +14,35 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui.style import (
+    PAUSE_AUDIO_BACK_GAP,
+    PAUSE_AUDIO_SLIDER_GAP,
+    PAUSE_PANEL_BOTTOM_PAD,
+    MATCH_DANGER,
+    MATCH_FOCUS,
+    MATCH_INK,
+    MATCH_PANEL,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    RADIUS_2,
+    RADIUS_6,
+    RADIUS_9,
+    RADIUS_11,
+    STROKE_2,
+    TEXT_17,
+    TEXT_12,
+    TEXT_15,
+    STROKE_1,
+)
+from src.ui import frame_clock
 from src.ui import football_ui_kit
 from src.ui.football_ui_kit import (
-    MATCH_DANGER, MATCH_FOCUS, MATCH_INK, MATCH_PANEL, MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH, MATCH_TEXT, blit_text, draw_popup_button,
-    draw_popup_panel, draw_veil, match_font,
+    blit_text,
+    draw_popup_button,
+    draw_popup_panel,
+    draw_veil,
+    match_font,
 )
 from src.ui.text import fit_text
 from src.ui.volume_slider import (
@@ -48,10 +72,7 @@ BUTTON_WIDTH = 340
 BUTTON_HEIGHT = 48
 BUTTON_STRIDE = 64
 BUTTONS_TOP = 98
-PANEL_BOTTOM_PAD = 42
 CONFIRM_VARIANT = "popup-confirm"
-AUDIO_SLIDER_GAP = 18
-AUDIO_BACK_GAP = 30
 
 
 @dataclass(frozen=True)
@@ -65,7 +86,7 @@ class PauseMenu:
     """Open/closed state, the focus to restore, and the armed Quit Run deadline."""
 
     def __init__(
-        self, clock: Callable[[], int] = pygame.time.get_ticks,
+        self, clock: Callable[[], int] = frame_clock.now,
         audio: AudioBinding | None = None,
     ) -> None:
         self.clock = clock
@@ -126,7 +147,10 @@ class PauseMenu:
     def confirming(self) -> bool:
         if self._confirm_until is not None and self.clock() >= self._confirm_until:
             self._confirm_until = None
-        return self._confirm_until is not None
+        if self._confirm_until is None:
+            return False
+        frame_clock.keep_drawing()  # the countdown bar moves, and must be seen to expire
+        return True
 
     def remaining_fraction(self) -> float:
         if not self.confirming:
@@ -172,7 +196,7 @@ class PauseMenu:
 
 
 def panel_rect(surface_size: tuple[int, int], entry_count: int, width: int = PANEL_WIDTH) -> pygame.Rect:
-    height = BUTTONS_TOP + (entry_count - 1) * BUTTON_STRIDE + BUTTON_HEIGHT + PANEL_BOTTOM_PAD
+    height = BUTTONS_TOP + (entry_count - 1) * BUTTON_STRIDE + BUTTON_HEIGHT + PAUSE_PANEL_BOTTOM_PAD
     rect = pygame.Rect(0, 0, width, height)
     rect.center = (surface_size[0] // 2, surface_size[1] // 2)
     return rect
@@ -212,7 +236,7 @@ def draw_menu_panel(
         else:
             draw_popup_button(surface, button, focused=focused, hovered=hovered, pressed=pressed)
         # Record the label for text-fit audits (the kit button renders it itself).
-        font = match_font(17)
+        font = match_font(TEXT_17)
         label = fit_text(entry.label, font, button_rect.width - 20)
         audit_rect = pygame.Rect((0, 0), font.size(label))
         audit_rect.center = button_rect.center
@@ -243,8 +267,8 @@ def draw_pause_menu(
 
 
 def audio_panel_rect(surface_size: tuple[int, int], width: int = PANEL_WIDTH) -> pygame.Rect:
-    height = (BUTTONS_TOP + BLOCK_HEIGHT * 2 + AUDIO_SLIDER_GAP + AUDIO_BACK_GAP
-              + BUTTON_HEIGHT + PANEL_BOTTOM_PAD)
+    height = (BUTTONS_TOP + BLOCK_HEIGHT * 2 + PAUSE_AUDIO_SLIDER_GAP + PAUSE_AUDIO_BACK_GAP
+              + BUTTON_HEIGHT + PAUSE_PANEL_BOTTOM_PAD)
     rect = pygame.Rect(0, 0, width, height)
     rect.center = (surface_size[0] // 2, surface_size[1] // 2)
     return rect
@@ -265,11 +289,11 @@ def draw_pause_audio(
     top = rect.top + BUTTONS_TOP - 8
     left = rect.centerx - BUTTON_WIDTH // 2
     music = pygame.Rect(left, top, BUTTON_WIDTH, BLOCK_HEIGHT)
-    effects = music.move(0, BLOCK_HEIGHT + AUDIO_SLIDER_GAP)
+    effects = music.move(0, BLOCK_HEIGHT + PAUSE_AUDIO_SLIDER_GAP)
     buttons: list[Button] = list(audio_sliders(
         menu.audio, music, effects, match_slider_palette(), dragging=menu.slider_input.dragging,
     ))
-    back_rect = pygame.Rect(left, effects.bottom + AUDIO_BACK_GAP, BUTTON_WIDTH, BUTTON_HEIGHT)
+    back_rect = pygame.Rect(left, effects.bottom + PAUSE_AUDIO_BACK_GAP, BUTTON_WIDTH, BUTTON_HEIGHT)
     buttons.append(Button(BACK, menu.close_audio, back_rect, variant="popup"))
     for index, button in enumerate(buttons):
         button.focused = focus_index == index
@@ -288,14 +312,14 @@ def _draw_confirm_button(
 ) -> None:
     rect = button.rect.move(0, 2) if pressed else button.rect
     if focused:
-        pygame.draw.rect(surface, MATCH_DANGER, rect.inflate(6, 6), 2, border_radius=11)
-    pygame.draw.rect(surface, MATCH_DANGER, rect, border_radius=9)
-    pygame.draw.rect(surface, MATCH_INK, rect, 2, border_radius=9)
+        pygame.draw.rect(surface, MATCH_DANGER, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_11)
+    pygame.draw.rect(surface, MATCH_DANGER, rect, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_INK, rect, STROKE_2, border_radius=RADIUS_9)
     bar_width = round((rect.width - 20) * fraction)
     if bar_width > 0:
         pygame.draw.rect(surface, MATCH_INK, (rect.left + 10, rect.bottom - 7, bar_width, 3),
-                         border_radius=2)
-    font = match_font(17)
+                         border_radius=RADIUS_2)
+    font = match_font(TEXT_17)
     label = font.render(fit_text(button.label, font, rect.width - 20), True, MATCH_INK)
     surface.blit(label, label.get_rect(center=rect.center))
 
@@ -313,8 +337,8 @@ def draw_pause_button(
     """The gameplay scoreboard's PAUSE [ESC] look, sized to the caller's slot."""
     rect = button.rect.move(0, 1) if pressed else button.rect
     fill = MATCH_PANEL_HIGH if hovered or focused else MATCH_PANEL
-    pygame.draw.rect(surface, fill, rect, border_radius=6)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_6)
     pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, rect,
-                     2 if focused else 1, border_radius=6)
-    font = match_font(12 if rect.height <= 28 else 15)
+                     STROKE_2 if focused else STROKE_1, border_radius=RADIUS_6)
+    font = match_font(TEXT_12 if rect.height <= 28 else TEXT_15)
     blit_text(surface, font, PAUSE_BUTTON_LABEL, MATCH_TEXT, rect, center=rect.center)

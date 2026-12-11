@@ -12,6 +12,7 @@ import pytest
 from src.ui import stat_icons
 from src.ui.coach_fonts import staff_font
 from src.ui.screens import _ui_font
+from src.ui.style import STAT_ICON_GAP
 from src.ui.stat_icons import (
     STAT_ICON_FILES,
     StatIconFont,
@@ -117,7 +118,7 @@ def test_each_stat_word_gets_its_matching_inline_icon(stat: str, variant: str) -
     word = stat.upper() if variant == "{}".upper() else stat.title() if variant == "{}".title() else stat
     text = f"{word} +5%"
     icon = stat_icon(stat, icon_height_for(font.get_height()))
-    gap = stat_icons._ICON_GAP
+    gap = STAT_ICON_GAP
     plain = font._font
     rendered = font.render(text, True, WHITE)
     assert rendered.get_height() == font.get_height()
@@ -151,7 +152,7 @@ def test_multiple_stats_and_word_boundaries() -> None:
     font = staff_font(14)
     text = "Power, stamina and volatility; empower staminas"
     plain = font._font
-    extra = sum(stat_icon(s, icon_height_for(font.get_height())).get_width() + stat_icons._ICON_GAP
+    extra = sum(stat_icon(s, icon_height_for(font.get_height())).get_width() + STAT_ICON_GAP
                 for s in STATS)
     # Piece-wise measuring may differ from whole-string kerning by a pixel or two.
     assert abs(font.size(text)[0] - (plain.size(text)[0] + extra)) <= 3

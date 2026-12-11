@@ -12,9 +12,8 @@ from src.ui.football_coach_perks import (
     modifier_text,
     COACH_POSITION_LABELS,
 )
-from src.ui.football_ui_kit import (
-    MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE, text_audit,
-)
+from src.ui.football_ui_kit import text_audit
+from src.ui.style import MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE
 from src.ui.theme import readable_ink, relative_luminance
 from test_football_desktop import _new_desktop, _start_run, _surface
 

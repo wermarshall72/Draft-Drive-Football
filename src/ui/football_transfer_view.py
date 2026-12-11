@@ -11,6 +11,28 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui.style import (
+    TRANSFER_STAT_ARROW,
+    RADIUS_4,
+    RADIUS_16,
+    STROKE_2,
+    TEXT_10,
+    MATCH_DANGER,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_TEXT,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_20,
+    TEXT_22,
+    TEXT_24,
+    TEXT_26,
+)
 from src.engine.football_enums import FootballPosition, FootballTransferTier
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_player_catalog import player_type_for_id
@@ -20,20 +42,12 @@ from src.engine.football_shop_models import (
     FootballTransferLoss,
 )
 from src.ui.football_ui_kit import (
-    MATCH_DANGER,
-    MATCH_GOLD,
-    MATCH_INK,
-    MATCH_MUTED,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
-    MATCH_TEXT,
-    PaintedButton,
     blit_text,
     draw_popup_button,
     draw_veil,
     fit_wrapped,
     match_font,
+    PaintedButton,
     rarity_color,
 )
 
@@ -109,13 +123,13 @@ def draw_transfer_ribbon(surface: pygame.Surface, tile: pygame.Rect,
     """A small gold TRANSFER banner in the art tile's bottom-left corner, just above the
     accent bar, so it never covers the helmet (always in the art's top half). It is
     edged in the tier's rarity color (Rare blue, Very Rare its own)."""
-    font = match_font(10, True)
+    font = match_font(TEXT_10, True)
     text = font.render(RIBBON_TEXT, True, MATCH_INK)
     rect = pygame.Rect(0, 0, text.get_width() + 10, text.get_height() + 2)
     rect.bottomleft = (tile.left + 4, tile.bottom - 7)
-    pygame.draw.rect(surface, MATCH_GOLD, rect, border_radius=4)
+    pygame.draw.rect(surface, MATCH_GOLD, rect, border_radius=RADIUS_4)
     edge = rarity_color("very_rare" if tier is FootballTransferTier.VERY_RARE else "rare")
-    pygame.draw.rect(surface, edge, rect, 2, border_radius=4)
+    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_4)
     surface.blit(text, text.get_rect(center=rect.center))
     return rect
 
@@ -123,7 +137,7 @@ def draw_transfer_ribbon(surface: pygame.Surface, tile: pygame.Rect,
 def stat_arrow(before: float, after: float, lower_is_better: bool = False) -> pygame.Color:
     better = after < before if lower_is_better else after > before
     worse = after > before if lower_is_better else after < before
-    return pygame.Color("#7ee08f") if better else MATCH_DANGER if worse else MATCH_MUTED
+    return pygame.Color(TRANSFER_STAT_ARROW) if better else MATCH_DANGER if worse else MATCH_MUTED
 
 
 def stat_rows(current: FootballPlayer, incoming: FootballPlayer) -> tuple[tuple[str, str, pygame.Color], ...]:
@@ -175,12 +189,12 @@ def draw_transfer_confirm(
     loss = shop.transfer_loss(transfer.position)
     draw_veil(surface)
     rect = confirm_rect(surface.get_size())
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=16)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
     title_box = pygame.Rect(rect.left + 24, rect.top + 16, rect.width - 48, 64)
     font, lines = fit_wrapped(confirm_question(transfer.position, loss.player), title_box.width,
-                              (26, 24, 22, 20), 2)
+                              (TEXT_26, TEXT_24, TEXT_22, TEXT_20), 2)
     top = title_box.top
     for line in lines:
         blit_text(surface, font, line, MATCH_TEXT, title_box, topleft=(title_box.left, top))
@@ -188,7 +202,7 @@ def draw_transfer_confirm(
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 20, rect.top + 86),
                      (rect.right - 20, rect.top + 86))
     detail = pygame.Rect(rect.left + 26, rect.top + 96, rect.width - 52, 40)
-    small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (15, 14, 13), 1)
+    small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (TEXT_15, TEXT_14, TEXT_13), 1)
     blit_text(surface, small, detail_lines[0], MATCH_TEXT, detail, topleft=detail.topleft)
     blit_text(surface, small, "This can't be undone.", MATCH_MUTED, detail,
               topleft=(detail.left, detail.top + small.get_height() + 2))

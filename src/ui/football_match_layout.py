@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui.style import MATCH_GAP, MATCH_MARGIN
 from src.engine.football_enums import (
     FootballCoinTossAction,
     FootballConversionAction,
@@ -17,16 +18,14 @@ from src.ui.football_match_field import FIELD_HEIGHT
 from src.ui.football_match_outcome import STRIP_HEIGHT
 from src.ui.football_match_scoreboard import SCOREBOARD_HEIGHT
 
-MARGIN = 16
-GAP = 8
-SCOREBOARD_RECT = pygame.Rect(MARGIN, 8, 1280 - MARGIN * 2, SCOREBOARD_HEIGHT)
-FIELD_RECT = pygame.Rect(MARGIN, SCOREBOARD_RECT.bottom + GAP, 1280 - MARGIN * 2, FIELD_HEIGHT)
-STRIP_RECT = pygame.Rect(MARGIN, FIELD_RECT.bottom + 6, 1280 - MARGIN * 2, STRIP_HEIGHT)
-BOTTOM_TOP = STRIP_RECT.bottom + GAP
+SCOREBOARD_RECT = pygame.Rect(MATCH_MARGIN, 8, 1280 - MATCH_MARGIN * 2, SCOREBOARD_HEIGHT)
+FIELD_RECT = pygame.Rect(MATCH_MARGIN, SCOREBOARD_RECT.bottom + MATCH_GAP, 1280 - MATCH_MARGIN * 2, FIELD_HEIGHT)
+STRIP_RECT = pygame.Rect(MATCH_MARGIN, FIELD_RECT.bottom + 6, 1280 - MATCH_MARGIN * 2, STRIP_HEIGHT)
+BOTTOM_TOP = STRIP_RECT.bottom + MATCH_GAP
 BOTTOM_HEIGHT = 720 - 8 - BOTTOM_TOP
-LEFT_PILES_RECT = pygame.Rect(MARGIN, BOTTOM_TOP, 256 - MARGIN - 8, BOTTOM_HEIGHT)
+LEFT_PILES_RECT = pygame.Rect(MATCH_MARGIN, BOTTOM_TOP, 256 - MATCH_MARGIN - 8, BOTTOM_HEIGHT)
 HAND_RECT = pygame.Rect(256, BOTTOM_TOP, 768, BOTTOM_HEIGHT)
-RIGHT_PILES_RECT = pygame.Rect(1024 + 8, BOTTOM_TOP, 256 - MARGIN - 8, BOTTOM_HEIGHT)
+RIGHT_PILES_RECT = pygame.Rect(1024 + 8, BOTTOM_TOP, 256 - MATCH_MARGIN - 8, BOTTOM_HEIGHT)
 PAUSE_RECT = pygame.Rect(SCOREBOARD_RECT.centerx + 94, SCOREBOARD_RECT.top + 10, 84, 26)
 # Every perk the human's roster carries, in the team block between the score and the
 # clock panel: offense chips on the top row, defense chips below.

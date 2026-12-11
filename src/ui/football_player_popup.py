@@ -28,9 +28,50 @@ from src.ui.football_player_perks import POSITION_SHORT, limit_label, partner_ta
 from src.ui.football_shop_roster import format_power
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.football_ui_kit import (
-    MATCH_DIM, MATCH_GOLD, MATCH_GOOD, MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT, MODIFIER_POSITIVE,
-    PaintedButton, blit_text, draw_focus_ring, draw_stat_value, draw_veil, match_font, mix, plain_font,
+    blit_text,
+    draw_focus_ring,
+    draw_stat_value,
+    draw_veil,
+    match_font,
+    mix,
+    PaintedButton,
+    plain_font,
+)
+from src.ui.style import (
+    MATCH_DIM,
+    MATCH_GOLD,
+    MATCH_GOOD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    MODIFIER_POSITIVE,
+    RADIUS_2,
+    RADIUS_6,
+    RADIUS_7,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_10,
+    RADIUS_12,
+    RADIUS_16,
+    STROKE_1,
+    STROKE_2,
+    STROKE_3,
+    TEXT_10,
+    TEXT_11,
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_16,
+    TEXT_18,
+    TEXT_19,
+    TEXT_20,
+    TEXT_28,
 )
 from src.ui.player_art import draw_draft_player
 from src.ui.text import fit_text, wrap_text_lines
@@ -171,8 +212,8 @@ class PlayerPopup:
 
 
 def _heading(surface: pygame.Surface, x: int, y: int, width: int, text: str) -> int:
-    pygame.draw.rect(surface, MATCH_GOLD, (x, y + 3, 3, 12), border_radius=2)
-    blit_text(surface, plain_font(12), text, MATCH_MUTED, pygame.Rect(x, y, width, 18), topleft=(x + 9, y))
+    pygame.draw.rect(surface, MATCH_GOLD, (x, y + 3, 3, 12), border_radius=RADIUS_2)
+    blit_text(surface, plain_font(TEXT_12), text, MATCH_MUTED, pygame.Rect(x, y, width, 18), topleft=(x + 9, y))
     return y + 20
 
 
@@ -194,24 +235,24 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     x, y = 0, _heading(surface, 0, 0, width, "PERK")
     perk = player_type.perk if player_type is not None else None
     if perk is None:
-        y = _paragraph(surface, x, y, width, "None", plain_font(15))
+        y = _paragraph(surface, x, y, width, "None", plain_font(TEXT_15))
     else:
         tags = [text for text in (partner_tag(perk), limit_label(perk)) if text]
-        tag_font = plain_font(11)
+        tag_font = plain_font(TEXT_11)
         tags_width = sum(tag_font.size(tag)[0] + 18 for tag in tags)
-        name_font = plain_font(18)
+        name_font = plain_font(TEXT_18)
         name = fit_text(perk.name.upper(), name_font, width - tags_width)
         name_rect = blit_text(surface, name_font, name, MATCH_TEXT, box, topleft=(x, y))
         tx = name_rect.right + 10
         for tag in tags:
             chip = pygame.Rect(tx, y + 3, tag_font.size(tag)[0] + 12, 18)
-            pygame.draw.rect(surface, MATCH_PANEL, chip, border_radius=6)
-            pygame.draw.rect(surface, MATCH_GOLD, chip, 1, border_radius=6)
+            pygame.draw.rect(surface, MATCH_PANEL, chip, border_radius=RADIUS_6)
+            pygame.draw.rect(surface, MATCH_GOLD, chip, STROKE_1, border_radius=RADIUS_6)
             blit_text(surface, tag_font, tag, MATCH_GOLD, chip, center=chip.center)
             tx = chip.right + 6
         y += 26
-        y = _paragraph(surface, x, y, width, perk_card_line(perk), plain_font(15)) + 2
-        y = _paragraph(surface, x, y, width, perk_rules(perk), match_font(14, False), MATCH_MUTED)
+        y = _paragraph(surface, x, y, width, perk_card_line(perk), plain_font(TEXT_15)) + 2
+        y = _paragraph(surface, x, y, width, perk_rules(perk), match_font(TEXT_14, False), MATCH_MUTED)
 
     y = _heading(surface, x, y + 10, width, "UPGRADES")
     rows = player_back_rows(state, position, False)
@@ -221,24 +262,24 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
         if row[0] == "stat":
             _kind, stat, value, label, color = row
             line = pygame.Rect(x, y, width, 22)
-            draw_stat_value(surface, stat, value, line, size=16, midleft=line.midleft)
-            blit_text(surface, plain_font(12), label, color, line, midleft=(x + 90, line.centery))
+            draw_stat_value(surface, stat, value, line, size=TEXT_16, midleft=line.midleft)
+            blit_text(surface, plain_font(TEXT_12), label, color, line, midleft=(x + 90, line.centery))
             y += 22
         else:
-            y = _paragraph(surface, x, y, width, row[1], match_font(12, False), MATCH_MUTED)
+            y = _paragraph(surface, x, y, width, row[1], match_font(TEXT_12, False), MATCH_MUTED)
 
     y = _heading(surface, x, y + 10, width, "COACH BONUS")
     coach, modifier, line, owned = coach_lines(state, position)
     portrait = pygame.Rect(x, y + 2, 40, 44)
-    pygame.draw.rect(surface, MATCH_PANEL, portrait, border_radius=6)
+    pygame.draw.rect(surface, MATCH_PANEL, portrait, border_radius=RADIUS_6)
     if coach is not None:
         draw_coach_portrait(surface, portrait.inflate(-4, -2), coach.coach_id, theme_primary)
     tx = portrait.right + 10
     text_box = pygame.Rect(tx, y, width - (tx - x), 46)
-    name_font = plain_font(15)
+    name_font = plain_font(TEXT_15)
     blit_text(surface, name_font, fit_text(coach.name.upper() if coach else "NO COACH", name_font, text_box.width),
               MATCH_TEXT, text_box, topleft=(tx, y + 2))
-    line_font = match_font(13, False)
+    line_font = match_font(TEXT_13, False)
     blit_text(surface, line_font, fit_text(line, line_font, text_box.width),
               MODIFIER_POSITIVE if modifier > 0 else MATCH_MUTED, text_box, topleft=(tx, y + 23))
     y += 50
@@ -246,26 +287,26 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     if owned:
         for card in owned:
             y = _paragraph(surface, x, y, width, f"{card.name}: {coach_upgrade_short_line(card)}",
-                           match_font(13, False), MODIFIER_POSITIVE)
+                           match_font(TEXT_13, False), MODIFIER_POSITIVE)
     else:
         y = _paragraph(surface, x, y, width, f"No {side} coach upgrades change this player yet.",
-                       match_font(12, False), MATCH_DIM)
+                       match_font(TEXT_12, False), MATCH_DIM)
 
     y = _heading(surface, x, y + 10, width, "PARTNER")
     heading, active, detail = partner_line(state, position)
-    chip_font = plain_font(11)
+    chip_font = plain_font(TEXT_11)
     chip_text = None if active is None else ("ACTIVE" if active else "NOT IN YOUR DECK")
     chip_width = chip_font.size(chip_text)[0] + 14 if chip_text else 0
-    head_font = plain_font(15)
+    head_font = plain_font(TEXT_15)
     blit_text(surface, head_font, fit_text(heading, head_font, width - chip_width - 8), MATCH_TEXT, box,
               topleft=(x, y))
     if chip_text:
         chip = pygame.Rect(0, y + 1, chip_width, 18)
         chip.right = width
-        pygame.draw.rect(surface, MATCH_GOOD if active else MATCH_PANEL, chip, border_radius=6)
+        pygame.draw.rect(surface, MATCH_GOOD if active else MATCH_PANEL, chip, border_radius=RADIUS_6)
         blit_text(surface, chip_font, chip_text, MATCH_INK if active else MATCH_MUTED, chip, center=chip.center)
     y += 22
-    y = _paragraph(surface, x, y, width, detail, match_font(13, False), MATCH_MUTED)
+    y = _paragraph(surface, x, y, width, detail, match_font(TEXT_13, False), MATCH_MUTED)
     return y
 
 
@@ -274,14 +315,14 @@ def _paint_arrow(surface: pygame.Surface, button: PaintedButton, hovered: bool, 
     rect = button.rect.move(0, 2) if pressed else button.rect
     if button.focused:
         draw_focus_ring(surface, rect, 12)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=12)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
     fill = mix(MATCH_PANEL_HIGH, MATCH_TEXT, 0.12) if hovered else MATCH_PANEL_HIGH
-    pygame.draw.rect(surface, fill, rect, border_radius=12)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=12)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_12)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_12)
     cx, cy = rect.centerx, rect.top + 32
     pygame.draw.polygon(surface, MATCH_TEXT, ((cx + 9 * direction, cy), (cx - 7 * direction, cy - 12),
                                               (cx - 7 * direction, cy + 12)))
-    blit_text(surface, plain_font(13), code, MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 56))
+    blit_text(surface, plain_font(TEXT_13), code, MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 56))
 
 
 def _paint_close(surface: pygame.Surface, button: PaintedButton, hovered: bool, pressed: bool) -> None:
@@ -289,11 +330,11 @@ def _paint_close(surface: pygame.Surface, button: PaintedButton, hovered: bool, 
     if button.focused:
         draw_focus_ring(surface, rect, 9)
     pygame.draw.rect(surface, mix(MATCH_PANEL, MATCH_TEXT, 0.12) if hovered else MATCH_PANEL, rect,
-                     border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, 2, border_radius=9)
+                     border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_9)
     for sign in (-1, 1):
         pygame.draw.line(surface, MATCH_TEXT, (rect.centerx - 7, rect.centery - 7 * sign),
-                         (rect.centerx + 7, rect.centery + 7 * sign), 3)
+                         (rect.centerx + 7, rect.centery + 7 * sign), STROKE_3)
 
 
 def draw_player_popup(
@@ -312,41 +353,41 @@ def draw_player_popup(
     draw_veil(surface)
     rect = popup_rect()
     popup.rect = rect
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=16)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
     order = list(PLAYER_DRAFT_ORDER)
     index = order.index(position)
     side = "OFFENSE" if position in OFFENSE_POSITIONS else "DEFENSE"
-    blit_text(surface, plain_font(28), POSITION_TITLES[position], MATCH_TEXT, rect,
+    blit_text(surface, plain_font(TEXT_28), POSITION_TITLES[position], MATCH_TEXT, rect,
               topleft=(rect.left + 24, rect.top + 14))
-    blit_text(surface, match_font(13, False), f"{index + 1} OF 8  ·  {side}", MATCH_MUTED, rect,
+    blit_text(surface, match_font(TEXT_13, False), f"{index + 1} OF 8  ·  {side}", MATCH_MUTED, rect,
               topleft=(rect.left + 24, rect.top + 50))
 
     # Left column: sprite, name, DRAFTED -> NOW stats.
     left = pygame.Rect(rect.left + 44, rect.top + 84, 270, rect.height - 84 - 40)
     tile = pygame.Rect(left.left, left.top, left.width, 200)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, tile, border_radius=10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, tile, 2, border_radius=10)
-    pygame.draw.rect(surface, theme_primary, (tile.left + 14, tile.bottom - 7, tile.width - 28, 3), border_radius=2)
+    pygame.draw.rect(surface, MATCH_PANEL_HIGH, tile, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, tile, STROKE_2, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, theme_primary, (tile.left + 14, tile.bottom - 7, tile.width - 28, 3), border_radius=RADIUS_2)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
         draw_draft_player(surface, tile.inflate(-20, -20), appearance, transfer=player.transfer is not None)
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
     y = tile.bottom + 10
-    name_font = plain_font(20)
+    name_font = plain_font(TEXT_20)
     blit_text(surface, name_font, fit_text(player.name.upper(), name_font, left.width), MATCH_TEXT, left,
               topleft=(left.left, y))
     y += 28
     if player.transfer is not None:
-        blit_text(surface, plain_font(14), TIER_LABELS[player.transfer], MATCH_GOLD, left, topleft=(left.left, y))
+        blit_text(surface, plain_font(TEXT_14), TIER_LABELS[player.transfer], MATCH_GOLD, left, topleft=(left.left, y))
         y += 22
     else:
         y += 4
     stats = pygame.Rect(left.left, y, left.width, 112)
-    pygame.draw.rect(surface, MATCH_PANEL, stats, border_radius=8)
-    small = plain_font(11)
+    pygame.draw.rect(surface, MATCH_PANEL, stats, border_radius=RADIUS_8)
+    small = plain_font(TEXT_11)
     blit_text(surface, small, "DRAFTED", MATCH_DIM, stats, topleft=(stats.left + 12, stats.top + 6))
     blit_text(surface, small, "NOW", MATCH_DIM, stats, topright=(stats.right - 12, stats.top + 6))
     start = state.drafted_players[position]
@@ -358,13 +399,13 @@ def draw_player_popup(
     )):
         row = pygame.Rect(stats.left + 12, stats.top + 24 + row_index * 28, stats.width - 24, 28)
         base_text = _draft_percentage(round(base, 8)) if percentage else f"{base:g}"
-        draw_stat_value(surface, stat, base_text, row, size=19, midleft=row.midleft)
+        draw_stat_value(surface, stat, base_text, row, size=TEXT_19, midleft=row.midleft)
         shown, color = _comparison(current, base, lower_is_better=stat == "volatility", percentage=percentage)
         if not percentage:
             shown = format_power(current)
-        value = blit_text(surface, plain_font(19), shown, color, row, midright=row.midright)
+        value = blit_text(surface, plain_font(TEXT_19), shown, color, row, midright=row.midright)
         ax, ay = value.left - 12, row.centery
-        pygame.draw.line(surface, MATCH_DIM, (ax - 14, ay), (ax - 3, ay), 2)
+        pygame.draw.line(surface, MATCH_DIM, (ax - 14, ay), (ax - 3, ay), STROKE_2)
         pygame.draw.polygon(surface, MATCH_DIM, ((ax, ay), (ax - 6, ay - 5), (ax - 6, ay + 5)))
 
     # Right column, scrolled inside its box when it is taller.
@@ -376,20 +417,20 @@ def draw_player_popup(
     surface.blit(canvas, right.topleft, pygame.Rect(0, popup.scroll, right.width, right.height))
     if popup.max_scroll:
         track = pygame.Rect(right.right - 3, right.top, 3, right.height)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, track, border_radius=2)
+        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, track, border_radius=RADIUS_2)
         thumb = max(16, round(track.height * right.height / height))
         top = track.top + round((track.height - thumb) * popup.scroll / popup.max_scroll)
-        pygame.draw.rect(surface, MATCH_GOLD, (track.left, top, 3, thumb), border_radius=2)
+        pygame.draw.rect(surface, MATCH_GOLD, (track.left, top, 3, thumb), border_radius=RADIUS_2)
         if popup.scroll < popup.max_scroll:
-            font = plain_font(10)
+            font = plain_font(TEXT_10)
             pill = pygame.Rect(0, 0, font.size("MORE")[0] + 16, 15)
             pill.midbottom = (right.centerx, right.bottom)
-            pygame.draw.rect(surface, MATCH_INK, pill, border_radius=7)
-            pygame.draw.rect(surface, MATCH_GOLD, pill, 1, border_radius=7)
+            pygame.draw.rect(surface, MATCH_INK, pill, border_radius=RADIUS_7)
+            pygame.draw.rect(surface, MATCH_GOLD, pill, STROKE_1, border_radius=RADIUS_7)
             blit_text(surface, font, "MORE", MATCH_GOLD, pill.inflate(2, 2), center=pill.center)
 
     hint = "LEFT / RIGHT  NEXT PLAYER    ·    ESC  CLOSE"
-    blit_text(surface, plain_font(12), hint, MATCH_DIM, rect, midbottom=(rect.centerx, rect.bottom - 12))
+    blit_text(surface, plain_font(TEXT_12), hint, MATCH_DIM, rect, midbottom=(rect.centerx, rect.bottom - 12))
 
     buttons: list[PaintedButton] = []
     for direction in (-1, 1):

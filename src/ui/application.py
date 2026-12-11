@@ -6,6 +6,12 @@ import secrets
 
 import pygame
 
+from src.ui.style import (
+    WINDOW_LETTERBOX,
+    DRAFT_PORTRAIT_BACKDROP,
+    STROKE_1,
+    STROKE_4,
+)
 from src.audio_settings import (
     SETTINGS_FILE_NAME, AudioSettings, load_audio_settings, save_audio_settings,
 )
@@ -23,6 +29,7 @@ from src.ui.football_ui_kit import match_font, plain_font
 from src.ui.football_run_summary import replace_run_summary, run_summary
 from src.ui.football_tips import TipState
 from src.ui.how_to_play import HowToPlayScreen
+from src.ui import font_cache, frame_clock
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
 from src.ui.main_menu_art import draw_menu_stadium
@@ -449,8 +456,13 @@ class DesktopApplication:
             self.running = True
             source = pygame.event.get if event_source is None else event_source
             self.router.draw(canvas)
+            # Frames still owed. Input, or a frame the last one asked for, draws two:
+            # drawing can itself settle focus and buttons (a popup's, say), and only
+            # the second, "settle" frame shows them.
+            frames_owed = 2
             while self.running:
                 for event in source():
+                    frames_owed = 2
                     self.playtest_event(event)
                     if event.type == pygame.QUIT:
                         self.quit()
@@ -467,10 +479,21 @@ class DesktopApplication:
 
                 if not self.running:
                     break
+                if frame_clock.due(pygame.time.get_ticks()):
+                    frames_owed = 2
+                if not frames_owed:
+                    # Nothing changed since the last frame (frame_clock.py): skip it.
+                    self.playtest_frame()
+                    clock.tick(60)
+                    continue
+                frames_owed -= 1
+                frame_clock.begin_frame()
                 self.router.draw(canvas)
                 self.playtest_frame()
                 now = pygame.time.get_ticks()
                 self._draw_transition(canvas, now)
+                if self._transition_is_active(now):
+                    frames_owed = 2
                 menu_overlay = (
                     self.menu_screen.overlay
                     if self.router.current_id == "main_menu"
@@ -495,6 +518,7 @@ class DesktopApplication:
             # Cached fonts die with the font module; drop them so a later init rebuilds them.
             match_font.cache_clear()
             plain_font.cache_clear()
+            font_cache.clear()
             pygame.quit()
 
     def _logical_event(self, event: pygame.event.Event) -> pygame.event.Event:
@@ -554,7 +578,7 @@ class DesktopApplication:
                     self.theme.primary_dark,
                     (position - 0.5) * 2,
                 )
-            pygame.draw.line(curtain, color, (0, y), (cover_width, y), 4)
+            pygame.draw.line(curtain, color, (0, y), (cover_width, y), STROKE_4)
 
         fieldline_color = self.theme.border_soft
         for fraction in (0.23, 0.77):
@@ -564,7 +588,7 @@ class DesktopApplication:
                 (*fieldline_color[:3], 110),
                 (0, y),
                 (cover_width, y),
-                1,
+                STROKE_1,
             )
         for x_fraction in (0.2, 0.4, 0.6, 0.8):
             x = round(width * x_fraction)
@@ -574,7 +598,7 @@ class DesktopApplication:
                     fieldline_color,
                     (x, 0),
                     (x, height),
-                    1,
+                    STROKE_1,
                 )
 
         canvas.blit(curtain, (0, 0))
@@ -586,14 +610,14 @@ class DesktopApplication:
                 (*self.theme.primary_accent[:3], alpha),
                 (edge - distance, 0),
                 (edge - distance, height),
-                1,
+                STROKE_1,
             )
         pygame.draw.line(
             canvas,
             self.theme.secondary_accent,
             (edge, 0),
             (edge, height),
-            1,
+            STROKE_1,
         )
 
     @staticmethod
@@ -602,7 +626,7 @@ class DesktopApplication:
         menu_overlay: pygame.Surface | None = None, theme: Theme | None = None,
         portraits: Iterable[tuple[pygame.Rect, FootballPlayerAppearance, bool]] = (),
     ) -> None:
-        window.fill((0, 0, 0))
+        window.fill(WINDOW_LETTERBOX)
         logical_width, logical_height = LOGICAL_SIZE
         window_width, window_height = window.get_size()
         scale = min(window_width / logical_width, window_height / logical_height)
@@ -615,21 +639,29 @@ class DesktopApplication:
                 raise ValueError("A theme is required to present the menu.")
             scaled = pygame.Surface(size)
             draw_menu_stadium(scaled, theme.primary, theme.secondary)
-            scaled.blit(pygame.transform.smoothscale(menu_overlay, size), (0, 0))
+            scaled.blit(_scaled(menu_overlay, size), (0, 0))
         else:
-            scaled = pygame.transform.smoothscale(canvas, size)
+            scaled = _scaled(canvas, size)
             for rect, appearance, active in portraits:
                 portrait = pygame.Rect(
                     round(rect.left * scale), round(rect.top * scale),
                     round(rect.width * scale), round(rect.height * scale),
                 )
-                pygame.draw.rect(scaled, "#13283b", portrait)
+                pygame.draw.rect(scaled, DRAFT_PORTRAIT_BACKDROP, portrait)
                 draw_draft_player(scaled, portrait, appearance, active)
         window.blit(
             scaled,
             ((window_width - size[0]) // 2, (window_height - size[1]) // 2),
         )
         pygame.display.flip()
+
+
+def _scaled(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
+    """``surface`` smooth-scaled to ``size``; at its own size (where smoothscale
+    changes no pixel) a plain copy, which is much cheaper."""
+    if surface.get_size() == size:
+        return surface.copy()
+    return pygame.transform.smoothscale(surface, size)
 
 
 def _mix_color(

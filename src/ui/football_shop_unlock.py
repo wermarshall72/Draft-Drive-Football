@@ -14,15 +14,23 @@ import pygame
 
 from src.engine.football_shop_models import FootballShopRarity
 from src.ui.football_ui_kit import (
-    MATCH_INK,
-    MATCH_PANEL_DEEP,
-    PaintedButton,
     blit_text,
     draw_popup_button,
     draw_veil,
     fit_wrapped,
+    PaintedButton,
     rarity_color,
     rarity_label,
+)
+from src.ui.style import (
+    MATCH_INK,
+    MATCH_PANEL_DEEP,
+    RADIUS_16,
+    STROKE_3,
+    TEXT_22,
+    TEXT_26,
+    TEXT_30,
+    TEXT_34,
 )
 
 OK_LABEL = "OK"
@@ -47,11 +55,11 @@ def draw_unlock_popup(
     color = rarity_color(rarity)
     draw_veil(surface)
     rect = unlock_popup_rect(surface.get_size())
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
-    pygame.draw.rect(surface, color, rect, 3, border_radius=16)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+    pygame.draw.rect(surface, color, rect, STROKE_3, border_radius=RADIUS_16)
     title_box = pygame.Rect(rect.left + 24, rect.top + 22, rect.width - 48, 44)
-    font, lines = fit_wrapped(unlock_title(rarity), title_box.width, (34, 30, 26, 22), 1)
+    font, lines = fit_wrapped(unlock_title(rarity), title_box.width, (TEXT_34, TEXT_30, TEXT_26, TEXT_22), 1)
     text = font.render(lines[0], True, color)
     blit_text(surface, font, lines[0], color, title_box,
               topleft=(title_box.centerx - text.get_width() // 2,

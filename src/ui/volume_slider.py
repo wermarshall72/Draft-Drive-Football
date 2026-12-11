@@ -16,8 +16,17 @@ from dataclasses import dataclass, field, replace
 import pygame
 
 from src.audio_settings import VOLUME_MAX, VOLUME_MIN, VOLUME_STEP, AudioSettings, normalize_volume
-from src.ui.football_ui_kit import (
-    MATCH_FOCUS, MATCH_INK, MATCH_MUTED, MATCH_PANEL_EDGE_SOFT, MATCH_TEXT, blit_text, match_font,
+from src.ui.football_ui_kit import blit_text, match_font
+from src.ui.style import (
+    MATCH_FOCUS,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_TEXT,
+    RADIUS_10,
+    STROKE_2,
+    TEXT_15,
+    TEXT_16,
 )
 from src.ui.text import fit_text
 from src.ui.widgets import Button
@@ -81,7 +90,7 @@ def match_slider_palette() -> SliderPalette:
     return SliderPalette(
         fill=MATCH_FOCUS, track=MATCH_PANEL_EDGE_SOFT, thumb=MATCH_TEXT, thumb_edge=MATCH_INK,
         focus=MATCH_TEXT, text=MATCH_TEXT, icon=MATCH_MUTED,
-        label_font=match_font(15), value_font=match_font(16),
+        label_font=match_font(TEXT_15), value_font=match_font(TEXT_16),
     )
 
 
@@ -127,7 +136,7 @@ class VolumeSlider(Button):
                   palette.text, self.rect, topleft=self.rect.topleft)
         row = self.row
         if self.focused:
-            pygame.draw.rect(surface, palette.focus, row.inflate(14, 8), 2, border_radius=10)
+            pygame.draw.rect(surface, palette.focus, row.inflate(14, 8), STROKE_2, border_radius=RADIUS_10)
         icon_center = (row.left + ICON_WIDTH // 2, row.centery)
         if self.key == MUSIC:
             draw_music_icon(surface, icon_center, palette.icon)
@@ -252,7 +261,7 @@ def draw_music_icon(surface: pygame.Surface, center: tuple[int, int], color: pyg
     cx, cy = center
     for head_x in (cx - 6, cx + 5):
         pygame.draw.ellipse(surface, color, (head_x - 4, cy + 3, 8, 6))
-        pygame.draw.line(surface, color, (head_x + 3, cy + 6), (head_x + 3, cy - 7), 2)
+        pygame.draw.line(surface, color, (head_x + 3, cy + 6), (head_x + 3, cy - 7), STROKE_2)
     pygame.draw.polygon(surface, color, [(cx - 3, cy - 7), (cx + 8, cy - 10),
                                          (cx + 8, cy - 7), (cx - 3, cy - 4)])
 
@@ -265,4 +274,4 @@ def draw_speaker_icon(surface: pygame.Surface, center: tuple[int, int], color: p
     for radius in (4, 8):
         box = pygame.Rect(0, 0, radius * 2, radius * 2)
         box.center = (cx + 1, cy)
-        pygame.draw.arc(surface, color, box, -math.pi / 3.2, math.pi / 3.2, 2)
+        pygame.draw.arc(surface, color, box, -math.pi / 3.2, math.pi / 3.2, STROKE_2)

@@ -35,7 +35,7 @@ from src.engine.football_shop_models import (
     REMOVE_ONE_CARD_CHANCE,
     unlocked_rarities,
 )
-from src.ui.football_ui_kit import RARITY_COLORS
+from src.ui.style import RARITY_COLORS
 from tests.rival_cache import shares_week13_rivals, week13_rival
 
 R = FootballShopRarity

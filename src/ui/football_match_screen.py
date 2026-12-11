@@ -11,6 +11,7 @@ from dataclasses import replace
 
 import pygame
 
+from src.ui import frame_clock
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import (
     DefensiveSchemeAction,
@@ -48,20 +49,21 @@ from src.ui.football_match_interaction import HandEvent, HandEventKind, MatchInt
 from src.ui.football_match_outcome import (
     StripAction,
     StripCallbacks,
+    CALLOUT_CYCLE_MS,
     decision_actions,
     draw_outcome_strip,
     draw_strip_button,
     prompt_lines,
     status_prompt,
 )
-from src.ui.football_ui_kit import (
+from src.ui.football_ui_kit import draw_kit_button, match_font, plain_font, stadium_backdrop
+from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DANGER,
     MATCH_INK,
-    match_font,
-    plain_font,
-    draw_kit_button,
-    stadium_backdrop,
+    RADIUS_8,
+    TEXT_12,
+    TEXT_14,
 )
 from src.ui.football_match_kick import (
     KICK_LABEL, KICK_POPUPS, KICK_VARIANT, draw_kick_button, kick_button_rect, kick_ready,
@@ -107,7 +109,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         theme: Theme,
         small_font: pygame.font.Font,
         label_font: pygame.font.Font,
-        clock: Callable[[], int] = pygame.time.get_ticks,
+        clock: Callable[[], int] = frame_clock.now,
         pause_menu: PauseMenu | None = None,
     ) -> None:
         self.theme = theme
@@ -448,8 +450,8 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         kick_rect = kick_button_rect(STRIP_RECT)
         reserve = STRIP_RECT.right - kick_rect.left - 10 if self.kick_shown else 0
         self.strip_prompt_width = max(
-            [match_font(14).size(prompt)[0] if prompt else 0]
-            + [plain_font(12).size(line)[0] for line in sub_lines]
+            [match_font(TEXT_14).size(prompt)[0] if prompt else 0]
+            + [plain_font(TEXT_12).size(line)[0] for line in sub_lines]
         ) + (reserve + 14 if reserve else 0)
         rects = draw_outcome_strip(
             surface, STRIP_RECT, current_outcome, prompt=prompt, actions=strip_actions,
@@ -569,8 +571,26 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         elif self.toss is not None and not blocked:
             buttons = self._draw_toss(surface, state)
         self.buttons = buttons
+        self._request_frames(now, len(current_outcome.callouts) if current_outcome else 0)
         return buttons
 
+    # Every step animation (the play line, its flash, the strip pulse, the period
+    # banner, the 2:00 popup's delay) is over this long after the step began.
+    STEP_ANIMATION_MS = EVENT_DURATION_MS + 300
+
+    def _request_frames(self, now: int, callouts: int) -> None:
+        """Ask the run loop for more frames while anything here still moves
+        (frame_clock.py); a settled match screen draws nothing until input."""
+        if self.toss is not None and self.toss.phase is TossPhase.SPIN:
+            frame_clock.keep_drawing()  # the coin spins on under a popup, too
+        if self.popup.open:
+            return  # the replay clock is frozen under a popup
+        playback = self.playback
+        if playback.replaying or now - playback.step_started < self.STEP_ANIMATION_MS:
+            frame_clock.keep_drawing()
+        if callouts > 1:  # the next of several perk callouts takes its turn then
+            elapsed = max(0, now - playback.step_started)
+            frame_clock.wake_in(CALLOUT_CYCLE_MS - elapsed % CALLOUT_CYCLE_MS)
 
     suppress_card_tip = False  # set while a one-time tip occupies the strip
     strip_prompt_width = 0  # this frame's strip prompt width (one-time tips stay clear)
@@ -589,12 +609,12 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
 
     @staticmethod
     def _draw_error(surface: pygame.Surface, message: str) -> None:
-        font = match_font(14)
+        font = match_font(TEXT_14)
         text = fit_text(f"CHECK: {message}", font, HAND_RECT.width - 40)
         rendered = font.render(text, True, MATCH_INK)
         plate = rendered.get_rect().inflate(24, 10)
         plate.midtop = (HAND_RECT.centerx, STRIP_RECT.bottom - 4)
-        pygame.draw.rect(surface, MATCH_DANGER, plate, border_radius=8)
+        pygame.draw.rect(surface, MATCH_DANGER, plate, border_radius=RADIUS_8)
         surface.blit(rendered, rendered.get_rect(center=plate.center))
 
 

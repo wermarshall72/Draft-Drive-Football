@@ -1,0 +1,271 @@
+"""Idle frames are skipped, cached text follows its inputs, and nothing goes stale
+(plan step 17 part B: frame_clock.py, font_cache.py)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame
+import pytest
+
+from src.ui import font_cache, frame_clock
+from src.ui.application import DesktopApplication
+from src.ui.football_coin_toss import SPIN_MS
+from src.ui.football_inspect import HOVER_DELAY_MS
+from src.ui.football_pause_menu import QUIT_CONFIRM_MS
+from src.ui.football_ui_kit import plain_font
+from src.ui.layout import LOGICAL_SIZE
+
+from test_football_desktop import _activate, _draft_to_shop, _new_desktop, _start_match, _start_run
+
+
+TICK_MS = 20
+
+
+class _Loop:
+    """What one run of the real loop showed: ``frames`` maps each drawn tick to its
+    presented canvas, ``fresh`` is a full redraw of the final state."""
+
+    def __init__(self) -> None:
+        self.frames: dict[int, bytes] = {}
+        self.fresh = b""
+
+    @property
+    def last(self) -> bytes:
+        return self.frames[max(self.frames)]
+
+    def drew_every_tick(self, first: int, last: int) -> bool:
+        return all(tick in self.frames for tick in range(first, last + 1))
+
+    def drew_none(self, first: int, last: int) -> bool:
+        return not any(first <= tick <= last for tick in self.frames)
+
+
+def _run(desktop: DesktopApplication, script: dict, ticks: int, monkeypatch) -> _Loop:
+    """Run ``DesktopApplication.run`` for ``ticks`` loop passes of ``TICK_MS`` each.
+
+    ``script`` maps a pass to its events (or a callable returning them). Only
+    pygame's own clock is replaced, so the app's clocks stay wired as shipped."""
+    loop = _Loop()
+    now, count = [pygame.time.get_ticks()], [0]
+
+    class Clock:
+        def tick(self, _fps: int) -> int:
+            return TICK_MS
+
+    def present(canvas, window, **_options):
+        loop.frames[count[0]] = pygame.image.tobytes(canvas, "RGB")
+
+    def source():
+        count[0] += 1
+        if count[0] > ticks:
+            fresh = pygame.Surface(LOGICAL_SIZE)
+            for _ in range(2):  # twice: the first draw may settle focus
+                desktop.router.draw(fresh)
+            loop.fresh = pygame.image.tobytes(fresh, "RGB")
+            return [pygame.event.Event(pygame.QUIT)]
+        now[0] += TICK_MS
+        events = script.get(count[0], [])
+        return events() if callable(events) else events
+
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: now[0])
+    monkeypatch.setattr(pygame.time, "Clock", Clock)
+    monkeypatch.setattr(DesktopApplication, "_present", staticmethod(present))
+    desktop.run(event_source=source)
+    pygame.init()  # run() quits pygame on the way out
+    return loop
+
+
+def _click(desktop: DesktopApplication, label: str):
+    """A script entry: click the button that has ``label`` by then."""
+    def events() -> list[pygame.event.Event]:
+        button = next(b for b in desktop.router.current.buttons if b.label == label)
+        pos = button.hit_rect.center
+        return [_motion(pos)] + [
+            pygame.event.Event(kind, {"pos": pos, "button": 1})
+            for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
+        ]
+    return events
+
+
+def _key(key: int) -> list[pygame.event.Event]:
+    return [pygame.event.Event(pygame.KEYDOWN, {"key": key, "mod": 0, "unicode": ""})]
+
+
+def _motion(pos) -> pygame.event.Event:
+    return pygame.event.Event(pygame.MOUSEMOTION, {"pos": pos, "rel": (0, 0), "buttons": (0, 0, 0)})
+
+
+def test_an_idle_screen_stops_drawing_and_input_draws_again(tmp_path: Path, monkeypatch) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    loop = _run(desktop, {12: [_motion((5, 5))]}, 40, monkeypatch)
+    # The first frame and its settle frame, then nothing until the mouse moves:
+    # again a frame and its settle frame, then quiet.
+    assert sorted(loop.frames) == [1, 2, 12, 13]
+    assert loop.last == loop.fresh
+
+
+@pytest.mark.slow
+def test_the_last_presented_frame_always_matches_a_fresh_draw(tmp_path: Path, monkeypatch) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    _draft_to_shop(desktop)
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
+    offer = next(b for b in desktop.run_screen.buttons if b.variant == "shop-card")
+    # Idle in the shop, buy an offer (a state change under the idle screen), idle again.
+    loop = _run(desktop, {8: _click(desktop, offer.label)}, 200, monkeypatch)
+    assert "PURCHASED" in [b.label for b in desktop.run_screen.buttons]
+    assert loop.last == loop.fresh
+    assert loop.drew_none(150, 200)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("clicks", [("OFFENSE DRAW",), ("PAUSE", "PLAY LOG")])
+def test_a_match_popup_opened_by_mouse_shows_its_focus_ring(
+    tmp_path: Path, monkeypatch, clicks,
+) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    _start_match(desktop)
+    script = {100 + 20 * step: _click(desktop, label) for step, label in enumerate(clicks)}
+    loop = _run(desktop, script, 160, monkeypatch)
+    assert desktop.run_screen.match_screen.popup.open
+    assert [b.label for b in desktop.run_screen.buttons if b.focused] == ["CLOSE [ESC]"]
+    opened = max(script)
+    assert loop.frames[opened] != loop.frames[opened + 1]  # the settle frame adds the ring
+    assert loop.last == loop.fresh
+    assert loop.drew_none(opened + 2, 160)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("where", ["shop", "match"])
+def test_confirm_quit_counts_down_expires_and_goes_idle(
+    tmp_path: Path, monkeypatch, where,
+) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    if where == "match":
+        _start_match(desktop)
+    else:
+        _start_run(desktop)
+        _draft_to_shop(desktop)
+    expires = 120 + QUIT_CONFIRM_MS // TICK_MS
+    armed: list[bool] = []
+
+    def check() -> list:
+        armed.append("CONFIRM QUIT" in [b.label for b in desktop.router.current.buttons])
+        return []
+
+    loop = _run(desktop, {
+        100: _click(desktop, "PAUSE"), 120: _click(desktop, "QUIT RUN"), expires - 1: check,
+    }, expires + 60, monkeypatch)
+    assert loop.drew_none(103, 119)  # an idle pause menu draws nothing
+    assert loop.drew_every_tick(120, expires)
+    assert loop.frames[121] != loop.frames[expires - 1]  # the bar moves
+    assert armed == [True]
+    labels = [b.label for b in desktop.router.current.buttons]
+    assert "QUIT RUN" in labels and "CONFIRM QUIT" not in labels
+    assert loop.last == loop.fresh
+    assert loop.drew_none(expires + 3, expires + 60)
+
+
+@pytest.mark.slow
+def test_the_champion_celebration_keeps_drawing(tmp_path: Path, monkeypatch) -> None:
+    from test_champion_screen import _champion_desktop
+
+    pygame.init()
+    desktop = _champion_desktop(tmp_path, monkeypatch)
+    loop = _run(desktop, {10: _click(desktop, "CONTINUE")}, 60, monkeypatch)
+    assert desktop.run_screen.celebration_open
+    assert loop.drew_every_tick(10, 60)
+    assert len({loop.frames[tick] for tick in range(11, 61)}) == 50  # the confetti falls
+
+
+@pytest.mark.slow
+def test_a_coin_spin_that_ends_under_a_popup_gets_its_final_frame(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    _draft_to_shop(desktop)
+    _activate(desktop, "FINISH SHOP / START MATCH")
+    lands = 100 + SPIN_MS // TICK_MS
+    loop = _run(desktop, {
+        100: _click(desktop, "HEADS"), 110: _key(pygame.K_ESCAPE),
+    }, lands + 40, monkeypatch)
+    screen = desktop.run_screen.match_screen
+    assert screen.popup.open
+    assert screen.toss_spin is None  # it landed under the pause menu
+    assert loop.drew_every_tick(110, lands)
+    assert loop.last == loop.fresh
+    assert loop.drew_none(lands + 3, lands + 40)
+
+
+def test_hover_delay_asks_for_one_frame_when_the_panel_opens(tmp_path: Path) -> None:
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    _draft_to_shop(desktop)
+    canvas = pygame.Surface(LOGICAL_SIZE)
+    desktop.router.draw(canvas)
+    offer = next(b for b in desktop.run_screen.buttons if b.variant == "shop-card")
+    desktop.router.handle_event(_motion(offer.hit_rect.center))
+    frame_clock.begin_frame()
+    desktop.router.draw(canvas)
+    now = frame_clock.now()  # read after the draw: the delay started during it
+    assert not frame_clock.due(now)
+    assert frame_clock.due(now + HOVER_DELAY_MS)
+
+
+def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Path) -> None:
+    from test_football_desktop import _skip_match_playback
+
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    _draft_to_shop(desktop)
+    _activate(desktop, "FINISH SHOP / START MATCH")
+    canvas = pygame.Surface(LOGICAL_SIZE)
+    screen = desktop.run_screen.match_screen
+    start = [1_000_000]
+    screen.clock = lambda: start[0]
+    desktop.router.draw(canvas)
+    heads = next(b for b in screen.toss_buttons if b.label == "HEADS")
+    heads.action()
+    frame_clock.begin_frame()
+    desktop.router.draw(canvas)
+    assert frame_clock.due(0)  # the coin is spinning
+    screen.skip_toss_spin()
+    for button in list(screen.toss_buttons):
+        if button.label in ("RECEIVE", "CONTINUE"):
+            button.action()
+    _skip_match_playback(desktop)
+    start[0] += 60_000
+    frame_clock.begin_frame()
+    desktop.router.draw(canvas)
+    assert not frame_clock.due(start[0] + 60_000)  # nothing moves
+
+
+def test_cached_text_follows_text_color_and_style() -> None:
+    pygame.font.init()
+    font = plain_font(18)
+    first = font.render("WEEK 01", True, (255, 255, 255))
+    assert font.render("WEEK 01", True, (255, 255, 255)) is first  # cached
+    red = font.render("WEEK 01", True, (255, 0, 0))
+    assert pygame.image.tobytes(red, "RGB") != pygame.image.tobytes(first, "RGB")
+    assert font.render("WEEK 02", True, (255, 255, 255)) is not first
+    raw = pygame.font.Font(None, 20)
+    wrapped = font_cache.CachedFont(raw)
+    plain = wrapped.render("Owls", True, "white")
+    width = wrapped.size("Owls")[0]
+    raw.set_bold(True)
+    try:
+        assert wrapped.render("Owls", True, "white") is not plain
+        assert wrapped.size("Owls")[0] == raw.size("Owls")[0] != width
+    finally:
+        raw.set_bold(False)

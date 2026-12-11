@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from src.ui.player_art import SKIN_TONES
+from src.ui.style import SKIN_TONES
 from src.engine.football_team_builder import FootballPlayerCandidate
 from src.engine.football_enums import FootballPosition
 from src.engine.football_appearance import FootballPlayerAppearance

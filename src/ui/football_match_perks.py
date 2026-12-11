@@ -14,6 +14,36 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui.style import (
+    TRAY_CHIP_GAP,
+    TRAY_ROW_GAP,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_GOOD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    RADIUS_7,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_10,
+    RADIUS_14,
+    STROKE_1,
+    STROKE_2,
+    TEXT_9,
+    TEXT_10,
+    TEXT_11,
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_20,
+)
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, FootballTeamSide
 from src.engine.football_decks import (
@@ -23,11 +53,7 @@ from src.engine.football_decks import (
 from src.engine.football_perk_context import opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
 from src.ui.football_card_faces import card_identity, draw_mini_face
-from src.ui.football_ui_kit import (
-    MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_GOOD, MATCH_INK, MATCH_MUTED, MATCH_PANEL,
-    MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT, MATCH_PANEL_HIGH, MATCH_TEXT,
-    blit_text, match_font, plain_font,
-)
+from src.ui.football_ui_kit import blit_text, match_font, plain_font
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.text import fit_text
 
@@ -88,9 +114,7 @@ OFFENSE_POSITIONS = (
 TRAY_LABEL = "PERKS"
 TRAY_CHIP_WIDTH = 46
 TRAY_CHIP_HEIGHT = 22
-TRAY_CHIP_GAP = 5
-TRAY_ROW_GAP = 4
-TRAY_FONT_SIZE = 13
+TRAY_FONT_SIZE = TEXT_13
 ALWAYS_ON = "ALWAYS ON"
 
 
@@ -123,7 +147,7 @@ def tray_perks(match: FootballMatchState, side: FootballTeamSide = FootballTeamS
 
 def tray_layout(rect: pygame.Rect, perks: list[TrayPerk]) -> tuple[pygame.Rect, list[pygame.Rect]]:
     """The PERKS label rect and one chip rect per perk: offense on top, defense below."""
-    label_font = plain_font(10)
+    label_font = plain_font(TEXT_10)
     label = pygame.Rect((0, 0), label_font.size(TRAY_LABEL))
     label.midleft = (rect.left, rect.centery)
     left = label.right + 6
@@ -153,26 +177,26 @@ def draw_perk_tray(
     if not perks:
         return []
     label_rect, chip_rects = tray_layout(rect, perks)
-    blit_text(surface, plain_font(10), TRAY_LABEL, MATCH_MUTED, label_rect.inflate(2, 2),
+    blit_text(surface, plain_font(TEXT_10), TRAY_LABEL, MATCH_MUTED, label_rect.inflate(2, 2),
               center=label_rect.center)
     font = plain_font(TRAY_FONT_SIZE)
     for index, (item, chip) in enumerate(zip(perks, chip_rects)):
         text = POSITION_SHORT[item.position]
         lit = index in (hovered, open_index)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, chip, border_radius=8)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, chip, border_radius=RADIUS_8)
         if item.status is None:
             # Always on: a neutral chip, no dot.
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, 1, border_radius=8)
+            pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, STROKE_1, border_radius=RADIUS_8)
             blit_text(surface, font, text, MATCH_TEXT, chip, center=chip.center)
         else:
             color = STATUS_COLORS[item.status]
             live = item.status in (READY, ARMED)
-            pygame.draw.rect(surface, color if live else MATCH_PANEL_EDGE_SOFT, chip, 1, border_radius=8)
+            pygame.draw.rect(surface, color if live else MATCH_PANEL_EDGE_SOFT, chip, STROKE_1, border_radius=RADIUS_8)
             pygame.draw.circle(surface, color, (chip.left + 11, chip.centery), 4)
             blit_text(surface, font, text, MATCH_TEXT if live else MATCH_MUTED, chip,
                       midleft=(chip.left + 19, chip.centery))
         if index == focused:
-            pygame.draw.rect(surface, MATCH_FOCUS, chip.inflate(4, 4), 2, border_radius=10)
+            pygame.draw.rect(surface, MATCH_FOCUS, chip.inflate(4, 4), STROKE_2, border_radius=RADIUS_10)
     return list(zip(perks, chip_rects))
 
 
@@ -193,16 +217,16 @@ def tray_tooltip_lines(item: TrayPerk) -> tuple[str, str, str]:
 def draw_tray_tooltip(surface: pygame.Surface, item: TrayPerk, anchor: pygame.Rect, top: int) -> pygame.Rect:
     """A compact two-row tooltip just under the scoreboard, left-aligned to its chip."""
     name, meta, line = tray_tooltip_lines(item)
-    name_font, meta_font, line_font = plain_font(14), plain_font(12), plain_font(13, False)
+    name_font, meta_font, line_font = plain_font(TEXT_14), plain_font(TEXT_12), plain_font(TEXT_13, False)
     gap = 12
     first = name_font.size(name)[0] + gap + meta_font.size(meta)[0]
     width = max(first, line_font.size(line)[0]) + 28
     rect = pygame.Rect(anchor.left - 12, top, width, 50)
     rect.right = min(rect.right, surface.get_width() - 12)
     rect.left = max(rect.left, 12)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=10)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=10)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_10)
     name_rect = blit_text(surface, name_font, name, MATCH_GOLD, rect, topleft=(rect.left + 14, rect.top + 6))
     color = STATUS_COLORS.get(item.status, MATCH_MUTED) if item.status in (READY, ARMED) else MATCH_MUTED
     blit_text(surface, meta_font, meta, color, rect, midleft=(name_rect.right + gap, name_rect.centery + 1))
@@ -225,38 +249,38 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
 
     pad_x, pad_y = 12, 10
     inner_width = PERK_POPUP_WIDTH - pad_x * 2
-    rules_font = plain_font(13, False)
+    rules_font = plain_font(TEXT_13, False)
     lines = wrap_text_lines(perk_rules(item.perk), rules_font, inner_width)
     extra = perk_heading_extra(item.perk, item.status, inner_width)
     height = pad_y * 2 + 18 + 18 + extra + 8 + len(lines) * rules_font.get_height() + 10 + 20
     rect = pygame.Rect(topleft, (PERK_POPUP_WIDTH, height))
     rect.right = min(rect.right, surface.get_width() - 12)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=9)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=9)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_9)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_9)
     inner = rect.inflate(-pad_x * 2, -pad_y * 2)
     roster = match.team_a if side is FootballTeamSide.TEAM_A else match.team_b
     player = roster.players[item.position]
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     owner = player_type.name.upper() if player_type is not None else player.name.upper()
-    header_font = plain_font(11)
+    header_font = plain_font(TEXT_11)
     blit_text(surface, header_font, fit_text(f"{_POSITION_LABELS[item.position]} · {owner}",
                                              header_font, inner.width - 80),
               MATCH_MUTED, inner, topleft=inner.topleft)
-    blit_text(surface, plain_font(10), PERK_POPUP_CLOSE, MATCH_DIM, inner, topright=inner.topright)
+    blit_text(surface, plain_font(TEXT_10), PERK_POPUP_CLOSE, MATCH_DIM, inner, topright=inner.topright)
     heading = pygame.Rect(inner.left, inner.top + 18, inner.width, 18)
     y = draw_perk_heading(surface, heading, item.perk, item.status) + 8
     for index, line in enumerate(lines):
         blit_text(surface, rules_font, line, MATCH_TEXT, inner,
                   topleft=(inner.left, y + index * rules_font.get_height()))
     partner, _ = player_partnership_text(player_type)
-    chip_font = plain_font(11)
+    chip_font = plain_font(TEXT_11)
     chips = (f"PARTNER  {partner.removeprefix('Partner: ').upper()}",
              f"STATUS  {tray_status_text(item)}")
     x = inner.left
     for index, text in enumerate(chips):
         chip = pygame.Rect(x, inner.bottom - 20, chip_font.size(text)[0] + 14, 20)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=10)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
         color = MATCH_TEXT
         if index == 1 and item.status is not None:
             color = STATUS_COLORS[item.status] if item.status in (READY, ARMED) else MATCH_MUTED
@@ -271,21 +295,21 @@ def _mini_card(surface: pygame.Surface, rect: pygame.Rect, card_id: str, *, offe
     draw_mini_face(surface, rect, card_identity(card_id, offensive),
                    edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=3 if highlight else 2)
     if caption:
-        tag_font = plain_font(9)
+        tag_font = plain_font(TEXT_9)
         tag = pygame.Rect(0, 0, tag_font.size(caption)[0] + 12, 15)
         tag.midbottom = (rect.centerx, rect.top + 1)
-        pygame.draw.rect(surface, MATCH_FOCUS if highlight else MATCH_PANEL, tag, border_radius=7)
+        pygame.draw.rect(surface, MATCH_FOCUS if highlight else MATCH_PANEL, tag, border_radius=RADIUS_7)
         blit_text(surface, tag_font, caption, MATCH_INK if highlight else MATCH_MUTED, tag, center=tag.center)
 
 
 def _overlay_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, subtitle: str) -> pygame.Rect:
     """The match popup style, compact enough to sit over the field."""
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 5), border_radius=14)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=14)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, 2, border_radius=14)
-    title_font = plain_font(20)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 5), border_radius=RADIUS_14)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_14)
+    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_14)
+    title_font = plain_font(TEXT_20)
     title_rect = blit_text(surface, title_font, title, MATCH_GOLD, rect, topleft=(rect.left + 18, rect.top + 10))
-    subtitle_font = match_font(12, False)
+    subtitle_font = match_font(TEXT_12, False)
     blit_text(surface, subtitle_font, fit_text(subtitle, subtitle_font, rect.right - title_rect.right - 32),
               MATCH_MUTED, rect, midleft=(title_rect.right + 14, title_rect.centery + 1))
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 16, rect.top + 42),
@@ -315,7 +339,7 @@ def draw_read_keys_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
         f"Rival's offensive hand · {len(cards)} card{'s' if len(cards) != 1 else ''} · [R] hide",
     )
     if not cards:
-        blit_text(surface, match_font(14), "The rival's hand is empty.", MATCH_MUTED, content,
+        blit_text(surface, match_font(TEXT_14), "The rival's hand is empty.", MATCH_MUTED, content,
                   midleft=(content.left, content.centery))
         return rect
     card_width = min(card_width, (content.width - gap * (len(cards) - 1)) // len(cards))
@@ -350,7 +374,7 @@ def draw_green_dog_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
         _mini_card(surface, pygame.Rect(x, cards_box.top, card_width, cards_box.height), active.value,
                    offensive=False, caption="ACTIVE", highlight=True)
     x += card_width + gap
-    arrow = blit_text(surface, plain_font(13), "OR", MATCH_GOLD, cards_box,
+    arrow = blit_text(surface, plain_font(TEXT_13), "OR", MATCH_GOLD, cards_box,
                       center=(x + 9, cards_box.centery))
     x = arrow.right + gap
     for card_id in hand:
@@ -362,7 +386,7 @@ def draw_green_dog_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
             OFFENSIVE_PLAY_CATALOG[card_id].name if card_id in OFFENSIVE_PLAY_CATALOG
             else BONUS_CARD_CATALOG[card_id].name for card_id in read
         )
-        font = plain_font(11)
+        font = plain_font(TEXT_11)
         blit_text(surface, font, fit_text(f"READ KEYS · RIVAL HAND: {names.upper()}", font, content.width),
                   MATCH_TEXT, content, midbottom=(content.centerx, content.bottom))
     return rect

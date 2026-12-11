@@ -63,7 +63,6 @@ from src.ui import (
     football_player_draft_view as football_player_draft_module,
     football_review_view as football_review_module,
     football_run_screen as football_run_screen_module,
-    player_art,
 )
 from src.ui.application import DesktopApplication
 from src.ui.football_display import _PLAY_LABELS
@@ -96,6 +95,7 @@ from src.ui.football_match_screen import FootballMatchScreen
 from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
+from src.ui.style import SKIN_TONES
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -504,13 +504,13 @@ def test_identically_named_candidates_keep_their_own_appearance(
     )
     controller._builder._current_offer = offers
     desktop.run_screen.state = controller.state
-    tones = iter(player_art.SKIN_TONES)
+    tones = iter(SKIN_TONES)
     monkeypatch.setattr("src.ui.football_draft_interaction.secrets.choice", lambda _: next(tones))
     desktop.router.draw(_surface())
     button = desktop.run_screen.buttons[2]
     button.action()
     assert controller.state.team_builder.selected_players[FootballPosition.QB] is offers[2].player
-    assert controller.state.player_appearances[FootballPosition.QB].skin == player_art.SKIN_TONES[2]
+    assert controller.state.player_appearances[FootballPosition.QB].skin == SKIN_TONES[2]
     before = controller.state
     button.action()
     assert controller.state == before
@@ -581,7 +581,7 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     _start_run(desktop)
     _activate(desktop, "CHOOSE STAFF 01")
     screen = desktop.run_screen
-    tones = iter(player_art.SKIN_TONES)
+    tones = iter(SKIN_TONES)
     monkeypatch.setattr("src.ui.football_draft_interaction.secrets.choice", lambda _: next(tones))
     screen.player_inspection.offers = ()
     canvas = _surface()
@@ -601,7 +601,7 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     assert desktop.football_controller.state.player_appearances[FootballPosition.QB].skin == first[1]
     desktop.router.draw(canvas)
     assert screen.player_inspection.skin_tones != first
-    assert screen.player_inspection.skin_tones == player_art.SKIN_TONES[3:]
+    assert screen.player_inspection.skin_tones == SKIN_TONES[3:]
 
 
 @pytest.mark.slow

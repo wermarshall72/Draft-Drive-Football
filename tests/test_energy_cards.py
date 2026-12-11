@@ -38,13 +38,8 @@ from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import FootballShopRarity, FootballShopSection
 from src.engine.football_simulator import FootballMatchSimulator
 from src.ui import football_card_faces as faces
-from src.ui.football_card_faces import (
-    REFILL_GREEN,
-    bonus_face,
-    draw_card_face,
-    draw_energy_bar,
-    draw_play_card_face,
-)
+from src.ui.football_card_faces import bonus_face, draw_card_face, draw_energy_bar, draw_play_card_face
+from src.ui.style import REFILL_GREEN
 from src.ui.football_match_events import outcome
 from src.ui.football_match_hand import REFILL_FLASH_MS, HandView, layout_groups
 from src.ui.football_match_layout import HAND_RECT

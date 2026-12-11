@@ -13,17 +13,24 @@ from collections.abc import Callable, Hashable, Iterable
 
 import pygame
 
-from src.ui.football_ui_kit import (
+from src.ui.football_ui_kit import blit_text, fit_wrapped, mix, plain_font
+from src.ui.style import (
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
-    blit_text,
-    fit_wrapped,
-    mix,
-    plain_font,
+    RADIUS_2,
+    RADIUS_7,
+    RADIUS_10,
+    STROKE_2,
+    TEXT_9,
+    TEXT_11,
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
 )
 
 TIP_SHOP = "shop"
@@ -146,30 +153,30 @@ def draw_tip(
     pressed: bool = False,
 ) -> pygame.Rect:
     """A gold-edged tip card with a TIP label, the text, and GOT IT; returns its button."""
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=10)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=10)
-    pygame.draw.rect(surface, MATCH_FOCUS, rect, 2, border_radius=10)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_10)
     pygame.draw.rect(surface, MATCH_FOCUS, (rect.left + 7, rect.top + 8, 4, rect.height - 16),
-                     border_radius=2)
-    button_font = plain_font(12)
+                     border_radius=RADIUS_2)
+    button_font = plain_font(TEXT_12)
     button = pygame.Rect(0, 0, button_font.size(GOT_IT)[0] + 22, min(28, rect.height - 14))
     hint = rect.height >= 50
     button.midright = (rect.right - 10, rect.centery - (5 if hint else 0))
     face = button.move(0, 1) if pressed else button
     fill = MATCH_FOCUS if hovered else mix(MATCH_FOCUS, MATCH_PANEL_HIGH, 0.15)
-    pygame.draw.rect(surface, fill, face, border_radius=7)
+    pygame.draw.rect(surface, fill, face, border_radius=RADIUS_7)
     blit_text(surface, button_font, GOT_IT, MATCH_INK, face.inflate(2, 2), center=face.center)
-    hint_font = plain_font(9)
+    hint_font = plain_font(TEXT_9)
     if hint:
         blit_text(surface, hint_font, "OR ESC", MATCH_MUTED, rect,
                   midtop=(button.centerx, button.bottom + 1))
-    label_font = plain_font(11)
+    label_font = plain_font(TEXT_11)
     label = blit_text(surface, label_font, TIP_LABEL, MATCH_FOCUS, rect,
                       midleft=(rect.left + 18, rect.centery))
     body = pygame.Rect(label.right + 12, rect.top + 4, button.left - 12 - (label.right + 12),
                        rect.height - 8)
-    max_lines = 3 if body.height >= 3 * plain_font(12).get_height() else 2
-    font, lines = fit_wrapped(text, body.width, (15, 14, 13, 12, 11), max_lines)
+    max_lines = 3 if body.height >= 3 * plain_font(TEXT_12).get_height() else 2
+    font, lines = fit_wrapped(text, body.width, (TEXT_15, TEXT_14, TEXT_13, TEXT_12, TEXT_11), max_lines)
     line_height = font.get_height()
     y = body.top + max(0, (body.height - line_height * len(lines)) // 2)
     for line in lines:

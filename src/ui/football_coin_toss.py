@@ -23,21 +23,32 @@ from enum import Enum
 
 import pygame
 
-from src.engine.football import FootballMatchEvent
-from src.engine.football_enums import FootballCoinTossAction, FootballTeamSide, TOSS_CALLS
-from src.engine.football_run_state import FootballGameControllerState, FootballHumanDecision
-from src.ui.football_match_replay import human_decided
-from src.ui.football_two_minute import draw_alert_frame, draw_centered_line
-from src.ui.football_ui_kit import (
+from src.ui.style import (
+    COIN_EDGE,
+    COIN_GOLD,
+    COIN_SHINE,
+    STROKE_2,
+    TEXT_40,
     MATCH_DIM,
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_MUTED,
     MATCH_TEXT,
-    PaintedButton,
-    draw_popup_button,
-    plain_font,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_16,
+    TEXT_18,
+    TEXT_20,
+    TEXT_22,
+    TEXT_24,
 )
+from src.engine.football import FootballMatchEvent
+from src.engine.football_enums import FootballCoinTossAction, FootballTeamSide, TOSS_CALLS
+from src.engine.football_run_state import FootballGameControllerState, FootballHumanDecision
+from src.ui.football_match_replay import human_decided
+from src.ui.football_two_minute import draw_alert_frame, draw_centered_line
+from src.ui.football_ui_kit import draw_popup_button, PaintedButton, plain_font
 
 COIN_TOSS_TITLE = "COIN TOSS"
 SPIN_MS = 1500
@@ -52,9 +63,6 @@ CONTINUE_LABEL = "CONTINUE"
 TOSS_BUTTON_VARIANT = "popup-toss"
 COIN_RADIUS = 46
 SPIN_HALF_TURNS = 7  # an odd count: the coin lands on the face it started away from
-COIN_GOLD = pygame.Color("#e8b93c")
-COIN_EDGE = pygame.Color("#9c7414")
-COIN_SHINE = pygame.Color("#ffe8a0")
 
 
 class TossPhase(Enum):
@@ -210,12 +218,12 @@ def draw_coin(surface: pygame.Surface, center: tuple[int, int], face: str,
     pygame.draw.ellipse(surface, COIN_GOLD, rect)
     if rect.width > 12:
         inner = rect.inflate(-max(2, rect.width // 6), -COIN_RADIUS // 3)
-        pygame.draw.ellipse(surface, COIN_EDGE, inner, 2)
+        pygame.draw.ellipse(surface, COIN_EDGE, inner, STROKE_2)
     if rect.width > COIN_RADIUS:
         shine = pygame.Rect(0, 0, max(2, rect.width // 5), COIN_RADIUS // 2)
         shine.center = (rect.centerx - rect.width // 5, rect.centery - COIN_RADIUS // 3)
         pygame.draw.ellipse(surface, COIN_SHINE, shine)
-        font = plain_font(40)
+        font = plain_font(TEXT_40)
         text = font.render(letter, True, MATCH_INK)
         scale = rect.width / (COIN_RADIUS * 2)
         if scale < 0.98:
@@ -246,12 +254,12 @@ def draw_toss_popup(
     main, hint = _sublines(view, rival)
     main_box = pygame.Rect(rect.left + 24, coin_center[1] + COIN_RADIUS + 14, rect.width - 48, 30)
     main_color = MATCH_FOCUS if view.phase in (TossPhase.CHOICE, TossPhase.RIVAL) else MATCH_TEXT
-    draw_centered_line(surface, main_box, main, (24, 22, 20, 18), main_color)
+    draw_centered_line(surface, main_box, main, (TEXT_24, TEXT_22, TEXT_20, TEXT_18), main_color)
     hint_box = pygame.Rect(rect.left + 24, main_box.bottom + 2, rect.width - 48, 22)
     hint_color = MATCH_TEXT if view.phase is TossPhase.RIVAL else MATCH_MUTED
     if view.phase is TossPhase.SPIN:
         hint_color = MATCH_DIM
-    draw_centered_line(surface, hint_box, hint, (16, 15, 14, 13), hint_color)
+    draw_centered_line(surface, hint_box, hint, (TEXT_16, TEXT_15, TEXT_14, TEXT_13), hint_color)
     labels = button_labels(view)
     buttons: list[PaintedButton] = []
     width, height, gap = (210 if len(labels) > 1 else 190), 46, 24

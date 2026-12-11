@@ -7,6 +7,37 @@ from dataclasses import dataclass, replace
 
 import pygame
 
+from src.ui.style import (
+    HAND_CARD_GAP,
+    HAND_GROUP_GAP,
+    MATCH_CANVAS,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    RADIUS_4,
+    RADIUS_5,
+    RADIUS_6,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_12,
+    STROKE_2,
+    TEXT_10,
+    TEXT_12,
+    TEXT_13,
+    TEXT_15,
+    TEXT_9,
+    STROKE_1,
+    STROKE_3,
+)
+from src.ui import frame_clock
 from src.engine.football import FootballCardCopy, FootballMatchState
 from src.engine.football_enums import (
     DefensiveSchemeAction,
@@ -29,31 +60,11 @@ from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, sc
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
-from src.ui.football_ui_kit import (
-    MATCH_CANVAS,
-    MATCH_DIM,
-    MATCH_FOCUS,
-    MATCH_GOLD,
-    MATCH_INK,
-    MATCH_MUTED,
-    MATCH_PANEL,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
-    MATCH_TEXT,
-    blit_text,
-    match_font,
-    mix,
-    plain_font,
-    fit_wrapped,
-)
+from src.ui.football_ui_kit import blit_text, fit_wrapped, match_font, mix, plain_font
 from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
 GROUP_LABEL_HEIGHT = 22
-CARD_GAP = 8
-GROUP_GAP = 28
 MAX_CARD_WIDTH = 116
 MIN_CARD_WIDTH = 72
 OFFENSE = "offense"
@@ -169,7 +180,7 @@ def layout_groups(
     defense_slots = max(1, defense_count)
     fixed = 1 + (1 if offense_fallback else 0)
     total_slots = offense_slots + defense_slots + fixed
-    available = rect.width - GROUP_GAP - CARD_GAP * (total_slots - 2) - 6
+    available = rect.width - HAND_GROUP_GAP - HAND_CARD_GAP * (total_slots - 2) - 6
     width = min(MAX_CARD_WIDTH, available // total_slots)
     card_top = rect.top + GROUP_LABEL_HEIGHT + 6
     height = min(rect.bottom - card_top - 2, round(MAX_CARD_WIDTH * 1.84))
@@ -177,16 +188,16 @@ def layout_groups(
         visible_offense, visible_defense = offense_slots, defense_slots
     else:
         width = MIN_CARD_WIDTH
-        fits = (rect.width - GROUP_GAP - 6 + CARD_GAP * 2) // (width + CARD_GAP) - fixed
+        fits = (rect.width - HAND_GROUP_GAP - 6 + HAND_CARD_GAP * 2) // (width + HAND_CARD_GAP) - fixed
         minimum_offense = 0 if offense_slots == 0 else 1
         scrollable = offense_slots + defense_slots
         visible_offense = max(minimum_offense, min(offense_slots, round(fits * offense_slots / scrollable)))
         visible_defense = max(1, min(defense_slots, fits - visible_offense))
         visible_offense = max(minimum_offense, min(offense_slots, fits - visible_defense))
     offense_cells = visible_offense + (1 if offense_fallback else 0)
-    offense_width = offense_cells * width + CARD_GAP * (offense_cells - 1)
-    defense_width = (visible_defense + 1) * width + CARD_GAP * visible_defense + 6
-    used = offense_width + GROUP_GAP + defense_width
+    offense_width = offense_cells * width + HAND_CARD_GAP * (offense_cells - 1)
+    defense_width = (visible_defense + 1) * width + HAND_CARD_GAP * visible_defense + 6
+    used = offense_width + HAND_GROUP_GAP + defense_width
     left = rect.left + max(0, (rect.width - used) // 2)
 
     def build(name: str, x: int, count: int, visible: int, *, with_active: bool,
@@ -194,23 +205,23 @@ def layout_groups(
         max_scroll = max(0, count - visible)
         first = max(0, min(scroll.get(name, 0), max_scroll))
         rects = tuple(
-            pygame.Rect(x + index * (width + CARD_GAP), card_top, width, height)
+            pygame.Rect(x + index * (width + HAND_CARD_GAP), card_top, width, height)
             for index in range(min(visible, max(count, 0)))
         )
-        group_width = visible * width + CARD_GAP * (visible - 1)
+        group_width = visible * width + HAND_CARD_GAP * (visible - 1)
         active = fallback = None
         if with_fallback:
-            fallback = pygame.Rect(x + visible * (width + CARD_GAP), card_top, width, height)
+            fallback = pygame.Rect(x + visible * (width + HAND_CARD_GAP), card_top, width, height)
             group_width = fallback.right - x
         if with_active:
-            active = pygame.Rect(x + group_width + CARD_GAP + 6, card_top, width, height)
+            active = pygame.Rect(x + group_width + HAND_CARD_GAP + 6, card_top, width, height)
             group_width = active.right - x
         area = pygame.Rect(x, rect.top, group_width, rect.bottom - rect.top)
         return GroupLayout(name, area, rects, first, active, max_scroll, fallback)
 
     offense = build(OFFENSE, left, offense_count, visible_offense,
                     with_active=False, with_fallback=offense_fallback)
-    defense = build(DEFENSE, left + offense_width + GROUP_GAP, defense_count, visible_defense,
+    defense = build(DEFENSE, left + offense_width + HAND_GROUP_GAP, defense_count, visible_defense,
                     with_active=True, with_fallback=False)
     return offense, defense
 
@@ -269,7 +280,7 @@ class HandView:
     ) -> list[Button]:
         match = state.match
         assert match is not None
-        self._update_flash(display_match, pygame.time.get_ticks() if now is None else now)
+        self._update_flash(display_match, frame_clock.now() if now is None else now)
         offense_deck = match.team_a_offense_deck
         defense_deck = match.team_a_defense_deck
         if offense_deck is None or defense_deck is None:
@@ -307,7 +318,7 @@ class HandView:
             visible = deck.hand[layout.first_visible:layout.first_visible + len(layout.card_rects)]
             if not deck.hand and layout.card_rects == () and layout.fallback_slot is None:
                 slot = pygame.Rect(layout.area.left, rect.top + GROUP_LABEL_HEIGHT + 6,
-                                   (layout.active_slot.left - layout.area.left - CARD_GAP - 6)
+                                   (layout.active_slot.left - layout.area.left - HAND_CARD_GAP - 6)
                                    if layout.active_slot else layout.area.width,
                                    rect.bottom - rect.top - GROUP_LABEL_HEIGHT - 8)
                 slot.height = min(slot.height, round(MAX_CARD_WIDTH * 1.84))
@@ -441,6 +452,7 @@ class HandView:
                 self._flash_from, self._flash_started = before, now
         elapsed = now - self._flash_started
         if self._flash_from and 0 <= elapsed < REFILL_FLASH_MS:
+            frame_clock.keep_drawing()  # the flash fades frame by frame
             strength = 1.0 - elapsed / REFILL_FLASH_MS
             self._flash = {position: (bars, strength) for position, bars in self._flash_from.items()}
         else:
@@ -557,7 +569,7 @@ class HandView:
         surface: pygame.Surface, layout: GroupLayout, count: int, active: bool
     ) -> None:
         title = "OFFENSE" if layout.name == OFFENSE else "DEFENSE"
-        font = match_font(15)
+        font = match_font(TEXT_15)
         color = MATCH_TEXT if active else MATCH_MUTED
         reserved = 60 if layout.max_scroll else 0  # room for the scroll arrows
         text = f"{title} HAND"
@@ -568,21 +580,21 @@ class HandView:
                                 GROUP_LABEL_HEIGHT)
         label_rect = blit_text(surface, font, text, color, label_box,
                                midleft=(layout.area.left + 2, y))
-        chip_font = match_font(12)
+        chip_font = match_font(TEXT_12)
         chip_rect = pygame.Rect((0, 0), chip_font.size(str(count))).inflate(12, 2)
         chip_rect.midleft = (label_rect.right + 8, y)
-        pygame.draw.rect(surface, MATCH_TEXT if active else MATCH_DIM, chip_rect, border_radius=8)
+        pygame.draw.rect(surface, MATCH_TEXT if active else MATCH_DIM, chip_rect, border_radius=RADIUS_8)
         blit_text(surface, chip_font, str(count), MATCH_INK, chip_rect.inflate(2, 2), center=chip_rect.center)
         if active and chip_rect.right + 90 + reserved <= layout.area.right:
             call_rect = pygame.Rect((0, 0), chip_font.size("YOUR CALL")).inflate(14, 2)
             call_rect.midleft = (chip_rect.right + 8, y)
-            pygame.draw.rect(surface, MATCH_FOCUS, call_rect, border_radius=8)
+            pygame.draw.rect(surface, MATCH_FOCUS, call_rect, border_radius=RADIUS_8)
             blit_text(surface, chip_font, "YOUR CALL", MATCH_INK, call_rect, center=call_rect.center)
         pygame.draw.line(
             surface, MATCH_FOCUS if active else MATCH_PANEL_EDGE_SOFT,
             (layout.area.left, layout.area.top + GROUP_LABEL_HEIGHT + 1),
             (layout.area.right, layout.area.top + GROUP_LABEL_HEIGHT + 1),
-            2 if active else 1,
+            STROKE_2 if active else STROKE_1,
         )
 
     def _draw_card(
@@ -636,12 +648,12 @@ class HandView:
             veil.fill((*MATCH_CANVAS[:3], 150))
             surface.blit(veil, rect.topleft)
             if reason:
-                font, reason_lines = fit_wrapped(reason, rect.width - 16, (10, 9), 2)
+                font, reason_lines = fit_wrapped(reason, rect.width - 16, (TEXT_10, TEXT_9), 2)
                 line_height = font.get_height()
                 plate = pygame.Rect(0, 0, max(font.size(line)[0] for line in reason_lines) + 8,
                                     line_height * len(reason_lines) + 4)
                 plate.center = (rect.centerx, layout.middle.centery)
-                pygame.draw.rect(surface, MATCH_INK, plate, border_radius=4)
+                pygame.draw.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
                 for index, line in enumerate(reason_lines):
                     blit_text(surface, font, line, MATCH_TEXT, rect,
                               midtop=(plate.centerx, plate.top + 2 + index * line_height))
@@ -685,7 +697,7 @@ class HandView:
         if scheme is not None and human_defending and isinstance(scheme, DefensiveSchemeAction):
             card = FootballCardCopy("active-scheme-display", scheme.value)
             glow = rect.inflate(8, 8)
-            pygame.draw.rect(surface, mix(MATCH_FOCUS, MATCH_CANVAS, 0.55), glow, border_radius=12)
+            pygame.draw.rect(surface, mix(MATCH_FOCUS, MATCH_CANVAS, 0.55), glow, border_radius=RADIUS_12)
             self._draw_card(surface, rect, card, DEFENSE, match, selectable=False, enabled=True,
                             reason=None, highlighted=False, ghost=False, active_slot=True)
             ribbon_fill = MATCH_FOCUS
@@ -693,12 +705,12 @@ class HandView:
         else:
             self._draw_empty(surface, rect, "ACTIVE", "SET ON DEFENSE", focused=False, dashed=True)
             return
-        font = match_font(12)
+        font = match_font(TEXT_12)
         text = font.render(ribbon_text, True, MATCH_INK)
         ribbon = text.get_rect().inflate(16, 4)
         ribbon.midtop = (rect.centerx, rect.top - 9)
-        pygame.draw.rect(surface, MATCH_INK, ribbon.inflate(2, 2), border_radius=6)
-        pygame.draw.rect(surface, ribbon_fill, ribbon, border_radius=5)
+        pygame.draw.rect(surface, MATCH_INK, ribbon.inflate(2, 2), border_radius=RADIUS_6)
+        pygame.draw.rect(surface, ribbon_fill, ribbon, border_radius=RADIUS_5)
         surface.blit(text, text.get_rect(center=ribbon.center))
 
     @staticmethod
@@ -711,25 +723,25 @@ class HandView:
         focused: bool,
         dashed: bool = False,
     ) -> None:
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=9)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_9)
         edge = MATCH_FOCUS if focused else MATCH_PANEL_EDGE_SOFT
         if dashed:
             for x in range(rect.left + 6, rect.right - 6, 12):
-                pygame.draw.line(surface, edge, (x, rect.top), (min(x + 6, rect.right - 6), rect.top), 2)
-                pygame.draw.line(surface, edge, (x, rect.bottom - 1), (min(x + 6, rect.right - 6), rect.bottom - 1), 2)
+                pygame.draw.line(surface, edge, (x, rect.top), (min(x + 6, rect.right - 6), rect.top), STROKE_2)
+                pygame.draw.line(surface, edge, (x, rect.bottom - 1), (min(x + 6, rect.right - 6), rect.bottom - 1), STROKE_2)
             for y in range(rect.top + 6, rect.bottom - 6, 12):
-                pygame.draw.line(surface, edge, (rect.left, y), (rect.left, min(y + 6, rect.bottom - 6)), 2)
-                pygame.draw.line(surface, edge, (rect.right - 1, y), (rect.right - 1, min(y + 6, rect.bottom - 6)), 2)
+                pygame.draw.line(surface, edge, (rect.left, y), (rect.left, min(y + 6, rect.bottom - 6)), STROKE_2)
+                pygame.draw.line(surface, edge, (rect.right - 1, y), (rect.right - 1, min(y + 6, rect.bottom - 6)), STROKE_2)
         else:
-            pygame.draw.rect(surface, edge, rect, 3 if focused else 2, border_radius=9)
-        title_font = plain_font(13)
+            pygame.draw.rect(surface, edge, rect, STROKE_3 if focused else STROKE_2, border_radius=RADIUS_9)
+        title_font = plain_font(TEXT_13)
         lines = wrap_text_lines(title, title_font, rect.width - 10)
         y = rect.centery - 18
         for line in lines[:2]:
             rendered = title_font.render(line, True, MATCH_MUTED if not focused else MATCH_TEXT)
             surface.blit(rendered, rendered.get_rect(midtop=(rect.centerx, y)))
             y += title_font.get_height()
-        sub_font = plain_font(10)
+        sub_font = plain_font(TEXT_10)
         for line in wrap_text_lines(subtitle, sub_font, rect.width - 10)[:2]:
             rendered = sub_font.render(line, True, MATCH_DIM if not focused else MATCH_FOCUS)
             surface.blit(rendered, rendered.get_rect(midtop=(rect.centerx, y + 2)))
@@ -760,9 +772,9 @@ class HandView:
             index = first_index + offset
             highlighted = button.enabled and (focus_index == index or hover_index == index)
             fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
-            pygame.draw.rect(surface, fill, button.rect, border_radius=5)
+            pygame.draw.rect(surface, fill, button.rect, border_radius=RADIUS_5)
             pygame.draw.rect(surface, MATCH_FOCUS if highlighted else MATCH_PANEL_EDGE, button.rect,
-                             2 if highlighted else 1, border_radius=5)
+                             STROKE_2 if highlighted else STROKE_1, border_radius=RADIUS_5)
             color = MATCH_TEXT if button.enabled else MATCH_DIM
             cx, cy = button.rect.center
             heading = -1 if offset == 0 else 1

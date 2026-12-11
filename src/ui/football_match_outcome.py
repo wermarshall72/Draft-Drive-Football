@@ -22,11 +22,39 @@ from src.engine.football_kicking import field_goal_distance_for_position
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, whole_yards
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import EVENT_DURATION_MS
-from src.ui.football_ui_kit import (
-    MATCH_DANGER, MATCH_DIM, MATCH_FOCUS, MATCH_GOLD, MATCH_INK, MATCH_MUTED,
-    MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH, MATCH_TEXT, OUTCOME_OTHER, OUTCOME_PASS, OUTCOME_RUN,
-    blit_text, match_font, mix, plain_font,
+from src.ui.football_ui_kit import blit_text, match_font, mix, plain_font
+from src.ui.style import (
+    MATCH_DANGER,
+    MATCH_DIM,
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    OUTCOME_OTHER,
+    OUTCOME_PASS,
+    OUTCOME_RUN,
+    RADIUS_3,
+    RADIUS_8,
+    RADIUS_9,
+    RADIUS_10,
+    STROKE_1,
+    STROKE_2,
+    TEXT_10,
+    TEXT_12,
+    TEXT_14,
+    TEXT_16,
+    TEXT_20,
+    TEXT_24,
+    TEXT_26,
+    TEXT_28,
+    TEXT_32,
+    STROKE_3,
 )
 from src.ui.text import fit_text
 from src.ui.widgets import Button
@@ -39,7 +67,7 @@ OUTCOME_COLORS = {
     PlayLineKind.OTHER: OUTCOME_OTHER,
 }
 
-HEADLINE_SIZES = (32, 28, 24, 20)
+HEADLINE_SIZES = (TEXT_32, TEXT_28, TEXT_24, TEXT_20)
 
 
 @dataclass(frozen=True)
@@ -239,12 +267,12 @@ def draw_outcome_strip(
     if emphasis is not OutcomeEmphasis.NORMAL and elapsed_ms < EVENT_DURATION_MS:
         pulse = max(0.0, 1 - elapsed_ms / EVENT_DURATION_MS)
         fill = mix(MATCH_PANEL, edge, 0.28 * pulse)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=10)
-    pygame.draw.rect(surface, fill, rect.inflate(-4, -4), border_radius=9)
-    pygame.draw.rect(surface, edge, rect, 3 if emphasis is not OutcomeEmphasis.NORMAL else 2,
-                     border_radius=10)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, fill, rect.inflate(-4, -4), border_radius=RADIUS_9)
+    pygame.draw.rect(surface, edge, rect, STROKE_3 if emphasis is not OutcomeEmphasis.NORMAL else STROKE_2,
+                     border_radius=RADIUS_10)
     bar = pygame.Rect(rect.left + 8, rect.top + 9, 7, rect.height - 18)
-    pygame.draw.rect(surface, color, bar, border_radius=3)
+    pygame.draw.rect(surface, color, bar, border_radius=RADIUS_3)
 
     # Right side: decision buttons, playback controls, or a prompt.
     button_rects: list[pygame.Rect] = []
@@ -261,7 +289,7 @@ def draw_outcome_strip(
         right = right - total - 14
     if prompt or playback_label:
         text = playback_label or prompt
-        font = match_font(14)
+        font = match_font(TEXT_14)
         # Keep at least ~360px for the headline; the prompt gets the rest.
         max_width = max(140, right - (bar.right + 14) - 360)
         text = fit_text(text, font, max_width)
@@ -285,10 +313,10 @@ def draw_outcome_strip(
     headline_width = max(60, right - left)
     headline_box = pygame.Rect(left, rect.top, headline_width, rect.height)
     if outcome is None:
-        title_font = plain_font(26)
+        title_font = plain_font(TEXT_26)
         blit_text(surface, title_font, fit_text("OPENING DRIVE", title_font, headline_width),
                   OUTCOME_OTHER, headline_box, topleft=(left, rect.top + 6))
-        detail_font = plain_font(14, False)
+        detail_font = plain_font(TEXT_14, False)
         blit_text(surface, detail_font, fit_text("Waiting for the first snap", detail_font, headline_width),
                   MATCH_MUTED, headline_box, topleft=(left + 1, rect.bottom - 23))
         return button_rects
@@ -302,13 +330,13 @@ def draw_outcome_strip(
     if emphasis is not OutcomeEmphasis.NORMAL:
         surface.blit(headline_font.render(headline, True, MATCH_INK), (left + 2, rect.top + 6))
     blit_text(surface, headline_font, headline, color, headline_box, topleft=(left, rect.top + 4))
-    detail_font = plain_font(14)
+    detail_font = plain_font(TEXT_14)
     detail_width = headline_width
     callout = callout_text(outcome.callouts, elapsed_ms)
     if callout is not None:
         # Perk callout: a gold pill at the right of the detail row; it takes the whole
         # row when the detail would be squeezed below ~160px.
-        callout_font = plain_font(12)
+        callout_font = plain_font(TEXT_12)
         pill_width = min(callout_font.size(callout)[0] + 18, headline_width)
         if headline_width - pill_width - 12 < 160:
             pill_width, detail_width = headline_width, 0
@@ -316,8 +344,8 @@ def draw_outcome_strip(
             detail_width = headline_width - pill_width - 12
         pill = pygame.Rect(0, 0, pill_width, 20)
         pill.bottomright = (left + headline_width, rect.bottom - 6)
-        pygame.draw.rect(surface, mix(MATCH_PANEL_DEEP, MATCH_GOLD, 0.18), pill, border_radius=10)
-        pygame.draw.rect(surface, MATCH_GOLD, pill, 1, border_radius=10)
+        pygame.draw.rect(surface, mix(MATCH_PANEL_DEEP, MATCH_GOLD, 0.18), pill, border_radius=RADIUS_10)
+        pygame.draw.rect(surface, MATCH_GOLD, pill, STROKE_1, border_radius=RADIUS_10)
         blit_text(surface, callout_font, fit_text(callout, callout_font, pill.width - 14), MATCH_GOLD,
                   pill, center=pill.center)
     if detail_width:
@@ -373,7 +401,7 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
     """(text, font, color) for the prompt's sub-lines that fit ``width`` and ``room``."""
     fitted: list[tuple[str, pygame.font.Font, pygame.Color]] = []
     for index, line in enumerate(lines):
-        font = plain_font(12, index > 0)
+        font = plain_font(TEXT_12, index > 0)
         if font.size(line)[0] > width or font.get_height() > room:
             continue  # skip rather than truncate (scouting is optional)
         fitted.append((line, font, MATCH_MUTED if index == 0 else MATCH_TEXT))
@@ -382,7 +410,7 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
 
 
 def _action_width(action: StripAction) -> int:
-    font = match_font(16)
+    font = match_font(TEXT_16)
     extra = 0
     return max(118, font.size(action.label)[0] + 36 + extra)
 
@@ -408,18 +436,18 @@ def draw_strip_button(
         edge = MATCH_FOCUS if focused else MATCH_PANEL_EDGE
         ink = MATCH_TEXT
     if focused and button.enabled:
-        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), 2, border_radius=10)
-    pygame.draw.rect(surface, fill, rect, border_radius=8)
-    pygame.draw.rect(surface, edge, rect, 2, border_radius=8)
+        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
+    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_8)
+    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_8)
     label_left = rect.left + 14
     if button.variant == "strip-challenge" and button.enabled:
         # The bonus card's gold, in place of the old card picture.
-        pygame.draw.rect(surface, MATCH_GOLD, rect, 2, border_radius=8)
-    font = match_font(16)
+        pygame.draw.rect(surface, MATCH_GOLD, rect, STROKE_2, border_radius=RADIUS_8)
+    font = match_font(TEXT_16)
     width = rect.right - label_left - 10
     text = fit_text(button.label, font, width)
     blit_text(surface, font, text, ink, rect, center=rect.center)
     if shortcut is not None and button.enabled:
-        key = match_font(10).render(str(shortcut), True, ink if primary else MATCH_MUTED)
+        key = match_font(TEXT_10).render(str(shortcut), True, ink if primary else MATCH_MUTED)
         surface.blit(key, (rect.right - key.get_width() - 5, rect.top + 2))
 

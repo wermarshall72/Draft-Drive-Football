@@ -12,7 +12,7 @@ from src.ui.football_ai_team_colors import (
     draw_team_chip,
     opponent_colors,
 )
-from src.ui.football_ui_kit import MATCH_OPPONENT
+from src.ui.style import MATCH_OPPONENT
 
 
 @pytest.fixture(scope="module", autouse=True)

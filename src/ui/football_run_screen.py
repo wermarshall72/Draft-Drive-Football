@@ -2,6 +2,11 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui.style import (
+    RUN_SCREEN_CANVAS,
+    TEXT_17,
+)
+from src.ui import frame_clock
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import (
     FootballGameControllerState,
@@ -68,7 +73,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
         navigate: Navigate,
         quit_application: Quit,
         *,
-        clock: Callable[[], int] = pygame.time.get_ticks,
+        clock: Callable[[], int] = frame_clock.now,
         on_run_discarded: Callable[[], None] = lambda: None,
         on_save_point: Callable[[], None] = lambda: None,
         on_decision: Callable[
@@ -100,7 +105,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
         )
         self.coach_inspection = self._new_coach_inspection()
         self.player_inspection = PlayerInspection()
-        self._staff_button_font = staff_font(17, semibold=True)
+        self._staff_button_font = staff_font(TEXT_17, semibold=True)
         self.shop_review = ShopReviewInteraction()
         self._shop_view_instance: FootballShopView | None = None
         self._result_view = FootballResultView(
@@ -285,6 +290,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
             if self._clock() >= self._save_notice_until:
                 self.save_notice = None
             else:
+                frame_clock.wake_at(self._save_notice_until)  # the banner goes then
                 draw_message_banner(surface, SAVE_NOTICE_RECT, self.save_notice, danger=True)
 
     def _draw_run(self, surface: pygame.Surface) -> None:
@@ -364,7 +370,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 content = pygame.Rect(38, 122, 1204, 558)
         elif state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None:
             layout = Layout.from_surface(surface)
-            surface.fill("#061629")
+            surface.fill(RUN_SCREEN_CANVAS)
             content = pygame.Rect(20, 16, surface.get_width() - 40, surface.get_height() - 32)
         else:
             layout = self._header(surface, title, eyebrow, self.team_name)

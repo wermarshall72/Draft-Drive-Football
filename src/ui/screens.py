@@ -2,6 +2,16 @@ from typing import Callable
 
 import pygame
 
+from src.ui.style import (
+    SYSTEM_FONT_FAMILIES,
+    RADIUS_8,
+    STROKE_1,
+    STROKE_3,
+    TEXT_12,
+    TEXT_15,
+    TEXT_16,
+    TEXT_27,
+)
 from src.ui.layout import Layout
 from src.ui.stat_icons import StatIconFont
 from src.ui.theme import Theme
@@ -14,7 +24,7 @@ Quit = Callable[[], None]
 
 
 def _ui_font(size: int, *, bold: bool = False) -> StatIconFont:
-    for family in ("Avenir Next", "Arial", "Liberation Sans"):
+    for family in SYSTEM_FONT_FAMILIES:
         path = pygame.font.match_font(family)
         if path is not None:
             font = pygame.font.Font(path, size)
@@ -41,10 +51,10 @@ class Screen:
         self.pressed_index: int | None = None
         if not pygame.font.get_init():
             pygame.font.init()
-        self._main_font = _ui_font(16, bold=True)
-        self._small_font = _ui_font(12, bold=True)
-        self._title_font = _ui_font(27, bold=True)
-        self._label_font = _ui_font(15, bold=True)
+        self._main_font = _ui_font(TEXT_16, bold=True)
+        self._small_font = _ui_font(TEXT_12, bold=True)
+        self._title_font = _ui_font(TEXT_27, bold=True)
+        self._label_font = _ui_font(TEXT_15, bold=True)
 
     def on_enter(self) -> None:
         self.focus_index = next(
@@ -140,14 +150,14 @@ class Screen:
         self._draw_backdrop(surface, layout)
         header = layout.header
         mark = pygame.Rect(header.left, header.top + 7, 38, 38)
-        pygame.draw.rect(surface, self.theme.primary_accent, mark, border_radius=8)
+        pygame.draw.rect(surface, self.theme.primary_accent, mark, border_radius=RADIUS_8)
         for offset in (11, 19, 27):
             pygame.draw.line(
                 surface,
                 self.theme.primary_ink,
                 (mark.left + offset, mark.top + 11),
                 (mark.left + offset, mark.bottom - 11),
-                3,
+                STROKE_3,
             )
         draw_text(
             surface,
@@ -173,13 +183,13 @@ class Screen:
             team_width,
             42,
         )
-        pygame.draw.rect(surface, self.theme.panel, team_badge, border_radius=8)
+        pygame.draw.rect(surface, self.theme.panel, team_badge, border_radius=RADIUS_8)
         pygame.draw.rect(
             surface,
             self.theme.border_soft,
             team_badge,
-            width=1,
-            border_radius=8,
+            width=STROKE_1,
+            border_radius=RADIUS_8,
         )
         pygame.draw.circle(
             surface,
@@ -223,7 +233,7 @@ class Screen:
             self.theme.border_soft,
             (layout.margin, field_y),
             (width - layout.margin, field_y),
-            1,
+            STROKE_1,
         )
         for fraction in (0.2, 0.4, 0.6, 0.8):
             x = layout.margin + round((width - layout.margin * 2) * fraction)
@@ -232,7 +242,7 @@ class Screen:
                 self.theme.border,
                 (x, field_y - 4),
                 (x, field_y + 4),
-                1,
+                STROKE_1,
             )
 
     def _draw_buttons(self, surface: pygame.Surface) -> None:

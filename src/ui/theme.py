@@ -2,6 +2,22 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui.style import (
+    THEME_BORDER,
+    THEME_BORDER_SOFT,
+    THEME_CANVAS,
+    THEME_CANVAS_LIFT,
+    THEME_INK_ON_LIGHT,
+    THEME_INK_ON_DARK,
+    THEME_DANGER,
+    THEME_MUTED,
+    THEME_PANEL,
+    THEME_PANEL_HIGH,
+    READABLE_INK_BLACK,
+    READABLE_INK_WHITE,
+    THEME_SHADOW,
+    THEME_TEXT,
+)
 from src.profile import COLOR_BY_ID, TeamProfile
 
 _FALLBACK_PRIMARY = COLOR_BY_ID["crimson"].hex_value
@@ -36,7 +52,7 @@ def _tint_to_readable(color: pygame.Color) -> pygame.Color:
 
 def _contrast_ink(color: pygame.Color) -> pygame.Color:
     luminance = (color.r * 299 + color.g * 587 + color.b * 114) / 1000
-    return pygame.Color("#10151b") if luminance > 155 else pygame.Color("#fffaf0")
+    return pygame.Color(THEME_INK_ON_LIGHT) if luminance > 155 else pygame.Color(THEME_INK_ON_DARK)
 
 
 def relative_luminance(color: pygame.Color) -> float:
@@ -50,7 +66,7 @@ def relative_luminance(color: pygame.Color) -> float:
 
 def readable_ink(color: pygame.Color) -> pygame.Color:
     """Choose black or white by relative luminance for readable text on color."""
-    return pygame.Color("#000000" if relative_luminance(color) > 0.179 else "#ffffff")
+    return pygame.Color(READABLE_INK_BLACK if relative_luminance(color) > 0.179 else READABLE_INK_WHITE)
 
 
 @dataclass(frozen=True)
@@ -92,22 +108,22 @@ class Theme:
         primary_accent = _tint_to_readable(primary)
         secondary_accent = _tint_to_readable(secondary)
         return cls(
-            canvas=pygame.Color("#0d1216"),
-            canvas_lift=pygame.Color("#141d22"),
-            panel=pygame.Color("#172127"),
-            panel_high=pygame.Color("#27353b"),
-            text=pygame.Color("#f4f3ed"),
-            muted=pygame.Color("#a6b0b1"),
-            border=pygame.Color("#3a484d"),
-            border_soft=pygame.Color("#2a363b"),
-            shadow=pygame.Color("#05090c"),
+            canvas=pygame.Color(THEME_CANVAS),
+            canvas_lift=pygame.Color(THEME_CANVAS_LIFT),
+            panel=pygame.Color(THEME_PANEL),
+            panel_high=pygame.Color(THEME_PANEL_HIGH),
+            text=pygame.Color(THEME_TEXT),
+            muted=pygame.Color(THEME_MUTED),
+            border=pygame.Color(THEME_BORDER),
+            border_soft=pygame.Color(THEME_BORDER_SOFT),
+            shadow=pygame.Color(THEME_SHADOW),
             primary=primary,
             primary_dark=_shade(primary, 0.18),
             primary_accent=primary_accent,
             primary_ink=_contrast_ink(primary_accent),
             secondary=secondary,
             secondary_accent=secondary_accent,
-            danger=pygame.Color("#f06a57"),
+            danger=pygame.Color(THEME_DANGER),
             warning=(
                 "A saved team color could not be applied; using the fallback palette."
                 if primary_fallback or secondary_fallback

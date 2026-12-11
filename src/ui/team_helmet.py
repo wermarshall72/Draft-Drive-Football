@@ -13,13 +13,17 @@ from functools import lru_cache
 
 import pygame
 
+from src.ui.style import (
+    HELMET_LETTER_OUTLINE,
+    HELMET_MEASURE_INK,
+    STROKE_2,
+)
 from src.ui import main_menu_art
 from src.ui.football_ui_kit import plain_font
 
 LOGGER = logging.getLogger(__name__)
 
-LETTER_OUTLINE = pygame.Color("#05101f")
-OUTLINE_WIDTH = 2
+OUTLINE_WIDTH = STROKE_2
 LETTER_CENTER = (0.30, 0.40)  # of the cropped helmet's width and height
 LETTER_HEIGHT = 0.45  # of the helmet height
 # The part of the side shell the letter may cover (left, top, right, bottom as
@@ -53,7 +57,7 @@ def outlined_letter(letter: str, size: int, rgb: tuple[int, int, int]) -> pygame
     """``letter`` in ``rgb`` with a dark outline, cropped to its drawn pixels."""
     font = plain_font(size)
     fill = font.render(letter, True, rgb)
-    edge = font.render(letter, True, LETTER_OUTLINE)
+    edge = font.render(letter, True, HELMET_LETTER_OUTLINE)
     pad = OUTLINE_WIDTH
     canvas = pygame.Surface((fill.get_width() + pad * 2, fill.get_height() + pad * 2),
                             pygame.SRCALPHA)
@@ -73,7 +77,7 @@ def _fitted_size(letter: str, max_width: int, max_height: int) -> int:
     """The largest font size whose outlined letter fits the box."""
     size = max(8, round(max_height * 1.6))
     while size > 8:
-        drawn = outlined_letter(letter, size, (255, 255, 255))
+        drawn = outlined_letter(letter, size, HELMET_MEASURE_INK)
         if drawn.get_width() <= max_width and drawn.get_height() <= max_height:
             break
         size -= 1
@@ -95,7 +99,7 @@ def _letter_fit(letter: str, helmet: pygame.Rect, fallback: bool) -> tuple[int, 
         box_h = int(min(LETTER_HEIGHT * height + OUTLINE_WIDTH * 2, half_h * 2))
         center = (helmet.left + round(cx), helmet.top + round(cy))
     size = _fitted_size(letter, box_w, box_h)
-    rect = outlined_letter(letter, size, (255, 255, 255)).get_rect()
+    rect = outlined_letter(letter, size, HELMET_MEASURE_INK).get_rect()
     rect.center = center
     return size, rect
 
@@ -121,7 +125,7 @@ def draw_team_helmet(
         helmet.center = box.center
         radius = max(6, height // 5)
         pygame.draw.rect(surface, primary, helmet, border_radius=radius)
-        pygame.draw.rect(surface, LETTER_OUTLINE, helmet, 2, border_radius=radius)
+        pygame.draw.rect(surface, HELMET_LETTER_OUTLINE, helmet, STROKE_2, border_radius=radius)
     else:
         helmet = sprite.get_rect(center=box.center)
         surface.blit(sprite, helmet)

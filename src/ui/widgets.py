@@ -3,6 +3,12 @@ from typing import Callable
 
 import pygame
 
+from src.ui.style import (
+    RADIUS_8,
+    RADIUS_10,
+    STROKE_1,
+    STROKE_2,
+)
 from src.ui.theme import Theme
 
 
@@ -56,16 +62,16 @@ class Button:
                 surface,
                 theme.secondary_accent,
                 focus_rect,
-                width=2,
-                border_radius=10,
+                width=STROKE_2,
+                border_radius=RADIUS_10,
             )
-        pygame.draw.rect(surface, fill, button_rect, border_radius=8)
+        pygame.draw.rect(surface, fill, button_rect, border_radius=RADIUS_8)
         pygame.draw.rect(
             surface,
             border,
             button_rect,
-            width=2 if self.focused else 1,
-            border_radius=8,
+            width=STROKE_2 if self.focused else STROKE_1,
+            border_radius=RADIUS_8,
         )
         label = font.render(self.label, True, foreground)
         max_width = max(1, button_rect.width - 22)

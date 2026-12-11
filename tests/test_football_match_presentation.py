@@ -25,12 +25,7 @@ from src.ui.football_match_events import format_yards, outcome, OutcomeEmphasis
 from src.ui.football_match_lines import CLEAR_LINE, latest_play_line, play_line, PlayLineKind
 from src.ui.football_match_replay import active_scheme, period_banner
 from src.ui.football_match_field import PLAY_LINE_COLORS
-from src.ui.football_ui_kit import (
-    MATCH_OPPONENT,
-    PLAY_LINE_CASING,
-    TURF_DARK,
-    TURF_LIGHT,
-)
+from src.ui.style import MATCH_OPPONENT, PLAY_LINE_CASING, TURF_DARK, TURF_LIGHT
 from src.ui.football_match_playback import EVENT_DURATION_MS, MatchPlayback
 from src.ui.theme import relative_luminance
 

@@ -14,15 +14,26 @@ from collections.abc import Callable
 import pygame
 
 from src.ui.football_ui_kit import (
-    MATCH_FOCUS,
-    MATCH_INK,
-    MATCH_PANEL_DEEP,
-    MATCH_TEXT,
-    PaintedButton,
     blit_text,
     draw_popup_button,
     draw_veil,
     fit_wrapped,
+    PaintedButton,
+)
+from src.ui.style import (
+    MATCH_FOCUS,
+    MATCH_INK,
+    MATCH_PANEL_DEEP,
+    MATCH_TEXT,
+    RADIUS_16,
+    STROKE_3,
+    TEXT_16,
+    TEXT_18,
+    TEXT_20,
+    TEXT_22,
+    TEXT_26,
+    TEXT_30,
+    TEXT_34,
 )
 
 WARNING_TITLE = "2:00 WARNING"
@@ -41,11 +52,11 @@ def draw_alert_frame(
     draw_veil(surface)
     rect = pygame.Rect((0, 0), size)
     rect.center = (surface.get_width() // 2, surface.get_height() // 2)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=16)
-    pygame.draw.rect(surface, color, rect, 3, border_radius=16)
+    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+    pygame.draw.rect(surface, color, rect, STROKE_3, border_radius=RADIUS_16)
     title_box = pygame.Rect(rect.left + 24, rect.top + 20, rect.width - 48, 44)
-    draw_centered_line(surface, title_box, title, (34, 30, 26, 22), color)
+    draw_centered_line(surface, title_box, title, (TEXT_34, TEXT_30, TEXT_26, TEXT_22), color)
     return rect, title_box
 
 
@@ -67,7 +78,7 @@ def draw_warning_popup(
     """Veil, panel with a gold border and title, the subline, and the OK button."""
     rect, title_box = draw_alert_frame(surface, WARNING_POPUP_SIZE, WARNING_TITLE)
     sub_box = pygame.Rect(rect.left + 24, title_box.bottom + 6, rect.width - 48, 28)
-    draw_centered_line(surface, sub_box, subline, (20, 18, 16), MATCH_TEXT)
+    draw_centered_line(surface, sub_box, subline, (TEXT_20, TEXT_18, TEXT_16), MATCH_TEXT)
     width, height = 170, 46
     button = PaintedButton(
         OK_LABEL, ok,

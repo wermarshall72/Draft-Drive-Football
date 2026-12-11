@@ -272,7 +272,42 @@ show the final game. Each step is its own prompt, playtested before the next.
       with the old tree: 304 s -> 192 s (2,889 -> 2,823 tests; the legacy tests
       are gone); the slowest test 62 s -> 28 s. src/ 39,131 -> 37,459 lines,
       tests/ 34,565 -> 32,861.
-    - [ ] Part B.
+    - [x] Part B, lighter drawing and one style file (2026-12-09; presentation
+      only, every screen pixel-identical: a throwaway tour of 65 screenshots
+      (menu, settings, coach pick, draft, shop with inspect and player popups,
+      Depth Chart, Playbook, coin toss at four spin times, offense and defense
+      with hover, kick menu and confirm, pause, Play Log, replay at four times,
+      drive box, 2:00 warning, results, bracket, champion at three times, a
+      transition) matched byte for byte after every change). The run loop now
+      skips a frame when nothing changed: it draws after input or when the last
+      frame asked through `src/ui/frame_clock.py` (`keep_drawing` while something
+      moves, `wake_at` for a hover delay, an expiring ribbon or banner, the next
+      strip callout, the caret blink). Text renders and sizes are cached per
+      font, text, colors, and style (`src/ui/font_cache.py`), and presenting at
+      exactly 1280x720 copies instead of smooth-scaling. CPU per frame with the
+      dummy driver, the real loop, before -> after: idle menu 6.3 -> 0.15 ms,
+      settings 5.2 -> 0.4 (caret), coach 6.5 -> 0.2, draft 7.1 -> 0.2, shop
+      6.6 -> 0.2, Depth Chart 8.9 -> 0.2, Playbook 5.1 -> 0.2, match offense 5.9
+      -> 0.2, defense 5.9 -> 0.2, results 4.5 -> 0.2; animating frames (coin
+      spin, replay) stay about 6.4 ms, drawn every frame as before, while a
+      draw alone got cheaper (Depth Chart 6.3 -> 2.3 ms, draft 4.0 -> 1.9).
+      Every typeface, font size (`TEXT_n`), corner radius (`RADIUS_n`), stroke
+      width (`STROKE_n`), named spacing, and color moved to `src/ui/style.py`
+      (TYPE / SHAPE / SPACING / PALETTE / ILLUSTRATIONS; values unchanged; the
+      numeric token names say their current value). Not done: caching card faces
+      or other layers, because blending a cached transparent layer can round
+      alpha differently from drawing directly, so animated frames would no longer
+      be pixel-identical.
+      Follow-up fixes (2026-12-10) for four stale pictures: focus was drawn one
+      frame late (the loop now draws a "settle" frame after every frame that
+      input or an animation asked for, then goes idle), the CONFIRM QUIT countdown
+      and the champion celebration froze (both now ask for frames themselves,
+      whatever clock they are given), and a coin spin ending under a popup missed
+      its last frame. Also, a paused match no longer wakes for the strip's perk
+      callouts. Checked by a throwaway fuzz test: the real loop with a fake clock
+      and seeded random input, drawing every frame vs skipping, gave the same
+      window on all 248,178 ticks (72 runs over every screen). The last raw font
+      sizes, stroke widths, radii, and the helmet's white moved to `style.py`.
     - [ ] Part C: restructure and trim the docs (AGENTS.md, SYSTEM_MAP.md, this
       file).
 

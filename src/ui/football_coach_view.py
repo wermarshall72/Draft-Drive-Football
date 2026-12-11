@@ -9,6 +9,40 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui.style import (
+    COACH_BUTTON_BOTTOM_GAP,
+    COACH_CARD_GAP,
+    COACH_PERK_GAP,
+    MATCH_INK,
+    MATCH_MUTED,
+    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_EDGE_SOFT,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    MODIFIER_NEGATIVE,
+    MODIFIER_NEUTRAL,
+    MODIFIER_POSITIVE,
+    RADIUS_2,
+    RADIUS_3,
+    RADIUS_5,
+    RADIUS_7,
+    RADIUS_8,
+    RADIUS_10,
+    RADIUS_12,
+    STROKE_1,
+    STROKE_2,
+    STROKE_3,
+    TEXT_11,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+    TEXT_16,
+    TEXT_17,
+    TEXT_32,
+    TEXT_12,
+)
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui.coach_art import draw_coach_portrait
@@ -16,9 +50,12 @@ from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, m
 from src.ui.football_draft_interaction import CoachInspection
 from src.ui.football_inspect import InspectContent, coach_inspect, coach_pair_inspect
 from src.ui.football_ui_kit import (
-    MATCH_INK, MATCH_MUTED, MATCH_PANEL, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH, MATCH_TEXT, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE, blit_text,
-    fit_wrapped, mix, plain_font, stadium_backdrop, team_accent,
+    blit_text,
+    fit_wrapped,
+    mix,
+    plain_font,
+    stadium_backdrop,
+    team_accent,
 )
 from src.ui.text import fit_text
 from src.ui.theme import Theme, readable_ink
@@ -41,7 +78,6 @@ BODY_BOTTOM = 704
 SIDEBAR = pygame.Rect(20, BODY_TOP, 224, BODY_BOTTOM - BODY_TOP)
 CARDS_LEFT = 258
 CARDS_RIGHT = 1260
-CARD_GAP = 12
 
 # Offsets inside a pair card.
 _PORTRAIT_TOP = 42
@@ -54,9 +90,7 @@ _DIVIDER = 398
 _PERKS_HEAD = 408
 _PERK_TOP = 430
 _PERK_ROW = 38
-_PERK_GAP = 8
 _BUTTON_HEIGHT = 40
-_BUTTON_BOTTOM_GAP = 16
 
 _SIDE_TAGS = {"offense": "OFF", "defense": "DEF"}
 
@@ -66,8 +100,8 @@ def modifier_color(value: float) -> pygame.Color:
 
 
 def pair_card_rects(count: int) -> list[pygame.Rect]:
-    width = (CARDS_RIGHT - CARDS_LEFT - CARD_GAP * (count - 1)) // max(1, count)
-    return [pygame.Rect(CARDS_LEFT + i * (width + CARD_GAP), BODY_TOP, width, BODY_BOTTOM - BODY_TOP)
+    width = (CARDS_RIGHT - CARDS_LEFT - COACH_CARD_GAP * (count - 1)) // max(1, count)
+    return [pygame.Rect(CARDS_LEFT + i * (width + COACH_CARD_GAP), BODY_TOP, width, BODY_BOTTOM - BODY_TOP)
             for i in range(count)]
 
 
@@ -82,12 +116,12 @@ def _column_rects(card: pygame.Rect) -> tuple[pygame.Rect, pygame.Rect]:
 
 def _perk_rects(card: pygame.Rect) -> tuple[pygame.Rect, pygame.Rect]:
     inner = card.inflate(-24, 0)
-    return tuple(pygame.Rect(inner.left, card.top + _PERK_TOP + row * (_PERK_ROW + _PERK_GAP),
+    return tuple(pygame.Rect(inner.left, card.top + _PERK_TOP + row * (_PERK_ROW + COACH_PERK_GAP),
                              inner.width, _PERK_ROW) for row in range(2))
 
 
 def select_button_rect(card: pygame.Rect) -> pygame.Rect:
-    return pygame.Rect(card.left + 12, card.bottom - _BUTTON_BOTTOM_GAP - _BUTTON_HEIGHT,
+    return pygame.Rect(card.left + 12, card.bottom - COACH_BUTTON_BOTTOM_GAP - _BUTTON_HEIGHT,
                        card.width - 24, _BUTTON_HEIGHT)
 
 
@@ -108,14 +142,14 @@ class FootballCoachView:
     def draw_backdrop(self, surface: pygame.Surface) -> None:
         surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
         header = pygame.Rect(20, 16, 1100, 70)
-        title_font = plain_font(32)
+        title_font = plain_font(TEXT_32)
         title = blit_text(surface, title_font, TITLE, MATCH_TEXT, header, topleft=(header.left, header.top))
-        pygame.draw.rect(surface, self.accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=2)
+        pygame.draw.rect(surface, self.accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=RADIUS_2)
         sub_y = header.top + 46
         swatch = pygame.Rect(header.left, sub_y + 1, 12, 12)
-        pygame.draw.rect(surface, self.theme.primary, swatch, border_radius=3)
-        pygame.draw.rect(surface, mix(self.accent, MATCH_TEXT, 0.4), swatch, 1, border_radius=3)
-        sub_font = plain_font(14)
+        pygame.draw.rect(surface, self.theme.primary, swatch, border_radius=RADIUS_3)
+        pygame.draw.rect(surface, mix(self.accent, MATCH_TEXT, 0.4), swatch, STROKE_1, border_radius=RADIUS_3)
+        sub_font = plain_font(TEXT_14)
         tail = f"  ·  {SUBTITLE}"
         name = fit_text((self.team_name or "Your team").upper(), sub_font, 420)
         name_rect = blit_text(surface, sub_font, name, MATCH_TEXT, header, topleft=(swatch.right + 8, sub_y - 2))
@@ -135,7 +169,7 @@ class FootballCoachView:
         contents: dict[tuple, tuple[InspectContent, pygame.Rect]] = {}
         for index, (pair, rect) in enumerate(zip(offer, cards)):
             anchor = pygame.Rect(rect.left, rect.top + _PORTRAIT_TOP, rect.width,
-                                 _PERK_TOP + 2 * _PERK_ROW + _PERK_GAP - _PORTRAIT_TOP)
+                                 _PERK_TOP + 2 * _PERK_ROW + COACH_PERK_GAP - _PORTRAIT_TOP)
             for column, perk_row, coach in zip(_column_rects(rect), _perk_rects(rect),
                                                (pair.offense, pair.defense)):
                 key = ("coach", index, coach.side.value)
@@ -166,16 +200,16 @@ class FootballCoachView:
         self.inspection.inspect.paint(surface)
 
     def _panel(self, surface: pygame.Surface, rect: pygame.Rect, title: str, *, active: bool = False) -> None:
-        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=12)
+        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
         pygame.draw.rect(surface, mix(MATCH_PANEL, self.accent, 0.06) if active else MATCH_PANEL,
-                         rect, border_radius=12)
+                         rect, border_radius=RADIUS_12)
         if active:
             # A light keyline keeps dark team colors visible against navy.
-            pygame.draw.rect(surface, mix(self.accent, MATCH_TEXT, 0.25), rect, 3, border_radius=12)
+            pygame.draw.rect(surface, mix(self.accent, MATCH_TEXT, 0.25), rect, STROKE_3, border_radius=RADIUS_12)
         else:
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, 2, border_radius=12)
-        pygame.draw.rect(surface, self.accent, (rect.left + 12, rect.top + 13, 4, 16), border_radius=2)
-        blit_text(surface, plain_font(17), title, MATCH_TEXT, rect, topleft=(rect.left + 22, rect.top + 10))
+            pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_12)
+        pygame.draw.rect(surface, self.accent, (rect.left + 12, rect.top + 13, 4, 16), border_radius=RADIUS_2)
+        blit_text(surface, plain_font(TEXT_17), title, MATCH_TEXT, rect, topleft=(rect.left + 22, rect.top + 10))
 
     def _draw_sidebar(self, surface: pygame.Surface) -> None:
         rect = SIDEBAR
@@ -184,28 +218,28 @@ class FootballCoachView:
         hint_top = rect.bottom - 62 - 30 * len(SIDEBAR_KEYS)
         # The three points share the space above the hint evenly.
         slot = (hint_top - 24 - (rect.top + 52)) // len(SIDEBAR_POINTS)
-        label_font = plain_font(14)
+        label_font = plain_font(TEXT_14)
         for index, (label, text) in enumerate(SIDEBAR_POINTS):
             y = rect.top + 52 + index * slot
             if index:
                 pygame.draw.line(surface, mix(MATCH_PANEL_EDGE_SOFT, MATCH_PANEL, 0.3),
                                  (box.left, y - 18), (box.right, y - 18))
-            pygame.draw.rect(surface, self.accent, (box.left, y + 4, 8, 8), border_radius=2)
+            pygame.draw.rect(surface, self.accent, (box.left, y + 4, 8, 8), border_radius=RADIUS_2)
             blit_text(surface, label_font, label, MATCH_TEXT, rect, topleft=(box.left + 16, y))
             y += 24
-            font, lines = fit_wrapped(text, box.width - 16, (15, 14, 13, 12), 3)
+            font, lines = fit_wrapped(text, box.width - 16, (TEXT_15, TEXT_14, TEXT_13, TEXT_12), 3)
             for line in lines:
                 blit_text(surface, font, line, MATCH_MUTED, rect, topleft=(box.left + 16, y))
                 y += font.get_height()
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (box.left, hint_top - 12), (box.right, hint_top - 12))
-        blit_text(surface, plain_font(16), SIDEBAR_HINT, MATCH_TEXT, rect, topleft=(box.left, hint_top))
-        key_font = plain_font(11)
-        text_font = plain_font(13, False)
+        blit_text(surface, plain_font(TEXT_16), SIDEBAR_HINT, MATCH_TEXT, rect, topleft=(box.left, hint_top))
+        key_font = plain_font(TEXT_11)
+        text_font = plain_font(TEXT_13, False)
         y = hint_top + 32
         for keys, action in SIDEBAR_KEYS:
             cap = pygame.Rect(box.left, y, max(30, key_font.size(keys)[0] + 14), 22)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=5)
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE, cap, 1, border_radius=5)
+            pygame.draw.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
+            pygame.draw.rect(surface, MATCH_PANEL_EDGE, cap, STROKE_1, border_radius=RADIUS_5)
             blit_text(surface, key_font, keys, MATCH_TEXT, cap, center=cap.center)
             blit_text(surface, text_font, action, MATCH_MUTED, rect, midleft=(box.left + 66, cap.centery))
             y += 30
@@ -219,7 +253,7 @@ class FootballCoachView:
                                     self._highlighted(("coach", index, coach.side.value)))
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 12, rect.top + _DIVIDER),
                          (rect.right - 12, rect.top + _DIVIDER))
-        blit_text(surface, plain_font(11), "COACH PERKS", MATCH_MUTED, rect,
+        blit_text(surface, plain_font(TEXT_11), "COACH PERKS", MATCH_MUTED, rect,
                   topleft=(rect.left + 14, rect.top + _PERKS_HEAD))
         for perk_row, coach in zip(perk_rows, (pair.offense, pair.defense)):
             self._draw_perk_row(surface, perk_row, coach,
@@ -228,17 +262,17 @@ class FootballCoachView:
     def _draw_coach_column(self, surface: pygame.Surface, column: pygame.Rect,
                            coach: FootballCoachProfile, hovered: bool) -> None:
         portrait = pygame.Rect(column.left, column.top, column.width, _PORTRAIT_HEIGHT)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=8)
+        pygame.draw.rect(surface, MATCH_PANEL_DEEP, portrait, border_radius=RADIUS_8)
         if hovered:
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE, portrait, 1, border_radius=8)
+            pygame.draw.rect(surface, MATCH_PANEL_EDGE, portrait, STROKE_1, border_radius=RADIUS_8)
         draw_coach_portrait(surface, portrait.inflate(-12, -10), coach.coach_id, self.theme.primary)
         top = column.top - _PORTRAIT_TOP
-        name_font, lines = fit_wrapped(coach.name, column.width, (16, 15, 14, 13), 1)
+        name_font, lines = fit_wrapped(coach.name, column.width, (TEXT_16, TEXT_15, TEXT_14, TEXT_13), 1)
         blit_text(surface, name_font, lines[0], MATCH_TEXT, column, topleft=(column.left, top + _NAME_TOP))
-        blit_text(surface, plain_font(11), coach.side.value.upper(), MATCH_MUTED, column,
+        blit_text(surface, plain_font(TEXT_11), coach.side.value.upper(), MATCH_MUTED, column,
                   topleft=(column.left, top + _SIDE_TOP))
-        label_font = plain_font(13, False)
-        value_font = plain_font(15)
+        label_font = plain_font(TEXT_13, False)
+        value_font = plain_font(TEXT_15)
         for row, (position_label, value) in enumerate(coach_modifier_rows(coach)):
             y = top + _MODS_TOP + row * _MOD_ROW
             if row:
@@ -251,15 +285,15 @@ class FootballCoachView:
 
     def _draw_perk_row(self, surface: pygame.Surface, row: pygame.Rect, coach: FootballCoachProfile,
                        hovered: bool) -> None:
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if hovered else MATCH_PANEL_DEEP, row, border_radius=7)
-        tag_font = plain_font(11)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH if hovered else MATCH_PANEL_DEEP, row, border_radius=RADIUS_7)
+        tag_font = plain_font(TEXT_11)
         tag = pygame.Rect(row.left + 8, 0, 38, 20)
         tag.centery = row.centery
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if not hovered else MATCH_PANEL, tag, border_radius=5)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE, tag, 1, border_radius=5)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH if not hovered else MATCH_PANEL, tag, border_radius=RADIUS_5)
+        pygame.draw.rect(surface, MATCH_PANEL_EDGE, tag, STROKE_1, border_radius=RADIUS_5)
         blit_text(surface, tag_font, _SIDE_TAGS[coach.side.value], MATCH_MUTED, tag, center=tag.center)
         text_box = pygame.Rect(tag.right + 10, row.top, row.right - tag.right - 18, row.height)
-        font, lines = fit_wrapped(coach_perk_short(coach), text_box.width, (14, 13, 12, 11), 1)
+        font, lines = fit_wrapped(coach_perk_short(coach), text_box.width, (TEXT_14, TEXT_13, TEXT_12, TEXT_11), 1)
         blit_text(surface, font, lines[0], MATCH_TEXT, text_box, midleft=(text_box.left, text_box.centery))
 
     # -- buttons -----------------------------------------------------------------
@@ -269,15 +303,15 @@ class FootballCoachView:
         active = self.inspection.active_index(self.focus_index) == index
         rect = button.rect.move(0, 2) if pressed and button.enabled else button.rect
         if self.inspection.keyboard and button.focused:
-            pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), 2, border_radius=10)
+            pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
         if active:
             fill = self.accent
             edge = mix(self.accent, MATCH_TEXT, 0.35)
         else:
             fill = MATCH_PANEL_HIGH
             edge = MATCH_PANEL_EDGE
-        pygame.draw.rect(surface, fill, rect, border_radius=8)
-        pygame.draw.rect(surface, edge, rect, 2, border_radius=8)
-        font = plain_font(16)
+        pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_8)
+        pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_8)
+        font = plain_font(TEXT_16)
         blit_text(surface, font, SELECT_LABEL, readable_ink(fill) if active else MATCH_TEXT, rect,
                   center=rect.center)
