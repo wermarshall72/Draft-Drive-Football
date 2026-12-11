@@ -12,7 +12,7 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.ui.application import DesktopApplication
+from src.ui.application import DesktopApplication, opaque_surface
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.theme import Theme
@@ -51,3 +51,12 @@ def test_a_transparent_menu_overlay_shows_the_stadium_behind_it(window) -> None:
     draw_menu_stadium(stadium, theme.primary, theme.secondary)
     stadium.fill((200, 150, 100), DRAWN)
     assert pygame.image.tobytes(window, "RGB") == pygame.image.tobytes(stadium, "RGB")
+
+
+def test_the_run_canvas_has_no_alpha_channel() -> None:
+    """With one (macOS's display format), see-through sprite pixels came out black."""
+    canvas = opaque_surface((40, 40))
+    assert canvas.get_masks()[3] == 0 and canvas.get_bitsize() == 32
+    canvas.fill((10, 20, 30))
+    canvas.blit(pygame.Surface((40, 40), pygame.SRCALPHA), (0, 0))
+    assert canvas.get_at((5, 5))[:3] == (10, 20, 30)

@@ -1,22 +1,12 @@
-"""Bundled Barlow typeface for the draft, shop, and staff screens."""
+"""The UI's fonts (pixel_font.py) with stat icons and cached text, by line height."""
 
-import logging
-from pathlib import Path
-
-import pygame
-
-from src.ui.screens import _ui_font
+from src.ui.pixel_font import NARROW_HEIGHT, kit_font
 from src.ui.stat_icons import StatIconFont
-from src.ui.style import BODY_FONT_FILE, BODY_FONT_FILE_SEMIBOLD
-
-_LOG = logging.getLogger(__name__)
-_FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 
 
 def staff_font(size: int, *, semibold: bool = False) -> StatIconFont:
-    filename = BODY_FONT_FILE_SEMIBOLD if semibold else BODY_FONT_FILE
-    try:
-        return StatIconFont(pygame.font.Font(str(_FONT_DIR / filename), size))
-    except (OSError, pygame.error) as error:
-        _LOG.warning("Could not load coach font %s: %s", filename, error)
-        return _ui_font(size, bold=semibold)
+    """The font for a ``TEXT_n`` size. Plain (not semibold) text is long text, so it
+    takes the narrow font, at the crisp size nearest below."""
+    if not semibold and size % NARROW_HEIGHT:
+        size = NARROW_HEIGHT * max(1, size // (2 * NARROW_HEIGHT) * 2)
+    return StatIconFont(kit_font(size))

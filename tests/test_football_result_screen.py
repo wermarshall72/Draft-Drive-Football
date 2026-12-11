@@ -397,7 +397,7 @@ def test_week_tiles_fit_wk10_the_widest_abbreviation_and_the_chip(finished) -> N
 
     font = match_font(TILE_FONT_SIZE)
     widest = max(AI_TEAM_CATALOG, key=lambda team: font.size(team.abbreviation)[0])
-    assert widest.abbreviation == "WRNG"
+    assert widest.abbreviation == "WYVN"
     history = [_played(number, W if number % 3 else L) for number in range(1, 10)]
     state = replace(_season(finished, FootballRunPhase.READY_FOR_NEXT_GAME, history),
                     regular_season_teams=(widest,) * 10)
@@ -407,9 +407,10 @@ def test_week_tiles_fit_wk10_the_widest_abbreviation_and_the_chip(finished) -> N
     for number in range(1, 11):
         label, tile = next((rect, c) for text, rect, c in records if text == f"WK{number}")
         tag = next(rect for rect, c in tags if c == tile)
-        chip_left = tile.right - 6 - 12  # _draw_rival_tag's 12px chip, 6px from the edge
         assert SEASON.contains(tile) and tile.contains(label) and tile.contains(tag)
-        assert label.right + 2 <= tag.left and tag.right <= chip_left, number
+        # The color chip sits under the abbreviation (from 22px down).
+        assert label.right + 2 <= tag.left and tag.right <= tile.right, number
+        assert max(label.bottom, tag.bottom) <= tile.top + 22, number
 
 
 def test_earlier_bye_week_numbers_weeks_not_games_played(finished) -> None:

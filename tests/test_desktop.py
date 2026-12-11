@@ -11,6 +11,7 @@ from src.profile import ProfileController, load_profile
 from src.engine.football_run_state import FootballRunPhase
 from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
+from src.ui.style import WHITE
 from src.ui.theme import Theme
 
 
@@ -40,7 +41,7 @@ def test_dark_team_color_gets_a_saturated_readable_interface_accent(
     assert theme.primary == pygame.Color(profile.primary_color.hex_value)
     assert theme.primary_accent.b > 200
     assert theme.primary_accent.r > 80
-    assert theme.primary_ink == pygame.Color("#fffaf0")
+    assert theme.primary_ink == WHITE
 
 
 def test_missing_profile_has_clear_fallback_and_start_is_disabled(

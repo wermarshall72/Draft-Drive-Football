@@ -16,20 +16,19 @@ from enum import Enum
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
+    YEL_DK,
+    MATCH_FOCUS,
     TEXT_10,
     RESULT_FIRED_RED,
     RESULT_LOSS_TONE,
     RADIUS_2,
     RADIUS_4,
-    RADIUS_5,
     RADIUS_6,
     RADIUS_8,
     RADIUS_10,
     RADIUS_11,
-    RADIUS_12,
-    RADIUS_14,
-    RADIUS_16,
     STROKE_1,
     STROKE_2,
     STROKE_3,
@@ -84,14 +83,16 @@ from src.ui.football_match_replay import period_label
 from src.ui.football_match_scoreboard import _helmet_sprite
 from src.ui.football_result_stats import TeamGameStats, match_team_stats
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
+    fitting_font,
     blit_wrapped,
     draw_message_banner,
     kit_button,
     match_font,
     mix,
     plain_font,
-    stadium_backdrop,
+    night_field,
     team_accent,
 )
 from src.ui.text import fit_text
@@ -182,6 +183,9 @@ def _row_value(value: int | tuple[int, int]) -> int:
     return sum(value) if isinstance(value, tuple) else value
 
 
+PANEL_STRIP = 36
+
+
 class FootballResultView:
     """Render a finished game's result and expose the matching next action.
 
@@ -226,7 +230,7 @@ class FootballResultView:
             if match is None or match.final_result is None:
                 raise RuntimeError("A season result requires the completed match result.")
         accent = team_accent(theme.primary_accent)
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         self._draw_header(surface, state, variant, match)
         if match is None:
             self._draw_bye_hero(surface, state, theme)
@@ -291,7 +295,7 @@ class FootballResultView:
 
     def _draw_header(self, surface, state, variant, match) -> None:
         font = plain_font(TEXT_30)
-        game = blit_text(surface, font, game_label(state.game_number), MATCH_TEXT, HEADER,
+        game = blit_text(surface, font, game_label(state.game_number), MATCH_FOCUS, HEADER,
                          topleft=(HEADER.left, HEADER.top))
         if match is None:
             tail = "BYE WEEK"
@@ -299,7 +303,8 @@ class FootballResultView:
             tail = f"FINAL · {period_label(match.period)}"
         else:
             tail = "FINAL"
-        blit_text(surface, font, f" · {tail}", MATCH_MUTED, HEADER, topleft=(game.right, HEADER.top))
+        tail_rect = blit_text(surface, font, f" · {tail}", MATCH_FOCUS, HEADER, topleft=(game.right, HEADER.top))
+        pixel.rect(surface, YEL_DK, (HEADER.left, game.bottom, tail_rect.right - HEADER.left - 4, 4))
         stage = {
             ResultVariant.REGULAR: "REGULAR SEASON",
             ResultVariant.FIRED: "SEASON OVER",
@@ -309,22 +314,17 @@ class FootballResultView:
             ResultVariant.ELIMINATED: "PLAYOFFS",
             ResultVariant.CHAMPION: "PLAYOFFS",
         }[variant]
-        blit_text(surface, plain_font(TEXT_13), stage, MATCH_DIM, HEADER,
-                  topleft=(HEADER.left + 2, HEADER.top + 34))
+        blit_text(surface, plain_font(TEXT_13), stage, MATCH_MUTED, HEADER,
+                  topleft=(HEADER.left + 2, HEADER.top + 35))
 
     # -- hero ----------------------------------------------------------------------
 
     def _hero_frame(self, surface, edge: pygame.Color) -> None:
-        pygame.draw.rect(surface, MATCH_INK, HERO.move(0, 5), border_radius=RADIUS_16)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, HERO, border_radius=RADIUS_16)
-        pygame.draw.rect(surface, MATCH_PANEL, HERO.inflate(-6, -6), border_radius=RADIUS_14)
-        pygame.draw.rect(surface, edge, HERO, STROKE_2, border_radius=RADIUS_16)
+        pixel.panel(surface, HERO, border=edge)
 
     def _draw_badge(self, surface, rect: pygame.Rect, name: str, theme: Theme) -> None:
-        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_16)
-        pygame.draw.rect(surface, theme.primary, rect, border_radius=RADIUS_16)
-        pygame.draw.rect(surface, team_accent(theme.primary_accent), rect, STROKE_3, border_radius=RADIUS_16)
-        pygame.draw.rect(surface, mix(theme.primary, MATCH_INK, 0.35), rect.inflate(-14, -14), STROKE_1,
+        pixel.small_panel(surface, rect, theme.primary, team_accent(theme.primary_accent))
+        pixel.rect(surface, mix(theme.primary, MATCH_INK, 0.35), rect.inflate(-14, -14), STROKE_1,
                          border_radius=RADIUS_11)
         initial = (name.strip()[:1] or "?").upper()
         letter = plain_font(TEXT_78).render(initial, True, readable_ink(theme.primary))
@@ -343,18 +343,18 @@ class FootballResultView:
         self._hero_frame(surface, mix(tone, MATCH_PANEL_EDGE, 0.5))
         accent = team_accent(theme.primary_accent)
         rail_width = HERO.width // 2 - 190
-        pygame.draw.rect(surface, accent if won else mix(accent, MATCH_PANEL, 0.45),
-                         (HERO.left + 18, HERO.bottom - 9, rail_width, 4), border_radius=RADIUS_2)
+        pixel.rect(surface, accent if won else mix(accent, MATCH_PANEL, 0.45),
+                         (HERO.left + 18, HERO.bottom - 14, rail_width, 4))
         opponent = opponent_colors(state.opponent_team)
-        pygame.draw.rect(surface, mix(opponent.accent, MATCH_PANEL, 0.55 if won else 0.15),
-                         (HERO.right - 18 - rail_width, HERO.bottom - 9, rail_width, 4), border_radius=RADIUS_2)
+        pixel.rect(surface, mix(opponent.accent, MATCH_PANEL, 0.55 if won else 0.15),
+                         (HERO.right - 18 - rail_width, HERO.bottom - 14, rail_width, 4))
 
         progress = self._progress(state)
         name_font = plain_font(TEXT_22)
         score_font = plain_font(TEXT_104)
         badge, block = self._team_block()
         self._draw_badge(surface, badge, match.team_a.team_name, theme)
-        blit_text(surface, name_font, fit_text(match.team_a.team_name.upper(), name_font, block.width),
+        blit_text(surface, *fitted(name_font, match.team_a.team_name.upper(), block.width),
                   MATCH_TEXT, block, topleft=(block.left, block.top + 6))
         blit_text(surface, score_font, str(round(result.team_a_score * progress)),
                   MATCH_TEXT if won else mix(MATCH_TEXT, MATCH_PANEL, 0.3), HERO,
@@ -369,7 +369,7 @@ class FootballResultView:
             pygame.draw.ellipse(surface, opponent.primary, helmet.inflate(-16, -14))
         opp_block = pygame.Rect(HERO.centerx + 170, HERO.top + 18,
                                 helmet.left - 18 - HERO.centerx - 170, 160)
-        blit_text(surface, name_font, fit_text(match.team_b.team_name.upper(), name_font, opp_block.width),
+        blit_text(surface, *fitted(name_font, match.team_b.team_name.upper(), opp_block.width),
                   MATCH_TEXT, opp_block, topright=(opp_block.right, opp_block.top + 6))
         blit_text(surface, score_font, str(round(result.team_b_score * progress)),
                   MATCH_TEXT if not won else mix(MATCH_TEXT, MATCH_PANEL, 0.3), HERO,
@@ -383,29 +383,27 @@ class FootballResultView:
         banner = pygame.Rect(0, 0, 260, 84)
         banner.midtop = (center.centerx, center.top + 32)
         if won:
-            pygame.draw.rect(surface, mix(MATCH_GOLD, MATCH_INK, 0.65), banner.move(0, 4), border_radius=RADIUS_12)
-            pygame.draw.rect(surface, MATCH_GOLD, banner, border_radius=RADIUS_12)
+            pixel.shadow(surface, banner)
+            pixel.button_face(surface, banner, main=True)
             ink = MATCH_INK
         else:
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, banner, border_radius=RADIUS_12)
-            pygame.draw.rect(surface, RESULT_LOSS_TONE, banner, STROKE_3, border_radius=RADIUS_12)
+            pixel.panel(surface, banner, fill=MATCH_PANEL_DEEP, border=RESULT_LOSS_TONE)
             ink = RESULT_LOSS_TONE
         blit_text(surface, plain_font(TEXT_66), "WIN" if won else "LOSS", ink, banner,
                   center=(banner.centerx, banner.centery + 1))
         difficulty = f"{state.opponent_difficulty.value.upper()} OPPONENT"
-        blit_text(surface, match_font(TEXT_13), difficulty, MATCH_DIM, center,
+        blit_text(surface, match_font(TEXT_13), difficulty, MATCH_MUTED, center,
                   midtop=(center.centerx, banner.bottom + 10))
 
     def _draw_bye_hero(self, surface, state, theme: Theme) -> None:
         self._hero_frame(surface, MATCH_PANEL_EDGE)
         accent = team_accent(theme.primary_accent)
         rail_width = HERO.width // 2 - 190
-        pygame.draw.rect(surface, accent, (HERO.left + 18, HERO.bottom - 9, rail_width, 4),
-                         border_radius=RADIUS_2)
+        pixel.rect(surface, accent, (HERO.left + 18, HERO.bottom - 14, rail_width, 4))
         badge, block = self._team_block()
         self._draw_badge(surface, badge, self._team_name(state), theme)
         name_font = plain_font(TEXT_22)
-        blit_text(surface, name_font, fit_text(self._team_name(state).upper(), name_font, block.width),
+        blit_text(surface, *fitted(name_font, self._team_name(state).upper(), block.width),
                   MATCH_TEXT, block, topleft=(block.left, block.top + 6))
         blit_text(surface, plain_font(TEXT_56), f"{state.wins}-{state.losses}", MATCH_TEXT, HERO,
                   topleft=(block.left - 2, block.top + 40))
@@ -419,16 +417,15 @@ class FootballResultView:
                   midtop=(center.centerx, center.top + 6))
         banner = pygame.Rect(0, 0, 300, 84)
         banner.midtop = (center.centerx, center.top + 32)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, banner, border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_MUTED, banner, STROKE_3, border_radius=RADIUS_12)
+        pixel.panel(surface, banner, fill=MATCH_PANEL_DEEP, border=MATCH_MUTED)
         blit_text(surface, plain_font(TEXT_50), "BYE WEEK", MATCH_MUTED, banner,
                   center=(banner.centerx, banner.centery + 1))
 
         slot = pygame.Rect(HERO.right - 26 - 330, HERO.top + 34, 330, 120)
-        _dashed_rect(surface, slot, MATCH_PANEL_EDGE_SOFT)
-        blit_text(surface, plain_font(TEXT_22), f"WEEK {state.game_number}", MATCH_DIM, slot,
+        pixel.dashed_slot(surface, slot)
+        blit_text(surface, plain_font(TEXT_22), f"WEEK {state.game_number}", MATCH_MUTED, slot,
                   center=(slot.centerx, slot.centery - 14))
-        blit_text(surface, match_font(TEXT_14), "SKIPPED · NO SCORE", MATCH_DIM, slot,
+        blit_text(surface, match_font(TEXT_14), "SKIPPED · NO SCORE", MATCH_MUTED, slot,
                   center=(slot.centerx, slot.centery + 16))
 
     @staticmethod
@@ -472,33 +469,29 @@ class FootballResultView:
             fill = mix(RESULT_FIRED_RED, MATCH_PANEL_DEEP, 0.88)
         if gold:
             fill = mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.9)
-        pygame.draw.rect(surface, fill, RIBBON, border_radius=RADIUS_10)
-        pygame.draw.rect(surface, mix(tone, MATCH_PANEL_DEEP, 0.35), RIBBON, STROKE_2, border_radius=RADIUS_10)
+        pixel.small_panel(surface, RIBBON, fill, mix(tone, MATCH_PANEL_DEEP, 0.35))
         x = RIBBON.left + 14
         if stamp is not None:
             font = plain_font(TEXT_22)
             box = pygame.Rect(0, 0, font.size(stamp)[0] + 28, 32)
             box.midleft = (x, RIBBON.centery)
             if gold:
-                pygame.draw.rect(surface, MATCH_GOLD, box, border_radius=RADIUS_6)
+                pixel.rect(surface, MATCH_GOLD, box, border_radius=RADIUS_6)
                 blit_text(surface, font, stamp, MATCH_INK, box, center=box.center)
             else:
-                pygame.draw.rect(surface, tone, box, STROKE_3, border_radius=RADIUS_6)
-                pygame.draw.rect(surface, tone, box.inflate(-8, -8), STROKE_1, border_radius=RADIUS_4)
+                pixel.rect(surface, tone, box, STROKE_3, border_radius=RADIUS_6)
                 blit_text(surface, font, stamp, tone, box, center=box.center)
             x = box.right + 16
-        font = plain_font(TEXT_16)
         box = pygame.Rect(x, RIBBON.top, RIBBON.right - 14 - x, RIBBON.height)
+        font = fitting_font(line, box.width, TEXT_16)
         color = MATCH_MUTED if variant is ResultVariant.REGULAR else MATCH_TEXT
-        blit_text(surface, font, fit_text(line, font, box.width), color, box, midleft=(x, RIBBON.centery))
+        blit_text(surface, *fitted(font, line, box.width), color, box, midleft=(x, RIBBON.centery))
 
     # -- panels --------------------------------------------------------------------
 
     @staticmethod
     def _panel(surface, rect: pygame.Rect) -> None:
-        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_12)
+        pixel.panel(surface, rect, strip=PANEL_STRIP)
 
     def _draw_stats(self, surface, match: FootballMatchState, team: TeamGameStats,
                     opponent: TeamGameStats, accent: pygame.Color,
@@ -512,15 +505,16 @@ class FootballResultView:
         right_center = right_edge + bar_max // 2 + 40
         head = plain_font(TEXT_15)
         name_width = bar_max + 60
-        pygame.draw.rect(surface, accent, (STATS.left + 16, STATS.top + 14, 4, 16), border_radius=RADIUS_2)
+        pixel.rect(surface, MATCH_INK, (STATS.left + 14, STATS.top + 12, 8, 16))
+        pixel.rect(surface, accent, (STATS.left + 16, STATS.top + 14, 4, 12))
         blit_text(surface, head, fit_text(match.team_a.team_name.upper(), head, name_width), MATCH_TEXT,
                   STATS, midtop=(left_center, STATS.top + 12))
         blit_text(surface, plain_font(TEXT_17), "TEAM STATS", MATCH_TEXT, STATS,
                   midtop=(STATS.centerx, STATS.top + 10))
         blit_text(surface, head, fit_text(match.team_b.team_name.upper(), head, name_width), MATCH_TEXT,
                   STATS, midtop=(right_center, STATS.top + 12))
-        pygame.draw.rect(surface, opponent_accent, (STATS.right - 20, STATS.top + 14, 4, 16),
-                         border_radius=RADIUS_2)
+        pixel.rect(surface, MATCH_INK, (STATS.right - 22, STATS.top + 12, 8, 16))
+        pixel.rect(surface, opponent_accent, (STATS.right - 20, STATS.top + 14, 4, 12))
 
         row_height = 40
         top = STATS.top + 42
@@ -536,7 +530,7 @@ class FootballResultView:
             scale = max(our_value, their_value, 1)
             for side, value, parts in ((0, our_value, ours), (1, their_value, theirs)):
                 track = pygame.Rect(left_edge - bar_max if side == 0 else right_edge, cy - 8, bar_max, 16)
-                pygame.draw.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_4)
+                pixel.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_4)
                 width = round(bar_max * value / scale) if value > 0 else 0
                 bar = pygame.Rect(track.right - width if side == 0 else track.left, track.top, width, 16)
                 if width and kind == "total":
@@ -544,14 +538,14 @@ class FootballResultView:
                     run_width = round(width * rushing / value)
                     # Rushing sits next to the label column on both sides.
                     run = pygame.Rect(bar.right - run_width if side == 0 else bar.left, bar.top, run_width, 16)
-                    pygame.draw.rect(surface, PLAY_LINE_PASS, bar, border_radius=RADIUS_4)
+                    pixel.rect(surface, PLAY_LINE_PASS, bar, border_radius=RADIUS_4)
                     if run_width:
-                        pygame.draw.rect(surface, PLAY_LINE_RUN, run, border_radius=RADIUS_4)
+                        pixel.rect(surface, PLAY_LINE_RUN, run, border_radius=RADIUS_4)
                 elif width:
                     color = {
                         "run": PLAY_LINE_RUN, "pass": PLAY_LINE_PASS, "turnover": MATCH_DANGER,
                     }.get(kind, accent if side == 0 else opponent_accent)
-                    pygame.draw.rect(surface, color, bar, border_radius=RADIUS_4)
+                    pixel.rect(surface, color, bar, border_radius=RADIUS_4)
                 other = their_value if side == 0 else our_value
                 leads = value < other if kind == "turnover" else value > other
                 text = f"{value} yd" if kind in ("total", "run", "pass", "long") else str(value)
@@ -564,15 +558,14 @@ class FootballResultView:
         legend_font = match_font(TEXT_12)
         x = STATS.centerx - 66
         for color, name in ((PLAY_LINE_RUN, "RUN"), (PLAY_LINE_PASS, "PASS")):
-            pygame.draw.rect(surface, color, (x, legend_y - 5, 10, 10), border_radius=RADIUS_2)
+            pixel.rect(surface, color, (x, legend_y - 5, 10, 10), border_radius=RADIUS_2)
             label = blit_text(surface, legend_font, name, MATCH_MUTED, STATS, midleft=(x + 15, legend_y))
             x = label.right + 26
 
     def _draw_bye_panel(self, surface, state, accent: pygame.Color) -> None:
         self._panel(surface, STATS)
-        pygame.draw.rect(surface, accent, (STATS.left + 12, STATS.top + 11, 4, 16), border_radius=RADIUS_2)
         blit_text(surface, plain_font(TEXT_17), f"WEEK {state.game_number}", MATCH_TEXT, STATS,
-                  topleft=(STATS.left + 22, STATS.top + 8))
+                  midleft=(STATS.left + 14, STATS.top + 20))
         blit_text(surface, plain_font(TEXT_44), "NO GAME PLAYED", MATCH_MUTED, STATS,
                   center=(STATS.centerx, STATS.top + 104))
         message = state.transition_message or (
@@ -584,11 +577,10 @@ class FootballResultView:
 
     def _draw_season(self, surface, state, variant: ResultVariant, accent: pygame.Color) -> None:
         self._panel(surface, SEASON)
-        pygame.draw.rect(surface, accent, (SEASON.left + 12, SEASON.top + 11, 4, 16), border_radius=RADIUS_2)
         blit_text(surface, plain_font(TEXT_17), "SEASON", MATCH_TEXT, SEASON,
-                  topleft=(SEASON.left + 22, SEASON.top + 8))
+                  midleft=(SEASON.left + 14, SEASON.top + 20))
         blit_text(surface, plain_font(TEXT_30), f"{state.wins}-{state.losses}", MATCH_TEXT, SEASON,
-                  topright=(SEASON.right - 18, SEASON.top + 4))
+                  midright=(SEASON.right - 16, SEASON.top + 21))
         history: dict[int, FootballSeasonGame] = {game.game_number: game for game in state.season_history}
         # 84px tiles fit WK10, the widest abbreviation (WRNG), and the chip without overlap.
         width, height, gap = TILE_WIDTH, 64, TILE_GAP
@@ -616,7 +608,7 @@ class FootballResultView:
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (totals_box.left, totals_box.top - 6),
                          (totals_box.right, totals_box.top - 6))
         font = match_font(TEXT_13)
-        blit_text(surface, font, fit_text(totals, font, totals_box.width), MATCH_MUTED, totals_box,
+        blit_text(surface, *fitted(font, totals, totals_box.width), MATCH_MUTED, totals_box,
                   center=totals_box.center)
 
     def _draw_losses(self, surface, state, variant: ResultVariant, strikes_y: int) -> None:
@@ -627,11 +619,11 @@ class FootballResultView:
             strike = pygame.Rect(strikes_left + index * 52, strikes_y - 15, 42, 30)
             filled = index < state.losses
             if filled:
-                pygame.draw.rect(surface, mix(RESULT_FIRED_RED, MATCH_PANEL_DEEP, 0.15), strike, border_radius=RADIUS_6)
+                pixel.rect(surface, mix(RESULT_FIRED_RED, MATCH_PANEL_DEEP, 0.15), strike, border_radius=RADIUS_6)
                 ink = MATCH_INK
             else:
-                pygame.draw.rect(surface, MATCH_PANEL_DEEP, strike, border_radius=RADIUS_6)
-                pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, strike, STROKE_2, border_radius=RADIUS_6)
+                pixel.rect(surface, MATCH_PANEL_DEEP, strike, border_radius=RADIUS_6)
+                pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, strike, STROKE_2, border_radius=RADIUS_6)
                 ink = MATCH_PANEL_EDGE_SOFT
             cx, cy = strike.center
             pygame.draw.line(surface, ink, (cx - 7, cy - 7), (cx + 7, cy + 7), STROKE_4)
@@ -642,8 +634,8 @@ class FootballResultView:
             note_box = pygame.Rect(strikes_left + 3 * 52 + 4, strikes_y - 10,
                                    SEASON.right - 16 - strikes_left - 3 * 52 - 4, 20)
             note_font = match_font(TEXT_12)
-            blit_text(surface, note_font, fit_text(note, note_font, note_box.width),
-                      RESULT_FIRED_RED if state.losses >= 2 else MATCH_DIM, note_box,
+            blit_text(surface, *fitted(note_font, note, note_box.width),
+                      RESULT_FIRED_RED if state.losses >= 2 else MATCH_MUTED, note_box,
                       midleft=(note_box.left, strikes_y))
 
 
@@ -671,11 +663,11 @@ class FootballResultView:
                 fill, edge = MATCH_PANEL_DEEP, MATCH_GOLD
             else:
                 fill, edge = mix(MATCH_PANEL_DEEP, MATCH_PANEL, 0.5), MATCH_PANEL_EDGE_SOFT
-            pygame.draw.rect(surface, fill, tile, border_radius=RADIUS_8)
-            pygame.draw.rect(surface, edge, tile, STROKE_2 if decided or playoff_round is next_round else STROKE_1,
+            pixel.rect(surface, fill, tile, border_radius=RADIUS_8)
+            pixel.rect(surface, edge, tile, STROKE_2 if decided or playoff_round is next_round else STROKE_1,
                              border_radius=RADIUS_8)
             if playoff_round is current:
-                pygame.draw.rect(surface, MATCH_TEXT, tile.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
+                pixel.rect(surface, MATCH_TEXT, tile.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
             blit_text(surface, match_font(TEXT_11), labels[playoff_round], MATCH_MUTED, tile,
                       topleft=(tile.left + 7, tile.top + 4))
             if game is not None:
@@ -691,7 +683,7 @@ class FootballResultView:
                 score = f"{game.score_for(bracket.human_seed)}-{game.score_for(opponent)}"
                 score += " OT" if game.overtime else ""
                 font = match_font(TEXT_11)
-                blit_text(surface, font, fit_text(score, font, tile.width // 2 - 6), MATCH_MUTED, tile,
+                blit_text(surface, *fitted(font, score, tile.width // 2 - 6), MATCH_MUTED, tile,
                           midleft=(tile.centerx + 2, tile.centery + 5))
             elif playoff_round is next_round:
                 blit_text(surface, match_font(TEXT_13), "NEXT", MATCH_GOLD, tile,
@@ -714,55 +706,44 @@ class FootballResultView:
             fill, edge, ink = MATCH_PANEL_DEEP, MATCH_PANEL_EDGE, MATCH_MUTED
         else:
             fill, edge, ink = mix(MATCH_PANEL_DEEP, MATCH_PANEL, 0.5), MATCH_PANEL_EDGE_SOFT, MATCH_DIM
-        pygame.draw.rect(surface, fill, tile, border_radius=RADIUS_8)
-        pygame.draw.rect(surface, edge, tile, STROKE_1 if outcome is None else STROKE_2, border_radius=RADIUS_8)
+        pixel.rect(surface, fill, tile, border_radius=RADIUS_8)
+        pixel.rect(surface, edge, tile, STROKE_1 if outcome is None else STROKE_2, border_radius=RADIUS_8)
         if current:
-            pygame.draw.rect(surface, MATCH_TEXT, tile.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
-        blit_text(surface, match_font(TILE_FONT_SIZE), f"WK{number}", MATCH_MUTED if game else MATCH_DIM,
-                  tile, topleft=(tile.left + 6, tile.top + 5))
+            pixel.rect(surface, MATCH_TEXT, tile.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
+        blit_text(surface, match_font(TILE_FONT_SIZE), f"WK{number}", MATCH_MUTED if game else MATCH_MUTED,
+                  tile, topleft=(tile.left + 5, tile.top + 3))
         if rival is not None:
-            _draw_rival_tag(surface, tile, rival, dim=game is None, font_size=TILE_FONT_SIZE)
+            _draw_rival_tag(surface, tile, rival, dim=game is None, font_size=TILE_FONT_SIZE, chip_below=True)
         if outcome is None:
             pygame.draw.circle(surface, MATCH_PANEL_EDGE_SOFT, (tile.centerx, tile.centery + 2), 3)
             return
         word = outcome.value
         blit_text(surface, plain_font(TEXT_26 if outcome is not FootballSeasonOutcome.BYE else TEXT_20), word, ink,
-                  tile, center=(tile.centerx, tile.centery + 1))
+                  tile, center=(tile.centerx, tile.centery + 4))
         if game is not None and game.team_score is not None:
             score = f"{game.team_score}-{game.opponent_score}" + (" OT" if game.overtime else "")
             font = match_font(TEXT_11)
-            blit_text(surface, font, fit_text(score, font, tile.width - 6), MATCH_MUTED, tile,
-                      midbottom=(tile.centerx, tile.bottom - 3))
+            blit_text(surface, *fitted(font, score, tile.width - 6), MATCH_MUTED, tile,
+                      midbottom=(tile.centerx, tile.bottom - 2))
 
     # -- footer --------------------------------------------------------------------
 
     @staticmethod
     def _draw_key_hint(surface) -> None:
         font = match_font(TEXT_12)
-        cap = pygame.Rect(0, 0, font.size("ENTER")[0] + 14, 22)
+        cap = pygame.Rect(0, 0, font.size("ENTER")[0] + 14, 26)
         cap.midleft = (PRIMARY_RECT.right + 16, PRIMARY_RECT.centery)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, cap, STROKE_1, border_radius=RADIUS_5)
-        blit_text(surface, font, "ENTER", MATCH_DIM, cap, center=cap.center)
+        cap = pixel.keycap(surface, cap)
+        blit_text(surface, font, "ENTER", MATCH_INK, cap, center=cap.center)
 
 
 def _draw_rival_tag(surface, tile: pygame.Rect, rival: FootballAITeam, *, dim: bool,
-                    font_size: int = TEXT_11) -> None:
-    """The opponent's abbreviation and color chip in a tile's top-right corner."""
+                    font_size: int = TEXT_11, chip_below: bool = False) -> None:
+    """The opponent's abbreviation in a tile's top-right corner, with the color chip
+    beside it (or under it, in a tile too narrow for both)."""
     font = match_font(font_size)
     chip = pygame.Rect(0, 0, 12, 9)
-    chip.topright = (tile.right - 6, tile.top + 6)
+    chip.topright = (tile.right - 6, tile.top + (22 if chip_below else 6))
     draw_team_chip(surface, chip, opponent_colors(rival))
-    blit_text(surface, font, rival.abbreviation, MATCH_DIM if dim else MATCH_MUTED, tile,
-              topright=(chip.left - 4, tile.top + 4))
-
-
-def _dashed_rect(surface, rect: pygame.Rect, color: pygame.Color, dash: int = 8) -> None:
-    for x in range(rect.left + 10, rect.right - 10, dash * 2):
-        end = min(x + dash, rect.right - 10)
-        pygame.draw.line(surface, color, (x, rect.top), (end, rect.top), STROKE_2)
-        pygame.draw.line(surface, color, (x, rect.bottom - 1), (end, rect.bottom - 1), STROKE_2)
-    for y in range(rect.top + 10, rect.bottom - 10, dash * 2):
-        end = min(y + dash, rect.bottom - 10)
-        pygame.draw.line(surface, color, (rect.left, y), (rect.left, end), STROKE_2)
-        pygame.draw.line(surface, color, (rect.right - 1, y), (rect.right - 1, end), STROKE_2)
+    blit_text(surface, font, rival.abbreviation, MATCH_MUTED if dim else MATCH_MUTED, tile,
+              topright=(tile.right - 4 if chip_below else chip.left - 4, tile.top + 3))

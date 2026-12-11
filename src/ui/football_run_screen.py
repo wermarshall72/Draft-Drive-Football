@@ -34,8 +34,9 @@ from src.ui.football_pause_menu import (
 from src.ui.football_tips import (
     TIP_SHOP, TipState,
 )
-from src.ui.football_ui_kit import draw_message_banner, stadium_backdrop
+from src.ui.football_ui_kit import draw_message_banner, night_field
 from src.ui.layout import Layout
+from src.ui.run_tracker import TRACKER_SIZE, draw_run_tracker
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.theme import Theme
 from src.ui.widgets import Button, draw_text
@@ -60,7 +61,8 @@ COACH_ERROR_RECT = pygame.Rect(640, 18, 484, 52)
 SAVE_NOTICE_RECT = pygame.Rect(430, 4, 480, 30)
 SAVE_NOTICE_MS = 6000
 # One-time tips: the shop's header message spot, and the left of the match strip.
-SHOP_TIP_RECT = pygame.Rect(440, 18, 412, 52)
+TRACKER_POS = (1120 - TRACKER_SIZE[0], 14)  # left of the PAUSE button
+SHOP_TIP_RECT = pygame.Rect(388, 8, 464, 52)
 
 
 class FootballRunScreen(RunMatchMixin, Screen):
@@ -358,7 +360,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
         )
         if depth_review or playbook_review:
             layout = Layout.from_surface(surface)
-            surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+            surface.blit(night_field(surface.get_size()), (0, 0))
             content = pygame.Rect(20, 15, surface.get_width() - 40, surface.get_height() - 30)
         elif state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
             layout = Layout.from_surface(surface)
@@ -419,6 +421,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     error=self.last_error is not None,
                 )
                 self.buttons = shop_buttons
+
+        if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
+            draw_run_tracker(surface, state, TRACKER_POS)
 
         pause_rect = (
             pygame.Rect(1140, 20, 120, 36)
@@ -498,6 +503,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 primary=self._quit_run if ended else self._open_next_shop,
                 request_exit=None if ended else self._open_pause,
             )
+            draw_run_tracker(surface, state, TRACKER_POS)
             self._set_buttons(buttons)
             self._draw_buttons(surface)
             return
@@ -507,6 +513,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self._draw_buttons(surface)
             return
         buttons = self._result_view.draw(surface, state, self.theme, error=self.last_error)
+        draw_run_tracker(surface, state, TRACKER_POS)
         self._set_buttons(buttons)
         self._draw_buttons(surface)
 

@@ -196,7 +196,7 @@ def test_card_border_matches_rarity_label_color_and_rare_is_blue(rarity: Footbal
         if button.variant != "playbook-card":
             continue
         button.draw(surface, None, None, hovered=False, pressed=False)
-        assert surface.get_at((button.rect.left, button.rect.centery))[:3] == tuple(rarity_color(rarity)[:3])
+        assert surface.get_at((button.rect.left + 3, button.rect.centery))[:3] == tuple(rarity_color(rarity)[:3])
     assert rarity_color(FootballShopRarity.RARE) == pygame.Color("#65b5ff")
     assert not hasattr(review_module, "_RARITY_COLORS")
 

@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui import pixel
 from src.ui.football_ui_kit import (
     blit_text,
     draw_popup_button,
@@ -22,11 +23,7 @@ from src.ui.football_ui_kit import (
 )
 from src.ui.style import (
     MATCH_FOCUS,
-    MATCH_INK,
-    MATCH_PANEL_DEEP,
     MATCH_TEXT,
-    RADIUS_16,
-    STROKE_3,
     TEXT_16,
     TEXT_18,
     TEXT_20,
@@ -52,9 +49,7 @@ def draw_alert_frame(
     draw_veil(surface)
     rect = pygame.Rect((0, 0), size)
     rect.center = (surface.get_width() // 2, surface.get_height() // 2)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
-    pygame.draw.rect(surface, color, rect, STROKE_3, border_radius=RADIUS_16)
+    pixel.panel(surface, rect, border=color)
     title_box = pygame.Rect(rect.left + 24, rect.top + 20, rect.width - 48, 44)
     draw_centered_line(surface, title_box, title, (TEXT_34, TEXT_30, TEXT_26, TEXT_22), color)
     return rect, title_box

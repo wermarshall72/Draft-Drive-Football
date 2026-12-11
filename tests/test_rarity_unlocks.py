@@ -326,7 +326,7 @@ def test_unlock_popup_shows_in_the_rarity_color(tmp_path, week, rarity) -> None:
     rect = unlock_popup_rect(surface.get_size())
     color = RARITY_COLORS[rarity.value]
     # The border is the rarity color, and so is the title text.
-    assert surface.get_at((rect.centerx, rect.top + 1))[:3] == color[:3]
+    assert surface.get_at((rect.centerx, rect.top + 3))[:3] == color[:3]
     title_rect = next(r for text, r, _c in records if text == title)
     pixels = {
         surface.get_at((x, y))[:3]

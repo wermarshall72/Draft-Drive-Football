@@ -86,7 +86,7 @@ def test_every_ui_font_factory_returns_icon_font_and_nothing_else_builds_fonts()
     ui = Path(__file__).resolve().parents[1] / "src"
     builders = {path.name for path in ui.rglob("*.py") if "pygame.font.Font(" in path.read_text()
                 and not path.name.startswith("test_")}
-    assert builders <= {"screens.py", "coach_fonts.py"}
+    assert builders <= {"pixel_font.py"}
 
 
 def test_plain_text_rendering_and_metrics_are_unchanged() -> None:

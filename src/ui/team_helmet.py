@@ -19,7 +19,7 @@ from src.ui.style import (
     STROKE_2,
 )
 from src.ui import main_menu_art
-from src.ui.football_ui_kit import plain_font
+from src.ui.pixel_font import CELL_HEIGHT, PixelFont
 
 LOGGER = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def helmet_sprite(primary_rgb: tuple[int, int, int], height: int) -> pygame.Surf
 @lru_cache(maxsize=64)
 def outlined_letter(letter: str, size: int, rgb: tuple[int, int, int]) -> pygame.Surface:
     """``letter`` in ``rgb`` with a dark outline, cropped to its drawn pixels."""
-    font = plain_font(size)
+    font = PixelFont(size // CELL_HEIGHT)
     fill = font.render(letter, True, rgb)
     edge = font.render(letter, True, HELMET_LETTER_OUTLINE)
     pad = OUTLINE_WIDTH
@@ -75,12 +75,13 @@ def outlined_letter(letter: str, size: int, rgb: tuple[int, int, int]) -> pygame
 @lru_cache(maxsize=128)
 def _fitted_size(letter: str, max_width: int, max_height: int) -> int:
     """The largest font size whose outlined letter fits the box."""
-    size = max(8, round(max_height * 1.6))
-    while size > 8:
+    step = CELL_HEIGHT  # the pixel font only draws at whole multiples of its cell
+    size = max(step, round(max_height * 1.6) // step * step)
+    while size > step:
         drawn = outlined_letter(letter, size, HELMET_MEASURE_INK)
         if drawn.get_width() <= max_width and drawn.get_height() <= max_height:
             break
-        size -= 1
+        size -= step
     return size
 
 

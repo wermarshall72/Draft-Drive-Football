@@ -17,6 +17,7 @@ from src.ui import football_player_draft_view as draft_view
 from src.ui.football_coach_perks import modifier_text
 from src.ui.football_depth_chart import _comparison, modified_player_stats
 from src.ui.football_ui_kit import text_audit, team_accent
+from src.ui.style import CYAN
 from src.ui.football_run_screen import COACH_ERROR_RECT
 from test_football_desktop import _activate, _new_desktop, _start_run, _surface
 
@@ -192,7 +193,6 @@ def test_hovering_a_card_highlights_its_partner_row(tmp_path: Path) -> None:
     desktop = _to_draft(tmp_path)
     screen = desktop.run_screen
     offers = _state(desktop).team_builder.current_offer
-    accent = team_accent(desktop.theme.primary)
     rows = draft_view.tracker_row_rects()
     for index, candidate in enumerate(offers):
         partner = player_type_for_id(candidate.player.player_type_id).partner_position
@@ -201,7 +201,7 @@ def test_hovering_a_card_highlights_its_partner_row(tmp_path: Path) -> None:
         desktop.router.draw(canvas)
         assert screen.player_inspection.partner_row is partner
         for position, row in rows.items():
-            lit = canvas.get_at((row.left + 4, row.centery)) == accent
+            lit = canvas.get_at((row.left + 4, row.centery)) == CYAN
             assert lit == (position is partner)
     desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
     desktop.router.draw(_surface())

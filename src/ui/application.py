@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
+import math
 from pathlib import Path
 import logging
 import secrets
@@ -8,7 +9,6 @@ import pygame
 
 from src.ui.style import (
     WINDOW_LETTERBOX,
-    DRAFT_PORTRAIT_BACKDROP,
     STROKE_1,
     STROKE_4,
 )
@@ -17,8 +17,6 @@ from src.audio_settings import (
 )
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_controller import FootballGameController
-from src.engine.football_run_state import FootballRunPhase
-from src.engine.football_appearance import FootballPlayerAppearance
 from src.persistence.playtest_log import PLAYTEST_DIR_NAME, open_run_log
 from src.persistence.run_save import LoadResult, LoadStatus, RunSaveStore, SaveBlocked
 from src.playtest_recorder import PlaytestRecorder
@@ -36,7 +34,7 @@ from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.navigation import ScreenManager
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
 from src.ui.screens import GAME_NAME
-from src.ui.player_art import draw_draft_player
+from src.ui.team_colors import use_team_color
 from src.ui.theme import Theme
 from src.ui.volume_slider import AudioBinding
 
@@ -106,6 +104,7 @@ class DesktopApplication:
             self.controller.main_menu_state() if self.profile is not None else None
         )
         self.theme = Theme.from_profile(self.profile)
+        use_team_color(self.theme.primary)
         self.router = ScreenManager()
         self._transition_started: int | None = None
         team_name = self.profile.team_name if self.profile is not None else "NEW TEAM"
@@ -358,6 +357,7 @@ class DesktopApplication:
         self.profile_error = None
         self.menu_state = self.controller.main_menu_state()
         self.theme = Theme.from_profile(profile)
+        use_team_color(self.theme.primary)
         self.menu_screen.menu_state = self.menu_state
         self.menu_screen.profile_error = None
         self.menu_screen.theme = self.theme
@@ -451,7 +451,7 @@ class DesktopApplication:
             pygame.display.set_caption(GAME_NAME)
             window = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
             pygame.key.start_text_input()
-            canvas = pygame.Surface(LOGICAL_SIZE)
+            canvas = opaque_surface(LOGICAL_SIZE)
             clock = pygame.time.Clock()
             self.running = True
             source = pygame.event.get if event_source is None else event_source
@@ -502,15 +502,6 @@ class DesktopApplication:
                 )
                 self._present(
                     canvas, window, menu_overlay=menu_overlay, theme=self.theme,
-                    portraits=(
-                        self.run_screen.player_inspection.portraits
-                        if self.router.current_id == "football_run"
-                        and self.run_screen.state is not None
-                        and self.run_screen.state.phase is FootballRunPhase.PLAYER_DRAFT
-                        and not self.run_screen.pause_open
-                        and not self._transition_is_active(now)
-                        else ()
-                    ),
                 )
                 clock.tick(60)
         finally:
@@ -624,7 +615,6 @@ class DesktopApplication:
     def _present(
         canvas: pygame.Surface, window: pygame.Surface, *,
         menu_overlay: pygame.Surface | None = None, theme: Theme | None = None,
-        portraits: Iterable[tuple[pygame.Rect, FootballPlayerAppearance, bool]] = (),
     ) -> None:
         window.fill(WINDOW_LETTERBOX)
         logical_width, logical_height = LOGICAL_SIZE
@@ -637,18 +627,11 @@ class DesktopApplication:
         if menu_overlay is not None:
             if theme is None:
                 raise ValueError("A theme is required to present the menu.")
-            scaled = pygame.Surface(size)
+            scaled = opaque_surface(size)
             draw_menu_stadium(scaled, theme.primary, theme.secondary)
             scaled.blit(_scaled(menu_overlay, size), (0, 0))
         else:
             scaled = _scaled(canvas, size)
-            for rect, appearance, active in portraits:
-                portrait = pygame.Rect(
-                    round(rect.left * scale), round(rect.top * scale),
-                    round(rect.width * scale), round(rect.height * scale),
-                )
-                pygame.draw.rect(scaled, DRAFT_PORTRAIT_BACKDROP, portrait)
-                draw_draft_player(scaled, portrait, appearance, active)
         window.blit(
             scaled,
             ((window_width - size[0]) // 2, (window_height - size[1]) // 2),
@@ -656,17 +639,29 @@ class DesktopApplication:
         pygame.display.flip()
 
 
+def opaque_surface(size: tuple[int, int]) -> pygame.Surface:
+    """A surface with no alpha channel. ``pygame.Surface(size)`` copies the display's
+    format, which on macOS has one; blended drawing leaves it at 0, and the next
+    sprite drawn there would paint its see-through pixels black."""
+    return pygame.Surface(size, 0, 32, (0xFF0000, 0xFF00, 0xFF, 0))
+
+
 def _scaled(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
-    """``surface`` smooth-scaled to ``size``; at its own size (where smoothscale
-    changes no pixel) a plain copy, which is much cheaper."""
+    """``surface`` at ``size`` with crisp, even dots: enlarged by the next whole
+    number with hard edges, then smoothed down to size, so every dot is the same
+    size and only its edge softens. At its own size a plain copy, much cheaper."""
     if surface.get_size() == size:
-        copy = surface.copy()
-        if not surface.get_flags() & pygame.SRCALPHA:
-            # macOS gives an opaque Surface an alpha channel that blended drawing
-            # leaves at 0, and copy() turns blending on: text would come out black.
-            copy.set_alpha(None)
-        return copy
-    return pygame.transform.smoothscale(surface, size)
+        scaled = surface.copy()
+    else:
+        times = max(1, math.ceil(size[0] / surface.get_width()))
+        scaled = pygame.transform.scale_by(surface, times) if times > 1 else surface
+        if scaled.get_size() != size:
+            scaled = pygame.transform.smoothscale(scaled, size)
+    if not surface.get_flags() & pygame.SRCALPHA:
+        # macOS gives an opaque Surface an alpha channel that blended drawing
+        # leaves at 0, and copy() turns blending on: text would come out black.
+        scaled.set_alpha(None)
+    return scaled
 
 
 def _mix_color(

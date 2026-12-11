@@ -11,11 +11,10 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
-    DRIVE_BOX_GREY,
-    RADIUS_9,
-    RADIUS_11,
-    RADIUS_16,
+    RED_DK,
+    STROKE_4,
     STROKE_1,
     STROKE_2,
     TEXT_13,
@@ -35,8 +34,7 @@ from src.ui.style import (
 )
 from src.ui.football_match_replay import RivalDriveEnd
 from src.ui.football_match_field import field_geometry
-from src.ui.football_ui_kit import blit_text, match_font, mix, plain_font, team_accent
-from src.ui.text import fit_text
+from src.ui.football_ui_kit import fitted, blit_text, draw_button_label, match_font, plain_font, team_accent
 
 SKIP_DRIVE_LABEL = "SKIP TO END OF DRIVE"
 SKIP_LABEL = "SKIP"
@@ -46,7 +44,6 @@ SKIP_FONT_SIZE = TEXT_13
 BOX_SIZE = (540, 206)
 BOX_ALPHA = 212  # about 83% opaque, so the drive chart shows through
 BOX_BUTTON_SIZE = (200, 36)
-BOX_GREY = mix(MATCH_PANEL_HIGH, pygame.Color(DRIVE_BOX_GREY), 0.32)
 
 
 def skip_button_rect(field_rect: pygame.Rect, label: str) -> pygame.Rect:
@@ -96,9 +93,9 @@ def _outlined_number(
     edge = font.render(text, True, outline)
     body = font.render(text, True, fill)
     rect = body.get_rect(center=center)
-    for dx in (-2, -1, 0, 1, 2):
-        for dy in (-2, -1, 0, 1, 2):
-            if abs(dx) == 2 or abs(dy) == 2:
+    for dx in (-2, 0, 2):
+        for dy in (-2, 0, 2):
+            if dx or dy:
                 surface.blit(edge, rect.move(dx, dy))
     surface.blit(body, rect)
     return rect.inflate(4, 4)
@@ -130,29 +127,27 @@ def draw_drive_box(
 ) -> pygame.Rect:
     """Draw the box over the middle of the field; returns its button's rect."""
     rect = box_rect(field_rect)
-    shadow = pygame.Surface(rect.size, pygame.SRCALPHA)
-    pygame.draw.rect(shadow, (*MATCH_INK[:3], 150), shadow.get_rect(), border_radius=RADIUS_16)
-    surface.blit(shadow, rect.move(0, 5).topleft)
     panel = pygame.Surface(rect.size, pygame.SRCALPHA)
-    pygame.draw.rect(panel, (*MATCH_PANEL[:3], BOX_ALPHA), panel.get_rect(), border_radius=RADIUS_16)
+    panel.fill((*MATCH_PANEL[:3], BOX_ALPHA))
     surface.blit(panel, rect.topleft)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
+    pixel.rect(surface, MATCH_INK, rect, STROKE_2)
+    pixel.rect(surface, RED_DK, rect.inflate(-4, -4), STROKE_4)
 
     inner = rect.inflate(-40, 0)
     headline_font = _fitted_font(drive.headline, inner.width, (TEXT_30, TEXT_26, TEXT_22, TEXT_19))
-    headline = fit_text(drive.headline, headline_font, inner.width)
+    headline_font, headline = fitted(headline_font, drive.headline, inner.width)
     blit_text(surface, headline_font, headline, MATCH_TEXT, rect,
               midtop=(rect.centerx, rect.top + 14))
     if drive.detail:
         detail_font = match_font(TEXT_13)
-        blit_text(surface, detail_font, fit_text(drive.detail, detail_font, inner.width),
+        blit_text(surface, *fitted(detail_font, drive.detail, inner.width),
                   MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 50))
 
     name_font = match_font(TEXT_13)
     half = inner.width // 2
     for index, side in enumerate((human, rival)):
         cell = pygame.Rect(inner.left + index * half, rect.top + 72, half, 74)
-        blit_text(surface, name_font, fit_text(side.name.upper(), name_font, half - 16),
+        blit_text(surface, *fitted(name_font, side.name.upper(), half - 16),
                   MATCH_TEXT, cell, midtop=(cell.centerx, cell.top))
         fill, outline = score_colors(side.primary, side.secondary)
         _outlined_number(surface, str(side.score), (cell.centerx, cell.top + 46), fill, outline)
@@ -168,14 +163,10 @@ def draw_box_button(
     surface: pygame.Surface, rect: pygame.Rect, label: str, *, focused: bool, hovered: bool,
     pressed: bool,
 ) -> None:
-    """The neutral grey button at the bottom of the box."""
-    rect = rect.move(0, 2) if pressed else rect
-    fill = mix(BOX_GREY, MATCH_TEXT, 0.12) if focused or hovered else BOX_GREY
+    """The neutral button at the bottom of the box."""
     if focused:
-        pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_11)
-    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_9)
-    pygame.draw.rect(surface, MATCH_FOCUS if focused else mix(BOX_GREY, MATCH_TEXT, 0.35), rect, STROKE_2,
-                     border_radius=RADIUS_9)
-    font = match_font(TEXT_16)
-    blit_text(surface, font, fit_text(label, font, rect.width - 20), MATCH_TEXT, rect,
-              center=rect.center)
+        pixel.focus_ring(surface, rect)
+    lit = focused or hovered
+    face = pixel.button_face(surface, rect, pressed=pressed, fill=MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
+                             top=MATCH_FOCUS if lit else None)
+    draw_button_label(surface, face, label, MATCH_TEXT, TEXT_16, container=rect)

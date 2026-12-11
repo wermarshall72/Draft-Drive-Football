@@ -12,16 +12,13 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     KICK_MENU_PAD,
-    KICK_MENU_SHADOW,
-    RADIUS_8,
-    RADIUS_12,
     STROKE_2,
     TEXT_15,
     MATCH_FOCUS,
     MATCH_PANEL,
-    MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
@@ -35,6 +32,7 @@ from src.engine.football_kicking import (
 )
 from src.ui.football_match_events import whole_yards
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     draw_kit_button,
     draw_popup_button,
@@ -42,7 +40,6 @@ from src.ui.football_ui_kit import (
     draw_veil,
     match_font,
 )
-from src.ui.text import fit_text
 from src.ui.widgets import Button
 
 # PopupState kinds for the dropdown and the confirmation.
@@ -150,9 +147,7 @@ def draw_kick_menu(
 ) -> tuple[list[Button], pygame.Rect]:
     """The dropdown under the KICK button: PUNT, then KICK FG with its live odds."""
     rect = menu_rect(anchor)
-    pygame.draw.rect(surface, KICK_MENU_SHADOW, rect.move(0, 5), border_radius=RADIUS_12)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_12)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_12)
+    pixel.panel(surface, rect)
     options = (
         (PUNT_OPTION, FootballFourthDownAction.PUNT),
         (field_goal_option(match), FootballFourthDownAction.FIELD_GOAL),
@@ -167,10 +162,9 @@ def draw_kick_menu(
         focused, hovered = focus_index == index, hover_index == index
         drawn = row.move(0, 1) if pressed_index == index else row
         fill = MATCH_PANEL_HIGH if focused or hovered else MATCH_PANEL
-        pygame.draw.rect(surface, fill, drawn, border_radius=RADIUS_8)
-        pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, drawn, STROKE_2,
-                         border_radius=RADIUS_8)
-        blit_text(surface, font, fit_text(label, font, drawn.width - 28), MATCH_TEXT, drawn,
+        pixel.rect(surface, fill, drawn)
+        pixel.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, drawn, STROKE_2)
+        blit_text(surface, *fitted(font, label, drawn.width - 28), MATCH_TEXT, drawn,
                   midleft=(drawn.left + 14, drawn.centery))
     return buttons, rect
 

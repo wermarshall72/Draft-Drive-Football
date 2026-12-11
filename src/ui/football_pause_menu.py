@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     PAUSE_AUDIO_BACK_GAP,
     PAUSE_AUDIO_SLIDER_GAP,
@@ -38,6 +39,7 @@ from src.ui.style import (
 from src.ui import frame_clock
 from src.ui import football_ui_kit
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     draw_popup_button,
     draw_popup_panel,
@@ -237,8 +239,8 @@ def draw_menu_panel(
             draw_popup_button(surface, button, focused=focused, hovered=hovered, pressed=pressed)
         # Record the label for text-fit audits (the kit button renders it itself).
         font = match_font(TEXT_17)
-        label = fit_text(entry.label, font, button_rect.width - 20)
-        audit_rect = pygame.Rect((0, 0), font.size(label))
+        label_font, label = fitted(font, entry.label, button_rect.width - 20)
+        audit_rect = pygame.Rect((0, 0), label_font.size(label))
         audit_rect.center = button_rect.center
         _audit_only(label, audit_rect, button_rect)
     return buttons
@@ -312,12 +314,12 @@ def _draw_confirm_button(
 ) -> None:
     rect = button.rect.move(0, 2) if pressed else button.rect
     if focused:
-        pygame.draw.rect(surface, MATCH_DANGER, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_11)
-    pygame.draw.rect(surface, MATCH_DANGER, rect, border_radius=RADIUS_9)
-    pygame.draw.rect(surface, MATCH_INK, rect, STROKE_2, border_radius=RADIUS_9)
+        pixel.rect(surface, MATCH_DANGER, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_11)
+    pixel.rect(surface, MATCH_DANGER, rect, border_radius=RADIUS_9)
+    pixel.rect(surface, MATCH_INK, rect, STROKE_2, border_radius=RADIUS_9)
     bar_width = round((rect.width - 20) * fraction)
     if bar_width > 0:
-        pygame.draw.rect(surface, MATCH_INK, (rect.left + 10, rect.bottom - 7, bar_width, 3),
+        pixel.rect(surface, MATCH_INK, (rect.left + 10, rect.bottom - 7, bar_width, 3),
                          border_radius=RADIUS_2)
     font = match_font(TEXT_17)
     label = font.render(fit_text(button.label, font, rect.width - 20), True, MATCH_INK)
@@ -337,8 +339,8 @@ def draw_pause_button(
     """The gameplay scoreboard's PAUSE [ESC] look, sized to the caller's slot."""
     rect = button.rect.move(0, 1) if pressed else button.rect
     fill = MATCH_PANEL_HIGH if hovered or focused else MATCH_PANEL
-    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_6)
-    pygame.draw.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, rect,
+    pixel.rect(surface, fill, rect, border_radius=RADIUS_6)
+    pixel.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, rect,
                      STROKE_2 if focused else STROKE_1, border_radius=RADIUS_6)
     font = match_font(TEXT_12 if rect.height <= 28 else TEXT_15)
     blit_text(surface, font, PAUSE_BUTTON_LABEL, MATCH_TEXT, rect, center=rect.center)

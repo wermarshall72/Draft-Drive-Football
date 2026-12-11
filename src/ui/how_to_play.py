@@ -9,6 +9,7 @@ from __future__ import annotations
 import pygame
 
 from src.ui.style import (
+    MATCH_FOCUS,
     HOW_TO_PLAY_COLUMN_GAP,
     HOW_TO_PLAY_MARGIN,
     HOW_TO_PLAY_ROW_GAP,
@@ -18,9 +19,6 @@ from src.ui.style import (
     TEXT_12,
     TEXT_15,
     TEXT_34,
-    TEXT_13,
-    TEXT_14,
-    TEXT_16,
 )
 from src.ui.football_ui_kit import (
     blit_text,
@@ -29,7 +27,7 @@ from src.ui.football_ui_kit import (
     kit_button,
     match_font,
     plain_font,
-    stadium_backdrop,
+    night_field,
 )
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.text import wrap_text_lines
@@ -81,6 +79,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 PANEL_TOP = 104
+PARAGRAPH_GAP = 6
 PANEL_BOTTOM = 640
 BACK_RECT = pygame.Rect(1280 - HOW_TO_PLAY_MARGIN - 160, 656, 160, 42)
 
@@ -98,20 +97,26 @@ class HowToPlayScreen(Screen):
         self.pressed_index = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
-        blit_text(surface, plain_font(TEXT_34), TITLE, MATCH_TEXT, page, topleft=(HOW_TO_PLAY_MARGIN, 22))
+        blit_text(surface, plain_font(TEXT_34), TITLE, MATCH_FOCUS, page, topleft=(HOW_TO_PLAY_MARGIN, 22))
         blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page, topleft=(HOW_TO_PLAY_MARGIN + 2, 66))
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (HOW_TO_PLAY_MARGIN, 92), (page.right - HOW_TO_PLAY_MARGIN, 92))
 
         columns, rows = 2, (len(SECTIONS) + 1) // 2
         width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns
-        height = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (rows - 1)) // rows
+        # Each row is as tall as its longer section needs, plus an even share of the rest.
+        needs = [max(section_height(paragraphs, width) for _heading, paragraphs in SECTIONS[row * 2:row * 2 + 2])
+                 for row in range(rows)]
+        spare = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (rows - 1) - sum(needs)) // rows
+        top = PANEL_TOP
         for index, (heading, paragraphs) in enumerate(SECTIONS):
             column, row = index % columns, index // columns
             rect = pygame.Rect(HOW_TO_PLAY_MARGIN + column * (width + HOW_TO_PLAY_COLUMN_GAP),
-                               PANEL_TOP + row * (height + HOW_TO_PLAY_ROW_GAP), width, height)
+                               top, width, needs[row] + spare)
             draw_section(surface, rect, heading, paragraphs)
+            if column == columns - 1:
+                top = rect.bottom + HOW_TO_PLAY_ROW_GAP
 
         back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, variant="kit-primary")
         self._set_buttons([back])
@@ -121,19 +126,25 @@ class HowToPlayScreen(Screen):
                   midright=(BACK_RECT.left - 16, BACK_RECT.centery))
 
 
+def _wrapped(paragraphs: tuple[str, ...], width: int) -> list[tuple[str, ...]]:
+    font = match_font(TEXT_15, False)
+    return [wrap_text_lines(paragraph, font, width - 40) for paragraph in paragraphs]
+
+
+def section_height(paragraphs: tuple[str, ...], width: int) -> int:
+    """The height of a section ``width`` wide that shows all its text."""
+    lines = sum(len(lines) for lines in _wrapped(paragraphs, width))
+    return 52 + lines * match_font(TEXT_15, False).get_height() + PARAGRAPH_GAP * (len(paragraphs) - 1)
+
+
 def draw_section(surface: pygame.Surface, rect: pygame.Rect, heading: str,
                  paragraphs: tuple[str, ...]) -> None:
     draw_card(surface, rect, heading)
-    body = pygame.Rect(rect.left + 22, rect.top + 44, rect.width - 40, rect.height - 52)
-    for size in (TEXT_16, TEXT_15, TEXT_14, TEXT_13, TEXT_12):
-        font = match_font(size, False)
-        laid_out = [wrap_text_lines(paragraph, font, body.width) for paragraph in paragraphs]
-        needed = sum(len(lines) for lines in laid_out) * font.get_height() + 6 * (len(paragraphs) - 1)
-        if needed <= body.height:
-            break
+    body = pygame.Rect(rect.left + 20, rect.top + 42, rect.width - 40, rect.height - 48)
+    font = match_font(TEXT_15, False)
     y = body.top
-    for lines in laid_out:
+    for lines in _wrapped(paragraphs, rect.width):
         for line in lines:
             blit_text(surface, font, line, MATCH_TEXT, body, topleft=(body.left, y))
             y += font.get_height()
-        y += 6
+        y += PARAGRAPH_GAP

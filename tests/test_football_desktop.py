@@ -95,7 +95,7 @@ from src.ui.football_match_screen import FootballMatchScreen
 from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.style import SKIN_TONES
+from src.ui.style import SKIN_TONES, TEXT_14, YELLOW
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -467,29 +467,6 @@ def test_each_card_uses_its_actual_candidate_position(tmp_path: Path, monkeypatc
     assert [item.skin for item in drawn] == list(screen.player_inspection.skin_tones)
 
 
-def test_resized_draft_preserves_smooth_text_and_crisp_portraits(
-    tmp_path: Path, monkeypatch,
-) -> None:
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
-    canvas = _surface()
-    desktop.router.draw(canvas)
-    window = pygame.Surface((960, 540))
-    monkeypatch.setattr(pygame.display, "flip", lambda: None)
-    desktop._present(canvas, window, portraits=desktop.run_screen.player_inspection.portraits)
-    smooth = pygame.transform.smoothscale(canvas, window.get_size())
-    assert pygame.image.tobytes(window.subsurface((0, 0, 960, 100)), "RGB") == (
-        pygame.image.tobytes(smooth.subsurface((0, 0, 960, 100)), "RGB")
-    )
-    portrait = desktop.run_screen.player_inspection.portraits[0][0]
-    rect = pygame.Rect(round(portrait.x * 0.75), round(portrait.y * 0.75),
-                       round(portrait.width * 0.75), round(portrait.height * 0.75))
-    assert pygame.image.tobytes(window.subsurface(rect), "RGB") != (
-        pygame.image.tobytes(smooth.subsurface(rect), "RGB")
-    )
-
-
 def test_identically_named_candidates_keep_their_own_appearance(
     tmp_path: Path, monkeypatch,
 ) -> None:
@@ -557,8 +534,7 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
                and pose.secondary == tuple(desktop.theme.secondary[:3]) for pose, _ in poses)
     assert [active for _, active in poses] == [False, False, True]
     selected_appearance = poses[2][0]
-    accent = football_player_draft_module.team_accent(desktop.theme.primary)
-    assert canvas.get_at((button.rect.centerx, button.rect.top + 5)) == accent
+    assert canvas.get_at((button.rect.centerx, button.rect.top + 5)) == YELLOW  # the main button
     mouse(pygame.MOUSEBUTTONDOWN, button.rect.center, button=1)
     desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
     mouse(pygame.MOUSEBUTTONUP, button.rect.center, button=1)
@@ -593,8 +569,7 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     assert screen.player_inspection.active_index(screen.focus_index) == 1
     assert screen.player_inspection.skin_tones == first
     button = screen.buttons[1].rect
-    accent = football_player_draft_module.team_accent(desktop.theme.primary)
-    assert canvas.get_at((button.centerx, button.top + 5)) == accent
+    assert canvas.get_at((button.centerx, button.top + 5)) == YELLOW
     selected = desktop.football_controller.state.team_builder.current_offer[1].player
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
     assert desktop.football_controller.state.team_builder.selected_players[FootballPosition.QB] is selected
@@ -652,9 +627,7 @@ def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
     assert controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
 
 
-def test_heisman_pose_is_preserved_in_resized_presentation(tmp_path: Path, monkeypatch) -> None:
-    from src.ui import application as application_module
-
+def test_heisman_pose_is_drawn_for_the_active_candidate_only(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _activate(desktop, "CHOOSE STAFF 01")
@@ -663,22 +636,16 @@ def test_heisman_pose_is_preserved_in_resized_presentation(tmp_path: Path, monke
     card = desktop.run_screen.player_inspection.card_rects[1]
     desktop.router.handle_event(pygame.event.Event(
         pygame.MOUSEMOTION, {"pos": (card.centerx, card.top + 100)}))
-    desktop.router.draw(canvas)
     seen = []
-    original = application_module.draw_draft_player
+    original = football_player_draft_module.draw_draft_player
 
     def capture(surface, rect, appearance, active=False):
-        seen.append((appearance, active))
+        seen.append(active)
         original(surface, rect, appearance, active)
 
-    monkeypatch.setattr(application_module, "draw_draft_player", capture)
-    monkeypatch.setattr(pygame.display, "flip", lambda: None)
-    desktop._present(canvas, pygame.Surface((960, 540)),
-                     portraits=desktop.run_screen.player_inspection.portraits)
-    assert [active for _, active in seen] == [False, True, False]
-    assert [appearance for appearance, _ in seen] == [
-        appearance for _, appearance, _ in desktop.run_screen.player_inspection.portraits
-    ]
+    monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture)
+    desktop.router.draw(canvas)
+    assert seen == [False, True, False]
 
 
 def test_draft_progress_uses_selected_players_and_selection_actions(tmp_path: Path) -> None:
@@ -1425,9 +1392,9 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
             prompt="", actions=[], playback_label=None, elapsed_ms=0,
         )
     detail_rect = next(rect for value, rect, _ in records if value == text.detail)
-    assert detail_rect.width == plain_font(14).size(text.detail)[0]
+    assert detail_rect.width == plain_font(TEXT_14).size(text.detail)[0]
     # Card names never get a stat icon, even through a stat-icon font.
-    assert match_font(14).size(text.detail) == plain_font(14).size(text.detail)
+    assert match_font(TEXT_14).size(text.detail) == plain_font(TEXT_14).size(text.detail)
 
 
 def test_match_outcome_and_log_label_ball_hawk_defensive_touchdown() -> None:

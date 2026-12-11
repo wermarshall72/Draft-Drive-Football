@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     OPPONENT_DARK,
     OPPONENT_TEAM_CHIP,
@@ -58,9 +59,9 @@ def draw_team_chip(
     surface: pygame.Surface, rect: pygame.Rect, colors: OpponentColors
 ) -> None:
     """A small two-color swatch: primary on the left half, secondary on the right."""
-    pygame.draw.rect(surface, colors.primary, rect, border_radius=RADIUS_3)
+    pixel.rect(surface, colors.primary, rect, border_radius=RADIUS_3)
     half = pygame.Rect(rect.centerx, rect.top, rect.right - rect.centerx, rect.height)
-    pygame.draw.rect(surface, colors.secondary, half,
+    pixel.rect(surface, colors.secondary, half,
                      border_top_right_radius=RADIUS_3, border_bottom_right_radius=RADIUS_3)
-    pygame.draw.rect(surface, mix(colors.accent, pygame.Color(OPPONENT_TEAM_CHIP), 0.4), rect, STROKE_1,
+    pixel.rect(surface, mix(colors.accent, pygame.Color(OPPONENT_TEAM_CHIP), 0.4), rect, STROKE_1,
                      border_radius=RADIUS_3)

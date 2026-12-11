@@ -14,6 +14,7 @@ from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
+from src.ui import pixel
 from src.ui.football_card_faces import draw_identity_tile
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_match_events import (
@@ -27,7 +28,7 @@ from src.ui.football_match_events import (
 )
 from src.ui.football_match_replay import log_period_label, overturned_sequences
 from src.ui.football_match_outcome import OUTCOME_COLORS
-from src.ui.football_ui_kit import blit_text, draw_popup_panel, draw_veil, match_font, plain_font
+from src.ui.football_ui_kit import fitted, blit_text, draw_popup_panel, draw_veil, match_font, plain_font
 from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DANGER,
@@ -46,7 +47,6 @@ from src.ui.style import (
     RADIUS_5,
     RADIUS_7,
     RADIUS_9,
-    RADIUS_16,
     STROKE_2,
     TEXT_11,
     TEXT_13,
@@ -61,7 +61,7 @@ from src.ui.football_match_piles import card_label, pile_cards
 USED_TAG = "USED · BACK AT HALFTIME"
 from src.ui.football_match_scoreboard import clock_text
 from src.ui.football_shop_review import ShopReviewInteraction
-from src.ui.text import fit_text
+from src.ui.text import wrap_text_lines, fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -72,6 +72,11 @@ PILE = "pile"
 
 LOG_ROW_HEIGHT = 46
 LOG_PERK_LINE = 16  # extra height for a row whose play fired player perks
+
+
+def _fitted_line(font, text: str, width: int, color) -> pygame.Surface:
+    font, text = fitted(font, text, width)
+    return font.render(text, True, color)
 
 
 @dataclass
@@ -142,9 +147,7 @@ def draw_depth_popup(
 ) -> list[Button]:
     _veil(surface)
     rect = pygame.Rect(16, 12, surface.get_width() - 32, surface.get_height() - 24)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
-    pygame.draw.rect(surface, MATCH_CANVAS, rect, border_radius=RADIUS_16)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
+    pixel.panel(surface, rect)
     content = rect.inflate(-32, -24)
     return draw_depth_chart(
         surface, content, state, theme, small_font, popup.review, close,
@@ -205,10 +208,10 @@ def draw_log_popup(
         result = outcome(event, previous, team_a, team_b, why=why_line(match, index),
                          clock=clock_note(match, index), owner=bonus_owner(match, index))
         row = pygame.Rect(viewport.left, y + 2, viewport.width - 12, height - 4)
-        pygame.draw.rect(surface, MATCH_PANEL, row, border_radius=RADIUS_7)
+        pixel.rect(surface, MATCH_PANEL, row, border_radius=RADIUS_7)
         struck = event.sequence in overturned
         color = OUTCOME_COLORS[result.kind]
-        pygame.draw.rect(surface, color if not struck else MATCH_DIM,
+        pixel.rect(surface, color if not struck else MATCH_DIM,
                          (row.left + 6, row.top + 8, 5, row.height - 16), border_radius=RADIUS_2)
         before = previous or event
         # Overtime has no clock: its rows show the round instead.
@@ -224,15 +227,15 @@ def draw_log_popup(
             tag = match_font(TEXT_11).render("OVERTURNED", True, MATCH_INK)
             tag_rect = tag.get_rect().inflate(10, 4)
             tag_rect.topright = (row.right - 8, row.top + 6)
-            pygame.draw.rect(surface, MATCH_DIM, tag_rect, border_radius=RADIUS_5)
+            pixel.rect(surface, MATCH_DIM, tag_rect, border_radius=RADIUS_5)
             surface.blit(tag, tag.get_rect(center=tag_rect.center))
             tag_width = tag_rect.width + 10
         elif result.emphasis is not OutcomeEmphasis.NORMAL:
             marker = MATCH_GOLD if result.emphasis is OutcomeEmphasis.SCORE else MATCH_DANGER
             pygame.draw.circle(surface, marker, (row.right - 16, row.top + 14), 5)
             tag_width = 24
-        headline = fit_text(result.headline, headline_font, text_width - tag_width)
-        head_surface = headline_font.render(headline, True, MATCH_DIM if struck else color)
+        head_surface = _fitted_line(headline_font, result.headline, text_width - tag_width,
+                                    MATCH_MUTED if struck else color)
         surface.blit(head_surface, (text_left, row.top + 3))
         if struck:
             pygame.draw.line(surface, MATCH_DIM, (text_left, row.top + 14),
@@ -248,16 +251,16 @@ def draw_log_popup(
         perks = perk_log_text(event)
         if perks:
             perk_box = pygame.Rect(text_left, row.top + 38, text_width, LOG_PERK_LINE)
-            blit_text(surface, detail_font, fit_text(perks, detail_font, text_width),
-                      MATCH_GOLD if not struck else MATCH_DIM, perk_box, topleft=perk_box.topleft)
+            blit_text(surface, *fitted(detail_font, perks, text_width),
+                      MATCH_GOLD if not struck else MATCH_MUTED, perk_box, topleft=perk_box.topleft)
         y += height
     surface.set_clip(clip)
     if popup.log_max_scroll:
         track = pygame.Rect(viewport.right - 6, viewport.top, 4, viewport.height)
-        pygame.draw.rect(surface, MATCH_PANEL, track, border_radius=RADIUS_2)
+        pixel.rect(surface, MATCH_PANEL, track, border_radius=RADIUS_2)
         thumb_height = max(30, round(viewport.height * viewport.height / (total_height or 1)))
         thumb_y = track.top + round((track.height - thumb_height) * popup.log_scroll / popup.log_max_scroll)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE, (track.left, thumb_y, 4, thumb_height), border_radius=RADIUS_2)
+        pixel.rect(surface, MATCH_PANEL_EDGE, (track.left, thumb_y, 4, thumb_height), border_radius=RADIUS_2)
     if not events:
         empty = match_font(TEXT_15).render("No plays yet.", True, MATCH_MUTED)
         surface.blit(empty, (viewport.left + 4, viewport.top + 6))
@@ -313,13 +316,16 @@ def draw_pile_popup(
             card_height,
         )
         name, family, identity = card_label(card, offensive)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH, card_rect, border_radius=RADIUS_9)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE, card_rect, STROKE_2, border_radius=RADIUS_9)
+        pixel.rect(surface, MATCH_PANEL_HIGH, card_rect, border_radius=RADIUS_9)
+        pixel.rect(surface, MATCH_PANEL_EDGE, card_rect, STROKE_2, border_radius=RADIUS_9)
         draw_identity_tile(surface, pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92),
                            identity)
         name_font = plain_font(TEXT_13)
-        name_surface = name_font.render(fit_text(name.upper(), name_font, card_rect.width - 10), True, MATCH_TEXT)
-        surface.blit(name_surface, name_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 110)))
+        y = card_rect.top + 108
+        for line in wrap_text_lines(name.upper(), name_font, card_rect.width - 8)[:2]:
+            name_surface = name_font.render(line, True, MATCH_TEXT)
+            surface.blit(name_surface, name_surface.get_rect(midtop=(card_rect.centerx, y)))
+            y += 15
         family_font = plain_font(TEXT_11, False)
         family_color = MATCH_MUTED
         if card.copy_id in used:
@@ -331,11 +337,13 @@ def draw_pile_popup(
             tag_font = plain_font(TEXT_13)
             tag = tag_font.render(USED_TAG.split(" · ")[0], True, MATCH_TEXT)
             plate = tag.get_rect(center=art_rect.center).inflate(12, 6)
-            pygame.draw.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
+            pixel.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
             surface.blit(tag, tag.get_rect(center=plate.center))
             family, family_color = USED_TAG.split(" · ")[1], MATCH_GOLD
-        family_surface = family_font.render(fit_text(family, family_font, card_rect.width - 10), True, family_color)
-        surface.blit(family_surface, family_surface.get_rect(midtop=(card_rect.centerx, card_rect.top + 132)))
+        for line in wrap_text_lines(family, family_font, card_rect.width - 8)[:2]:
+            family_surface = family_font.render(line, True, family_color)
+            surface.blit(family_surface, family_surface.get_rect(midtop=(card_rect.centerx, y + 2)))
+            y += 15
     if not cards:
         empty = match_font(TEXT_16).render("This pile is empty.", True, MATCH_MUTED)
         surface.blit(empty, (viewport.left + 4, viewport.top + 6))

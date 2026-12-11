@@ -118,7 +118,8 @@ def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path,
     _select(simulator, "rb_run")
     with_hand(simulator, A, (*POWER_CARDS, "screen_pass"))
     texts = _texts(_show(desktop))
-    assert "POWER TOSS" in texts and "POWER RUN" in texts
+    joined = " ".join(texts)  # a hand card may wrap its name
+    assert "POWER TOSS" in joined and "POWER RUN" in joined
 
     snap(simulator, "power_toss", yards=4.0)
     texts = _texts(_show(desktop))

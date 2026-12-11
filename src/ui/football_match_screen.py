@@ -11,6 +11,7 @@ from dataclasses import replace
 
 import pygame
 
+from src.ui import pixel
 from src.ui import frame_clock
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import (
@@ -56,7 +57,7 @@ from src.ui.football_match_outcome import (
     prompt_lines,
     status_prompt,
 )
-from src.ui.football_ui_kit import draw_kit_button, match_font, plain_font, stadium_backdrop
+from src.ui.football_ui_kit import draw_kit_button, match_font, plain_font, night_field
 from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DANGER,
@@ -98,7 +99,7 @@ from src.ui.football_match_layout import (
 from src.ui.football_match_overlays import MatchOverlaysMixin
 
 
-_backdrop = stadium_backdrop
+_backdrop = night_field
 
 
 class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
@@ -614,7 +615,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         rendered = font.render(text, True, MATCH_INK)
         plate = rendered.get_rect().inflate(24, 10)
         plate.midtop = (HAND_RECT.centerx, STRIP_RECT.bottom - 4)
-        pygame.draw.rect(surface, MATCH_DANGER, plate, border_radius=RADIUS_8)
+        pixel.rect(surface, MATCH_DANGER, plate, border_radius=RADIUS_8)
         surface.blit(rendered, rendered.get_rect(center=plate.center))
 
 

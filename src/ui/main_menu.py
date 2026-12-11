@@ -5,32 +5,22 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
+from src.ui.team_colors import team
 from src.ui.style import (
+    INK,
+    YELLOW,
     MENU_BUTTON_1,
     MENU_BUTTON_2,
-    MENU_CONTINUE_BUTTON,
-    MENU_FILL_1,
-    MENU_FILL_2,
     MENU_FILL_3,
-    MENU_FILL_4,
-    MENU_OVERLAY_1,
-    MENU_OVERLAY_2,
     MENU_OVERLAY_3,
     MENU_OVERLAY_4,
     MENU_OVERLAY_5,
-    MENU_OVERLAY_6,
     MENU_SAVE_NOTICE_1,
     MENU_SAVE_NOTICE_2,
     MENU_SAVE_NOTICE_3,
-    RADIUS_2,
-    RADIUS_3,
-    RADIUS_4,
-    RADIUS_5,
     RADIUS_6,
-    RADIUS_7,
-    STROKE_1,
     STROKE_2,
-    STROKE_3,
     TEXT_15,
     TEXT_17,
     TEXT_21,
@@ -57,7 +47,7 @@ from src.ui.coach_fonts import staff_font
 from src.ui.football_pause_menu import MenuEntry, draw_menu_panel
 from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.screens import GAME_NAME, Navigate, Quit, Screen
-from src.ui.theme import Theme, readable_ink
+from src.ui.theme import Theme
 from src.ui.widgets import Button, draw_text
 
 CONTINUE_RUN = "CONTINUE RUN"
@@ -232,16 +222,15 @@ class FootballMainMenuScreen(Screen):
         surface.blit(self.overlay, (0, 0))
 
     def _draw_overlay(self, surface: pygame.Surface) -> None:
-        draw_text(surface, GAME_TITLE, TITLE_POS, self.title_font, MENU_TEXT)
+        draw_text(surface, GAME_TITLE, TITLE_POS, self.title_font, YELLOW)
         draw_text(surface, "BUILD YOUR PROGRAM  /  CALL THE GAME", (39, 78),
                   self.detail_font, MENU_MUTED)
         pygame.draw.line(surface, MENU_EDGE, (39, 107), (TITLE_RULE_RIGHT, 107), STROKE_2)
 
         badge = pygame.Rect(855, 25, 389, 68)
-        pygame.draw.rect(surface, MENU_OVERLAY_1, badge, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MENU_EDGE, badge, STROKE_2, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, self.theme.primary, (badge.left + 13, badge.top + 13, 9, 42))
-        pygame.draw.rect(surface, self.theme.secondary, (badge.left + 25, badge.top + 13, 5, 42))
+        pixel.panel(surface, badge)
+        pixel.rect(surface, self.theme.primary, (badge.left + 13, badge.top + 13, 9, 42))
+        pixel.rect(surface, self.theme.secondary, (badge.left + 25, badge.top + 13, 5, 42))
         draw_text(surface, "YOUR PROGRAM", (badge.left + 42, badge.top + 8),
                   self.small_font, MENU_MUTED)
         team_name = self.menu_state.profile.team_name if self.menu_state else "NEW TEAM"
@@ -303,8 +292,7 @@ class FootballMainMenuScreen(Screen):
         else:
             for button in buttons:
                 button.focused = False
-        pygame.draw.rect(surface, MENU_OVERLAY_2, panel_rect, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MENU_EDGE, panel_rect, STROKE_2, border_radius=RADIUS_6)
+        pixel.panel(surface, panel_rect)
         draw_text(surface, "OPPONENT DIFFICULTY", (panel_rect.left + 14, panel_rect.top + 7),
                   self.small_font, MENU_MUTED)
 
@@ -348,8 +336,8 @@ class FootballMainMenuScreen(Screen):
             )
         elif self.profile_error or (self.theme.warning and self.menu_state):
             warning = pygame.Rect(40, warning_y, 650, 96 if continuing else 105)
-            pygame.draw.rect(surface, MENU_OVERLAY_3, warning, border_radius=RADIUS_6)
-            pygame.draw.rect(surface, MENU_OVERLAY_4, warning, STROKE_2, border_radius=RADIUS_6)
+            pixel.rect(surface, MENU_OVERLAY_3, warning, border_radius=RADIUS_6)
+            pixel.rect(surface, MENU_OVERLAY_4, warning, STROKE_2, border_radius=RADIUS_6)
             top = warning.top
             if self.profile_error:
                 draw_text(surface, "PROFILE COULD NOT LOAD", (54, top + 9),
@@ -367,9 +355,8 @@ class FootballMainMenuScreen(Screen):
                          self.detail_font, MENU_TEXT)
 
         footer = pygame.Rect(40, 642, 1200, 49)
-        pygame.draw.rect(surface, MENU_OVERLAY_6, footer, border_radius=RADIUS_5)
-        pygame.draw.rect(surface, MENU_EDGE, footer, STROKE_2, border_radius=RADIUS_5)
-        pygame.draw.circle(surface, self.theme.primary, (62, footer.centery), 8)
+        pixel.panel(surface, footer)
+        pixel.rect(surface, team().base, (56, footer.centery - 6, 12, 12))
         active_index = self.focus_index if self.keyboard_focus else self.hover_index
         active_button = (
             buttons[active_index]
@@ -395,8 +382,8 @@ class FootballMainMenuScreen(Screen):
         self, surface: pygame.Surface, rect: pygame.Rect, notice: MenuSaveNotice,
         abandon: Button | None, menu_active: bool, buttons: list[Button],
     ) -> None:
-        pygame.draw.rect(surface, MENU_SAVE_NOTICE_1, rect, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MENU_SAVE_NOTICE_2, rect, STROKE_2, border_radius=RADIUS_6)
+        pixel.rect(surface, MENU_SAVE_NOTICE_1, rect, border_radius=RADIUS_6)
+        pixel.rect(surface, MENU_SAVE_NOTICE_2, rect, STROKE_2, border_radius=RADIUS_6)
         text_width = rect.width - 28 - (abandon.rect.width + 14 if abandon else 0)
         draw_text(surface, notice.title, (rect.left + 14, rect.top + 9),
                   self.small_font, pygame.Color(MENU_SAVE_NOTICE_3))
@@ -411,11 +398,10 @@ class FootballMainMenuScreen(Screen):
             (self.keyboard_focus and abandon.focused)
             or self.hover_index == index or self.pressed_index == index
         )
-        button_rect = abandon.rect.move(0, 2 if menu_active and self.pressed_index == index else 0)
-        fill = pygame.Color(MENU_FILL_1) if active else pygame.Color(MENU_FILL_2)
-        pygame.draw.rect(surface, fill, button_rect, border_radius=RADIUS_5)
-        pygame.draw.rect(surface, MENU_SAVE_NOTICE_2, button_rect, STROKE_2, border_radius=RADIUS_5)
-        label = self.small_font.render(ABANDON_SAVE, True, MENU_TEXT)
+        button_rect = abandon.rect
+        text = self._paint_button(surface, button_rect, abandon, main=False, active=active,
+                                  pressed=menu_active and self.pressed_index == index)
+        label = self.small_font.render(ABANDON_SAVE, True, text)
         surface.blit(label, label.get_rect(center=button_rect.center))
 
     def _draw_replace_confirmation(self, surface: pygame.Surface, message: str) -> None:
@@ -433,63 +419,57 @@ class FootballMainMenuScreen(Screen):
 
     def _draw_menu_button(self, surface: pygame.Surface, button: Button,
                           detail: str, active: bool, pressed: bool) -> None:
-        rect = button.rect.move(0, 2 if pressed else 0)
+        rect = button.rect
         compact = rect.height < 70
-        fill = self.theme.primary if active and button.enabled else pygame.Color(MENU_FILL_3)
-        text = readable_ink(fill) if active and button.enabled else MENU_TEXT
-        if not button.enabled:
-            fill, text = pygame.Color(MENU_BUTTON_1), pygame.Color(MENU_BUTTON_2)
-        pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MENU_EDGE, rect, STROKE_2, border_radius=RADIUS_6)
-        if active and button.enabled:
-            pygame.draw.rect(surface, readable_ink(fill), rect.inflate(-4, -4), STROKE_3, border_radius=RADIUS_5)
-            pygame.draw.rect(surface, self.theme.primary, rect.inflate(-10, -10), STROKE_2, border_radius=RADIUS_4)
+        # START RUN is the main button, unless CONTINUE RUN leads.
+        main = button.label == START_RUN and self.run_summary() is None
+        text = self._paint_button(surface, rect, button, main=main, active=active, pressed=pressed)
         narrow = rect.width < 300
         if narrow:
             detail = _SHORT_DETAILS.get(button.label, detail)
-        draw_text(surface, button.label, (rect.left + 25, rect.top + (4 if compact else 8)),
+        draw_text(surface, button.label, (rect.left + 25, rect.top + (12 if compact else 15)),
                   self.menu_font, text)
         draw_text(surface, detail, (rect.left + 26, rect.top + (34 if compact else 43)),
-                  self.detail_font, text)
+                  self.detail_font, text if main or not button.enabled else MENU_MUTED)
+
+    @staticmethod
+    def _paint_button(surface: pygame.Surface, rect: pygame.Rect, button: Button, *, main: bool,
+                      active: bool, pressed: bool) -> pygame.Color:
+        """A menu key (yellow when ``main``); the focused or hovered one is ringed.
+        Returns the color of its text."""
+        if not button.enabled:
+            pixel.button_face(surface, rect, fill=MENU_BUTTON_1, top=MENU_BUTTON_1)
+            return pygame.Color(MENU_BUTTON_2)
+        if active:
+            pixel.focus_ring(surface, rect)
+        pixel.button_face(
+            surface, rect, main=main, pressed=pressed,
+            fill=None if main else MENU_EDGE if active else MENU_FILL_3,
+            top=YELLOW if active and not main else None,
+        )
+        return pygame.Color(INK) if main else MENU_TEXT
 
     def _draw_continue_button(self, surface: pygame.Surface, button: Button,
                               summary: str, active: bool, pressed: bool) -> None:
-        """Always lit in the team color; the focus ring marks keyboard/hover state."""
-        rect = button.rect.move(0, 2 if pressed else 0)
-        fill = self.theme.primary
-        ink = readable_ink(fill)
-        pygame.draw.rect(surface, MENU_CONTINUE_BUTTON, rect.move(0, 4), border_radius=RADIUS_7)
-        pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, self.theme.secondary, (rect.left, rect.top + 10, 8, rect.height - 20))
-        pygame.draw.rect(surface, ink if active else MENU_EDGE, rect, STROKE_3 if active else STROKE_2, border_radius=RADIUS_6)
-        if active:
-            pygame.draw.rect(surface, fill, rect.inflate(-10, -10), STROKE_2, border_radius=RADIUS_4)
-        tag = self.small_font.render("RESUME", True, fill)
-        tag_rect = tag.get_rect().inflate(16, 6)
-        tag_rect.topright = (rect.right - 16, rect.top + 12)
-        pygame.draw.rect(surface, ink, tag_rect, border_radius=RADIUS_4)
-        surface.blit(tag, tag.get_rect(center=tag_rect.center))
-        draw_text(surface, button.label, (rect.left + 25, rect.top + 10), self.menu_font, ink)
-        _marquee(surface, summary, pygame.Rect(rect.left + 26, rect.top + 48, rect.width - 52, 26),
+        """The main button while a run is saved; the ring marks keyboard/hover state."""
+        rect = button.rect
+        ink = self._paint_button(surface, rect, button, main=True, active=active, pressed=pressed)
+        tag_box = pygame.Rect((0, 0), self.small_font.size("RESUME")).inflate(16, 4)
+        tag_box.topright = (rect.right - 16, rect.top + 14)
+        pixel.rect(surface, INK, tag_box)
+        tag = self.small_font.render("RESUME", True, YELLOW)
+        surface.blit(tag, tag.get_rect(center=tag_box.center))
+        draw_text(surface, button.label, (rect.left + 25, rect.top + 14), self.menu_font, ink)
+        _marquee(surface, summary, pygame.Rect(rect.left + 26, rect.top + 46, rect.width - 52, 26),
                  self.badge_font, ink)
 
     def _draw_difficulty(self, surface: pygame.Surface, button: Button,
                          active: bool, pressed: bool) -> None:
-        rect = button.rect.move(0, 2 if pressed else 0)
+        rect = button.rect
         selected = button.variant == "primary"
-        fill = self.theme.primary if selected or active else pygame.Color(MENU_FILL_4)
-        text = readable_ink(fill) if selected or active else MENU_TEXT
-        pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_4)
-        pygame.draw.rect(surface, MENU_EDGE, rect, STROKE_2, border_radius=RADIUS_4)
-        if active:
-            pygame.draw.rect(surface, readable_ink(fill), rect.inflate(-4, -4), STROKE_2, border_radius=RADIUS_3)
-        if self.keyboard_focus and button.focused:
-            pygame.draw.rect(surface, readable_ink(fill), rect.inflate(-10, -10), STROKE_1, border_radius=RADIUS_2)
+        text = self._paint_button(surface, rect, button, main=selected, active=active, pressed=pressed)
         label = self.small_font.render(button.label, True, text)
-        surface.blit(label, label.get_rect(center=rect.center))
-        if selected:
-            pygame.draw.line(surface, text, (rect.left + 12, rect.bottom - 6),
-                             (rect.right - 12, rect.bottom - 6), STROKE_2)
+        surface.blit(label, label.get_rect(center=(rect.centerx, rect.centery - 1)))
 
     def _select_difficulty(self, difficulty: FootballAIDifficulty) -> None:
         self.difficulty = difficulty

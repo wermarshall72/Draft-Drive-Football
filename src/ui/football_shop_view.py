@@ -10,7 +10,10 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
+    RED_DK,
+    TIRED_ORANGE,
     SHOP_COLUMN_GAP,
     SHOP_SECTION_GAP,
     ROSTER_STRIP_GAP_BELOW,
@@ -18,23 +21,15 @@ from src.ui.style import (
     MATCH_GOOD,
     MATCH_INK,
     MATCH_MUTED,
-    MATCH_PANEL,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
     RADIUS_2,
-    RADIUS_3,
     RADIUS_8,
-    RADIUS_12,
     RADIUS_13,
-    STROKE_1,
     STROKE_2,
     TEXT_12,
-    TEXT_14,
     TEXT_16,
-    TEXT_17,
     TEXT_22,
-    TEXT_32,
     TEXT_40,
 )
 from src.ui import frame_clock
@@ -72,18 +67,20 @@ from src.ui.football_transfer_view import (
     draw_transfer_confirm,
     transfer_signed,
 )
+from src.ui.run_tracker import draw_run_tracker
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
+    draw_screen_header,
+    draw_title_panel,
+    fitting_font,
     draw_message_banner,
     kit_button,
     match_font,
-    mix,
     PaintedButton,
     plain_font,
-    stadium_backdrop,
-    team_accent,
+    night_field,
 )
-from src.ui.text import fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 from src.ui.football_shop_card_paint import ShopCardPaintMixin, card_price_label, ShopCardButton
@@ -101,6 +98,9 @@ SECTION_TITLES = {
     FootballShopSection.PLAYS_SCHEMES: "PLAYS & SCHEMES",
 }
 SHORT_HINT = "UNSPENT AP EXPIRES AT KICKOFF"
+
+
+SHOP_TRACKER_POS = (118, 12)  # between the SHOP title and the tip / message spot
 
 
 class FootballShopView(ShopCardPaintMixin):
@@ -302,8 +302,10 @@ class FootballShopView(ShopCardPaintMixin):
         if shop is None:
             raise RuntimeError("The controller did not provide the active shop state.")
         self._run_state, self._shop, self._team_name = run_state, shop, team_name
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         self._draw_header(surface, content, shop, team_name, transition_message, error)
+        if run_state is not None:
+            draw_run_tracker(surface, run_state, SHOP_TRACKER_POS)
 
         left = pygame.Rect(content.left, BODY_TOP, LEFT_WIDTH, BODY_BOTTOM - BODY_TOP)
         right = pygame.Rect(left.right + SHOP_COLUMN_GAP, BODY_TOP,
@@ -422,36 +424,21 @@ class FootballShopView(ShopCardPaintMixin):
 
     def _draw_header(self, surface: pygame.Surface, content: pygame.Rect, shop: FootballShopState,
                      team_name: str, message: str | None, error: bool) -> None:
-        title_font = plain_font(TEXT_32)
-        title = blit_text(surface, title_font, "SHOP", MATCH_TEXT, content,
-                          topleft=(content.left, content.top))
-        accent = team_accent(self.theme.primary)
-        sub_y = content.top + 42
-        swatch = pygame.Rect(content.left, sub_y + 1, 12, 12)
-        pygame.draw.rect(surface, self.theme.primary, swatch, border_radius=RADIUS_3)
-        pygame.draw.rect(surface, mix(accent, MATCH_TEXT, 0.4), swatch, STROKE_1, border_radius=RADIUS_3)
-        sub_font = plain_font(TEXT_14)
-        tail = f"  ·  {game_label(shop.game_number, padded=False)}  ·  DAY {shop.day}"
-        name_width = 380 - sub_font.size(tail)[0]
-        name = fit_text(team_name.upper(), sub_font, name_width)
-        name_rect = blit_text(surface, sub_font, name, MATCH_TEXT, content,
-                              topleft=(swatch.right + 8, sub_y - 2))
-        blit_text(surface, sub_font, tail, MATCH_MUTED, content, topleft=(name_rect.right, sub_y - 2))
-        pygame.draw.rect(surface, accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=RADIUS_2)
+        tail = f"{game_label(shop.game_number, padded=False)} · DAY {shop.day}"
+        draw_screen_header(surface, "SHOP", team_name, tail, self.theme.primary,
+                           left=content.left, top=content.top - 4, max_name=180)
 
         number_font = plain_font(TEXT_40)
         number = str(shop.remaining_ap)
         pill_font = plain_font(TEXT_16)
-        pill = pygame.Rect(0, 0, pill_font.size("AP")[0] + 18, 26)
+        pill = pygame.Rect(0, 0, pill_font.size("AP")[0] + 12, 26)
         badge = pygame.Rect(0, content.top, number_font.size(number)[0] + pill.width + 40, 54)
         badge.right = content.right
-        pygame.draw.rect(surface, MATCH_INK, badge.move(0, 4), border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, badge, border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_GOLD, badge, STROKE_2, border_radius=RADIUS_12)
+        pixel.panel(surface, badge, fill=MATCH_PANEL_DEEP, border=MATCH_GOLD)
         number_rect = blit_text(surface, number_font, number, MATCH_GOLD, badge,
                                 midleft=(badge.left + 16, badge.centery))
         pill.midleft = (number_rect.right + 8, badge.centery + 2)
-        pygame.draw.rect(surface, MATCH_GOLD, pill, border_radius=RADIUS_8)
+        pixel.rect(surface, MATCH_GOLD, pill, border_radius=RADIUS_8)
         blit_text(surface, pill_font, "AP", MATCH_INK, pill, center=pill.center)
         right_edge = badge.left - 12
         if shop.future_shop_ap_bonus:
@@ -459,8 +446,8 @@ class FootballShopView(ShopCardPaintMixin):
             text = f"+{shop.future_shop_ap_bonus} AP NEXT SHOP"
             chip = pygame.Rect(0, 0, chip_font.size(text)[0] + 18, 26)
             chip.midright = (right_edge, badge.centery)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_13)
-            pygame.draw.rect(surface, MATCH_GOOD, chip, STROKE_2, border_radius=RADIUS_13)
+            pixel.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_13)
+            pixel.rect(surface, MATCH_GOOD, chip, STROKE_2, border_radius=RADIUS_13)
             blit_text(surface, chip_font, text, MATCH_GOOD, chip, center=chip.center)
             right_edge = chip.left - 12
         card = self._draw_next_game(surface, shop, right_edge, badge)
@@ -481,9 +468,7 @@ class FootballShopView(ShopCardPaintMixin):
         colors = opponent_colors(rival)
         card = pygame.Rect(0, badge.top, self.NEXT_GAME_WIDTH, badge.height)
         card.right = right_edge
-        pygame.draw.rect(surface, MATCH_INK, card.move(0, 4), border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL, card, border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, card, STROKE_2, border_radius=RADIUS_12)
+        pixel.panel(surface, card, border=RED_DK)
 
         helmet = pygame.Rect(card.left + 10, card.top + 5, 50, card.height - 14)
         sprite = _helmet_sprite(tuple(colors.primary[:3]), 38)
@@ -497,39 +482,34 @@ class FootballShopView(ShopCardPaintMixin):
         label = game_label(shop.game_number)
         blit_text(surface, match_font(TEXT_12), label, MATCH_MUTED, text_box,
                   topleft=(text_left, card.top + 7))
-        name_font = plain_font(TEXT_22)
-        blit_text(surface, name_font, fit_text(rival.name.upper(), name_font, text_box.width),
+        name_font = fitting_font(rival.name.upper(), text_box.width, TEXT_22)
+        blit_text(surface, *fitted(name_font, rival.name.upper(), text_box.width),
                   MATCH_TEXT, text_box, topleft=(text_left, card.top + 21))
 
-        rail = pygame.Rect(card.left + 14, card.bottom - 7, card.width - 28, 3)
+        rail = pygame.Rect(card.left + 10, card.bottom - 12, card.width - 20, 4)
         split = rail.left + rail.width * 2 // 3
-        pygame.draw.rect(surface, colors.accent, (rail.left, rail.top, split - rail.left, rail.height),
+        pixel.rect(surface, colors.accent, (rail.left, rail.top, split - rail.left, rail.height),
                          border_top_left_radius=RADIUS_2, border_bottom_left_radius=RADIUS_2)
-        pygame.draw.rect(surface, colors.secondary, (split, rail.top, rail.right - split, rail.height),
+        pixel.rect(surface, colors.secondary, (split, rail.top, rail.right - split, rail.height),
                          border_top_right_radius=RADIUS_2, border_bottom_right_radius=RADIUS_2)
         return card
 
     def _draw_panel(self, surface: pygame.Surface, rect: pygame.Rect, title: str) -> None:
-        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL, rect, border_radius=RADIUS_12)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_12)
-        accent = team_accent(self.theme.primary)
-        pygame.draw.rect(surface, accent, (rect.left + 12, rect.top + 11, 4, 16), border_radius=RADIUS_2)
-        blit_text(surface, plain_font(TEXT_17), title, MATCH_TEXT, rect, topleft=(rect.left + 22, rect.top + 8))
+        draw_title_panel(surface, rect, title)
 
     def _footer(self, surface: pygame.Surface, content: pygame.Rect, shop: FootballShopState) -> list[Button]:
         top = FOOTER_TOP
         buttons = [
-            kit_button("NEXT DAY · 1 AP", self.move_next_day, pygame.Rect(content.left, top, 176, FOOTER_HEIGHT),
+            kit_button("NEXT DAY · 1 AP", self.move_next_day, pygame.Rect(content.left, top, 196, FOOTER_HEIGHT),
                        enabled=shop.remaining_ap >= 1 and shop.pending_removal is None),
             kit_button("PLAYBOOK", self.open_playbook,
-                       pygame.Rect(content.left + 186, top, 150, FOOTER_HEIGHT)),
+                       pygame.Rect(content.left + 206, top, 130, FOOTER_HEIGHT)),
         ]
-        finish_rect = pygame.Rect(content.right - 130 - 270, top, 270, FOOTER_HEIGHT)
+        finish_rect = pygame.Rect(content.right - 130 - 340, top, 340, FOOTER_HEIGHT)
         buttons.append(kit_button("FINISH SHOP / START MATCH", self.finish, finish_rect, variant="kit-primary"))
         hint_box = pygame.Rect(content.left + 346, top, finish_rect.left - content.left - 356, FOOTER_HEIGHT)
         hint_font = plain_font(TEXT_12)
-        blit_text(surface, hint_font, fit_text(SHORT_HINT, hint_font, hint_box.width), MATCH_MUTED, hint_box,
+        blit_text(surface, *fitted(hint_font, SHORT_HINT, hint_box.width), TIRED_ORANGE, hint_box,
                   center=hint_box.center)
         return buttons
 

@@ -5,22 +5,20 @@ Screens import these names and never write raw style values; geometry inside a
 layout (an offset from a panel's edge) stays with its screen. Nothing here
 depends on the game: values only, grouped for a reskin (plan steps 18-22):
 
-* TYPE: the typefaces (a bundled body face and the system fallbacks) and the type
-  scale. ``TEXT_n`` is every font size a screen uses; a pixel font changes the
-  typefaces and remaps the scale here.
-* SHAPE: ``RADIUS_n`` corner radii (0 makes panels and buttons square) and
-  ``STROKE_n`` border and line widths.
+* TYPE: the two pixel fonts and the type scale. ``TEXT_n`` is every font size a
+  screen uses.
+* SHAPE: ``RADIUS_n`` corners (0 square, 2 a notched pixel; ``pixel.rect`` draws
+  them) and ``STROKE_n`` border and line widths.
 * SPACING: the named gaps, pads, and margins between panels and cards.
-* PALETTE: the shared navy kit that most screens draw with, the theme's fixed
+* PALETTE: the retro palette every other color name points at, the theme's fixed
   colors around the team's own two colors (``theme.py`` derives the rest), then
   per-screen colors. Values are ``pygame.Color`` objects, "#rrggbb" strings, or
   (r, g, b[, a]) tuples, exactly as the screens used them; treat every one as
   read-only.
 * ILLUSTRATIONS: the main menu's drawn stadium.
 
-The names were gathered without changing a value (plan step 17 part B), so the
-numeric token names still say their current value: a reskin changes the value,
-and may later rename tokens by role.
+The numeric token names (``TEXT_15``, ``RADIUS_9``) are the sizes from before the
+retro reskin (plan step 18): the values behind them are the crisp ones.
 """
 
 from __future__ import annotations
@@ -34,77 +32,79 @@ import pygame
 
 # -- Typefaces -------------------------------------------------------------------
 
-# The bundled body face (src/ui/assets/fonts, SIL Open Font License), regular and
-# semibold, and the system families tried in order where a screen uses the
-# system UI font (or when the bundled file is missing).
-BODY_FONT_FILE = "Barlow-Regular.ttf"
-BODY_FONT_FILE_SEMIBOLD = "Barlow-SemiBold.ttf"
-SYSTEM_FONT_FAMILIES = ("Avenir Next", "Arial", "Liberation Sans")
+# The narrow pixel font for long text (src/ui/assets/fonts, SIL Open Font License).
+# It is drawn unsmoothed at NARROW_POINTS (and twice that), where its dots land on
+# whole pixels. Titles, buttons, names, and numbers use the 5x7 font in pixel_font.py.
+NARROW_FONT_FILE = "Jersey10-Regular.ttf"
+NARROW_POINTS = 19
 
 
-# -- Type scale: every font size in the UI (pixels) ------------------------------
+# -- Type scale: every font size in the UI ---------------------------------------
 
-TEXT_8 = 8
-TEXT_9 = 9
-TEXT_10 = 10
-TEXT_11 = 11
-TEXT_12 = 12
-TEXT_13 = 13
-TEXT_14 = 14
-TEXT_15 = 15
-TEXT_16 = 16
-TEXT_17 = 17
+# The value is the line height in pixels, and picks the font (pixel_font.kit_font):
+# a multiple of 9 is the 5x7 font at that whole-number scale (18 = 2x, 27 = 3x),
+# a multiple of 17 the narrow font at 1x or 2x. No other value draws crisply.
+
+TEXT_8 = 17
+TEXT_9 = 17
+TEXT_10 = 17
+TEXT_11 = 17
+TEXT_12 = 17
+TEXT_13 = 17
+TEXT_14 = 17
+TEXT_15 = 17
+TEXT_16 = 18
+TEXT_17 = 18
 TEXT_18 = 18
-TEXT_19 = 19
-TEXT_20 = 20
-TEXT_21 = 21
-TEXT_22 = 22
-TEXT_24 = 24
-TEXT_25 = 25
-TEXT_26 = 26
+TEXT_19 = 18
+TEXT_20 = 18
+TEXT_21 = 18
+TEXT_22 = 18
+TEXT_24 = 18
+TEXT_25 = 18
+TEXT_26 = 18
 TEXT_27 = 27
-TEXT_28 = 28
-TEXT_30 = 30
-TEXT_32 = 32
-TEXT_34 = 34
-TEXT_36 = 36
-TEXT_38 = 38
-TEXT_40 = 40
-TEXT_42 = 42
-TEXT_44 = 44
-TEXT_46 = 46
-TEXT_48 = 48
-TEXT_50 = 50
-TEXT_56 = 56
-TEXT_66 = 66
-TEXT_72 = 72
-TEXT_78 = 78
-TEXT_104 = 104
+TEXT_28 = 27
+TEXT_30 = 27
+TEXT_32 = 27
+TEXT_34 = 27
+TEXT_36 = 27
+TEXT_38 = 27
+TEXT_40 = 36
+TEXT_42 = 36
+TEXT_44 = 36
+TEXT_46 = 36
+TEXT_48 = 36
+TEXT_50 = 36
+TEXT_56 = 45
+TEXT_66 = 54
+TEXT_72 = 63
+TEXT_78 = 72
+TEXT_104 = 90
 
 
 ################################################################################
 # SHAPE
 ################################################################################
 
-# -- Corner radii (pixels; 0 is square) ------------------------------------------
+# -- Corners (0 is square, 2 a notched pixel) ------------------------------------------
 
-RADIUS_1 = 1
-RADIUS_2 = 2
-RADIUS_3 = 3
-RADIUS_4 = 4
-RADIUS_5 = 5
-RADIUS_6 = 6
-RADIUS_7 = 7
-RADIUS_8 = 8
-RADIUS_9 = 9
-RADIUS_10 = 10
-RADIUS_11 = 11
-RADIUS_12 = 12
-RADIUS_13 = 13
-RADIUS_14 = 14
-RADIUS_16 = 16
-RADIUS_18 = 18
-RADIUS_100 = 100
+RADIUS_1 = 0
+RADIUS_2 = 0
+RADIUS_3 = 0
+RADIUS_4 = 0
+RADIUS_5 = 0
+RADIUS_6 = 2
+RADIUS_7 = 2
+RADIUS_8 = 2
+RADIUS_9 = 2
+RADIUS_10 = 2
+RADIUS_11 = 2
+RADIUS_12 = 2
+RADIUS_13 = 2
+RADIUS_14 = 2
+RADIUS_16 = 2
+RADIUS_18 = 2
 
 
 # -- Stroke widths: borders and lines (pixels) -----------------------------------
@@ -227,55 +227,80 @@ STAT_ICON_GAP = 2
 # PALETTE
 ################################################################################
 
-# -- Shared navy stadium kit (match, shop, Depth Chart, Playbook, draft) ---------
+# -- The retro palette (docs/mockups/retro/README.md) ----------------------------
 
-STADIUM_FLARE = (190, 220, 255)  # alpha is set where it is drawn
-# Stadium shell, matching the navy draft/shop/menu screens.
-MATCH_CANVAS = pygame.Color("#061629")
-MATCH_CANVAS_GLOW = pygame.Color("#0c2747")
-MATCH_PANEL = pygame.Color("#0e2b47")
-MATCH_PANEL_DEEP = pygame.Color("#0a2038")
-MATCH_PANEL_HIGH = pygame.Color("#173d63")
-MATCH_PANEL_EDGE = pygame.Color("#507397")
-MATCH_PANEL_EDGE_SOFT = pygame.Color("#2a4a6b")
-MATCH_TEXT = pygame.Color("#eef5ff")
-MATCH_MUTED = pygame.Color("#a9bdd2")
-MATCH_DIM = pygame.Color("#6f87a1")
-MATCH_FOCUS = pygame.Color("#ffd75e")
-MATCH_INK = pygame.Color("#08182b")
-MATCH_DANGER = pygame.Color("#ff8a80")
-MATCH_GOLD = pygame.Color("#ffd75e")
-MATCH_GOOD = pygame.Color("#7ee2a0")
+INK = pygame.Color(10, 8, 22)  # outlines, hard shadows, text on yellow
+BG0 = pygame.Color(18, 16, 38)  # the night field, top
+BG1 = pygame.Color(26, 23, 54)  # the night field, bottom
+FIELD_YARD_LINE = pygame.Color(32, 30, 66)  # its faint yard lines
+PANEL = pygame.Color(36, 33, 74)
+PANEL_HI = pygame.Color(58, 54, 112)  # bevel light, quiet buttons
+PANEL_LO = pygame.Color(24, 22, 50)  # bevel dark, inset boxes
+PANEL_EDGE = pygame.Color(90, 86, 150)  # a quiet edge that is not a team frame
+SELECTED_FILL = pygame.Color(44, 38, 92)  # a selected card
+WHITE = pygame.Color(244, 238, 222)
+# The mockups' (146, 140, 186), lifted to read at 4.5:1 on PANEL_HI too.
+MUTED = pygame.Color(170, 164, 208)
+DIM = pygame.Color(88, 84, 132)  # disabled items and decoration only: too dark to read
+YELLOW = pygame.Color(255, 206, 60)  # titles, selection, the main button
+YEL_DK = pygame.Color(196, 126, 24)  # the main button's lower edge, title underlines
+GREEN = pygame.Color(92, 220, 110)
+GREEN_DK = pygame.Color(36, 120, 60)
+RED = pygame.Color(246, 92, 98)
+RED_TEXT = pygame.Color(255, 130, 132)  # RED lifted to read as text
+RED_DK = pygame.Color(130, 32, 46)  # the rival's frame
+BLUE = pygame.Color(88, 164, 255)  # passes
+CYAN = pygame.Color(88, 206, 232)  # defense, partners
+ORANGE = pygame.Color(255, 140, 52)  # offense, tired players
+
+
+# -- Shared kit (match, shop, Depth Chart, Playbook, draft) ----------------------
+
+MATCH_CANVAS = BG0
+MATCH_CANVAS_GLOW = BG1
+MATCH_PANEL = PANEL
+MATCH_PANEL_DEEP = PANEL_LO
+MATCH_PANEL_HIGH = PANEL_HI
+MATCH_PANEL_EDGE = PANEL_EDGE
+MATCH_PANEL_EDGE_SOFT = PANEL_HI
+MATCH_TEXT = WHITE
+MATCH_MUTED = MUTED
+MATCH_DIM = DIM
+MATCH_FOCUS = YELLOW
+MATCH_INK = INK
+MATCH_DANGER = RED_TEXT
+MATCH_GOLD = YELLOW
+MATCH_GOOD = GREEN
 
 # Coach position modifiers (Depth Chart and coach selection): up, down, unchanged.
-MODIFIER_POSITIVE = pygame.Color("#9fe4ad")
-MODIFIER_NEGATIVE = pygame.Color("#ff9d98")
-MODIFIER_NEUTRAL = pygame.Color("#c1cbd5")
+MODIFIER_POSITIVE = GREEN
+MODIFIER_NEGATIVE = RED_TEXT
+MODIFIER_NEUTRAL = MUTED
 
 # Neutral steel for an AI side without a catalog team (see football_ai_team_colors).
 MATCH_OPPONENT = pygame.Color("#7d8ea3")
 MATCH_OPPONENT_DARK = pygame.Color("#3f4d5e")
 
 # Turf.
-TURF_DARK = pygame.Color("#1f6b34")
-TURF_LIGHT = pygame.Color("#257a3c")
-TURF_LINE = pygame.Color("#e9f5e7")
-TURF_EDGE = pygame.Color("#123f20")
+TURF_DARK = pygame.Color(30, 94, 44)
+TURF_LIGHT = pygame.Color(38, 112, 50)
+TURF_LINE = pygame.Color(220, 236, 214)
+TURF_EDGE = INK
 
 # Play-line meaning is fixed: run red, pass blue, everything else grey. Each is
 # drawn over a dark casing so it reads on turf and on any end-zone color.
-PLAY_LINE_RUN = pygame.Color("#ff4f4f")
-PLAY_LINE_PASS = pygame.Color("#45b6ff")
-PLAY_LINE_OTHER = pygame.Color("#d5dbe3")
-PLAY_LINE_CASING = pygame.Color("#06111f")
+PLAY_LINE_RUN = RED
+PLAY_LINE_PASS = BLUE
+PLAY_LINE_OTHER = pygame.Color(206, 202, 222)
+PLAY_LINE_CASING = INK
 
 # Outcome text uses lighter tints of the same meanings for contrast on navy.
-OUTCOME_RUN = pygame.Color("#ff6b6b")
-OUTCOME_PASS = pygame.Color("#5cc2ff")
-OUTCOME_OTHER = pygame.Color("#dfe5ec")
+OUTCOME_RUN = RED_TEXT
+OUTCOME_PASS = pygame.Color(112, 184, 255)
+OUTCOME_OTHER = WHITE
 
-LINE_OF_SCRIMMAGE = pygame.Color("#3fa9ff")
-FIRST_DOWN_LINE = pygame.Color("#ffe03d")
+LINE_OF_SCRIMMAGE = CYAN
+FIRST_DOWN_LINE = YELLOW
 
 # One rarity palette for every screen: border and rarity text share the color.
 RARITY_COLORS = {
@@ -288,36 +313,36 @@ RARITY_COLORS = {
 
 # -- Theme: the fixed colors around the team's own two colors (theme.py) ---------
 
-THEME_INK_ON_LIGHT = "#10151b"
-THEME_INK_ON_DARK = "#fffaf0"
+THEME_INK_ON_LIGHT = INK
+THEME_INK_ON_DARK = WHITE
 READABLE_INK_BLACK = "#000000"
 READABLE_INK_WHITE = "#ffffff"
-THEME_CANVAS = "#0d1216"
-THEME_CANVAS_LIFT = "#141d22"
-THEME_PANEL = "#172127"
-THEME_PANEL_HIGH = "#27353b"
-THEME_TEXT = "#f4f3ed"
-THEME_MUTED = "#a6b0b1"
-THEME_BORDER = "#3a484d"
-THEME_BORDER_SOFT = "#2a363b"
-THEME_SHADOW = "#05090c"
-THEME_DANGER = "#f06a57"
+THEME_CANVAS = BG0
+THEME_CANVAS_LIFT = BG1
+THEME_PANEL = PANEL
+THEME_PANEL_HIGH = PANEL_HI
+THEME_TEXT = WHITE
+THEME_MUTED = MUTED
+THEME_BORDER = PANEL_EDGE
+THEME_BORDER_SOFT = PANEL_HI
+THEME_SHADOW = INK
+THEME_DANGER = RED_TEXT
 
 
 # -- Card faces: energy bars and fills -------------------------------------------
 
-TIRED_ORANGE = pygame.Color("#ffa04d")  # a TIRED player (1½ bars or fewer)
-FRESH_GREEN = pygame.Color("#9fe4ad")
-REFILL_GREEN = pygame.Color("#5cff7a")  # bars a bonus card just gave back (a brief flash)
-CARD_BONUS_FILL = pygame.Color("#2e343c")
-CARD_TIRED_FILL = pygame.Color("#3c2618")
+TIRED_ORANGE = ORANGE
+FRESH_GREEN = GREEN
+REFILL_GREEN = pygame.Color(176, 255, 188)
+CARD_BONUS_FILL = PANEL_LO
+CARD_TIRED_FILL = pygame.Color(66, 36, 26)
 
 
 # -- Match field -----------------------------------------------------------------
 
 FIELD_FLASH_GLOW = (255, 240, 170)  # alpha is set where it is drawn
 FIELD_STRIPE = "#000000"
-FIELD_PLAY_LINE = "#ff7a59"
+FIELD_PLAY_LINE = ORANGE
 FIELD_BALL_1 = "#9b5a2a"
 FIELD_BALL_2 = "#c47b43"
 FIELD_DROP_HINT = (255, 215, 94, 38)
@@ -325,7 +350,7 @@ FIELD_DROP_HINT = (255, 215, 94, 38)
 
 # -- Match field: turnovers ------------------------------------------------------
 
-TURNOVER_MARK = pygame.Color("#ff7a59")
+TURNOVER_MARK = ORANGE
 
 
 # -- Match scoreboard ------------------------------------------------------------
@@ -348,7 +373,7 @@ KICK_MENU_SHADOW = (0, 0, 0)
 
 # -- Rival drive box -------------------------------------------------------------
 
-DRIVE_BOX_GREY = "#8d99a6"
+DRIVE_BOX_GREY = MUTED
 
 
 # -- Coin toss -------------------------------------------------------------------
@@ -360,8 +385,8 @@ COIN_SHINE = pygame.Color("#ffe8a0")
 
 # -- Results ---------------------------------------------------------------------
 
-RESULT_LOSS_TONE = pygame.Color("#8fa6bf")
-RESULT_FIRED_RED = pygame.Color("#d9645b")
+RESULT_LOSS_TONE = MUTED
+RESULT_FIRED_RED = RED_TEXT
 
 
 # -- Champion celebration --------------------------------------------------------
@@ -372,8 +397,8 @@ TROPHY_GOLD_LIGHT = pygame.Color("#fff2b8")
 
 # -- Shop roster tiles -----------------------------------------------------------
 
-ROSTER_TILE_LABEL = pygame.Color("#d4dce7")
-ROSTER_TILE_CAPTION = pygame.Color("#97a6b8")
+ROSTER_TILE_LABEL = WHITE
+ROSTER_TILE_CAPTION = MUTED
 
 
 # -- Shop roster tiles: glass ----------------------------------------------------
@@ -410,7 +435,7 @@ TRANSFER_VISOR = (8, 10, 20, 236)
 
 # -- Team helmet -----------------------------------------------------------------
 
-HELMET_LETTER_OUTLINE = pygame.Color("#05101f")
+HELMET_LETTER_OUTLINE = INK
 HELMET_MEASURE_INK = (255, 255, 255)  # any ink: the letter is only measured
 
 
@@ -422,40 +447,39 @@ OPPONENT_TEAM_CHIP = "#f4f3ed"
 
 # -- Main menu -------------------------------------------------------------------
 
-MENU_TEXT = pygame.Color("#eef5ff")
-MENU_MUTED = pygame.Color("#b5c8dc")
-MENU_EDGE = pygame.Color("#507397")
+MENU_TEXT = WHITE
+MENU_MUTED = MUTED
+MENU_EDGE = PANEL_EDGE
 
 
 # -- Main menu: panels and buttons -----------------------------------------------
 
-MENU_OVERLAY_1 = "#102e4a"
-MENU_OVERLAY_2 = "#102b47"
-MENU_OVERLAY_3 = "#182c40"
-MENU_OVERLAY_4 = "#e29c82"
-MENU_OVERLAY_5 = "#ffb4a3"
-MENU_OVERLAY_6 = "#0b223c"
-MENU_SAVE_NOTICE_1 = "#182c40"
-MENU_SAVE_NOTICE_2 = "#e29c82"
-MENU_SAVE_NOTICE_3 = "#ffb4a3"
-MENU_FILL_1 = "#c2412d"
-MENU_FILL_2 = "#3a2430"
-MENU_FILL_3 = "#102e4a"
-MENU_FILL_4 = "#0a2037"
-MENU_BUTTON_1 = "#122638"
-MENU_BUTTON_2 = "#8093a4"
-MENU_CONTINUE_BUTTON = "#061629"
+MENU_OVERLAY_1 = PANEL
+MENU_OVERLAY_2 = PANEL
+MENU_OVERLAY_3 = PANEL_LO
+MENU_OVERLAY_4 = RED_TEXT
+MENU_OVERLAY_5 = RED_TEXT
+MENU_OVERLAY_6 = PANEL_LO
+MENU_SAVE_NOTICE_1 = PANEL_LO
+MENU_SAVE_NOTICE_2 = RED_TEXT
+MENU_SAVE_NOTICE_3 = RED_TEXT
+MENU_FILL_1 = RED_DK
+MENU_FILL_2 = PANEL_LO
+MENU_FILL_3 = PANEL_HI
+MENU_FILL_4 = PANEL_LO
+MENU_BUTTON_1 = PANEL_LO
+MENU_BUTTON_2 = DIM
+MENU_CONTINUE_BUTTON = INK
 
 
 # -- Run screen ------------------------------------------------------------------
 
-RUN_SCREEN_CANVAS = "#061629"
+RUN_SCREEN_CANVAS = BG0
 
 
 # -- Window ----------------------------------------------------------------------
 
 WINDOW_LETTERBOX = (0, 0, 0)
-DRAFT_PORTRAIT_BACKDROP = "#13283b"
 
 
 ################################################################################
@@ -535,3 +559,8 @@ MENU_ART_BAR_3 = "#edf7fc"
 MENU_ART_BAR_4 = "#ffffff"
 MENU_ART_STADIUM_1 = "#102d50"
 MENU_ART_STADIUM_2 = "#061629"
+
+# -- the run tracker ---------------------------------------------------------------
+TRACKER_DOT = 8
+TRACKER_STEP = 18
+TRACKER_GROUP_GAP = 8

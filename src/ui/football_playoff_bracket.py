@@ -18,18 +18,21 @@ from src.engine.football_playoffs import (
     FootballPlayoffGame,
     FootballPlayoffRound,
 )
+from src.ui import pixel
 from src.ui.football_ai_team_colors import draw_team_chip, opponent_colors
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     kit_button,
     match_font,
     mix,
     plain_font,
-    stadium_backdrop,
+    night_field,
     team_accent,
 )
 from src.ui.style import (
-    MATCH_DIM,
+    YEL_DK,
+    MATCH_FOCUS,
     MATCH_GOLD,
     MATCH_INK,
     MATCH_MUTED,
@@ -41,9 +44,7 @@ from src.ui.style import (
     RADIUS_2,
     RADIUS_3,
     RADIUS_5,
-    RADIUS_8,
     RADIUS_12,
-    RADIUS_14,
     RADIUS_18,
     STROKE_1,
     STROKE_2,
@@ -57,7 +58,6 @@ from src.ui.style import (
     TEXT_22,
     TEXT_30,
 )
-from src.ui.text import fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -119,7 +119,7 @@ class FootballPlayoffBracketView:
         request_exit: Callable[[], None] | None,
     ) -> list[Button]:
         accent = team_accent(theme.primary_accent)
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         self._draw_header(surface, bracket, record)
         self._draw_board(surface, bracket, accent)
         self._draw_footer_note(surface, bracket, record)
@@ -134,23 +134,22 @@ class FootballPlayoffBracketView:
 
     @staticmethod
     def _draw_header(surface, bracket: FootballPlayoffBracketState, record: str) -> None:
-        title = blit_text(surface, plain_font(TEXT_30), "PLAYOFFS", MATCH_TEXT, HEADER,
+        title = blit_text(surface, plain_font(TEXT_30), "PLAYOFFS", MATCH_FOCUS, HEADER,
                           topleft=(HEADER.left, HEADER.top))
-        blit_text(surface, plain_font(TEXT_30), " · 8-TEAM BRACKET", MATCH_MUTED, HEADER,
-                  topleft=(title.right, HEADER.top))
+        tail = blit_text(surface, plain_font(TEXT_30), " · 8-TEAM BRACKET", MATCH_FOCUS, HEADER,
+                         topleft=(title.right, HEADER.top))
+        pixel.rect(surface, YEL_DK, (HEADER.left, title.bottom, tail.right - HEADER.left - 4, 4))
         human = bracket.team(bracket.human_seed)
         line = (f"SINGLE ELIMINATION  ·  {human.name.upper()} IS THE #{human.seed} SEED"
                 f"  ·  REGULAR SEASON {record}")
         font = plain_font(TEXT_13)
-        box = pygame.Rect(HEADER.left + 2, HEADER.top + 34, PAUSE_RECT.left - 20 - HEADER.left, 18)
-        blit_text(surface, font, fit_text(line, font, box.width), MATCH_DIM, box, topleft=box.topleft)
+        box = pygame.Rect(HEADER.left + 2, HEADER.top + 35, PAUSE_RECT.left - 20 - HEADER.left, 18)
+        blit_text(surface, *fitted(font, line, box.width), MATCH_MUTED, box, topleft=box.topleft)
 
     # -- board -------------------------------------------------------------------
 
     def _draw_board(self, surface, bracket: FootballPlayoffBracketState, accent) -> None:
-        pygame.draw.rect(surface, MATCH_INK, BOARD.move(0, 4), border_radius=RADIUS_14)
-        pygame.draw.rect(surface, MATCH_PANEL, BOARD, border_radius=RADIUS_14)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, BOARD, STROKE_2, border_radius=RADIUS_14)
+        pixel.panel(surface, BOARD)
         titles = (*ROUND_TITLES.values(), "CHAMPION")
         for index, title in enumerate(titles):
             width = CHAMPION_WIDTH if index == 3 else COLUMN_WIDTH
@@ -192,16 +191,17 @@ class FootballPlayoffBracketView:
 
     def _draw_game(self, surface, rect: pygame.Rect, bracket: FootballPlayoffBracketState,
                    game: FootballPlayoffGame | None, accent, is_next: bool) -> None:
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_8)
-        edge = MATCH_GOLD if is_next else MATCH_PANEL_EDGE_SOFT
-        pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_8)
+        edge = MATCH_GOLD if is_next else MATCH_PANEL_EDGE
+        pixel.shadow(surface, rect, 4)
+        pixel.rect(surface, MATCH_PANEL_DEEP, rect)
+        pixel.rect(surface, edge, rect, STROKE_2)
         top = pygame.Rect(rect.left, rect.top + 1, rect.width, ROW_HEIGHT)
         bottom = pygame.Rect(rect.left, top.bottom, rect.width, ROW_HEIGHT)
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 8, top.bottom),
                          (rect.right - 8, top.bottom))
         if game is None:
             for row in (top, bottom):
-                blit_text(surface, match_font(TEXT_13), "TBD", MATCH_DIM, row,
+                blit_text(surface, match_font(TEXT_13), "TBD", MATCH_MUTED, row,
                           midleft=(row.left + 44, row.centery))
             return
         for row, seed in ((top, game.high_seed), (bottom, game.low_seed)):
@@ -209,7 +209,7 @@ class FootballPlayoffBracketView:
         if is_next:
             tag = pygame.Rect(0, 0, 50, 18)
             tag.bottomright = (rect.right - 8, rect.top - 3)
-            pygame.draw.rect(surface, MATCH_GOLD, tag, border_radius=RADIUS_5)
+            pixel.rect(surface, MATCH_GOLD, tag, border_radius=RADIUS_5)
             blit_text(surface, match_font(TEXT_11), "NEXT", MATCH_INK, tag, center=tag.center)
 
     @staticmethod
@@ -220,14 +220,14 @@ class FootballPlayoffBracketView:
         won = game.decided and game.winner_seed == seed
         if team.is_human:
             band = row.inflate(-6, -6)
-            pygame.draw.rect(surface, mix(accent, MATCH_PANEL_DEEP, 0.78), band, border_radius=RADIUS_5)
-            pygame.draw.rect(surface, accent, (band.left, band.top, 4, band.height), border_radius=RADIUS_2)
+            pixel.rect(surface, mix(accent, MATCH_PANEL_DEEP, 0.78), band, border_radius=RADIUS_5)
+            pixel.rect(surface, accent, (band.left, band.top, 4, band.height), border_radius=RADIUS_2)
         badge = pygame.Rect(row.left + 10, 0, 26, 22)
         badge.centery = row.centery
-        pygame.draw.rect(surface, MATCH_PANEL if not team.is_human else accent, badge, border_radius=RADIUS_5)
+        pixel.rect(surface, MATCH_PANEL if not team.is_human else accent, badge, border_radius=RADIUS_5)
         seed_ink = MATCH_INK if team.is_human else MATCH_MUTED
         blit_text(surface, match_font(TEXT_12), str(seed), seed_ink, badge, center=badge.center)
-        ink = MATCH_DIM if lost else MATCH_TEXT
+        ink = MATCH_MUTED if lost else MATCH_TEXT
         score = game.score_for(seed)
         score_text = "" if score is None else str(score)
         score_font = plain_font(TEXT_18)
@@ -241,33 +241,33 @@ class FootballPlayoffBracketView:
         name_box = pygame.Rect(name_left, row.top, row.right - 12 - score_width - name_left - 8,
                                row.height)
         name_font = plain_font(TEXT_16)
-        blit_text(surface, name_font, fit_text(team.name.upper(), name_font, name_box.width), ink,
+        blit_text(surface, *fitted(name_font, team.name.upper(), name_box.width), ink,
                   name_box, midleft=(name_box.left, row.centery))
         if score_text:
             text = score_text + (" OT" if game.overtime and won else "")
-            blit_text(surface, score_font, text, MATCH_GOLD if won else MATCH_DIM, row,
+            blit_text(surface, score_font, text, MATCH_GOLD if won else MATCH_MUTED, row,
                       midright=(row.right - 12, row.centery))
 
     @staticmethod
     def _draw_champion(surface, bracket: FootballPlayoffBracketState, accent) -> None:
         rect = champion_rect()
         seed = bracket.champion_seed
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_12)
+        pixel.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_12)
         edge = MATCH_GOLD if seed is not None else MATCH_PANEL_EDGE
-        pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_12)
+        pixel.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_12)
         _draw_trophy(surface, (rect.centerx, rect.top + 40),
                      MATCH_GOLD if seed is not None else MATCH_PANEL_EDGE_SOFT)
         if seed is None:
-            blit_text(surface, plain_font(TEXT_22), "TBD", MATCH_DIM, rect, center=(rect.centerx, rect.top + 104))
+            blit_text(surface, plain_font(TEXT_22), "TBD", MATCH_MUTED, rect, center=(rect.centerx, rect.top + 104))
             return
         team = bracket.team(seed)
         font = plain_font(TEXT_22)
-        blit_text(surface, font, fit_text(team.name.upper(), font, rect.width - 24),
+        blit_text(surface, *fitted(font, team.name.upper(), rect.width - 24),
                   accent if team.is_human else MATCH_TEXT, rect, center=(rect.centerx, rect.top + 96))
         if team.ai_team is not None:
             chip = pygame.Rect(0, 0, 28, 6)
             chip.midtop = (rect.centerx, rect.top + 110)
-            pygame.draw.rect(surface, opponent_colors(team.ai_team).accent, chip, border_radius=RADIUS_3)
+            pixel.rect(surface, opponent_colors(team.ai_team).accent, chip, border_radius=RADIUS_3)
         blit_text(surface, match_font(TEXT_12), f"#{seed} SEED", MATCH_MUTED, rect,
                   center=(rect.centerx, rect.top + 124))
 
@@ -283,13 +283,13 @@ class FootballPlayoffBracketView:
             note = "ONE LOSS ENDS THE RUN  ·  RIVALS GET TOUGHER EACH ROUND"
         font = match_font(TEXT_12)
         box = pygame.Rect(FOOTER.left, FOOTER.top, PRIMARY_RECT.left - FOOTER.left - 20, FOOTER.height)
-        blit_text(surface, font, fit_text(note, font, box.width), MATCH_DIM, box,
+        blit_text(surface, *fitted(font, note, box.width), MATCH_MUTED, box,
                   midleft=(box.left + 4, PRIMARY_RECT.centery))
         cap = pygame.Rect(0, 0, font.size("ENTER")[0] + 14, 22)
         cap.midleft = (PRIMARY_RECT.right + 16, PRIMARY_RECT.centery)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, cap, STROKE_1, border_radius=RADIUS_5)
-        blit_text(surface, font, "ENTER", MATCH_DIM, cap, center=cap.center)
+        pixel.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
+        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, cap, STROKE_1, border_radius=RADIUS_5)
+        blit_text(surface, font, "ENTER", MATCH_MUTED, cap, center=cap.center)
 
 
 def _draw_trophy(surface: pygame.Surface, center: tuple[int, int], color: pygame.Color) -> None:
@@ -297,10 +297,10 @@ def _draw_trophy(surface: pygame.Surface, center: tuple[int, int], color: pygame
     cx, cy = center
     bowl = pygame.Rect(0, 0, 40, 30)
     bowl.midtop = (cx, cy - 22)
-    pygame.draw.rect(surface, color, bowl, border_bottom_left_radius=RADIUS_18, border_bottom_right_radius=RADIUS_18)
+    pixel.rect(surface, color, bowl, border_bottom_left_radius=RADIUS_18, border_bottom_right_radius=RADIUS_18)
     for side in (-1, 1):
         handle = pygame.Rect(0, 0, 16, 18)
         handle.center = (cx + side * 22, cy - 12)
         pygame.draw.ellipse(surface, color, handle, STROKE_3)
-    pygame.draw.rect(surface, color, (cx - 4, bowl.bottom - 2, 8, 12))
-    pygame.draw.rect(surface, color, (cx - 16, bowl.bottom + 9, 32, 7), border_radius=RADIUS_3)
+    pixel.rect(surface, color, (cx - 4, bowl.bottom - 2, 8, 12))
+    pixel.rect(surface, color, (cx - 16, bowl.bottom + 9, 32, 7), border_radius=RADIUS_3)

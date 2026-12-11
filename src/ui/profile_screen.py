@@ -11,7 +11,11 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
+    MATCH_INK,
+    TEXT_40,
+    YEL_DK,
     PROFILE_ERROR_COLUMN_GAP,
     PROFILE_ERROR_FOOTER_GAP,
     PROFILE_FOOTER_BOTTOM_GAP,
@@ -20,7 +24,6 @@ from src.ui.style import (
     PROFILE_PAD,
     PROFILE_ROW_GAP,
     PROFILE_SWATCH_GAP,
-    MATCH_DIM,
     MATCH_FOCUS,
     MATCH_MUTED,
     MATCH_PANEL,
@@ -29,8 +32,6 @@ from src.ui.style import (
     MATCH_PANEL_EDGE_SOFT,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
-    RADIUS_2,
-    RADIUS_3,
     RADIUS_6,
     RADIUS_7,
     RADIUS_8,
@@ -45,11 +46,11 @@ from src.ui.style import (
     TEXT_15,
     TEXT_16,
     TEXT_18,
-    TEXT_32,
 )
 from src.ui import frame_clock
 from src.profile import COLOR_BY_ID, COLOR_CHOICES, ProfileError, TeamProfile
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     draw_card,
     draw_message_banner,
@@ -58,7 +59,7 @@ from src.ui.football_ui_kit import (
     mix,
     PaintedButton,
     plain_font,
-    stadium_backdrop,
+    night_field,
     team_accent,
 )
 from src.ui.screens import Navigate, Quit, Screen
@@ -253,7 +254,7 @@ class ProfileScreen(Screen):
     # -- drawing -----------------------------------------------------------------
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
         primary = pygame.Color(COLOR_BY_ID[self.primary_color_id].hex_value)
         accent = team_accent(primary)
@@ -291,7 +292,7 @@ class ProfileScreen(Screen):
         cancel = pygame.Rect(save.left - 12 - 150, footer_top, 150, FOOTER_HEIGHT)
         hint_font = plain_font(TEXT_12)
         hint_box = pygame.Rect(PROFILE_MARGIN, footer_top, cancel.left - 16 - PROFILE_MARGIN, FOOTER_HEIGHT)
-        blit_text(surface, hint_font, fit_text(FOOTER_HINT, hint_font, hint_box.width), MATCH_MUTED,
+        blit_text(surface, *fitted(hint_font, FOOTER_HINT, hint_box.width), MATCH_MUTED,
                   hint_box, midright=(hint_box.right, hint_box.centery))
         buttons.append(kit_button(CANCEL, lambda: self.navigate("main_menu"), cancel))
         buttons.append(kit_button(SAVE_PROFILE, self._save, save, variant="kit-primary"))
@@ -302,20 +303,19 @@ class ProfileScreen(Screen):
                      primary: pygame.Color, accent: pygame.Color) -> None:
         """The run screens' header: big title and accent dash, then a team subline."""
         header = pygame.Rect(PROFILE_MARGIN, HEADER_TOP, page.width - PROFILE_MARGIN * 2, 70)
-        title = blit_text(surface, plain_font(TEXT_32), self.title, MATCH_TEXT, header,
+        title = blit_text(surface, plain_font(TEXT_40), self.title, MATCH_FOCUS, header,
                           topleft=header.topleft)
-        pygame.draw.rect(surface, accent, (title.right + 10, title.centery - 2, 34, 4),
-                         border_radius=RADIUS_2)
-        sub_y = header.top + 46
-        swatch = pygame.Rect(header.left, sub_y + 1, 12, 12)
-        pygame.draw.rect(surface, primary, swatch, border_radius=RADIUS_3)
-        pygame.draw.rect(surface, mix(accent, MATCH_TEXT, 0.4), swatch, STROKE_1, border_radius=RADIUS_3)
+        pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
+        middle = title.bottom + 18
+        swatch = pygame.Rect(header.left, middle - 6, 14, 14)
+        pixel.rect(surface, MATCH_INK, swatch)
+        pixel.rect(surface, primary, swatch.inflate(-4, -4))
         font = plain_font(TEXT_14)
         name = fit_text((self.name.strip() or "NEW TEAM").upper(), font, 420)
         name_rect = blit_text(surface, font, name, MATCH_TEXT, header,
-                              topleft=(swatch.right + 8, sub_y - 2))
+                              midleft=(swatch.right + 8, middle))
         blit_text(surface, font, HEADER_TAIL, MATCH_MUTED, header,
-                  topleft=(name_rect.right, sub_y - 2))
+                  midleft=(name_rect.right, middle))
 
     @property
     def title(self) -> str:
@@ -344,8 +344,8 @@ class ProfileScreen(Screen):
         ]
 
         track = pygame.Rect(x, helmet_box.bottom + 24, inner, 44)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_10)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, track, STROKE_1, border_radius=RADIUS_10)
+        pixel.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_10)
+        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, track, STROKE_1, border_radius=RADIUS_10)
         inside = track.inflate(-8, -8)
         half = inside.width // 2
         for index, (side, color_id) in enumerate(
@@ -382,7 +382,7 @@ class ProfileScreen(Screen):
                 painter=lambda s, b, h, p, color_id=color.id: self._paint_swatch(s, b, h, color_id),
             ))
         grid_bottom = grid_top + 3 * size + 2 * PROFILE_SWATCH_GAP
-        blit_text(surface, caption_font, fit_text(self.swatch_caption(), caption_font, inner),
+        blit_text(surface, *fitted(caption_font, self.swatch_caption(), inner),
                   MATCH_MUTED, card, topleft=(x, grid_bottom + 10))
         return buttons
 
@@ -433,9 +433,9 @@ class ProfileScreen(Screen):
     def _setting_text(surface: pygame.Surface, card: pygame.Rect, x: int, y: int, room: int,
                       label: str, subline: str) -> None:
         label_font, note_font = plain_font(TEXT_16), match_font(TEXT_13, False)
-        blit_text(surface, label_font, fit_text(label, label_font, room), MATCH_TEXT,
+        blit_text(surface, *fitted(label_font, label, room), MATCH_TEXT,
                   card, topleft=(x, y))
-        blit_text(surface, note_font, fit_text(subline, note_font, room), MATCH_MUTED, card,
+        blit_text(surface, *fitted(note_font, subline, room), MATCH_MUTED, card,
                   topleft=(x, y + 22))
 
     def _toggle_playtest(self) -> None:
@@ -446,12 +446,12 @@ class ProfileScreen(Screen):
 
     def _paint_name_field(self, surface, button, hovered, pressed) -> None:
         rect = button.rect
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_8)
+        pixel.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_8)
         if button.focused:
-            pygame.draw.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_8)
+            pixel.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_8)
         else:
             edge = MATCH_PANEL_EDGE if hovered else MATCH_PANEL_EDGE_SOFT
-            pygame.draw.rect(surface, edge, rect, STROKE_1, border_radius=RADIUS_8)
+            pixel.rect(surface, edge, rect, STROKE_1, border_radius=RADIUS_8)
         font = plain_font(TEXT_18)
         text_left = rect.left + 14
         room = rect.width - 30
@@ -462,7 +462,7 @@ class ProfileScreen(Screen):
             label = blit_text(surface, font, shown, MATCH_TEXT, rect,
                               midleft=(text_left, rect.centery))
         else:
-            label = blit_text(surface, font, NAME_PLACEHOLDER, MATCH_DIM, rect,
+            label = blit_text(surface, font, NAME_PLACEHOLDER, MATCH_MUTED, rect,
                               midleft=(text_left, rect.centery))
         if button.focused:
             frame_clock.wake_at((frame_clock.now() // 530 + 1) * 530)  # the caret blinks
@@ -476,21 +476,22 @@ class ProfileScreen(Screen):
         chosen = self.selected_side == side
         lit = hovered or button.focused
         if button.focused:
-            pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_10)
+            pixel.focus_ring(surface, rect, 0)
         if chosen:
             # The kit's "kit-toggle-on" look.
-            pygame.draw.rect(surface, mix(MATCH_PANEL_HIGH, MATCH_FOCUS, 0.22 if lit else 0.14),
+            pixel.rect(surface, mix(MATCH_PANEL_HIGH, MATCH_FOCUS, 0.22 if lit else 0.14),
                              rect, border_radius=RADIUS_7)
-            pygame.draw.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_7)
+            pixel.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_7)
         elif lit:
-            pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_7)
+            pixel.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_7)
         font = match_font(TEXT_15)
         text = fit_text(button.label, font, rect.width - 40)
         total = 12 + 9 + font.size(text)[0]
         left = rect.centerx - total // 2
         dot = (left + 6, rect.centery)
-        pygame.draw.circle(surface, pygame.Color(COLOR_BY_ID[color_id].hex_value), dot, 6)
-        pygame.draw.circle(surface, MATCH_PANEL_EDGE, dot, 6, STROKE_1)
+        box = pygame.Rect(dot[0] - 7, dot[1] - 7, 14, 14)
+        pixel.rect(surface, MATCH_INK, box)
+        pixel.rect(surface, pygame.Color(COLOR_BY_ID[color_id].hex_value), box.inflate(-4, -4))
         blit_text(surface, font, text, MATCH_TEXT if chosen else MATCH_MUTED, rect,
                   midleft=(left + 21, rect.centery))
 
@@ -501,15 +502,15 @@ class ProfileScreen(Screen):
             color = mix(color, MATCH_PANEL, 0.72)
         elif hovered:
             rect = rect.inflate(2, 2)
-        pygame.draw.rect(surface, color, rect, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_1, border_radius=RADIUS_6)
+        pixel.rect(surface, color, rect, border_radius=RADIUS_6)
+        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_1, border_radius=RADIUS_6)
         if not button.enabled:
             # A thin slash reads as "taken" even when the dimmed color is hard to see.
             pygame.draw.line(surface, MATCH_MUTED, (rect.left + 7, rect.bottom - 8),
                              (rect.right - 8, rect.top + 7), STROKE_2)
         selected = color_id == self.active_color_id
         if selected:
-            pygame.draw.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_9)
+            pixel.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_9)
         if button.focused:
             grow = 12 if selected else 6
-            pygame.draw.rect(surface, MATCH_FOCUS, rect.inflate(grow, grow), STROKE_2, border_radius=RADIUS_11)
+            pixel.rect(surface, MATCH_FOCUS, rect.inflate(grow, grow), STROKE_2, border_radius=RADIUS_11)

@@ -35,11 +35,12 @@ with separate primary, secondary, and skin-tone masks so uniforms use the saved
 team colors; the highlighted prospect switches to a shared Heisman pose. Enter
 or Space activates the focused button. The illustrations are not portraits of
 real players.
-Most desktop screens use Barlow by Jeremy Tribby (from
-[Google Fonts](https://github.com/google/fonts/tree/main/ofl/barlow)), bundled
-under the SIL Open Font License 1.1; remaining UI text uses a system font.
-Its full license is in `src/ui/assets/fonts/`; if the font is missing, the
-desktop falls back to its system UI font and logs a warning.
+Titles, buttons, and numbers use the game's own 5x7 pixel font; long text uses
+Jersey 10 by The Soft Type Project Authors (from
+[Google Fonts](https://github.com/google/fonts/tree/main/ofl/jersey10)), bundled
+under the SIL Open Font License 1.1. Its full license is in
+`src/ui/assets/fonts/`; if the font is missing, the desktop falls back to
+pygame's built-in font and logs a warning.
 
 The active run is saved after every decision (and on Return to Menu or
 quitting), so closing the game resumes on the same decision. The gameplay

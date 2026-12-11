@@ -12,10 +12,10 @@ from dataclasses import dataclass, field
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     INSPECT_PAD,
     MATCH_FOCUS,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
@@ -23,8 +23,6 @@ from src.ui.style import (
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_8,
-    RADIUS_14,
-    STROKE_2,
     TEXT_11,
     TEXT_13,
     TEXT_14,
@@ -230,15 +228,13 @@ def draw_inspect_panel(
     bounds: pygame.Rect,
 ) -> pygame.Rect:
     rect, rows, title_font, title_lines, header = layout_panel(anchor, content, bounds)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_14)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_14)
     edge = rarity_color(content.rarity) if content.rarity is not None else MATCH_PANEL_EDGE
-    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_14)
+    pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, edge)
     x = rect.left + INSPECT_PAD
     y = rect.top + INSPECT_PAD
     if content.art is not None:
         art = pygame.Rect(x, y, _ART, _ART)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH, art, border_radius=RADIUS_8)
+        pixel.rect(surface, MATCH_PANEL_HIGH, art, border_radius=RADIUS_8)
         content.art(surface, art.inflate(-6, -6))
         x = art.right + 12
     text_box = pygame.Rect(x, y, rect.right - INSPECT_PAD - x, header)

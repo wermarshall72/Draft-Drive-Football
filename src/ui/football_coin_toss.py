@@ -29,7 +29,6 @@ from src.ui.style import (
     COIN_SHINE,
     STROKE_2,
     TEXT_40,
-    MATCH_DIM,
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_MUTED,
@@ -258,7 +257,7 @@ def draw_toss_popup(
     hint_box = pygame.Rect(rect.left + 24, main_box.bottom + 2, rect.width - 48, 22)
     hint_color = MATCH_TEXT if view.phase is TossPhase.RIVAL else MATCH_MUTED
     if view.phase is TossPhase.SPIN:
-        hint_color = MATCH_DIM
+        hint_color = MATCH_MUTED
     draw_centered_line(surface, hint_box, hint, (TEXT_16, TEXT_15, TEXT_14, TEXT_13), hint_color)
     labels = button_labels(view)
     buttons: list[PaintedButton] = []

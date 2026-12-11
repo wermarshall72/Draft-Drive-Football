@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 import pygame
 
 from src.audio_settings import VOLUME_MAX, VOLUME_MIN, VOLUME_STEP, AudioSettings, normalize_volume
+from src.ui import pixel
 from src.ui.football_ui_kit import blit_text, match_font
 from src.ui.style import (
     MATCH_FOCUS,
@@ -136,21 +137,23 @@ class VolumeSlider(Button):
                   palette.text, self.rect, topleft=self.rect.topleft)
         row = self.row
         if self.focused:
-            pygame.draw.rect(surface, palette.focus, row.inflate(14, 8), STROKE_2, border_radius=RADIUS_10)
+            pixel.rect(surface, palette.focus, row.inflate(14, 8), STROKE_2, border_radius=RADIUS_10)
         icon_center = (row.left + ICON_WIDTH // 2, row.centery)
         if self.key == MUSIC:
             draw_music_icon(surface, icon_center, palette.icon)
         else:
             draw_speaker_icon(surface, icon_center, palette.icon)
         track = self.track
-        pygame.draw.rect(surface, palette.track, track, border_radius=TRACK_THICKNESS // 2)
+        pixel.rect(surface, palette.track, track, border_radius=TRACK_THICKNESS // 2)
         thumb_x = self.thumb_x
         filled = pygame.Rect(track.left, track.top, thumb_x - track.left, track.height)
         if filled.width > 0:
-            pygame.draw.rect(surface, palette.fill, filled, border_radius=TRACK_THICKNESS // 2)
+            pixel.rect(surface, palette.fill, filled, border_radius=TRACK_THICKNESS // 2)
         radius = THUMB_RADIUS_HOT if hovered or self.active else THUMB_RADIUS
-        pygame.draw.circle(surface, palette.thumb_edge, (thumb_x, track.centery), radius + 2)
-        pygame.draw.circle(surface, palette.thumb, (thumb_x, track.centery), radius)
+        knob = pygame.Rect(0, 0, 2 * radius, 2 * radius + 4)
+        knob.center = (thumb_x, track.centery)
+        pixel.rect(surface, palette.thumb_edge, knob.inflate(4, 4))
+        pixel.rect(surface, palette.thumb, knob)
         blit_text(surface, palette.value_font, f"{self.value}%", palette.text, self.rect,
                   midright=(row.right, row.centery))
 
@@ -269,7 +272,7 @@ def draw_music_icon(surface: pygame.Surface, center: tuple[int, int], color: pyg
 def draw_speaker_icon(surface: pygame.Surface, center: tuple[int, int], color: pygame.Color) -> None:
     """A speaker cone with two sound waves, about 20 px."""
     cx, cy = center
-    pygame.draw.rect(surface, color, (cx - 10, cy - 3, 5, 7))
+    pixel.rect(surface, color, (cx - 10, cy - 3, 5, 7))
     pygame.draw.polygon(surface, color, [(cx - 6, cy - 3), (cx, cy - 8), (cx, cy + 8), (cx - 6, cy + 4)])
     for radius in (4, 8):
         box = pygame.Rect(0, 0, radius * 2, radius * 2)

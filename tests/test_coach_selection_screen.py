@@ -132,12 +132,13 @@ def test_coach_screen_text_fits_for_team_colors_and_names(tmp_path, primary, tea
         assert container.contains(rect), (text, rect, container)
         assert SCREEN.contains(rect), text
     texts = {text for text, _rect, _container in records}
+    joined = " ".join(text for text, _rect, _container in records)  # lines may wrap
     assert {"SELECT YOUR COACHES", "COACHING IMPACT", "POSITION BOOSTS", "COACH PERK",
             "FOR THE RUN", SELECT_LABEL} <= texts
     for item in OFFER:
         for coach in (item.offense, item.defense):
-            assert coach_perk_short(coach) in texts
-            assert coach_perk_rules(coach) not in texts
+            assert coach_perk_short(coach) in joined
+            assert coach_perk_rules(coach) not in joined
     # Open a panel too: it must fit the same way.
     key = ("coach", 2, "defense")
     _send(desktop, pygame.MOUSEMOTION, pos=_coach_rect(screen, key).center)
@@ -190,8 +191,8 @@ def test_hover_opens_panel_after_delay_with_full_rules(tmp_path):
     panel = inspect.panel_rect
     assert SCREEN.contains(panel)
     texts = [text for text, rect, _container in records if panel.contains(rect)]
-    assert coach_perk_short(coach) in texts
     joined = " ".join(texts)
+    assert coach_perk_short(coach) in joined
     assert "Interceptions on regular plays" in joined and "two-point" in joined
     assert "BALL-HAWK" in texts and "DEFENSE COACH" in texts
     # The panel never covers any SELECT PAIR button.
@@ -289,7 +290,7 @@ def test_keyboard_focused_pair_panel_shows_both_coaches(tmp_path):
         full = " ".join(section[1] for section in content.sections)
         for coach in (OFFER[index].offense, OFFER[index].defense):
             assert f"{coach.side.value.upper()} \u00b7 {coach.name.upper()}" in texts
-            assert coach_perk_short(coach) in texts
+            assert coach_perk_short(coach) in " ".join(texts)
             assert coach_perk_rules(coach) in full
         assert not {"PRESS I TO PIN", "CLOSE [ESC]"} & set(texts)
 

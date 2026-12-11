@@ -438,7 +438,9 @@ def test_player_cards_use_icons_and_no_stat_or_duration_words(tmp_path: Path, mo
         icons.clear()
         records = _texts(desktop)
         _assert_text_fits(records)
-        assert not any(word in text.lower() for text, _r, _c in records for word in STAT_WORDS)
+        # (Under the header and the roster tiles, whose caption is POWER.)
+        assert not any(word in text.lower() for text, rect, _c in records if rect.top > 160
+                       for word in STAT_WORDS)
         expected = []
         for card in group:
             upgrade = card.upgrade
@@ -470,7 +472,7 @@ def test_card_border_and_inspect_rarity_text_share_the_rarity_color(
     _set_slots(desktop, [_slot(P, 1, _player_card(rarity=rarity))], [], [_slot(S, 1, play)])
     surface = _draw(desktop)
     for button in _cards(desktop):
-        x, y = button.rect.left, button.rect.centery
+        x, y = button.rect.left + 3, button.rect.centery  # inside the ink outline
         assert surface.get_at((x, y))[:3] == tuple(rarity_color(button_rarity(button, desktop))[:3]), button.card_id
     colors = []
     original = inspect_module.blit_text
@@ -862,6 +864,7 @@ def test_worst_case_backs_show_every_upgrade_partner_and_full_perk(tmp_path: Pat
     perk = next(row[1] for row in qb_rows if row[0] == "name")
     assert any(row[0] == "small" and row[1].endswith(".") for row in qb_rows)
     _assert_back_complete(desktop, interaction, ("player", "QB"), qb_rows)
+    interaction.back_scroll[("player", "QB")] = 0  # read it again from the top
     seen, _pairs = _scroll_through_back(desktop, interaction, ("player", "QB"))
     assert {"PARTNER", "PERK", perk} <= seen
 
@@ -1215,7 +1218,7 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     _activate(desktop, "FINISH SHOP / START MATCH")
     with text_audit() as records:
         _draw(desktop)
-    assert "WEEK 08  ·  RECORD 6-0" in [text for text, _r, _c in records]  # scoreboard
+    assert any("WEEK 08 · RECORD 6-0" in text for text, _r, _c in records)  # scoreboard
 
     _play_first_match_card(desktop)
     state = controller.state

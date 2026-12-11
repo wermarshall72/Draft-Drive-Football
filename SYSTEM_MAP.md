@@ -16,6 +16,9 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`),
   `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
   [test_present.py](tests/test_present.py).
+- **Retro kit:** [pixel.py](src/ui/pixel.py) (shapes, icons, `night_field`), [pixel_font.py](src/ui/pixel_font.py) (5x7 and narrow
+  fonts), [team_colors.py](src/ui/team_colors.py) (frame colors), [run_tracker.py](src/ui/run_tracker.py). Tests:
+  [test_pixel_style.py](tests/test_pixel_style.py), [test_run_tracker.py](tests/test_run_tracker.py), [test_present.py](tests/test_present.py) (scaling).
 - **Styles and shared widgets:** [style.py](src/ui/style.py), [theme.py](src/ui/theme.py) (team colors), [football_ui_kit.py](src/ui/football_ui_kit.py)
   (fonts, `text_audit`, panels, buttons), [widgets.py](src/ui/widgets.py), [screens.py](src/ui/screens.py), [layout.py](src/ui/layout.py), [text.py](src/ui/text.py),
   [coach_fonts.py](src/ui/coach_fonts.py), [stat_icons.py](src/ui/stat_icons.py) (`StatIconFont`). Tests: [test_stat_icons.py](tests/test_stat_icons.py),

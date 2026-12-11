@@ -14,10 +14,10 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     TRAY_CHIP_GAP,
     TRAY_ROW_GAP,
-    MATCH_DIM,
     MATCH_FOCUS,
     MATCH_GOLD,
     MATCH_GOOD,
@@ -30,11 +30,7 @@ from src.ui.style import (
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_7,
-    RADIUS_8,
-    RADIUS_9,
     RADIUS_10,
-    RADIUS_14,
-    STROKE_1,
     STROKE_2,
     TEXT_9,
     TEXT_10,
@@ -53,14 +49,14 @@ from src.engine.football_decks import (
 from src.engine.football_perk_context import opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
 from src.ui.football_card_faces import card_identity, draw_mini_face
-from src.ui.football_ui_kit import blit_text, match_font, plain_font
+from src.ui.football_ui_kit import fitted, blit_text, mix, match_font, plain_font
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.text import fit_text
 
 READY, USED, ARMED, IDLE = "READY", "USED", "ARMED", "IDLE"
 READ_KEYS_TITLE = "READ KEYS"
 GREEN_DOG_TITLE = "GREEN DOG"
-STATUS_COLORS = {READY: MATCH_GOOD, ARMED: MATCH_GOLD, USED: MATCH_DIM, IDLE: MATCH_DIM}
+STATUS_COLORS = {READY: MATCH_GOOD, ARMED: MATCH_GOLD, USED: MATCH_MUTED, IDLE: MATCH_MUTED}
 _SCOPES = {FootballPerkLimit.DRIVE: "drive", FootballPerkLimit.HALF: "half", FootballPerkLimit.GAME: "game"}
 
 
@@ -112,7 +108,7 @@ OFFENSE_POSITIONS = (
     FootballPosition.QB, FootballPosition.RB, FootballPosition.WR, FootballPosition.O_LINE,
 )
 TRAY_LABEL = "PERKS"
-TRAY_CHIP_WIDTH = 46
+TRAY_CHIP_WIDTH = 44
 TRAY_CHIP_HEIGHT = 22
 TRAY_FONT_SIZE = TEXT_13
 ALWAYS_ON = "ALWAYS ON"
@@ -183,20 +179,21 @@ def draw_perk_tray(
     for index, (item, chip) in enumerate(zip(perks, chip_rects)):
         text = POSITION_SHORT[item.position]
         lit = index in (hovered, open_index)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, chip, border_radius=RADIUS_8)
+        # A ready perk's chip is green, an armed one gold; always-on chips are plain.
+        live = item.status in (READY, ARMED)
+        color = STATUS_COLORS[item.status] if item.status is not None else MATCH_PANEL_EDGE
+        edge = color if live or item.status is None else MATCH_PANEL_EDGE_SOFT
+        fill = mix(MATCH_PANEL_DEEP, color, 0.3) if live else MATCH_PANEL_DEEP
+        pixel.rect(surface, MATCH_PANEL_HIGH if lit else fill, chip)
+        pixel.rect(surface, edge, chip, STROKE_2)
         if item.status is None:
-            # Always on: a neutral chip, no dot.
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, STROKE_1, border_radius=RADIUS_8)
             blit_text(surface, font, text, MATCH_TEXT, chip, center=chip.center)
         else:
-            color = STATUS_COLORS[item.status]
-            live = item.status in (READY, ARMED)
-            pygame.draw.rect(surface, color if live else MATCH_PANEL_EDGE_SOFT, chip, STROKE_1, border_radius=RADIUS_8)
-            pygame.draw.circle(surface, color, (chip.left + 11, chip.centery), 4)
+            pixel.rect(surface, color, (chip.left + 7, chip.centery - 3, 6, 6))
             blit_text(surface, font, text, MATCH_TEXT if live else MATCH_MUTED, chip,
-                      midleft=(chip.left + 19, chip.centery))
+                      midleft=(chip.left + 18, chip.centery))
         if index == focused:
-            pygame.draw.rect(surface, MATCH_FOCUS, chip.inflate(4, 4), STROKE_2, border_radius=RADIUS_10)
+            pixel.rect(surface, MATCH_FOCUS, chip.inflate(6, 6), STROKE_2)
     return list(zip(perks, chip_rects))
 
 
@@ -224,9 +221,7 @@ def draw_tray_tooltip(surface: pygame.Surface, item: TrayPerk, anchor: pygame.Re
     rect = pygame.Rect(anchor.left - 12, top, width, 50)
     rect.right = min(rect.right, surface.get_width() - 12)
     rect.left = max(rect.left, 12)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_10)
+    pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
     name_rect = blit_text(surface, name_font, name, MATCH_GOLD, rect, topleft=(rect.left + 14, rect.top + 6))
     color = STATUS_COLORS.get(item.status, MATCH_MUTED) if item.status in (READY, ARMED) else MATCH_MUTED
     blit_text(surface, meta_font, meta, color, rect, midleft=(name_rect.right + gap, name_rect.centery + 1))
@@ -255,9 +250,7 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
     height = pad_y * 2 + 18 + 18 + extra + 8 + len(lines) * rules_font.get_height() + 10 + 20
     rect = pygame.Rect(topleft, (PERK_POPUP_WIDTH, height))
     rect.right = min(rect.right, surface.get_width() - 12)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 3), border_radius=RADIUS_9)
-    pygame.draw.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_9)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_9)
+    pixel.small_panel(surface, rect, MATCH_PANEL_HIGH, MATCH_PANEL_EDGE, 2)
     inner = rect.inflate(-pad_x * 2, -pad_y * 2)
     roster = match.team_a if side is FootballTeamSide.TEAM_A else match.team_b
     player = roster.players[item.position]
@@ -267,7 +260,7 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
     blit_text(surface, header_font, fit_text(f"{_POSITION_LABELS[item.position]} · {owner}",
                                              header_font, inner.width - 80),
               MATCH_MUTED, inner, topleft=inner.topleft)
-    blit_text(surface, plain_font(TEXT_10), PERK_POPUP_CLOSE, MATCH_DIM, inner, topright=inner.topright)
+    blit_text(surface, plain_font(TEXT_10), PERK_POPUP_CLOSE, MATCH_MUTED, inner, topright=inner.topright)
     heading = pygame.Rect(inner.left, inner.top + 18, inner.width, 18)
     y = draw_perk_heading(surface, heading, item.perk, item.status) + 8
     for index, line in enumerate(lines):
@@ -280,7 +273,7 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
     x = inner.left
     for index, text in enumerate(chips):
         chip = pygame.Rect(x, inner.bottom - 20, chip_font.size(text)[0] + 14, 20)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
+        pixel.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
         color = MATCH_TEXT
         if index == 1 and item.status is not None:
             color = STATUS_COLORS[item.status] if item.status in (READY, ARMED) else MATCH_MUTED
@@ -293,24 +286,29 @@ def _mini_card(surface: pygame.Surface, rect: pygame.Rect, card_id: str, *, offe
                caption: str | None = None, highlight: bool = False) -> None:
     """A small card face: band, positions, and name (plus an optional caption above)."""
     draw_mini_face(surface, rect, card_identity(card_id, offensive),
-                   edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=3 if highlight else 2)
+                   edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=4 if highlight else 2)
     if caption:
         tag_font = plain_font(TEXT_9)
-        tag = pygame.Rect(0, 0, tag_font.size(caption)[0] + 12, 15)
+        tag = pygame.Rect(0, 0, tag_font.size(caption)[0] + 12, 18)
         tag.midbottom = (rect.centerx, rect.top + 1)
-        pygame.draw.rect(surface, MATCH_FOCUS if highlight else MATCH_PANEL, tag, border_radius=RADIUS_7)
+        pixel.rect(surface, MATCH_FOCUS if highlight else MATCH_PANEL, tag, border_radius=RADIUS_7)
         blit_text(surface, tag_font, caption, MATCH_INK if highlight else MATCH_MUTED, tag, center=tag.center)
+
+
+def _overlay_width(title: str, subtitle: str) -> int:
+    """The narrowest overlay panel (at least 420) whose header shows both whole."""
+    title_width = plain_font(TEXT_20).size(title)[0]
+    subtitle_width = match_font(TEXT_12, False).size(subtitle)[0]
+    return max(420, 18 + title_width + 14 + subtitle_width + 18)
 
 
 def _overlay_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, subtitle: str) -> pygame.Rect:
     """The match popup style, compact enough to sit over the field."""
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 5), border_radius=RADIUS_14)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_14)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_14)
+    pixel.panel(surface, rect)
     title_font = plain_font(TEXT_20)
     title_rect = blit_text(surface, title_font, title, MATCH_GOLD, rect, topleft=(rect.left + 18, rect.top + 10))
     subtitle_font = match_font(TEXT_12, False)
-    blit_text(surface, subtitle_font, fit_text(subtitle, subtitle_font, rect.right - title_rect.right - 32),
+    blit_text(surface, *fitted(subtitle_font, subtitle, rect.right - title_rect.right - 32),
               MATCH_MUTED, rect, midleft=(title_rect.right + 14, title_rect.centery + 1))
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 16, rect.top + 42),
                      (rect.right - 16, rect.top + 42))
@@ -331,13 +329,12 @@ def draw_read_keys_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
     cards = read_keys_cards(match)
     card_width, gap = 112, 12
     count = max(1, len(cards))
-    width = min(field.width - 40, max(420, count * (card_width + gap) - gap + 32))
+    subtitle = f"Rival's offensive hand · {len(cards)} card{'s' if len(cards) != 1 else ''} · [R] hide"
+    width = min(field.width - 40, max(_overlay_width(READ_KEYS_TITLE, subtitle),
+                                      count * (card_width + gap) - gap + 32))
     rect = pygame.Rect(0, 0, width, min(field.height - 20, 236))
     rect.center = field.center
-    content = _overlay_panel(
-        surface, rect, READ_KEYS_TITLE,
-        f"Rival's offensive hand · {len(cards)} card{'s' if len(cards) != 1 else ''} · [R] hide",
-    )
+    content = _overlay_panel(surface, rect, READ_KEYS_TITLE, subtitle)
     if not cards:
         blit_text(surface, match_font(TEXT_14), "The rival's hand is empty.", MATCH_MUTED, content,
                   midleft=(content.left, content.centery))
@@ -360,10 +357,11 @@ def draw_green_dog_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
     read = read_keys_cards(match) if has_read_keys(match) else ()
     card_width, gap = 108, 12
     count = 1 + len(hand)
-    width = min(field.width - 40, max(520, count * (card_width + gap) + 60))
+    subtitle = "Rival converted · keep or swap for the rest of the drive"
+    width = min(field.width - 40, max(520, _overlay_width(GREEN_DOG_TITLE, subtitle),
+                                      count * (card_width + gap) + 60))
     rect = pygame.Rect(0, 0, width, min(field.height - 16, 250))
     rect.center = field.center
-    subtitle = "Rival converted · keep or swap for the rest of the drive"
     content = _overlay_panel(surface, rect, GREEN_DOG_TITLE, subtitle)
     footer = 22 if read else 0
     cards_box = pygame.Rect(content.left, content.top + 12, content.width, content.height - 14 - footer)
@@ -387,6 +385,6 @@ def draw_green_dog_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
             else BONUS_CARD_CATALOG[card_id].name for card_id in read
         )
         font = plain_font(TEXT_11)
-        blit_text(surface, font, fit_text(f"READ KEYS · RIVAL HAND: {names.upper()}", font, content.width),
+        blit_text(surface, *fitted(font, f"READ KEYS · RIVAL HAND: {names.upper()}", content.width),
                   MATCH_TEXT, content, midbottom=(content.centerx, content.bottom))
     return rect

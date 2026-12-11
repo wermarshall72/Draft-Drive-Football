@@ -33,26 +33,35 @@ once; the menu and teaching screens last, so they show the final game.
 
 Retro pixel-art reskin (added 2026-12-09): every screen gets the 8-bit look
 of the user's mockups (coach pick, player draft, shop, and match screens;
-saved from the "Retro 8-bit game UI mockups" chat; save the mockup code in
-`docs/mockups/` before step 18). It comes after the cleanup, so the prompts
+from the "Retro 8-bit game UI mockups" chat, saved and documented in
+[docs/mockups/retro/](docs/mockups/retro/README.md)). It comes after the cleanup, so the prompts
 are smaller and skip dead screens, and before the retune and playtests, so
 the playtests cover the look that ships and How to Play pictures the final
 screens. Presentation only: no rule, save, or balance change. Each step is
 mockups first and playtested like the others. Mockup details that do not
 match the game (TIMEOUTS on the scoreboard; a DRAFT / WK1-3 / BOWL tracker for
 a 10-week run plus 3 playoff rounds) are settled in each step's questions.
-18. [ ] Reskin 1, the style kit: a pixel font with a license that allows a
+18. [x] (2026-12-10) Reskin 1, the style kit: a pixel font with a license that allows a
     Steam release (for example Press Start 2P or Silkscreen, both SIL Open
     Font License), the color palette, and shared panel, button, tag, and stat-bar
     styles, plus the run tracker along the top. Applied where the shared
-    widgets already draw; the screens follow in steps 19-22.
-19. [ ] Reskin 2: coach pick and player draft.
+    widgets already draw; the screens follow in steps 19-22. Done with the
+    mockups' own 5x7 font plus Jersey 10 for long text; rules in
+    [docs/rules/screens.md](docs/rules/screens.md), before/after pictures in
+    [docs/mockups/retro/step18/](docs/mockups/retro/step18/).
+19. [ ] Reskin 2: coach pick and player draft. Left over from step 18: coach
+    and player names come out in two sizes; the roster rows still shorten long
+    player names and "Partner Cornerbacks" / "Partner Linebackers" with "...".
 20. [ ] Reskin 3: the shop, with the Depth Chart, Playbook, player popup,
-    and the shop popups (rarity unlock, Transfer confirm).
+    and the shop popups (rarity unlock, Transfer confirm). Left over: tiny
+    player art on Depth Chart cards; the tracker is squeezed beside the tip.
 21. [ ] Reskin 4: the match screen and its popups (coin toss, 2:00 warning,
-    kick confirm, rival drive box, Play Log, pause).
+    kick confirm, rival drive box, Play Log, pause). Left over: narrow hand
+    cards (small band text, wrapped names); the hover tooltip covers the
+    strip; small scores in the drive box; the coin is still smooth.
 22. [ ] Reskin 5: everything else: the main menu (the old main-menu redesign
     step), settings, results, the playoff bracket, and the champion screen.
+    Left over: the menu's old stadium art and plain left panel.
 23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
     after steps 9-16, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run

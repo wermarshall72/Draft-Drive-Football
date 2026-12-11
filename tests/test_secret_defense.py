@@ -36,6 +36,7 @@ from src.engine.football_estimates import (
 from src.ui.football_match_events import outcome, perk_callouts, perk_log_text, shown_perk_effects, whole_yards
 from src.ui.football_match_perks import ALWAYS_ON, tray_perks
 from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
+from src.ui.football_match_scoreboard import CENTER_WIDTH
 from src.ui.football_player_perks import perk_card_line, perk_rules
 from src.ui.football_tips import TIP_IDS
 from src.ui.football_ui_kit import text_audit
@@ -328,12 +329,12 @@ def test_tray_shows_every_specialist_with_status_and_fits(tmp_path: Path) -> Non
     assert all(rect.height >= 22 for rect in rects)
     assert all(PERK_TRAY_RECT.contains(rect) and SCOREBOARD_RECT.contains(rect) for rect in rects)
     assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[i + 1:])
-    clock_panel = pygame.Rect(0, 0, 360, SCOREBOARD_RECT.height - 4)
+    clock_panel = pygame.Rect(0, 0, CENTER_WIDTH, SCOREBOARD_RECT.height - 4)
     clock_panel.midtop = (SCOREBOARD_RECT.centerx, SCOREBOARD_RECT.top + 2)
     team = controller.state.match.team_a.team_name.upper()
     name_rect = next(rect for text, rect, _ in records if text == team)
     score_rect = next(rect for text, rect, _ in records
-                      if text == "0" and rect.left < PERK_TRAY_RECT.left and rect.height > 40)
+                      if text == "0" and rect.left < PERK_TRAY_RECT.left and rect.height >= 36)
     for rect in rects:
         assert not rect.colliderect(clock_panel)
         assert not rect.colliderect(name_rect) and not rect.colliderect(score_rect)

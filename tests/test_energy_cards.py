@@ -371,7 +371,7 @@ def _assert_bodies(records, expected: int) -> None:
     for text, width, height, font, lines in records:
         assert " ".join(lines).split() == text.split(), (text, lines)
         assert all(font.size(line)[0] <= width for line in lines), (text, lines)
-        assert len(lines) * font.get_height() <= height, (text, lines)
+        assert len(lines) * faces.BODY_LINE_HEIGHT <= height, (text, lines)
 
 
 @pytest.mark.slow

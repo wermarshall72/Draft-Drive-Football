@@ -11,19 +11,16 @@ from collections.abc import Callable
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     TRANSFER_STAT_ARROW,
     RADIUS_4,
-    RADIUS_16,
     STROKE_2,
     TEXT_10,
     MATCH_DANGER,
     MATCH_GOLD,
     MATCH_INK,
     MATCH_MUTED,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
     TEXT_13,
     TEXT_14,
@@ -127,9 +124,9 @@ def draw_transfer_ribbon(surface: pygame.Surface, tile: pygame.Rect,
     text = font.render(RIBBON_TEXT, True, MATCH_INK)
     rect = pygame.Rect(0, 0, text.get_width() + 10, text.get_height() + 2)
     rect.bottomleft = (tile.left + 4, tile.bottom - 7)
-    pygame.draw.rect(surface, MATCH_GOLD, rect, border_radius=RADIUS_4)
+    pixel.rect(surface, MATCH_GOLD, rect, border_radius=RADIUS_4)
     edge = rarity_color("very_rare" if tier is FootballTransferTier.VERY_RARE else "rare")
-    pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_4)
+    pixel.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_4)
     surface.blit(text, text.get_rect(center=rect.center))
     return rect
 
@@ -189,18 +186,14 @@ def draw_transfer_confirm(
     loss = shop.transfer_loss(transfer.position)
     draw_veil(surface)
     rect = confirm_rect(surface.get_size())
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 6), border_radius=RADIUS_16)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_16)
-    title_box = pygame.Rect(rect.left + 24, rect.top + 16, rect.width - 48, 64)
+    pixel.panel(surface, rect, strip=84)
+    title_box = pygame.Rect(rect.left + 24, rect.top + 10, rect.width - 48, 70)
     font, lines = fit_wrapped(confirm_question(transfer.position, loss.player), title_box.width,
                               (TEXT_26, TEXT_24, TEXT_22, TEXT_20), 2)
-    top = title_box.top
+    top = title_box.centery + 2 - font.get_height() * len(lines) // 2
     for line in lines:
         blit_text(surface, font, line, MATCH_TEXT, title_box, topleft=(title_box.left, top))
         top += font.get_height()
-    pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + 20, rect.top + 86),
-                     (rect.right - 20, rect.top + 86))
     detail = pygame.Rect(rect.left + 26, rect.top + 96, rect.width - 52, 40)
     small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (TEXT_15, TEXT_14, TEXT_13), 1)
     blit_text(surface, small, detail_lines[0], MATCH_TEXT, detail, topleft=detail.topleft)

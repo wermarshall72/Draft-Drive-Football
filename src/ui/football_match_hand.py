@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     HAND_CARD_GAP,
     HAND_GROUP_GAP,
@@ -17,25 +18,21 @@ from src.ui.style import (
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
-    MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_4,
     RADIUS_5,
-    RADIUS_6,
     RADIUS_8,
-    RADIUS_9,
-    RADIUS_12,
     STROKE_2,
     TEXT_10,
     TEXT_12,
     TEXT_13,
     TEXT_15,
+    TEXT_16,
     TEXT_9,
     STROKE_1,
-    STROKE_3,
 )
 from src.ui import frame_clock
 from src.engine.football import FootballCardCopy, FootballMatchState
@@ -60,7 +57,7 @@ from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, sc
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
-from src.ui.football_ui_kit import blit_text, fit_wrapped, match_font, mix, plain_font
+from src.ui.football_ui_kit import blit_text, fit_wrapped, fitting_font, match_font, plain_font
 from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
@@ -569,26 +566,27 @@ class HandView:
         surface: pygame.Surface, layout: GroupLayout, count: int, active: bool
     ) -> None:
         title = "OFFENSE" if layout.name == OFFENSE else "DEFENSE"
-        font = match_font(TEXT_15)
         color = MATCH_TEXT if active else MATCH_MUTED
         reserved = 60 if layout.max_scroll else 0  # room for the scroll arrows
         text = f"{title} HAND"
-        if font.size(text)[0] + 40 + (90 if active else 0) + reserved > layout.area.width:
+        room = layout.area.width - 40 - (90 if active else 0) - reserved
+        if match_font(TEXT_15).size(text)[0] > room:
             text = title
+        font = fitting_font(text, room, TEXT_16)
         y = layout.area.top + GROUP_LABEL_HEIGHT // 2
         label_box = pygame.Rect(layout.area.left, layout.area.top, layout.area.width - reserved,
                                 GROUP_LABEL_HEIGHT)
         label_rect = blit_text(surface, font, text, color, label_box,
                                midleft=(layout.area.left + 2, y))
         chip_font = match_font(TEXT_12)
-        chip_rect = pygame.Rect((0, 0), chip_font.size(str(count))).inflate(12, 2)
+        chip_rect = pygame.Rect((0, 0), chip_font.size(str(count))).inflate(12, 1)
         chip_rect.midleft = (label_rect.right + 8, y)
-        pygame.draw.rect(surface, MATCH_TEXT if active else MATCH_DIM, chip_rect, border_radius=RADIUS_8)
+        pixel.rect(surface, MATCH_TEXT if active else MATCH_DIM, chip_rect, border_radius=RADIUS_8)
         blit_text(surface, chip_font, str(count), MATCH_INK, chip_rect.inflate(2, 2), center=chip_rect.center)
         if active and chip_rect.right + 90 + reserved <= layout.area.right:
-            call_rect = pygame.Rect((0, 0), chip_font.size("YOUR CALL")).inflate(14, 2)
+            call_rect = pygame.Rect((0, 0), chip_font.size("YOUR CALL")).inflate(14, 1)
             call_rect.midleft = (chip_rect.right + 8, y)
-            pygame.draw.rect(surface, MATCH_FOCUS, call_rect, border_radius=RADIUS_8)
+            pixel.rect(surface, MATCH_FOCUS, call_rect, border_radius=RADIUS_8)
             blit_text(surface, chip_font, "YOUR CALL", MATCH_INK, call_rect, center=call_rect.center)
         pygame.draw.line(
             surface, MATCH_FOCUS if active else MATCH_PANEL_EDGE_SOFT,
@@ -637,7 +635,9 @@ class HandView:
                 face = replace(face, band_text="FALLBACK", band_color=MATCH_FOCUS)
         edge = MATCH_FOCUS if highlighted or active_slot else (
             MATCH_GOLD if bonus is not None else MATCH_PANEL_EDGE)
-        layout = draw_card_face(surface, rect, face, edge=edge, border=3 if highlighted or active_slot else 2)
+        layout = draw_card_face(surface, rect, face, edge=edge, border=4 if highlighted or active_slot else 2)
+        if highlighted:
+            pixel.glint(surface, rect)
 
         if not selectable and not active_slot:
             veil = pygame.Surface(rect.size, pygame.SRCALPHA)
@@ -653,7 +653,7 @@ class HandView:
                 plate = pygame.Rect(0, 0, max(font.size(line)[0] for line in reason_lines) + 8,
                                     line_height * len(reason_lines) + 4)
                 plate.center = (rect.centerx, layout.middle.centery)
-                pygame.draw.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
+                pixel.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
                 for index, line in enumerate(reason_lines):
                     blit_text(surface, font, line, MATCH_TEXT, rect,
                               midtop=(plate.centerx, plate.top + 2 + index * line_height))
@@ -696,22 +696,19 @@ class HandView:
         )
         if scheme is not None and human_defending and isinstance(scheme, DefensiveSchemeAction):
             card = FootballCardCopy("active-scheme-display", scheme.value)
-            glow = rect.inflate(8, 8)
-            pygame.draw.rect(surface, mix(MATCH_FOCUS, MATCH_CANVAS, 0.55), glow, border_radius=RADIUS_12)
             self._draw_card(surface, rect, card, DEFENSE, match, selectable=False, enabled=True,
                             reason=None, highlighted=False, ghost=False, active_slot=True)
             ribbon_fill = MATCH_FOCUS
             ribbon_text = "ACTIVE"
         else:
-            self._draw_empty(surface, rect, "ACTIVE", "SET ON DEFENSE", focused=False, dashed=True)
+            self._draw_empty(surface, rect, "ACTIVE", "SET ON DEFENSE", focused=False)
             return
         font = match_font(TEXT_12)
-        text = font.render(ribbon_text, True, MATCH_INK)
-        ribbon = text.get_rect().inflate(16, 4)
-        ribbon.midtop = (rect.centerx, rect.top - 9)
-        pygame.draw.rect(surface, MATCH_INK, ribbon.inflate(2, 2), border_radius=RADIUS_6)
-        pygame.draw.rect(surface, ribbon_fill, ribbon, border_radius=RADIUS_5)
-        surface.blit(text, text.get_rect(center=ribbon.center))
+        ribbon = pygame.Rect((0, 0), font.size(ribbon_text)).inflate(16, 2)
+        ribbon.midtop = (rect.centerx, rect.top - 12)
+        pixel.rect(surface, MATCH_INK, ribbon.inflate(4, 4))
+        pixel.rect(surface, ribbon_fill, ribbon)
+        blit_text(surface, font, ribbon_text, MATCH_INK, ribbon, center=ribbon.center)
 
     @staticmethod
     def _draw_empty(
@@ -721,30 +718,19 @@ class HandView:
         subtitle: str,
         *,
         focused: bool,
-        dashed: bool = False,
     ) -> None:
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_9)
-        edge = MATCH_FOCUS if focused else MATCH_PANEL_EDGE_SOFT
-        if dashed:
-            for x in range(rect.left + 6, rect.right - 6, 12):
-                pygame.draw.line(surface, edge, (x, rect.top), (min(x + 6, rect.right - 6), rect.top), STROKE_2)
-                pygame.draw.line(surface, edge, (x, rect.bottom - 1), (min(x + 6, rect.right - 6), rect.bottom - 1), STROKE_2)
-            for y in range(rect.top + 6, rect.bottom - 6, 12):
-                pygame.draw.line(surface, edge, (rect.left, y), (rect.left, min(y + 6, rect.bottom - 6)), STROKE_2)
-                pygame.draw.line(surface, edge, (rect.right - 1, y), (rect.right - 1, min(y + 6, rect.bottom - 6)), STROKE_2)
-        else:
-            pygame.draw.rect(surface, edge, rect, STROKE_3 if focused else STROKE_2, border_radius=RADIUS_9)
+        pixel.dashed_slot(surface, rect, MATCH_FOCUS if focused else MATCH_DIM)
         title_font = plain_font(TEXT_13)
         lines = wrap_text_lines(title, title_font, rect.width - 10)
         y = rect.centery - 18
         for line in lines[:2]:
-            rendered = title_font.render(line, True, MATCH_MUTED if not focused else MATCH_TEXT)
-            surface.blit(rendered, rendered.get_rect(midtop=(rect.centerx, y)))
+            blit_text(surface, title_font, line, MATCH_TEXT if focused else MATCH_MUTED, rect,
+                      midtop=(rect.centerx, y))
             y += title_font.get_height()
         sub_font = plain_font(TEXT_10)
         for line in wrap_text_lines(subtitle, sub_font, rect.width - 10)[:2]:
-            rendered = sub_font.render(line, True, MATCH_DIM if not focused else MATCH_FOCUS)
-            surface.blit(rendered, rendered.get_rect(midtop=(rect.centerx, y + 2)))
+            blit_text(surface, sub_font, line, MATCH_FOCUS if focused else MATCH_MUTED, rect,
+                      midtop=(rect.centerx, y + 2))
             y += sub_font.get_height()
 
     @staticmethod
@@ -772,8 +758,8 @@ class HandView:
             index = first_index + offset
             highlighted = button.enabled and (focus_index == index or hover_index == index)
             fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
-            pygame.draw.rect(surface, fill, button.rect, border_radius=RADIUS_5)
-            pygame.draw.rect(surface, MATCH_FOCUS if highlighted else MATCH_PANEL_EDGE, button.rect,
+            pixel.rect(surface, fill, button.rect, border_radius=RADIUS_5)
+            pixel.rect(surface, MATCH_FOCUS if highlighted else MATCH_PANEL_EDGE, button.rect,
                              STROKE_2 if highlighted else STROKE_1, border_radius=RADIUS_5)
             color = MATCH_TEXT if button.enabled else MATCH_DIM
             cx, cy = button.rect.center

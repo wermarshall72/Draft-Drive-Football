@@ -98,7 +98,8 @@ def test_every_pair_renders_complete_inline_data(tmp_path, monkeypatch, pair):
     for coach in (pair.offense, pair.defense):
         assert sum(text == coach.name for text, _ in texts) == 3
         same = sum(coach_perk_short(other) == coach_perk_short(coach) for other in (pair.offense, pair.defense))
-        assert sum(text == coach_perk_short(coach) for text, _ in texts) == 3 * same
+        # A longer line may wrap, so read the text as one run of words.
+        assert " ".join(text for text, _ in texts).count(coach_perk_short(coach)) == 3 * same
         assert all(text != coach_perk_rules(coach) for text, _ in texts)
         for position, modifier in coach.position_modifiers.items():
             assert sum(text == COACH_POSITION_LABELS[position] for text, _ in texts) >= 3

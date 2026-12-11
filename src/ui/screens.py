@@ -2,8 +2,8 @@ from typing import Callable
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
-    SYSTEM_FONT_FAMILIES,
     RADIUS_8,
     STROKE_1,
     STROKE_3,
@@ -12,6 +12,7 @@ from src.ui.style import (
     TEXT_16,
     TEXT_27,
 )
+from src.ui.coach_fonts import staff_font
 from src.ui.layout import Layout
 from src.ui.stat_icons import StatIconFont
 from src.ui.theme import Theme
@@ -24,15 +25,7 @@ Quit = Callable[[], None]
 
 
 def _ui_font(size: int, *, bold: bool = False) -> StatIconFont:
-    for family in SYSTEM_FONT_FAMILIES:
-        path = pygame.font.match_font(family)
-        if path is not None:
-            font = pygame.font.Font(path, size)
-            font.set_bold(bold)
-            return StatIconFont(font)
-    font = pygame.font.Font(None, size)
-    font.set_bold(bold)
-    return StatIconFont(font)
+    return staff_font(size, semibold=bold)
 
 
 class Screen:
@@ -150,7 +143,7 @@ class Screen:
         self._draw_backdrop(surface, layout)
         header = layout.header
         mark = pygame.Rect(header.left, header.top + 7, 38, 38)
-        pygame.draw.rect(surface, self.theme.primary_accent, mark, border_radius=RADIUS_8)
+        pixel.rect(surface, self.theme.primary_accent, mark, border_radius=RADIUS_8)
         for offset in (11, 19, 27):
             pygame.draw.line(
                 surface,
@@ -183,8 +176,8 @@ class Screen:
             team_width,
             42,
         )
-        pygame.draw.rect(surface, self.theme.panel, team_badge, border_radius=RADIUS_8)
-        pygame.draw.rect(
+        pixel.rect(surface, self.theme.panel, team_badge, border_radius=RADIUS_8)
+        pixel.rect(
             surface,
             self.theme.border_soft,
             team_badge,

@@ -8,6 +8,7 @@ import pygame
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballFourthDownAction
 from src.engine.football_run_state import FootballGameControllerState
+from src.ui import pixel
 from src.ui.football_match_interaction import HandEvent, HandEventKind
 from src.ui.football_match_kick import (
     KICK_CONFIRM,
@@ -45,18 +46,14 @@ from src.ui.football_pause_menu import (
     draw_pause_audio,
     draw_pause_menu,
 )
-from src.ui.football_ui_kit import blit_text, draw_popup_button, plain_font
+from src.ui.football_ui_kit import fitted, blit_text, draw_popup_button, plain_font
 from src.ui.style import (
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_TEXT,
-    RADIUS_10,
-    STROKE_2,
     TEXT_13,
 )
-from src.ui.text import fit_text
 from src.ui.widgets import Button
 
 TOOLTIP_FONT_SIZE = TEXT_13
@@ -94,9 +91,7 @@ def draw_card_tooltip(
     rect.centery = STRIP_RECT.centery
     rect.right = min(rect.right, right_limit)
     rect.left = max(rect.left, STRIP_RECT.left + 4)
-    pygame.draw.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_10)
+    pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
     row_height = font.get_height() + 4
     top = rect.centery - row_height
     x = rect.left + pad
@@ -105,7 +100,7 @@ def draw_card_tooltip(
         for row, line in enumerate(column):
             color = MATCH_MUTED if column_index * 2 + row == last else MATCH_TEXT
             box = pygame.Rect(x, top + row * row_height, width, row_height)
-            blit_text(surface, font, fit_text(line, font, width), color, box,
+            blit_text(surface, *fitted(font, line, width), color, box,
                       midleft=(x, box.centery))
         x += width + gap
     return rect

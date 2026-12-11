@@ -14,24 +14,23 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.ui.style import (
-    ROSTER_TILE_GLOSS,
-    ROSTER_TILE_EDGE,
-    ROSTER_TILE_GLASS,
+    CYAN,
+    ORANGE,
+    MATCH_PANEL,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
     ROSTER_GROUP_GAP,
     ROSTER_TILE_GAP,
-    ROSTER_TILE_MASK,
-    ROSTER_TILE_SHADOW,
     RADIUS_2,
     RADIUS_6,
-    STROKE_1,
     TEXT_9,
     TEXT_11,
-    TEXT_12,
-    TEXT_13,
-    TEXT_28,
+    TEXT_16,
+    TEXT_22,
     ROSTER_TILE_CAPTION,
-    ROSTER_TILE_LABEL,
     MATCH_GOLD,
     MATCH_GOOD,
     MATCH_INK,
@@ -60,10 +59,6 @@ STRIP_TOP = 80
 STRIP_HEIGHT = 76
 DEPTH_BUTTON_WIDTH = 112
 POWER_FLASH_MS = 800
-
-TILE_FILL_ALPHA = 44
-TILE_GLOSS_ALPHA = 30
-
 
 def format_power(value: float) -> str:
     """Coached power to one decimal ("66", "52.2"), as the tiles and Depth Chart show it."""
@@ -149,21 +144,6 @@ class PositionTileButton(PaintedButton):
     inspect_key: tuple | None = None
 
 
-def _spaced(surface: pygame.Surface, font: pygame.font.Font, text: str, color, topleft: tuple[int, int],
-            spacing: float, container: pygame.Rect) -> pygame.Rect:
-    """Letter-spaced small caps (each letter is still a text-audited blit)."""
-    x, y = topleft
-    start = x
-    for char in text:
-        rect = blit_text(surface, font, char, color, container, topleft=(round(x), y))
-        x += rect.width + spacing
-    return pygame.Rect(start, y, round(x - spacing - start), font.get_height())
-
-
-def spaced_width(font: pygame.font.Font, text: str, spacing: float) -> int:
-    return round(sum(font.size(char)[0] for char in text) + spacing * max(0, len(text) - 1))
-
-
 def draw_position_tile(
     surface: pygame.Surface,
     rect: pygame.Rect,
@@ -177,68 +157,46 @@ def draw_position_tile(
     highlighted: bool = False,
     focused: bool = False,
 ) -> None:
-    radius = RADIUS_10
     if focused:
-        draw_focus_ring(surface, rect, radius)
-    glass = pygame.Surface(rect.size, pygame.SRCALPHA)
-    local = glass.get_rect()
-    fill_alpha = TILE_FILL_ALPHA + (18 if highlighted else 0)
-    pygame.draw.rect(glass, (*ROSTER_TILE_GLASS, fill_alpha), local, border_radius=radius)
-    # A soft gloss on the top half.
-    gloss = pygame.Surface(rect.size, pygame.SRCALPHA)
-    for y in range(local.height // 2):
-        alpha = round(TILE_GLOSS_ALPHA * (1 - y / (local.height / 2)))
-        pygame.draw.line(gloss, (*ROSTER_TILE_GLOSS, alpha), (0, y), (local.width, y))
-    mask = pygame.Surface(rect.size, pygame.SRCALPHA)
-    pygame.draw.rect(mask, ROSTER_TILE_MASK, local, border_radius=radius)
-    gloss.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-    glass.blit(gloss, (0, 0))
+        draw_focus_ring(surface, rect)
+    side = ORANGE if position in OFFENSIVE_POSITIONS else CYAN
     strength = flash[1] if flash is not None else 0.0
     tint = MATCH_GOLD if flash is not None and flash[0].pending else MATCH_GOOD
-    if flash is not None:
-        overlay = pygame.Surface(rect.size, pygame.SRCALPHA)
-        pygame.draw.rect(overlay, (*tint[:3], round(70 * strength)), local, border_radius=radius)
-        glass.blit(overlay, (0, 0))
-    # The head sits on the tile's bottom edge, clipped by its rounded corners.
+    fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
+    pixel.rect(surface, MATCH_INK, rect, border_radius=RADIUS_10)
+    inner = rect.inflate(-4, -4)
+    pixel.rect(surface, mix(fill, tint, 0.3 * strength), inner)
+    pixel.rect(surface, MATCH_PANEL_EDGE if highlighted else MATCH_PANEL_HIGH,
+               (inner.left, inner.top, inner.width, 2))
+    # The head sits on the side's rail: orange for offense, cyan for defense.
     head_width = min(56, rect.height - 16)
     head = player_head(appearance, head_width, transfer)
-    spot = pygame.Surface((head_width, head_width), pygame.SRCALPHA)
-    pygame.draw.ellipse(spot, ROSTER_TILE_SHADOW, spot.get_rect().inflate(-6, -10))
-    glass.blit(spot, spot.get_rect(midbottom=(6 + head_width // 2, local.bottom + 2)))
-    head_layer = pygame.Surface(rect.size, pygame.SRCALPHA)
-    head_layer.blit(head, head.get_rect(midbottom=(6 + head_width // 2, local.bottom + 1)))
-    head_layer.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-    glass.blit(head_layer, (0, 0))
-    edge_alpha = 150 if highlighted else 84
-    edge = (*mix(pygame.Color(*ROSTER_TILE_EDGE), tint, strength)[:3], max(edge_alpha, round(255 * strength)))
-    pygame.draw.rect(glass, edge, local, STROKE_2 if flash is not None else STROKE_1, border_radius=radius)
-    surface.blit(glass, rect.topleft)
+    surface.set_clip(inner.clip(surface.get_clip()))
+    surface.blit(head, head.get_rect(midbottom=(rect.left + 6 + head_width // 2, inner.bottom - 4)))
+    surface.set_clip(None)
+    pixel.rect(surface, side, (inner.left, inner.bottom - 4, inner.width, 4))
+    if flash is not None:
+        pixel.rect(surface, mix(fill, tint, strength), inner, STROKE_2)
 
     # Position, power, and caption right-aligned beside the head.
-    text = pygame.Rect(rect.left + 6 + head_width, rect.top + 7, rect.width - 6 - head_width - 9,
+    text = pygame.Rect(rect.left + 6 + head_width, rect.top + 6, rect.width - 6 - head_width - 8,
                        rect.height - 14)
-    label_font = plain_font(TEXT_12)
-    code = POSITION_SHORT[position]
-    _spaced(surface, label_font, code, ROSTER_TILE_LABEL,
-            (text.right - spaced_width(label_font, code, 1.5), text.top), 1.5, text)
-    number_font = plain_font(TEXT_28)
+    blit_text(surface, plain_font(TEXT_16), POSITION_SHORT[position], side, text, topright=text.topright)
     color = mix(MATCH_TEXT, tint, strength) if flash is not None else MATCH_TEXT
-    number = blit_text(surface, number_font, format_power(power), color, text,
-                       midright=(text.right + 1, text.centery + 1))
-    caption_font = plain_font(TEXT_9)
-    caption_top = min(number.bottom - 4, text.bottom - caption_font.get_height())
-    caption_left = text.right - spaced_width(caption_font, "POWER", 1.2)
-    _spaced(surface, caption_font, "POWER", ROSTER_TILE_CAPTION, (caption_left, caption_top), 1.2, text)
+    number = blit_text(surface, plain_font(TEXT_22), format_power(power), color, text,
+                       midright=(text.right, text.centery))
+    caption = blit_text(surface, plain_font(TEXT_9), "POWER", ROSTER_TILE_CAPTION, text,
+                        topright=(text.right, number.bottom + 2))
     # The power icon on the caption's line, so the number reads as the player's power.
     icon = stat_icon("power", 12)
-    surface.blit(icon, icon.get_rect(midright=(caption_left - 3, caption_top + caption_font.get_height() // 2)))
+    surface.blit(icon, icon.get_rect(midright=(caption.left - 2, caption.centery)))
     if flash is not None:
         chip_font = plain_font(TEXT_11)
         label = flash[0].label
-        chip = pygame.Rect(0, 0, chip_font.size(label)[0] + 10, 16)
+        chip = pygame.Rect(0, 0, chip_font.size(label)[0] + 10, 18)
         chip.topleft = (rect.left + 5, rect.top + 5)
         chip_layer = pygame.Surface(chip.size, pygame.SRCALPHA)
-        pygame.draw.rect(chip_layer, (*tint[:3], round(255 * strength)), chip_layer.get_rect(), border_radius=RADIUS_6)
+        pixel.rect(chip_layer, (*tint[:3], round(255 * strength)), chip_layer.get_rect(), border_radius=RADIUS_6)
         surface.blit(chip_layer, chip.topleft)
         if strength > 0.35:
             blit_text(surface, chip_font, label, MATCH_INK, chip, center=chip.center)
@@ -249,19 +207,13 @@ def draw_position_tile(
 
 def draw_depth_chart_button(surface: pygame.Surface, rect: pygame.Rect, *, highlighted: bool,
                             focused: bool, pressed: bool) -> None:
-    """The tall DEPTH CHART button: a small 4x2 roster glyph over a two-line label,
-    in the same grey glass as the tiles."""
-    radius = RADIUS_10
+    """The tall DEPTH CHART button: a small 4x2 roster glyph over a two-line label."""
     if focused:
-        draw_focus_ring(surface, rect, radius)
-    draw = rect.move(0, 2) if pressed else rect
-    glass = pygame.Surface(draw.size, pygame.SRCALPHA)
-    local = glass.get_rect()
-    pygame.draw.rect(glass, (*ROSTER_TILE_GLASS, TILE_FILL_ALPHA + (26 if highlighted else 10)), local,
-                     border_radius=radius)
-    pygame.draw.rect(glass, (*ROSTER_TILE_EDGE, 170 if highlighted else 100), local, STROKE_1, border_radius=radius)
-    surface.blit(glass, draw.topleft)
-    font = plain_font(TEXT_13)
+        draw_focus_ring(surface, rect)
+    draw = pixel.button_face(
+        surface, rect, pressed=pressed, fill=MATCH_PANEL_EDGE if highlighted else MATCH_PANEL_HIGH,
+    )
+    font = plain_font(TEXT_16)
     lines = ("DEPTH", "CHART")
     cell_w, cell_h, gap = 8, 6, 3
     glyph_h = cell_h * 2 + 3
@@ -270,10 +222,9 @@ def draw_depth_chart_button(surface: pygame.Surface, rect: pygame.Rect, *, highl
     x0 = draw.centerx - (4 * cell_w + 3 * gap) // 2
     for row in range(2):
         for col in range(4):
-            pygame.draw.rect(surface, MATCH_TEXT if row == 0 else ROSTER_TILE_CAPTION,
+            pixel.rect(surface, MATCH_TEXT if row == 0 else ROSTER_TILE_CAPTION,
                              (x0 + col * (cell_w + gap), y + row * (cell_h + 3), cell_w, cell_h), border_radius=RADIUS_2)
     y += glyph_h + 7
     for line in lines:
-        width = spaced_width(font, line, 1.5)
-        _spaced(surface, font, line, MATCH_TEXT, (draw.centerx - width // 2, y), 1.5, draw)
+        blit_text(surface, font, line, MATCH_TEXT, draw, midtop=(draw.centerx, y))
         y += font.get_height()

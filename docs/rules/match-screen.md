@@ -8,24 +8,34 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 ## Card faces (one look everywhere, `football_card_faces.py`)
 
 * A band on top: RUN red, PASS blue, DEFENSE CALL in the color of the family it stops
-  (DEFENSE on narrow cards), BONUS gold, SERVICE, FALLBACK.
+  (DEFENSE on narrow cards), with a sword (offense) or shield (defense) where it fits;
+  BONUS gold, SERVICE, FALLBACK.
 * The name at the biggest size that fits: up to 3 lines, breaking only at spaces and the
-  name's own hyphens; one long word may be squeezed to 75% width.
-* The family line only when the name doesn't say it; it gives way to a bigger name.
+  name's own hyphens (QUARTERBACK alone may break as QUARTER-BACK). It is fitted inside
+  the thick selected frame on every card, so selecting a card never changes its name's
+  font or line breaks.
+* The family line only when the name doesn't say it, on two lines if needed; it gives way
+  to a bigger name.
 * The two positions centred, with energy bars in a match and a gold star on a row whose
   perk is ready (the perk text is in the tooltip).
-* Equal yards / clock cells with no "~" ("EST YDS", "YDS" on narrow cards), or STOPS +
-  family.
+* Yards / clock cells with no "~": the live hand says EST YDS and CLOCK at every width;
+  the unused hand's printed numbers say BASE (one BASE under both cells when BASE YDS and
+  BASE CLOCK can't fit), so they never pass for live estimates.
+* A defense call shows STOPS + the whole family, never shortened: on one line when it
+  fits, else two narrow lines under STOPS, else (the narrowest cards) three lines without
+  STOPS, breaking inside a word only after its own hyphen ("PLAY-" / "ACTION" / "PASS").
+* Small faces (piles, Read Keys, Green Dog) break names the same way as big ones.
 * Card names are always plain text: a stat word inside one (Power Toss, Power Run) never
   gets its stat icon, wherever the name is drawn. `StatIconFont` skips catalog card names;
   stat descriptions keep their icons.
-* Shop and Playbook borders keep the rarity color.
+* Shop and Playbook borders keep the rarity color. The selected hand card has a yellow
+  frame with a white top glint.
 * There are no card pictures: piles, popups, inspect panels, and the Challenge strip
   button use the band, positions, and name.
 
 ## Yards are whole numbers in a match (display only)
 
-* Hand cards (EST YDS and BASE YDS), the hand tooltip ("~6 yds expected", keeping the
+* Hand cards (EST YDS and BASE), the hand tooltip ("~6 yds expected", keeping the
   "~"), and the strip / Play Log.
 * `format_yards`: half up; losses half away from zero; a gain short of the line to gain
   rounds toward zero; one that reaches it shows at least the distance rounded up; 0 is "NO

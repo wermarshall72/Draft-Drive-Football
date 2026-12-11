@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     TROPHY_GOLD_DARK,
     TROPHY_GOLD_LIGHT,
@@ -28,7 +29,6 @@ from src.ui.style import (
     RADIUS_12,
     RADIUS_14,
     RADIUS_16,
-    RADIUS_100,
     STROKE_1,
     STROKE_2,
     STROKE_3,
@@ -43,7 +43,6 @@ from src.ui.style import (
     TEXT_22,
     TEXT_30,
     TEXT_72,
-    MATCH_DIM,
     MATCH_GOLD,
     MATCH_INK,
     MATCH_MUTED,
@@ -58,12 +57,13 @@ from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_playoffs import FootballPlayoffBracketState, FootballPlayoffRound
 from src.ui.football_ai_team_colors import draw_team_chip, opponent_colors
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     kit_button,
     match_font,
     mix,
     plain_font,
-    stadium_backdrop,
+    night_field,
     team_accent,
 )
 from src.ui.team_helmet import draw_team_helmet
@@ -153,6 +153,9 @@ def _confetti() -> tuple[_Piece, ...]:
     )
 
 
+BOWL_RADIUS = 100  # the trophy bowl is art: its curve is not a panel corner
+
+
 class FootballChampionView:
     """Draw the celebration and return its buttons (RETURN TO MAIN MENU, VIEW BRACKET)."""
 
@@ -189,7 +192,7 @@ class FootballChampionView:
         frame_clock.keep_drawing()  # the confetti and streamers never stop
         elapsed = self._elapsed()
         accent = team_accent(theme.primary_accent)
-        surface.blit(stadium_backdrop(surface.get_size()), (0, 0))
+        surface.blit(night_field(surface.get_size()), (0, 0))
         self._draw_glow(surface)
         self._draw_streamers(surface, elapsed, theme)
         # Confetti falls behind the panels and trophy so every line stays readable.
@@ -269,10 +272,10 @@ class FootballChampionView:
 
     @staticmethod
     def _panel(surface, rect: pygame.Rect, edge: pygame.Color) -> None:
-        pygame.draw.rect(surface, MATCH_INK, rect.move(0, 5), border_radius=RADIUS_16)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
-        pygame.draw.rect(surface, MATCH_PANEL, rect.inflate(-6, -6), border_radius=RADIUS_14)
-        pygame.draw.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_16)
+        pixel.rect(surface, MATCH_INK, rect.move(0, 5), border_radius=RADIUS_16)
+        pixel.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_16)
+        pixel.rect(surface, MATCH_PANEL, rect.inflate(-6, -6), border_radius=RADIUS_14)
+        pixel.rect(surface, edge, rect, STROKE_2, border_radius=RADIUS_16)
 
     @staticmethod
     def _team_name(state: FootballGameControllerState) -> str:
@@ -291,9 +294,9 @@ class FootballChampionView:
         draw_team_helmet(surface, helmet_box, name, theme.primary, theme.secondary, height=150)
         font = plain_font(TEXT_30)
         inner = rect.inflate(-32, 0)
-        blit_text(surface, font, fit_text(name.upper(), font, inner.width), MATCH_TEXT, inner,
+        blit_text(surface, *fitted(font, name.upper(), inner.width), MATCH_TEXT, inner,
                   midtop=(rect.centerx, rect.top + 206))
-        pygame.draw.rect(surface, accent, (rect.centerx - 60, rect.top + 250, 120, 4), border_radius=RADIUS_2)
+        pixel.rect(surface, accent, (rect.centerx - 60, rect.top + 250, 120, 4), border_radius=RADIUS_2)
         path = playoff_path(bracket)
         rows = (
             ("REGULAR SEASON", f"{state.wins}-{state.losses}"),
@@ -304,7 +307,7 @@ class FootballChampionView:
         y = rect.top + 274
         for label, value in rows:
             row = pygame.Rect(rect.left + 24, y, rect.width - 48, 46)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, row, border_radius=RADIUS_10)
+            pixel.rect(surface, MATCH_PANEL_DEEP, row, border_radius=RADIUS_10)
             blit_text(surface, label_font, label, MATCH_MUTED, row, midleft=(row.left + 14, row.centery))
             blit_text(surface, value_font, value, MATCH_GOLD, row, midright=(row.right - 14, row.centery + 1))
             y += 54
@@ -317,8 +320,8 @@ class FootballChampionView:
         y = rect.top + 70
         for row in playoff_path(bracket):
             box = pygame.Rect(rect.left + 20, y, rect.width - 40, 104)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, box, border_radius=RADIUS_12)
-            pygame.draw.rect(surface, mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.45), box, STROKE_2, border_radius=RADIUS_12)
+            pixel.rect(surface, MATCH_PANEL_DEEP, box, border_radius=RADIUS_12)
+            pixel.rect(surface, mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.45), box, STROKE_2, border_radius=RADIUS_12)
             blit_text(surface, match_font(TEXT_13), row.label, MATCH_GOLD, box,
                       topleft=(box.left + 14, box.top + 10))
             chip_x = box.left + 14
@@ -330,9 +333,9 @@ class FootballChampionView:
             score_font = plain_font(TEXT_30)
             score_width = score_font.size(row.score)[0] + 40
             name_box = pygame.Rect(chip_x, box.top + 36, box.right - 14 - score_width - chip_x, 30)
-            blit_text(surface, name_font, fit_text(f"VS {row.opponent}", name_font, name_box.width),
+            blit_text(surface, *fitted(name_font, f"VS {row.opponent}", name_box.width),
                       MATCH_TEXT, name_box, midleft=(name_box.left, box.top + 51))
-            blit_text(surface, match_font(TEXT_12), f"#{row.seed} SEED", MATCH_DIM, box,
+            blit_text(surface, match_font(TEXT_12), f"#{row.seed} SEED", MATCH_MUTED, box,
                       topleft=(chip_x, box.top + 70))
             word = "W" if row.won else "L"
             score = blit_text(surface, score_font, row.score, MATCH_TEXT, box,
@@ -357,13 +360,13 @@ class FootballChampionView:
         bowl = pygame.Rect(0, 0, 210, 190)
         bowl.midtop = (cx, top)
         pygame.draw.rect(surface, TROPHY_GOLD_DARK, bowl.move(0, 6),
-                         border_bottom_left_radius=RADIUS_100, border_bottom_right_radius=RADIUS_100)
+                         border_bottom_left_radius=BOWL_RADIUS, border_bottom_right_radius=BOWL_RADIUS)
         pygame.draw.rect(surface, MATCH_GOLD, bowl,
-                         border_bottom_left_radius=RADIUS_100, border_bottom_right_radius=RADIUS_100)
+                         border_bottom_left_radius=BOWL_RADIUS, border_bottom_right_radius=BOWL_RADIUS)
         rim = pygame.Rect(0, 0, bowl.width + 20, 22)
         rim.midtop = (cx, top - 8)
-        pygame.draw.rect(surface, TROPHY_GOLD_DARK, rim.move(0, 3), border_radius=RADIUS_10)
-        pygame.draw.rect(surface, TROPHY_GOLD_LIGHT, rim, border_radius=RADIUS_10)
+        pixel.rect(surface, TROPHY_GOLD_DARK, rim.move(0, 3), border_radius=RADIUS_10)
+        pixel.rect(surface, TROPHY_GOLD_LIGHT, rim, border_radius=RADIUS_10)
         # A soft highlight down the left side of the bowl.
         shine = pygame.Rect(bowl.left + 30, bowl.top + 26, 26, 120)
         pygame.draw.ellipse(surface, mix(TROPHY_GOLD_LIGHT, MATCH_GOLD, 0.3), shine)
@@ -378,8 +381,8 @@ class FootballChampionView:
         # Stem and knot.
         stem = pygame.Rect(0, 0, 34, 70)
         stem.midtop = (cx, bowl.bottom - 6)
-        pygame.draw.rect(surface, TROPHY_GOLD_DARK, stem)
-        pygame.draw.rect(surface, MATCH_GOLD, stem.inflate(-10, 0))
+        pixel.rect(surface, TROPHY_GOLD_DARK, stem)
+        pixel.rect(surface, MATCH_GOLD, stem.inflate(-10, 0))
         knot = pygame.Rect(0, 0, 70, 24)
         knot.center = (cx, stem.top + 30)
         pygame.draw.ellipse(surface, MATCH_GOLD, knot)
@@ -387,15 +390,13 @@ class FootballChampionView:
         # Two-step base with a plaque in the team's color.
         upper = pygame.Rect(0, 0, 170, 34)
         upper.midtop = (cx, stem.bottom - 4)
-        pygame.draw.rect(surface, TROPHY_GOLD_DARK, upper, border_radius=RADIUS_6)
-        pygame.draw.rect(surface, MATCH_GOLD, upper.inflate(-8, -8), border_radius=RADIUS_4)
+        pixel.rect(surface, TROPHY_GOLD_DARK, upper, border_radius=RADIUS_6)
+        pixel.rect(surface, MATCH_GOLD, upper.inflate(-8, -8), border_radius=RADIUS_4)
         base = pygame.Rect(0, 0, 250, 74)
         base.midtop = (cx, upper.bottom - 2)
-        pygame.draw.rect(surface, MATCH_INK, base.move(0, 6), border_radius=RADIUS_10)
-        pygame.draw.rect(surface, mix(theme.primary, MATCH_INK, 0.35), base, border_radius=RADIUS_10)
-        pygame.draw.rect(surface, TROPHY_GOLD_DARK, base, STROKE_3, border_radius=RADIUS_10)
+        pixel.panel(surface, base, fill=mix(theme.primary, MATCH_INK, 0.35), border=TROPHY_GOLD_DARK)
         plaque = base.inflate(-60, -34)
-        pygame.draw.rect(surface, MATCH_GOLD, plaque, border_radius=RADIUS_4)
+        pixel.rect(surface, MATCH_GOLD, plaque, border_radius=RADIUS_4)
         blit_text(surface, match_font(TEXT_13), "CHAMPIONS", MATCH_INK, plaque, center=plaque.center)
         # A few sparkles around the cup.
         for dx, dy, size in ((-150, 10, 9), (160, 40, 7), (-120, 200, 6), (140, 230, 8)):
@@ -410,6 +411,6 @@ class FootballChampionView:
         font = match_font(TEXT_12)
         cap = pygame.Rect(0, 0, font.size("ENTER")[0] + 14, 22)
         cap.midleft = (PRIMARY_RECT.right + 16, PRIMARY_RECT.centery)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
-        pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, cap, STROKE_1, border_radius=RADIUS_5)
-        blit_text(surface, font, "ENTER", MATCH_DIM, cap, center=cap.center)
+        pixel.rect(surface, MATCH_PANEL_DEEP, cap, border_radius=RADIUS_5)
+        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, cap, STROKE_1, border_radius=RADIUS_5)
+        blit_text(surface, font, "ENTER", MATCH_MUTED, cap, center=cap.center)

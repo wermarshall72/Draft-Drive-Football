@@ -8,11 +8,15 @@ from functools import lru_cache
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
+    TEXT_20,
+    TEXT_40,
+    TEXT_42,
+    TEXT_16,
     FIELD_FLASH_GLOW,
     FIELD_CHART_MARGIN,
     FIELD_BALL_1,
-    FIELD_BALL_2,
     FIELD_DROP_HINT,
     FIELD_PLAY_LINE,
     FIELD_STRIPE,
@@ -31,8 +35,6 @@ from src.ui.style import (
     TEXT_12,
     TEXT_13,
     TEXT_14,
-    TEXT_15,
-    TEXT_26,
     TEXT_30,
     TEXT_34,
     TURNOVER_MARK,
@@ -41,14 +43,12 @@ from src.ui.style import (
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
     MATCH_TEXT,
     PLAY_LINE_CASING,
     PLAY_LINE_OTHER,
     PLAY_LINE_PASS,
     PLAY_LINE_RUN,
     TURF_DARK,
-    TURF_EDGE,
     TURF_LIGHT,
     TURF_LINE,
 )
@@ -57,7 +57,7 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
 from src.ui.football_match_lines import absolute_spot, direction, PlayLine, PlayLineKind
-from src.ui.football_ui_kit import blit_text, match_font, mix, plain_font
+from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_scoreboard import down_text
 from src.ui.text import fit_text
@@ -130,7 +130,7 @@ def _turf_surface(size: tuple[int, int]) -> pygame.Surface:
         if stripe % 2:
             left = round(width * stripe / 20)
             right = round(width * (stripe + 1) / 20)
-            pygame.draw.rect(surface, TURF_LIGHT, (left, 0, right - left, height))
+            pixel.rect(surface, TURF_LIGHT, (left, 0, right - left, height))
     faint = mix(TURF_LINE, TURF_DARK, 0.45)
     for yard in range(0, 101):
         x = round(width * yard / 100)
@@ -146,7 +146,7 @@ def _turf_surface(size: tuple[int, int]) -> pygame.Surface:
             for fraction in (0.36, 0.64):
                 y = round(height * fraction)
                 pygame.draw.line(surface, faint, (x, y - 3), (x, y + 3), STROKE_1)
-    number_font = plain_font(TEXT_26)
+    number_font = plain_font(TEXT_40)
     for yard in range(10, 100, 10):
         x = round(width * yard / 100)
         value = str(yard if yard <= 50 else 100 - yard)
@@ -155,13 +155,13 @@ def _turf_surface(size: tuple[int, int]) -> pygame.Surface:
             surface.blit(label, label.get_rect(center=(x, round(height * y_fraction))))
             # Direction arrows beside the numbers point toward the nearer goal.
             if yard != 50:
-                arrow_x = x - 22 if yard < 50 else x + 22
+                arrow_x = x - 34 if yard < 50 else x + 34
                 tip = -1 if yard < 50 else 1
                 y = round(height * y_fraction)
                 pygame.draw.polygon(
                     surface,
                     mix(TURF_LINE, TURF_DARK, 0.2),
-                    ((arrow_x + tip * 4, y), (arrow_x - tip * 3, y - 4), (arrow_x - tip * 3, y + 4)),
+                    ((arrow_x + tip * 6, y), (arrow_x - tip * 4, y - 6), (arrow_x - tip * 4, y + 6)),
                 )
     return surface
 
@@ -171,7 +171,7 @@ def _end_zone(
     short: str | None = None,
 ) -> None:
     """Fill and stripe an end zone and letter it with the team name (or ``short`` if it won't fit)."""
-    pygame.draw.rect(surface, fill, rect)
+    pixel.rect(surface, fill, rect)
     stripe = mix(fill, pygame.Color(FIELD_STRIPE), 0.16)
     clip = surface.get_clip()
     surface.set_clip(rect.clip(clip))
@@ -181,10 +181,11 @@ def _end_zone(
         pygame.draw.line(surface, stripe, start, end, STROKE_6)
     surface.set_clip(clip)
     ink = readable_ink(fill)
-    font = plain_font(TEXT_30)
     available = rect.height - 24
+    font = fitting_font(name.upper(), available, TEXT_42, TEXT_30, TEXT_20)
     if short and font.size(name.upper())[0] > available:
         name = short
+        font = fitting_font(name.upper(), available, TEXT_42, TEXT_30, TEXT_20)
     text = fit_text(name.upper(), font, available)
     label = font.render(text, True, ink)
     rotated = pygame.transform.rotate(label, 90 if left else -90)
@@ -251,8 +252,8 @@ def _tag(
         rect.midright = anchor
     else:
         rect.center = anchor
-    pygame.draw.rect(surface, PLAY_LINE_CASING, rect.inflate(2, 2), border_radius=RADIUS_5)
-    pygame.draw.rect(surface, fill, rect, border_radius=RADIUS_4)
+    pixel.rect(surface, PLAY_LINE_CASING, rect.inflate(2, 2), border_radius=RADIUS_5)
+    pixel.rect(surface, fill, rect, border_radius=RADIUS_4)
     blit_text(surface, font, text, ink or readable_ink(fill), rect, center=rect.center)
     return rect
 
@@ -391,20 +392,12 @@ def _draw_chart_row(
             pygame.draw.circle(surface, TURNOVER_MARK, center, max(2, round(5 * scale)))
         if line.flash_end_zone is not None:
             zone = geometry.left_end_zone if line.flash_end_zone <= 0 else geometry.right_end_zone
-            pygame.draw.rect(surface, MATCH_FOCUS, zone, STROKE_4)
+            pixel.rect(surface, MATCH_FOCUS, zone, STROKE_4)
     return tip
 
 
 def _draw_ball(surface: pygame.Surface, center: tuple[int, int]) -> None:
-    rect = pygame.Rect(0, 0, 30, 18)
-    rect.center = center
-    pygame.draw.ellipse(surface, PLAY_LINE_CASING, rect.inflate(4, 4))
-    pygame.draw.ellipse(surface, pygame.Color(FIELD_BALL_1), rect)
-    pygame.draw.ellipse(surface, pygame.Color(FIELD_BALL_2), rect.inflate(-10, -8))
-    pygame.draw.line(surface, MATCH_TEXT, (rect.left + 9, rect.centery), (rect.right - 9, rect.centery), STROKE_2)
-    for offset in (-4, 0, 4):
-        x = rect.centerx + offset
-        pygame.draw.line(surface, MATCH_TEXT, (x, rect.centery - 3), (x, rect.centery + 3), STROKE_1)
+    pixel.draw_football(surface, center, FIELD_BALL_1)
 
 
 def draw_match_field(
@@ -420,8 +413,7 @@ def draw_match_field(
     opponent_short: str | None = None,
 ) -> FieldGeometry:
     geometry = field_geometry(rect)
-    pygame.draw.rect(surface, TURF_EDGE, rect, border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_10)
+    pixel.rect(surface, MATCH_INK, rect)
     surface.blit(_turf_surface(geometry.playing.size), geometry.playing.topleft)
     _end_zone(surface, geometry.left_end_zone, team_color, match.team_a.team_name, left=True)
     _end_zone(surface, geometry.right_end_zone, opponent.primary, match.team_b.team_name,
@@ -438,7 +430,7 @@ def draw_match_field(
             glow = pygame.Surface(zone.size, pygame.SRCALPHA)
             glow.fill((*FIELD_FLASH_GLOW, round(40 + 120 * strength)))
             surface.blit(glow, zone.topleft)
-            pygame.draw.rect(surface, MATCH_FOCUS, zone, STROKE_4)
+            pixel.rect(surface, MATCH_FOCUS, zone, STROKE_4)
 
     side = match.possession
     offense_abs = absolute_spot(side, match.offense_field_position)
@@ -454,11 +446,11 @@ def draw_match_field(
             pygame.draw.line(surface, FIRST_DOWN_LINE, (gain_x, geometry.turf.top), (gain_x, geometry.turf.bottom), STROKE_3)
         pygame.draw.line(surface, PLAY_LINE_CASING, (los_x, geometry.turf.top), (los_x, geometry.turf.bottom), STROKE_5)
         pygame.draw.line(surface, LINE_OF_SCRIMMAGE, (los_x, geometry.turf.top), (los_x, geometry.turf.bottom), STROKE_3)
-        marker = pygame.Rect(0, 0, 24, 24)
-        marker.midtop = (los_x, geometry.turf.top + 30)
-        pygame.draw.circle(surface, PLAY_LINE_CASING, marker.center, 13)
-        pygame.draw.circle(surface, MATCH_TEXT, marker.center, 11)
-        down = plain_font(TEXT_15).render(str(match.down), True, MATCH_INK)
+        marker = pygame.Rect(0, 0, 26, 26)
+        marker.midtop = (los_x, geometry.turf.top + 8)
+        pixel.rect(surface, PLAY_LINE_CASING, marker)
+        pixel.rect(surface, MATCH_TEXT, marker.inflate(-4, -4))
+        down = plain_font(TEXT_16).render(str(match.down), True, MATCH_INK)
         surface.blit(down, down.get_rect(center=marker.center))
 
     tip = None
@@ -496,7 +488,7 @@ def draw_match_field(
         hint = pygame.Surface(rect.size, pygame.SRCALPHA)
         hint.fill(FIELD_DROP_HINT)
         surface.blit(hint, rect.topleft)
-        pygame.draw.rect(surface, MATCH_FOCUS, rect, STROKE_3, border_radius=RADIUS_10)
+        pixel.rect(surface, MATCH_FOCUS, rect, STROKE_3, border_radius=RADIUS_10)
         _tag(surface, "RELEASE TO PLAY", (rect.centerx, rect.top + 22), MATCH_FOCUS,
              ink=MATCH_INK, font_size=TEXT_14)
     return geometry
@@ -529,6 +521,6 @@ def _draw_banner(surface: pygame.Surface, geometry: FieldGeometry, text: str) ->
     rendered = font.render(text, True, MATCH_INK)
     band = pygame.Rect(0, 0, rendered.get_width() + 80, 52)
     band.center = (geometry.turf.centerx, geometry.turf.top + 70)
-    pygame.draw.rect(surface, PLAY_LINE_CASING, band.inflate(6, 6), border_radius=RADIUS_10)
-    pygame.draw.rect(surface, MATCH_FOCUS, band, border_radius=RADIUS_8)
+    pixel.rect(surface, PLAY_LINE_CASING, band.inflate(6, 6), border_radius=RADIUS_10)
+    pixel.rect(surface, MATCH_FOCUS, band, border_radius=RADIUS_8)
     surface.blit(rendered, rendered.get_rect(center=band.center))

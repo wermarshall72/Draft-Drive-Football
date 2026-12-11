@@ -24,9 +24,11 @@ from src.engine.football_shop_models import (
     FootballShopState,
     MIN_PLAYBOOK_DECK_SIZE,
 )
+from src.ui import pixel
 from src.ui.football_card_faces import definition_identity, draw_identity_tile, draw_play_card_face
 from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
 from src.ui.football_ui_kit import (
+    fitted,
     blit_text,
     draw_focus_ring,
     draw_message_banner,
@@ -35,9 +37,11 @@ from src.ui.football_ui_kit import (
     PaintedButton,
     plain_font,
     rarity_color,
-    team_accent,
 )
 from src.ui.style import (
+    MATCH_FOCUS,
+    STROKE_2,
+    YEL_DK,
     MATCH_DANGER,
     MATCH_DIM,
     MATCH_INK,
@@ -46,12 +50,8 @@ from src.ui.style import (
     MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
-    RADIUS_2,
     RADIUS_7,
     RADIUS_10,
-    RADIUS_12,
-    STROKE_1,
-    STROKE_2,
     TEXT_11,
     TEXT_12,
     TEXT_13,
@@ -62,7 +62,6 @@ from src.ui.style import (
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_shop_review import ShopReviewInteraction
-from src.ui.text import fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -186,10 +185,9 @@ class FootballReviewView:
                 or entry.rarity is self.interaction.playbook_rarity
             )
         ]
-        accent = team_accent(self.theme.primary)
-        title = blit_text(surface, plain_font(TEXT_30), "PLAYBOOK", MATCH_TEXT, content,
+        title = blit_text(surface, plain_font(TEXT_30), "PLAYBOOK", MATCH_FOCUS, content,
                           topleft=(content.left, content.top))
-        pygame.draw.rect(surface, accent, (title.right + 10, title.centery - 2, 34, 4), border_radius=RADIUS_2)
+        pixel.rect(surface, YEL_DK, (content.left, title.bottom, title.width - 4, 4))
         deck_sizes = {
             "offense": len(shop.offensive_deck),
             "special": len(shop.offensive_deck),
@@ -199,9 +197,9 @@ class FootballReviewView:
         for text in (f"OFFENSE {len(shop.offensive_deck)}", f"DEFENSE {len(shop.defensive_deck)}",
                      f"MIN {MIN_PLAYBOOK_DECK_SIZE} EACH"):
             font = plain_font(TEXT_12)
-            chip = pygame.Rect(chip_x, content.top + 38, font.size(text)[0] + 16, 20)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE, chip, STROKE_1, border_radius=RADIUS_10)
+            chip = pygame.Rect(chip_x, content.top + 40, font.size(text)[0] + 16, 20)
+            pixel.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
+            pixel.rect(surface, MATCH_PANEL_EDGE, chip, STROKE_2)
             blit_text(surface, font, text, MATCH_MUTED if text.startswith("MIN") else MATCH_TEXT,
                       chip.inflate(2, 2), center=chip.center)
             chip_x = chip.right + 6
@@ -308,8 +306,7 @@ class FootballReviewView:
 
         if not filtered:
             empty_rect = pygame.Rect(content.left, list_top, content.width, list_height)
-            pygame.draw.rect(surface, MATCH_PANEL_DEEP, empty_rect, border_radius=RADIUS_12)
-            pygame.draw.rect(surface, MATCH_PANEL_EDGE_SOFT, empty_rect, STROKE_2, border_radius=RADIUS_12)
+            pixel.dashed_slot(surface, empty_rect)
             blit_text(surface, plain_font(TEXT_20), "NO CARDS MATCH THESE FILTERS", MATCH_TEXT, empty_rect,
                       center=(empty_rect.centerx, empty_rect.centery - 12))
             blit_text(surface, plain_font(TEXT_13, False), "Try another category, position, or rarity.",
@@ -329,7 +326,7 @@ class FootballReviewView:
             hint, hint_color = f"CHECK: {self.error}", MATCH_DANGER
         else:
             hint_color = MATCH_MUTED
-        blit_text(surface, hint_font, fit_text(hint, hint_font, hint_box.width), hint_color, hint_box,
+        blit_text(surface, *fitted(hint_font, hint, hint_box.width), hint_color, hint_box,
                   midleft=(hint_box.left + 2, hint_box.centery))
         self.interaction.inspect.prepare(contents, hover_key, focus_key)
         return buttons
@@ -348,7 +345,7 @@ class FootballReviewView:
             text = f"{number}/{total}"
             badge = pygame.Rect(0, 0, badge_font.size(text)[0] + 12, 18)
             badge.topleft = (rect.left + 8, rect.top + 12)
-            pygame.draw.rect(surface, MATCH_INK, badge, border_radius=RADIUS_7)
+            pixel.rect(surface, MATCH_INK, badge, border_radius=RADIUS_7)
             blit_text(surface, badge_font, text, MATCH_TEXT, badge.inflate(2, 2), center=badge.center)
         if not pending:
             label_font = plain_font(TEXT_13)
@@ -364,7 +361,7 @@ class FootballReviewView:
             edge, ink = MATCH_DANGER, MATCH_INK
         else:
             fill, edge, ink = MATCH_PANEL_DEEP, MATCH_PANEL_EDGE_SOFT, MATCH_DIM
-        pygame.draw.rect(surface, fill, draw_rect, border_radius=RADIUS_7)
-        pygame.draw.rect(surface, edge, draw_rect, STROKE_2, border_radius=RADIUS_7)
+        pixel.rect(surface, fill, draw_rect, border_radius=RADIUS_7)
+        pixel.rect(surface, edge, draw_rect, STROKE_2, border_radius=RADIUS_7)
         blit_text(surface, plain_font(TEXT_15), "REMOVE" if removable else "DECK AT MIN", ink, draw_rect,
                   center=draw_rect.center)

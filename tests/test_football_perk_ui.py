@@ -24,6 +24,7 @@ from src.ui.football_match_replay import snapshot_state
 from src.ui.football_match_outcome import CALLOUT_CYCLE_MS, GREEN_DOG_PROMPT
 from src.ui.football_match_perks import GREEN_DOG_TITLE, READ_KEYS_TITLE
 from src.ui.football_ui_kit import text_audit
+from src.ui.style import TEXT_14
 from tests.perk_helpers import ScriptedRNG, ensure_in_hand, full_decks, snap
 from tests.test_football_desktop import (
     _activate, _assert_text_fits, _draft_to_shop, _new_desktop, _skip_match_playback,
@@ -367,7 +368,7 @@ def test_perk_heading_shrinks_then_stacks_without_shortening_the_name() -> None:
     from src.ui.football_player_draft_view import draw_perk_heading, perk_heading_layout
 
     perk = PLAYER_TYPES_BY_PERK[K.RELEASE_READ].perk
-    assert perk_heading_layout(perk, None, 400) == (14, False)
+    assert perk_heading_layout(perk, None, 400) == (TEXT_14, False)
     size, stacked = perk_heading_layout(perk, "READY", 150)
     assert stacked
     surface = pygame.Surface((200, 80))
