@@ -17,6 +17,8 @@ values. Geometry inside a layout stays local.
   `src/ui/frame_clock.py` for frames itself (`keep_drawing`, `wake_at`), whatever clock it
   was given, or the screen keeps its old picture.
 * Text rendered through `font_cache` is shared and never drawn onto.
+* Headless tests can't catch macOS display-format bugs: check changes to presenting or
+  surface caching in a real window.
 
 ## Menus and settings
 

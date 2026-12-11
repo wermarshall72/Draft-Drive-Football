@@ -660,7 +660,12 @@ def _scaled(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
     """``surface`` smooth-scaled to ``size``; at its own size (where smoothscale
     changes no pixel) a plain copy, which is much cheaper."""
     if surface.get_size() == size:
-        return surface.copy()
+        copy = surface.copy()
+        if not surface.get_flags() & pygame.SRCALPHA:
+            # macOS gives an opaque Surface an alpha channel that blended drawing
+            # leaves at 0, and copy() turns blending on: text would come out black.
+            copy.set_alpha(None)
+        return copy
     return pygame.transform.smoothscale(surface, size)
 
 

@@ -14,7 +14,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   saving, starting and continuing runs, transitions), [navigation.py](src/ui/navigation.py) (`ScreenManager`).
   Tests: [test_desktop.py](tests/test_desktop.py).
 - **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`),
-  `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py).
+  `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
+  [test_present.py](tests/test_present.py).
 - **Styles and shared widgets:** [style.py](src/ui/style.py), [theme.py](src/ui/theme.py) (team colors), [football_ui_kit.py](src/ui/football_ui_kit.py)
   (fonts, `text_audit`, panels, buttons), [widgets.py](src/ui/widgets.py), [screens.py](src/ui/screens.py), [layout.py](src/ui/layout.py), [text.py](src/ui/text.py),
   [coach_fonts.py](src/ui/coach_fonts.py), [stat_icons.py](src/ui/stat_icons.py) (`StatIconFont`). Tests: [test_stat_icons.py](tests/test_stat_icons.py),
