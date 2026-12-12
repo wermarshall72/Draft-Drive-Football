@@ -128,8 +128,17 @@ length. The champion screen draws them before its glow and confetti, so they hol
   presses within 3 seconds. Esc/BACK in AUDIO return to the list with focus on AUDIO.
 * Inner popups, visible inspect panels, and a pending removal take Esc first.
 * Ended runs (FIRED, ELIMINATED, CHAMPION) have no pause menu; leaving discards them.
+* The main menu (`main_menu.py`) draws its night stadium into the canvas like any screen
+  (`main_menu_art.py`: pixel art at the mockup grid, the team helmet in profile colors with
+  its initial, scaled by a whole number and cached per team). A framed side panel holds
+  the buttons in one column (difficulty is three small buttons on one row); the selected
+  one is yellow with the still play arrow. Descriptions show only in the bottom help bar,
+  which names the saved run when nothing is selected. YOUR PROGRAM shows the whole team
+  name. An idle menu draws no frames.
 * With an unfinished run the main menu leads with CONTINUE RUN, and START RUN asks before
   replacing it. An unloadable save adds ABANDON SAVE and makes START RUN confirm first.
+* How to Play shows every section whole, in a kit panel with its title strip, with the
+  sword, shield, and gold whistle icons beside offense, defense, and AP ideas.
 * Profile name and colors change only on SAVE PROFILE. Volumes and the playtest switch
   save at once. A remembered run keeps its own team name.
 
@@ -149,5 +158,10 @@ length. The champion screen draws them before its glow and confetti, so they hol
 * Depth Chart card backs never drop content: overflow scrolls inside the card.
 * The result screen's score count-up never blocks its button. A Bye Week in week 10 never
   shows the previous match or a made-up score.
+* Result stat bars use each team's color only: yours on your side, the rival's on theirs
+  (no run/pass colors). Team names on the result, bracket, and champion screens wrap
+  whole, never shortened.
+* The main button on the result, bracket, and champion screens is the raised yellow kit
+  button with the still play arrow.
 * Result team stats count offensive snaps only, leaving out Challenge-overturned plays and
   two-point tries.

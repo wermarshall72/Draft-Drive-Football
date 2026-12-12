@@ -30,7 +30,6 @@ from src.ui.how_to_play import HowToPlayScreen
 from src.ui import font_cache, frame_clock
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
-from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.navigation import ScreenManager
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
 from src.ui.screens import GAME_NAME
@@ -494,15 +493,7 @@ class DesktopApplication:
                 self._draw_transition(canvas, now)
                 if self._transition_is_active(now):
                     frames_owed = 2
-                menu_overlay = (
-                    self.menu_screen.overlay
-                    if self.router.current_id == "main_menu"
-                    and not self._transition_is_active(now)
-                    else None
-                )
-                self._present(
-                    canvas, window, menu_overlay=menu_overlay, theme=self.theme,
-                )
+                self._present(canvas, window)
                 clock.tick(60)
         finally:
             self.running = False
@@ -612,10 +603,7 @@ class DesktopApplication:
         )
 
     @staticmethod
-    def _present(
-        canvas: pygame.Surface, window: pygame.Surface, *,
-        menu_overlay: pygame.Surface | None = None, theme: Theme | None = None,
-    ) -> None:
+    def _present(canvas: pygame.Surface, window: pygame.Surface) -> None:
         window.fill(WINDOW_LETTERBOX)
         logical_width, logical_height = LOGICAL_SIZE
         window_width, window_height = window.get_size()
@@ -624,14 +612,7 @@ class DesktopApplication:
             max(1, round(logical_width * scale)),
             max(1, round(logical_height * scale)),
         )
-        if menu_overlay is not None:
-            if theme is None:
-                raise ValueError("A theme is required to present the menu.")
-            scaled = opaque_surface(size)
-            draw_menu_stadium(scaled, theme.primary, theme.secondary)
-            scaled.blit(_scaled(menu_overlay, size), (0, 0))
-        else:
-            scaled = _scaled(canvas, size)
+        scaled = _scaled(canvas, size)
         window.blit(
             scaled,
             ((window_width - size[0]) // 2, (window_height - size[1]) // 2),

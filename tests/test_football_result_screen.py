@@ -307,8 +307,11 @@ def test_text_fits_every_variant(finished, color, team) -> None:
         for text, rect, container in records:
             assert container.contains(rect), (text, rect, container)
             assert pygame.Rect(0, 0, 1280, 720).contains(rect), text
+        assert not any("..." in text or "\u2026" in text for text in texts)
         if team is not None and state.game_number not in state.skipped_games:
-            assert any(text.startswith("NORTHERN PLAINS") and text.endswith("...") for text in texts)
+            # The whole name, in the hero and over its stats column.
+            joined = "".join(texts).replace(" ", "")
+            assert joined.count(team.upper().replace(" ", "")) == 2
 
 
 def test_layout_regions_do_not_overlap(finished) -> None:
@@ -376,8 +379,10 @@ def test_playoff_path_tags_each_paired_rival(finished) -> None:
         assert not tag.colliderect(next(rect for text, rect, _c in records if text == label))
 
 
-def test_hero_and_stats_use_the_rivals_colors(finished) -> None:
+def test_stat_bars_use_each_teams_color_only(finished) -> None:
     from src.ui.football_ai_team_colors import opponent_colors
+    from src.ui.football_ui_kit import team_accent
+    from src.ui.style import PLAY_LINE_PASS, PLAY_LINE_RUN
 
     rival = finished.opponent_team
     assert rival is not None and rival.name == finished.match.team_b.team_name
@@ -386,8 +391,18 @@ def test_hero_and_stats_use_the_rivals_colors(finished) -> None:
         surface, finished, Theme.from_profile(new_team_profile("Test Owls", "navy", "gold")))
     from src.ui.football_result import STATS
 
-    marker = surface.get_at((STATS.right - 18, STATS.top + 20))
-    assert marker[:3] == tuple(opponent_colors(rival).accent)[:3]
+    def colors(left: int, right: int) -> set:
+        return {tuple(surface.get_at((x, y)))[:3] for x in range(left, right, 2)
+                for y in range(STATS.top, STATS.bottom, 2)}
+
+    theme = Theme.from_profile(new_team_profile("Test Owls", "navy", "gold"))
+    ours = tuple(team_accent(theme.primary_accent))[:3]
+    theirs = tuple(opponent_colors(rival).accent)[:3]
+    # Each side's bars and chip are in its own team color; run and pass colors are gone.
+    assert theirs in colors(STATS.centerx, STATS.right) and theirs not in colors(STATS.left, STATS.centerx)
+    assert ours in colors(STATS.left, STATS.centerx) and ours not in colors(STATS.centerx, STATS.right)
+    everything = colors(STATS.left, STATS.right)
+    assert tuple(PLAY_LINE_RUN)[:3] not in everything and tuple(PLAY_LINE_PASS)[:3] not in everything
 
 
 def test_week_tiles_fit_wk10_the_widest_abbreviation_and_the_chip(finished) -> None:

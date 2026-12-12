@@ -1,7 +1,11 @@
-"""HOW TO PLAY: one read-only page of short sections in the navy match style.
+"""HOW TO PLAY: one read-only page of short sections, each a kit panel with its
+heading on a title strip in the 5x7 font.
 
-Opened from the main menu; Esc and BACK return to it. Every line is drawn with the
-fit-audited ``blit_text`` so ``text_audit`` can check it at 1280x720.
+The icons of the run screens stand beside the ideas they name: the sword for
+offense, the shield for defense, the gold whistle for AP, and the power,
+volatility, and stamina icons inside the text. Opened from the main menu; Esc and
+BACK return to it. Every line is drawn with the fit-audited ``blit_text`` so
+``text_audit`` can check it at 1280x720.
 """
 
 from __future__ import annotations
@@ -14,16 +18,18 @@ from src.ui.style import (
     HOW_TO_PLAY_MARGIN,
     HOW_TO_PLAY_ROW_GAP,
     MATCH_MUTED,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
     TEXT_12,
     TEXT_15,
-    TEXT_34,
+    TEXT_17,
+    TEXT_27,
+    TEXT_40,
+    YEL_DK,
 )
 from src.ui.football_ui_kit import (
     blit_text,
-    draw_card,
     draw_kit_button,
+    draw_title_panel,
     kit_button,
     match_font,
     plain_font,
@@ -79,6 +85,21 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
 )
 
+# Icons beside a paragraph, by (section heading, paragraph index): the paragraph's
+# first line starts after them. Power, volatility, and stamina sit in the text.
+ICONS: dict[tuple[str, int], tuple[str, ...]] = {
+    ("The shop", 0): ("whistle",),
+    ("The shop", 1): ("whistle",),
+    ("Offense vs defense", 0): ("sword",),
+    ("Offense vs defense", 1): ("shield",),
+    ("Offense vs defense", 2): ("shield",),
+    ("Downs and 4th down", 0): ("sword",),
+    ("Coaches", 0): ("sword", "shield"),
+}
+ICON_GAP = 6
+HEADING_SIZES = (TEXT_27, TEXT_17)  # the 5x7 font at 3x, else 2x
+HEADING_STRIP = 44  # taller than CARD_STRIP: the 3x heading and its shadow sit inside
+
 PANEL_TOP = 104
 PARAGRAPH_GAP = 6
 PANEL_BOTTOM = 640
@@ -100,15 +121,18 @@ class HowToPlayScreen(Screen):
     def draw(self, surface: pygame.Surface) -> None:
         surface.blit(night_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
-        blit_text(surface, plain_font(TEXT_34), TITLE, MATCH_FOCUS, page, topleft=(HOW_TO_PLAY_MARGIN, 22))
-        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page, topleft=(HOW_TO_PLAY_MARGIN + 2, 66))
-        pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (HOW_TO_PLAY_MARGIN, 92), (page.right - HOW_TO_PLAY_MARGIN, 92))
+        title = blit_text(surface, plain_font(TEXT_40), TITLE, MATCH_FOCUS, page,
+                          topleft=(HOW_TO_PLAY_MARGIN, 16))
+        pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
+        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page,
+                  topleft=(HOW_TO_PLAY_MARGIN + 2, title.bottom + 14))
         pixel.draw_stars(surface)
 
         columns, rows = 2, (len(SECTIONS) + 1) // 2
         width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns
         # Each row is as tall as its longer section needs, plus an even share of the rest.
-        needs = [max(section_height(paragraphs, width) for _heading, paragraphs in SECTIONS[row * 2:row * 2 + 2])
+        needs = [max(section_height(heading, paragraphs, width)
+                     for heading, paragraphs in SECTIONS[row * 2:row * 2 + 2])
                  for row in range(rows)]
         spare = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (rows - 1) - sum(needs)) // rows
         top = PANEL_TOP
@@ -128,25 +152,54 @@ class HowToPlayScreen(Screen):
                   midright=(BACK_RECT.left - 16, BACK_RECT.centery))
 
 
-def _wrapped(paragraphs: tuple[str, ...], width: int) -> list[tuple[str, ...]]:
+BODY_LEFT = 20  # the text's inset from the panel's edge
+BODY_TOP = HEADING_STRIP + 12
+
+
+def _icon_width(names: tuple[str, ...]) -> int:
+    return sum(pixel.icon(name).get_width() + ICON_GAP for name in names)
+
+
+def _wrap_after(text: str, font, width: int, indent: int) -> tuple[str, ...]:
+    """``text`` wrapped to ``width``; its first line leaves ``indent`` for the icons."""
+    if not indent:
+        return wrap_text_lines(text, font, width)
+    words = text.split()
+    first = ""
+    while words and font.size(f"{first} {words[0]}".strip())[0] <= width - indent:
+        first = f"{first} {words.pop(0)}".strip()
+    rest = wrap_text_lines(" ".join(words), font, width) if words else ()
+    return (first, *rest)
+
+
+def _wrapped(heading: str, paragraphs: tuple[str, ...], width: int) -> list[tuple[str, ...]]:
     font = match_font(TEXT_15, False)
-    return [wrap_text_lines(paragraph, font, width - 40) for paragraph in paragraphs]
+    return [_wrap_after(paragraph, font, width - 2 * BODY_LEFT,
+                        _icon_width(ICONS.get((heading, index), ())))
+            for index, paragraph in enumerate(paragraphs)]
 
 
-def section_height(paragraphs: tuple[str, ...], width: int) -> int:
+def section_height(heading: str, paragraphs: tuple[str, ...], width: int) -> int:
     """The height of a section ``width`` wide that shows all its text."""
-    lines = sum(len(lines) for lines in _wrapped(paragraphs, width))
-    return 52 + lines * match_font(TEXT_15, False).get_height() + PARAGRAPH_GAP * (len(paragraphs) - 1)
+    lines = sum(len(lines) for lines in _wrapped(heading, paragraphs, width))
+    return (BODY_TOP + 12 + lines * match_font(TEXT_15, False).get_height()
+            + PARAGRAPH_GAP * (len(paragraphs) - 1))
 
 
 def draw_section(surface: pygame.Surface, rect: pygame.Rect, heading: str,
                  paragraphs: tuple[str, ...]) -> None:
-    draw_card(surface, rect, heading)
-    body = pygame.Rect(rect.left + 20, rect.top + 42, rect.width - 40, rect.height - 48)
+    draw_title_panel(surface, rect, heading.upper(), sizes=HEADING_SIZES, strip=HEADING_STRIP)
+    body = pygame.Rect(rect.left + BODY_LEFT, rect.top + BODY_TOP, rect.width - 2 * BODY_LEFT,
+                       rect.height - BODY_TOP - 6)
     font = match_font(TEXT_15, False)
     y = body.top
-    for lines in _wrapped(paragraphs, rect.width):
+    for index, lines in enumerate(_wrapped(heading, paragraphs, rect.width)):
+        x = body.left
+        for name in ICONS.get((heading, index), ()):
+            mark = pixel.draw_icon(surface, name, midleft=(x, y + font.get_height() // 2))
+            x = mark.right + ICON_GAP
         for line in lines:
-            blit_text(surface, font, line, MATCH_TEXT, body, topleft=(body.left, y))
+            blit_text(surface, font, line, MATCH_TEXT, body, topleft=(x, y))
+            x = body.left
             y += font.get_height()
         y += PARAGRAPH_GAP

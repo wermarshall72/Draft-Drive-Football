@@ -15,7 +15,6 @@ import pytest
 from src.ui.application import DesktopApplication, opaque_surface
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu_art import draw_menu_stadium
-from src.ui.theme import Theme
 
 MAC_MASKS = (0xFF0000, 0xFF00, 0xFF, 0xFF000000)
 DRAWN = pygame.Rect(400, 300, 200, 80)
@@ -40,17 +39,21 @@ def test_a_macos_canvas_is_presented_opaque(window) -> None:
     assert canvas.get_at(DRAWN.center) == (200, 150, 100, 0)
 
 
-def test_a_transparent_menu_overlay_shows_the_stadium_behind_it(window) -> None:
-    theme = Theme.from_profile(None)
-    overlay = pygame.Surface(LOGICAL_SIZE, pygame.SRCALPHA)
-    overlay.fill((200, 150, 100, 255), DRAWN)
-    DesktopApplication._present(
-        pygame.Surface(LOGICAL_SIZE), window, menu_overlay=overlay, theme=theme,
-    )
+def test_the_menu_draws_its_stadium_into_a_macos_canvas(window, tmp_path) -> None:
+    """The menu's backdrop is part of its canvas (no separate overlay), so it is
+    presented like every screen, opaque on macOS's display format."""
+    from src.profile import ProfileController
+
+    controller = ProfileController(tmp_path / "team.json")
+    controller.create_profile("Owls", "navy", "gold")
+    desktop = DesktopApplication(controller, seed_factory=lambda: 1)
+    canvas = pygame.Surface(LOGICAL_SIZE, 0, 32, MAC_MASKS)
+    desktop.router.draw(canvas)
+    DesktopApplication._present(canvas, window)
     stadium = pygame.Surface(LOGICAL_SIZE)
-    draw_menu_stadium(stadium, theme.primary, theme.secondary)
-    stadium.fill((200, 150, 100), DRAWN)
-    assert pygame.image.tobytes(window, "RGB") == pygame.image.tobytes(stadium, "RGB")
+    draw_menu_stadium(stadium, desktop.theme.primary, desktop.theme.secondary, "O")
+    for point in ((950, 480), (800, 600), (700, 200)):  # helmet, field, sky
+        assert window.get_at(point)[:3] == stadium.get_at(point)[:3]
 
 
 def test_the_run_canvas_has_no_alpha_channel() -> None:

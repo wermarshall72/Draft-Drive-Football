@@ -340,16 +340,21 @@ def draw_screen_header(
 
 
 def draw_title_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, *, active: bool = False,
-                     sizes: tuple[int, ...] = (TEXT_17,), drop: bool = True) -> None:
+                     sizes: tuple[int, ...] = (TEXT_17,), drop: bool = True,
+                     strip: int | None = None) -> None:
     """A card or panel with its title on a strip across the top: framed in the team
-    color, or in yellow (with the arrow above) when it is the selected one."""
+    color, or in yellow (with the arrow above) when it is the selected one. A given
+    ``strip`` height (default ``CARD_STRIP``) centers the title on the visible band:
+    the frame's border and the strip, under the one-dot ink outline."""
+    middle = CARD_STRIP // 2 + 3 if strip is None else (pixel.DOT + strip) // 2
+    strip = CARD_STRIP if strip is None else strip
     if active:
-        pixel.selected_panel(surface, rect, strip=CARD_STRIP)
+        pixel.selected_panel(surface, rect, strip=strip)
     else:
-        pixel.panel(surface, rect, strip=CARD_STRIP, drop=drop)
+        pixel.panel(surface, rect, strip=strip, drop=drop)
     font = fitting_font(title, rect.width - 24, *sizes)
     blit_text(surface, font, title, MATCH_INK if active else MATCH_TEXT, rect,
-              midleft=(rect.left + 12, rect.top + CARD_STRIP // 2 + 3))
+              midleft=(rect.left + 12, rect.top + middle))
 
 
 def draw_offense_label(surface: pygame.Surface, text: str, offense: bool, container: pygame.Rect,
@@ -496,6 +501,26 @@ class PaintedButton(Button):
 def kit_button(label: str, action: Callable[[], None], rect: pygame.Rect, *,
                variant: str = "kit", enabled: bool = True) -> PaintedButton:
     return PaintedButton(label, action, pygame.Rect(rect), enabled=enabled, variant=variant)
+
+
+def paint_main_button(surface: pygame.Surface, button: PaintedButton, hovered: bool,
+                      pressed: bool) -> None:
+    """A screen's raised main button: yellow over a hard shadow, with the still play
+    arrow before its label (result, bracket, and champion screens)."""
+    rect = button.rect
+    if not pressed:
+        pixel.shadow(surface, rect, 2 * pixel.DOT)
+    if button.focused:
+        pixel.focus_ring(surface, rect)
+    face = pixel.button_face(surface, rect.move(0, pixel.DOT) if pressed else rect, main=True,
+                             pressed=pressed)
+    draw_card_button_label(surface, face, button.label, True)
+
+
+def main_button(label: str, action: Callable[[], None], rect: pygame.Rect) -> PaintedButton:
+    """The raised main button (``paint_main_button``); its variant stays kit-primary."""
+    return PaintedButton(label, action, pygame.Rect(rect), variant="kit-primary",
+                         painter=paint_main_button)
 
 
 def draw_focus_ring(surface: pygame.Surface, rect: pygame.Rect, radius: int = RADIUS_9) -> None:

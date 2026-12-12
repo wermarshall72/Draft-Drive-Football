@@ -95,9 +95,21 @@ a 10-week run plus 3 playoff rounds) are settled in each step's questions.
     strip keeps its detail line, callout pill, and prompt whole with the
     longest team names, the Green Dog strip with its three buttons included
     (pictures 12-16 in step21/).
-22. [ ] Reskin 5: everything else: the main menu (the old main-menu redesign
-    step), settings, results, the playoff bracket, and the champion screen.
-    Left over: the menu's old stadium art and plain left panel.
+22. [x] Reskin 5: everything else (done 2026-12-11): the main menu (the old
+    main-menu redesign step), settings, How to Play, results, the playoff
+    bracket, and the champion screen. The menu draws a cached pixel-art night
+    stadium with the team helmet into the canvas (no window overlay), a big
+    two-line pixel logo, and a framed kit side panel; How to Play sections are
+    kit panels with icons; result stat bars use team colors only; long team
+    names wrap whole on results, bracket, and champion; champion confetti and
+    trophy are pixel art. Fixes step 21's menu leftover. Rules in
+    [docs/rules/screens.md](docs/rules/screens.md) and
+    [docs/rules/run.md](docs/rules/run.md), before/after pictures in
+    [docs/mockups/retro/step22/](docs/mockups/retro/step22/).
+    Left over: the Settings, result, and champion helmets are still the
+    smoothed sprite (only the menu's is whole-pixel art); the Settings name
+    field opens focused, so its caret blink wakes a frame every 530 ms; a help
+    bar line too long for the bar still scrolls.
 23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
     after steps 9-16, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
@@ -137,7 +149,7 @@ a 10-week run plus 3 playoff rounds) are settled in each step's questions.
     habits, secret stops, setups and repeats, tired players, and energy cards.
 26. [ ] Audio: the looping song and sound effects, once the files exist.
 27. [ ] Visual polish: halftime moment, temporary vs permanent
-    upgrade look, result-screen bar colors, coach pairs sharing a coach
+    upgrade look, coach pairs sharing a coach
     (whatever the reskin, steps 18-22, did not already cover).
 28. [ ] More content: plays and schemes, coach upgrades, group upgrades,
     saving AP between shops.
@@ -223,10 +235,10 @@ one run should take 15-30 minutes, so defense stays light.
   66% / 51% wins per game against Easy / Standard / Hard. Don't retune from
   sims alone; consider a quick "try again" on the Fired screen.
 - [ ] Smaller UI issues: two of three coach pairs share a coach; temporary and
-  permanent upgrades look alike apart from a small icon; result-screen bar colors mix
-  run/pass and team colors; no halftime moment beyond the drive result box's
-  HALFTIME. (Done: the "Hands & piles update after replay" notice is gone; a
-  rival drive now ends in a drive chart and result box.)
+  permanent upgrades look alike apart from a small icon; no halftime moment beyond the
+  drive result box's HALFTIME. (Done: the "Hands & piles update after replay" notice is
+  gone; a rival drive now ends in a drive chart and result box; result-screen stat bars
+  use team colors only, step 22.)
 - [ ] Visual polish: (done: the Settings/profile screen now uses the navy
   stadium style, with a helmet preview and a Help tips row; the main menu,
   fallback header, and window title say "Draft Drive Football"; the main

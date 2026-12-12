@@ -480,6 +480,51 @@ def test_old_profile_without_seen_tips_loads_and_saves_other_fields(tmp_path: Pa
 
 # -- How to Play --------------------------------------------------------------------
 
+@pytest.mark.parametrize("primary", ["navy", "yellow"])
+def test_how_to_play_headings_sit_inside_their_title_strips(tmp_path: Path, primary: str) -> None:
+    """Each heading, its ink shadow included, lies inside its team-color strip (measured
+    from the drawn pixels), centered with room above and below, and in the 5x7 pixel
+    font bigger than the body text."""
+    from src.ui.football_ui_kit import plain_font
+    from src.ui.pixel import INK
+    from src.ui.pixel_font import PixelFont
+    from src.ui.team_colors import team
+
+    desktop = _new_desktop(tmp_path, primary=primary)
+    desktop.navigate("how_to_play")
+    canvas = _surface()
+    desktop.router.draw(canvas)
+    with text_audit() as records:
+        desktop.router.draw(canvas)
+    strip_color = tuple(team().dark)[:3]
+    body_height = max(rect.height for text, rect, _c in records
+                      if any(text in " ".join(p) for _h, p in SECTIONS) and text.strip())
+    headings = {heading.upper() for heading, _paragraphs in SECTIONS}
+    found = 0
+    for text, rect, panel in records:
+        if text not in headings:
+            continue
+        found += 1
+        # The strip: the run of strip-colored rows down the panel's left inside edge.
+        x = panel.left + 8
+        top = next(y for y in range(panel.top, panel.bottom) if canvas.get_at((x, y))[:3] == strip_color)
+        bottom = next(y for y in range(top, panel.bottom) if canvas.get_at((x, y))[:3] != strip_color)
+        strip = pygame.Rect(panel.left, top, panel.width, bottom - top)
+        assert strip.contains(rect), (text, rect, strip)
+        above, below = rect.top - strip.top, strip.bottom - rect.bottom
+        assert above >= 2 and below >= 2 and abs(above - below) <= 2, (text, above, below)
+        # No letter or shadow pixel spills into the panel just under the strip.
+        ink = tuple(pygame.Color(INK))[:3]
+        assert not any(canvas.get_at((column, y))[:3] == ink
+                       for y in range(strip.bottom, strip.bottom + 6)
+                       for column in range(rect.left, rect.right)), text
+        assert rect.height > body_height, (text, rect.height, body_height)
+    assert found == len(SECTIONS)
+    from src.ui import how_to_play
+
+    assert all(isinstance(plain_font(size)._font, PixelFont) for size in how_to_play.HEADING_SIZES)
+
+
 def test_how_to_play_opens_from_the_menu_fits_and_closes(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _activate(desktop, "HOW TO PLAY")

@@ -519,30 +519,42 @@ def test_continue_run_summary_text(tmp_path: Path) -> None:
     assert replace_run_summary(state()) == "Week 1 · 0-0 · Hard"
 
 
-def test_continue_run_button_shows_the_summary_and_fits(tmp_path: Path) -> None:
+def test_continue_run_button_shows_the_summary_and_fits(tmp_path: Path, monkeypatch) -> None:
+    from src.ui import main_menu
+
     desktop = _new_desktop(tmp_path)
     _to_shop(desktop)
     _activate(desktop, "PAUSE")
     _activate(desktop, "RETURN TO MENU")
     menu = desktop.menu_screen
-    summaries: list[str] = []
-    original = menu._draw_continue_button
+    shown: list[tuple[str, pygame.Rect]] = []
+    original = main_menu._marquee
 
-    def record(surface, button, summary, active, pressed):
-        summaries.append(summary)
-        assert menu.badge_font.size(summary)[0] <= button.rect.width - 52
-        original(surface, button, summary, active, pressed)
+    def record(surface, text, rect, font, color):
+        shown.append((text, rect))
+        assert font.size(text)[0] <= rect.width  # the help bar shows it whole, unscrolled
+        original(surface, text, rect, font, color)
 
-    menu._draw_continue_button = record
+    monkeypatch.setattr(main_menu, "_marquee", record)
+    menu.keyboard_focus = False
+    menu.hover_index = None
     _draw(desktop)
-    assert summaries == ["WEEK 1 · SHOP DAY 1 · 0-0 · STANDARD"]
+    # Nothing selected: the help bar names the saved run.
+    assert shown[-1][0] == "SAVED RUN: WEEK 1 · SHOP DAY 1 · 0-0 · STANDARD"
+    assert main_menu.HELP_BAR.contains(shown[-1][1])
     buttons = menu.buttons
     assert [b.label for b in buttons] == [
         "CONTINUE RUN", "START RUN", "EASY", "STANDARD", "HARD", "SETTINGS", "HOW TO PLAY", "QUIT",
     ]
-    assert all(buttons[i].rect.bottom < buttons[i + 1].rect.top for i in (0, 1, 4, 6))
-    assert buttons[5].rect.top == buttons[6].rect.top and buttons[5].rect.right < buttons[6].rect.left
-    assert buttons[-1].rect.bottom < 642
+    # Selected, CONTINUE RUN shows the same summary there.
+    menu.hover_index = 0
+    _draw(desktop)
+    assert shown[-1][0] == "WEEK 1 · SHOP DAY 1 · 0-0 · STANDARD"
+    # One column, top to bottom; the difficulty buttons share a row.
+    assert all(buttons[i].rect.bottom < buttons[i + 1].rect.top for i in (0, 1, 4, 5, 6))
+    assert buttons[2].rect.top == buttons[3].rect.top == buttons[4].rect.top
+    assert buttons[2].rect.right < buttons[3].rect.left and buttons[3].rect.right < buttons[4].rect.left
+    assert buttons[-1].rect.bottom < main_menu.HELP_BAR.top
 
 
 def test_profile_edit_while_remembered_updates_theme_but_keeps_team_name(tmp_path: Path) -> None:

@@ -27,18 +27,11 @@ from src.ui.style import (
     MATCH_FOCUS,
     MATCH_MUTED,
     MATCH_PANEL,
-    MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_6,
-    RADIUS_7,
     RADIUS_8,
-    RADIUS_9,
-    RADIUS_10,
-    RADIUS_11,
-    STROKE_1,
     STROKE_2,
     TEXT_12,
     TEXT_13,
@@ -312,7 +305,9 @@ class ProfileScreen(Screen):
         pixel.rect(surface, MATCH_INK, swatch)
         pixel.rect(surface, primary, swatch.inflate(-4, -4))
         font = plain_font(TEXT_14)
-        name = fit_text((self.name.strip() or "NEW TEAM").upper(), font, 420)
+        # The whole name, as long as the header allows (only an absurd one is shortened).
+        room = header.right - swatch.right - 8 - font.size(HEADER_TAIL)[0]
+        name = fit_text((self.name.strip() or "NEW TEAM").upper(), font, room)
         name_rect = blit_text(surface, font, name, MATCH_TEXT, header,
                               midleft=(swatch.right + 8, middle))
         blit_text(surface, font, HEADER_TAIL, MATCH_MUTED, header,
@@ -345,8 +340,7 @@ class ProfileScreen(Screen):
         ]
 
         track = pygame.Rect(x, helmet_box.bottom + 24, inner, 44)
-        pixel.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_10)
-        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, track, STROKE_1, border_radius=RADIUS_10)
+        pixel.inset(surface, track)
         inside = track.inflate(-8, -8)
         half = inside.width // 2
         for index, (side, color_id) in enumerate(
@@ -446,13 +440,13 @@ class ProfileScreen(Screen):
     # -- painters ----------------------------------------------------------------
 
     def _paint_name_field(self, surface, button, hovered, pressed) -> None:
+        """A sunk text box: framed in yellow while typing, lit on hover."""
         rect = button.rect
-        pixel.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_8)
+        pixel.inset(surface, rect)
         if button.focused:
-            pixel.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_8)
-        else:
-            edge = MATCH_PANEL_EDGE if hovered else MATCH_PANEL_EDGE_SOFT
-            pixel.rect(surface, edge, rect, STROKE_1, border_radius=RADIUS_8)
+            pixel.rect(surface, MATCH_FOCUS, rect, 2 * pixel.DOT, border_radius=RADIUS_8)
+        elif hovered:
+            pixel.rect(surface, MATCH_PANEL_EDGE, rect, pixel.DOT, border_radius=RADIUS_8)
         font = plain_font(TEXT_18)
         text_left = rect.left + 14
         room = rect.width - 30
@@ -469,49 +463,52 @@ class ProfileScreen(Screen):
             frame_clock.wake_at((frame_clock.now() // 530 + 1) * 530)  # the caret blinks
         if button.focused and (frame_clock.now() // 530) % 2 == 0:
             caret_x = label.right + 2 if self.name else text_left
-            pygame.draw.line(surface, MATCH_TEXT, (caret_x, rect.centery - 11),
-                             (caret_x, rect.centery + 11), STROKE_2)
+            pygame.draw.rect(surface, MATCH_TEXT, (caret_x, rect.centery - 11, pixel.DOT, 22))
 
     def _paint_toggle(self, surface, button, hovered, side: str, color_id: str) -> None:
+        """PRIMARY / SECONDARY: the chosen side is the kit's toggle (yellow top line
+        and letters); the other is a plain button, lit on hover."""
         rect = button.rect
         chosen = self.selected_side == side
         lit = hovered or button.focused
         if button.focused:
             pixel.focus_ring(surface, rect, 0)
-        if chosen:
-            # The kit's "kit-toggle-on" look.
-            pixel.rect(surface, mix(MATCH_PANEL_HIGH, MATCH_FOCUS, 0.22 if lit else 0.14),
-                             rect, border_radius=RADIUS_7)
-            pixel.rect(surface, MATCH_FOCUS, rect, STROKE_2, border_radius=RADIUS_7)
-        elif lit:
-            pixel.rect(surface, MATCH_PANEL_HIGH, rect, border_radius=RADIUS_7)
+        face = pixel.button_face(
+            surface, rect,
+            fill=MATCH_PANEL_EDGE if lit and not chosen else MATCH_PANEL_HIGH,
+            top=MATCH_FOCUS if chosen else None, low=YEL_DK if chosen else None,
+        )
         font = match_font(TEXT_15)
-        text = fit_text(button.label, font, rect.width - 40)
+        text = fit_text(button.label, font, face.width - 40)
         total = 12 + 9 + font.size(text)[0]
-        left = rect.centerx - total // 2
-        dot = (left + 6, rect.centery)
-        box = pygame.Rect(dot[0] - 7, dot[1] - 7, 14, 14)
+        left = face.centerx - total // 2
+        box = pygame.Rect(left - 1, face.centery - 7, 14, 14)
         pixel.rect(surface, MATCH_INK, box)
         pixel.rect(surface, pygame.Color(COLOR_BY_ID[color_id].hex_value), box.inflate(-4, -4))
-        blit_text(surface, font, text, MATCH_TEXT if chosen else MATCH_MUTED, rect,
-                  midleft=(left + 21, rect.centery))
+        blit_text(surface, font, text, MATCH_FOCUS if chosen else MATCH_TEXT, rect,
+                  midleft=(left + 21, face.centery))
 
     def _paint_swatch(self, surface, button, hovered, color_id: str) -> None:
+        """A color chip with an ink edge; the side's color has the yellow frame of a
+        selected card, a taken color is dimmed and slashed."""
         rect = button.rect
         color = pygame.Color(COLOR_BY_ID[color_id].hex_value)
         if not button.enabled:
             color = mix(color, MATCH_PANEL, 0.72)
         elif hovered:
-            rect = rect.inflate(2, 2)
-        pixel.rect(surface, color, rect, border_radius=RADIUS_6)
-        pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_1, border_radius=RADIUS_6)
+            rect = rect.inflate(2 * pixel.DOT, 2 * pixel.DOT)
+        selected = color_id == self.active_color_id
+        if button.focused:
+            pixel.focus_ring(surface, rect, 2 * pixel.DOT if selected else 0)
+        if selected:
+            frame = rect.inflate(4 * pixel.DOT, 4 * pixel.DOT)
+            pixel.rect(surface, MATCH_INK, frame.move(pixel.DOT, pixel.DOT), border_radius=RADIUS_6)
+            pixel.rect(surface, MATCH_INK, frame, border_radius=RADIUS_6)
+            pixel.rect(surface, MATCH_FOCUS, frame.inflate(-2, -2), border_radius=RADIUS_6)
+            pygame.draw.rect(surface, MATCH_TEXT, (frame.left + 2, frame.top + 2, frame.width - 4, pixel.DOT))
+        pixel.rect(surface, MATCH_INK, rect, border_radius=RADIUS_6)
+        pixel.rect(surface, color, rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
         if not button.enabled:
             # A thin slash reads as "taken" even when the dimmed color is hard to see.
             pygame.draw.line(surface, MATCH_MUTED, (rect.left + 7, rect.bottom - 8),
                              (rect.right - 8, rect.top + 7), STROKE_2)
-        selected = color_id == self.active_color_id
-        if selected:
-            pixel.rect(surface, MATCH_TEXT, rect.inflate(6, 6), STROKE_2, border_radius=RADIUS_9)
-        if button.focused:
-            grow = 12 if selected else 6
-            pixel.rect(surface, MATCH_FOCUS, rect.inflate(grow, grow), STROKE_2, border_radius=RADIUS_11)

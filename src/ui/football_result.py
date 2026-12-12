@@ -23,8 +23,6 @@ from src.ui.style import (
     TEXT_10,
     RESULT_FIRED_RED,
     RESULT_LOSS_TONE,
-    RADIUS_2,
-    RADIUS_4,
     RADIUS_6,
     RADIUS_8,
     RADIUS_10,
@@ -48,7 +46,6 @@ from src.ui.style import (
     TEXT_66,
     TEXT_78,
     TEXT_104,
-    MATCH_DANGER,
     MATCH_DIM,
     MATCH_GOLD,
     MATCH_INK,
@@ -58,8 +55,6 @@ from src.ui.style import (
     MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
-    PLAY_LINE_PASS,
-    PLAY_LINE_RUN,
     TEXT_20,
     TEXT_26,
 )
@@ -88,14 +83,15 @@ from src.ui.football_ui_kit import (
     fitting_font,
     blit_wrapped,
     draw_message_banner,
+    fit_wrapped,
     kit_button,
+    main_button,
     match_font,
     mix,
     plain_font,
     night_field,
     team_accent,
 )
-from src.ui.text import fit_text
 from src.ui.theme import Theme, readable_ink
 from src.ui.widgets import Button
 
@@ -254,24 +250,21 @@ class FootballResultView:
 
         if variant is ResultVariant.REGULAR:
             buttons: list[Button] = [
-                kit_button(OPEN_NEXT_SHOP, self.open_next_shop, PRIMARY_RECT, variant="kit-primary"),
+                main_button(OPEN_NEXT_SHOP, self.open_next_shop, PRIMARY_RECT),
                 Button("PAUSE", self.request_exit, PAUSE_RECT, variant="run-pause"),
             ]
         elif variant in BRACKET_NEXT_VARIANTS:
             buttons = [
-                kit_button(VIEW_PLAYOFF_BRACKET, self.open_bracket, PRIMARY_RECT,
-                           variant="kit-primary"),
+                main_button(VIEW_PLAYOFF_BRACKET, self.open_bracket, PRIMARY_RECT),
                 Button("PAUSE", self.request_exit, PAUSE_RECT, variant="run-pause"),
             ]
         elif variant is ResultVariant.CHAMPION:
             # The title leads to the full-screen celebration (football_champion.py).
-            buttons = [kit_button(CONTINUE, self.open_celebration, PRIMARY_RECT,
-                                  variant="kit-primary")]
+            buttons = [main_button(CONTINUE, self.open_celebration, PRIMARY_RECT)]
             if not error:
                 buttons.append(kit_button(VIEW_BRACKET, self.open_bracket, SECONDARY_RECT))
         else:
-            buttons = [kit_button(RETURN_TO_MENU, self.return_to_menu, PRIMARY_RECT,
-                                  variant="kit-primary")]
+            buttons = [main_button(RETURN_TO_MENU, self.return_to_menu, PRIMARY_RECT)]
             if variant is not ResultVariant.FIRED and not error:
                 buttons.append(kit_button(VIEW_BRACKET, self.open_bracket, SECONDARY_RECT))
         return buttons
@@ -351,15 +344,13 @@ class FootballResultView:
                          (HERO.right - 18 - rail_width, HERO.bottom - 14, rail_width, 4))
 
         progress = self._progress(state)
-        name_font = plain_font(TEXT_22)
         score_font = plain_font(TEXT_104)
         badge, block = self._team_block()
         self._draw_badge(surface, badge, match.team_a.team_name, theme)
-        blit_text(surface, *fitted(name_font, match.team_a.team_name.upper(), block.width),
-                  MATCH_TEXT, block, topleft=(block.left, block.top + 6))
+        name_bottom = _draw_name(surface, match.team_a.team_name, block)
         blit_text(surface, score_font, str(round(result.team_a_score * progress)),
                   MATCH_TEXT if won else mix(MATCH_TEXT, MATCH_PANEL, 0.3), HERO,
-                  topleft=(block.left - 4, block.top + 30))
+                  topleft=(block.left - 4, max(block.top + 30, name_bottom + 6)))
 
         helmet = pygame.Rect(HERO.right - 26 - 140, HERO.top + 34, 140, 120)
         sprite = _helmet_sprite(tuple(opponent.primary[:3]), 110)
@@ -370,11 +361,10 @@ class FootballResultView:
             pygame.draw.ellipse(surface, opponent.primary, helmet.inflate(-16, -14))
         opp_block = pygame.Rect(HERO.centerx + 170, HERO.top + 18,
                                 helmet.left - 18 - HERO.centerx - 170, 160)
-        blit_text(surface, *fitted(name_font, match.team_b.team_name.upper(), opp_block.width),
-                  MATCH_TEXT, opp_block, topright=(opp_block.right, opp_block.top + 6))
+        name_bottom = _draw_name(surface, match.team_b.team_name, opp_block, right=True)
         blit_text(surface, score_font, str(round(result.team_b_score * progress)),
                   MATCH_TEXT if not won else mix(MATCH_TEXT, MATCH_PANEL, 0.3), HERO,
-                  topright=(opp_block.right + 4, opp_block.top + 30))
+                  topright=(opp_block.right + 4, max(opp_block.top + 30, name_bottom + 6)))
 
         center = pygame.Rect(0, 0, 300, 160)
         center.center = HERO.center
@@ -403,14 +393,12 @@ class FootballResultView:
         pixel.rect(surface, accent, (HERO.left + 18, HERO.bottom - 14, rail_width, 4))
         badge, block = self._team_block()
         self._draw_badge(surface, badge, self._team_name(state), theme)
-        name_font = plain_font(TEXT_22)
-        blit_text(surface, *fitted(name_font, self._team_name(state).upper(), block.width),
-                  MATCH_TEXT, block, topleft=(block.left, block.top + 6))
-        blit_text(surface, plain_font(TEXT_56), f"{state.wins}-{state.losses}", MATCH_TEXT, HERO,
-                  topleft=(block.left - 2, block.top + 40))
+        name_bottom = _draw_name(surface, self._team_name(state), block)
+        record = blit_text(surface, plain_font(TEXT_56), f"{state.wins}-{state.losses}", MATCH_TEXT,
+                           HERO, topleft=(block.left - 2, max(block.top + 40, name_bottom + 8)))
         played = "GAME" if state.games_played == 1 else "GAMES"
         blit_text(surface, match_font(TEXT_14), f"{state.games_played} {played} PLAYED", MATCH_MUTED, block,
-                  topleft=(block.left, block.top + 112))
+                  topleft=(block.left, record.bottom + 6))
 
         center = pygame.Rect(0, 0, 320, 160)
         center.center = HERO.center
@@ -497,71 +485,68 @@ class FootballResultView:
     def _draw_stats(self, surface, match: FootballMatchState, team: TeamGameStats,
                     opponent: TeamGameStats, accent: pygame.Color,
                     opponent_accent: pygame.Color = NEUTRAL_OPPONENT.accent) -> None:
+        """TEAM STATS: both teams' whole names over their columns, then one row per
+        stat with each side's bar in its own team color."""
         self._panel(surface, STATS)
+        blit_text(surface, plain_font(TEXT_17), "TEAM STATS", MATCH_TEXT, STATS,
+                  midleft=(STATS.left + 14, STATS.top + 20))
         label_width = 150
         bar_max = (STATS.width - 40 - label_width) // 2 - 90
         left_edge = STATS.centerx - label_width // 2
         right_edge = STATS.centerx + label_width // 2
-        left_center = left_edge - bar_max // 2 - 40
-        right_center = right_edge + bar_max // 2 + 40
-        head = plain_font(TEXT_15)
-        name_width = bar_max + 60
-        pixel.rect(surface, MATCH_INK, (STATS.left + 14, STATS.top + 12, 8, 16))
-        pixel.rect(surface, accent, (STATS.left + 16, STATS.top + 14, 4, 12))
-        blit_text(surface, head, fit_text(match.team_a.team_name.upper(), head, name_width), MATCH_TEXT,
-                  STATS, midtop=(left_center, STATS.top + 12))
-        blit_text(surface, plain_font(TEXT_17), "TEAM STATS", MATCH_TEXT, STATS,
-                  midtop=(STATS.centerx, STATS.top + 10))
-        blit_text(surface, head, fit_text(match.team_b.team_name.upper(), head, name_width), MATCH_TEXT,
-                  STATS, midtop=(right_center, STATS.top + 12))
-        pixel.rect(surface, MATCH_INK, (STATS.right - 22, STATS.top + 12, 8, 16))
-        pixel.rect(surface, opponent_accent, (STATS.right - 20, STATS.top + 14, 4, 12))
+        names = 3 * plain_font(TEXT_15).get_height()  # a long name takes three narrow lines
+        columns = (pygame.Rect(STATS.left + 16, STATS.top + PANEL_STRIP + 6,
+                               left_edge - 8 - STATS.left - 16, names),
+                   pygame.Rect(right_edge + 8, STATS.top + PANEL_STRIP + 6,
+                               STATS.right - 16 - right_edge - 8, names))
+        for column, name, color, right in ((columns[0], match.team_a.team_name, accent, False),
+                                           (columns[1], match.team_b.team_name, opponent_accent, True)):
+            chip = pygame.Rect(0, 0, 10, 16)
+            chip.midleft = (column.left, column.centery)
+            if right:
+                chip.midright = (column.right, column.centery)
+            pixel.rect(surface, MATCH_INK, chip)
+            pixel.rect(surface, color, chip.inflate(-4, -4))
+            box = pygame.Rect(column.left + 16, column.top, column.width - 32, column.height)
+            # The pixel font while its lines fit the box's height, else three narrow lines.
+            font, lines = fit_wrapped(name.upper(), box.width, (TEXT_17,), 3)
+            if len(lines) * font.get_height() > box.height:
+                font, lines = fit_wrapped(name.upper(), box.width, (TEXT_15,), 3)
+            y = column.centery - len(lines) * font.get_height() // 2
+            for line in lines:
+                blit_text(surface, font, line, MATCH_TEXT, box, midtop=(box.centerx, y))
+                y += font.get_height()
 
-        row_height = 40
-        top = STATS.top + 42
+        row_height = (STATS.bottom - 10 - columns[0].bottom - 6) // 6
+        top = columns[0].bottom + 6
         value_font = plain_font(TEXT_22)
         label_font = match_font(TEXT_13)
         for index, (label, ours, theirs, kind) in enumerate(stat_rows(team, opponent)):
             y = top + index * row_height
             cy = y + row_height // 2
-            if index:
-                pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (STATS.left + 16, y), (STATS.right - 16, y))
+            pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (STATS.left + 16, y), (STATS.right - 16, y))
             blit_text(surface, label_font, label, MATCH_MUTED, STATS, center=(STATS.centerx, cy))
             our_value, their_value = _row_value(ours), _row_value(theirs)
             scale = max(our_value, their_value, 1)
-            for side, value, parts in ((0, our_value, ours), (1, their_value, theirs)):
+            for side, value, color in ((0, our_value, accent), (1, their_value, opponent_accent)):
                 track = pygame.Rect(left_edge - bar_max if side == 0 else right_edge, cy - 8, bar_max, 16)
-                pixel.rect(surface, MATCH_PANEL_DEEP, track, border_radius=RADIUS_4)
-                width = round(bar_max * value / scale) if value > 0 else 0
-                bar = pygame.Rect(track.right - width if side == 0 else track.left, track.top, width, 16)
-                if width and kind == "total":
-                    rushing = parts[0]
-                    run_width = round(width * rushing / value)
-                    # Rushing sits next to the label column on both sides.
-                    run = pygame.Rect(bar.right - run_width if side == 0 else bar.left, bar.top, run_width, 16)
-                    pixel.rect(surface, PLAY_LINE_PASS, bar, border_radius=RADIUS_4)
-                    if run_width:
-                        pixel.rect(surface, PLAY_LINE_RUN, run, border_radius=RADIUS_4)
-                elif width:
-                    color = {
-                        "run": PLAY_LINE_RUN, "pass": PLAY_LINE_PASS, "turnover": MATCH_DANGER,
-                    }.get(kind, accent if side == 0 else opponent_accent)
-                    pixel.rect(surface, color, bar, border_radius=RADIUS_4)
+                pixel.inset(surface, track)
+                width = round((bar_max - 4) * value / scale) if value > 0 else 0
+                if width:
+                    inner = track.inflate(-4, -4)
+                    bar = pygame.Rect(inner.right - width if side == 0 else inner.left, inner.top,
+                                      width, inner.height)
+                    pygame.draw.rect(surface, color, bar)
+                    pygame.draw.rect(surface, mix(color, MATCH_TEXT, 0.45),
+                                     (bar.left, bar.top, bar.width, pixel.DOT))
                 other = their_value if side == 0 else our_value
                 leads = value < other if kind == "turnover" else value > other
                 text = f"{value} yd" if kind in ("total", "run", "pass", "long") else str(value)
-                color = MATCH_TEXT if leads else MATCH_MUTED
+                ink = MATCH_TEXT if leads else MATCH_MUTED
                 if side == 0:
-                    blit_text(surface, value_font, text, color, STATS, midright=(track.left - 10, cy))
+                    blit_text(surface, value_font, text, ink, STATS, midright=(track.left - 10, cy))
                 else:
-                    blit_text(surface, value_font, text, color, STATS, midleft=(track.right + 10, cy))
-        legend_y = STATS.bottom - 16
-        legend_font = match_font(TEXT_12)
-        x = STATS.centerx - 66
-        for color, name in ((PLAY_LINE_RUN, "RUN"), (PLAY_LINE_PASS, "PASS")):
-            pixel.rect(surface, color, (x, legend_y - 5, 10, 10), border_radius=RADIUS_2)
-            label = blit_text(surface, legend_font, name, MATCH_MUTED, STATS, midleft=(x + 15, legend_y))
-            x = label.right + 26
+                    blit_text(surface, value_font, text, ink, STATS, midleft=(track.right + 10, cy))
 
     def _draw_bye_panel(self, surface, state, accent: pygame.Color) -> None:
         self._panel(surface, STATS)
@@ -736,6 +721,18 @@ class FootballResultView:
         cap.midleft = (PRIMARY_RECT.right + 16, PRIMARY_RECT.centery)
         cap = pixel.keycap(surface, cap)
         blit_text(surface, font, "ENTER", MATCH_INK, cap, center=cap.center)
+
+
+def _draw_name(surface, name: str, block: pygame.Rect, *, right: bool = False) -> int:
+    """A team's whole name at the top of its hero block: the 5x7 font, else the narrow
+    one, on up to two lines. Returns the bottom of the last line."""
+    font, lines = fit_wrapped(name.upper(), block.width, (TEXT_22, TEXT_15), 2)
+    y = block.top + 6
+    for line in lines:
+        anchor = {"topright": (block.right, y)} if right else {"topleft": (block.left, y)}
+        blit_text(surface, font, line, MATCH_TEXT, block, **anchor)
+        y += font.get_height()
+    return y
 
 
 def _draw_rival_tag(surface, tile: pygame.Rect, rival: FootballAITeam, *, dim: bool,

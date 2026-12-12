@@ -24,60 +24,35 @@ from test_football_desktop import _new_desktop, _surface
 from test_settings_screen import _open_settings
 
 
-class _RecordingFont:
-    """Wraps a font and records every string it renders or measures for drawing."""
+def _menu_records(desktop):
+    from src.ui.football_ui_kit import text_audit
 
-    def __init__(self, font, seen: list[str]) -> None:
-        self._font, self._seen = font, seen
-
-    def render(self, text, *args, **kwargs):
-        self._seen.append(text)
-        return self._font.render(text, *args, **kwargs)
-
-    def __getattr__(self, name):
-        return getattr(self._font, name)
+    with text_audit() as records:
+        desktop.router.draw(_surface())
+    return list(records)
 
 
-def _menu_texts(desktop, monkeypatch) -> list[str]:
-    seen: list[str] = []
-    original = main_menu.draw_text
-
-    def record(surface, text, position, font, color, *args, **kwargs):
-        seen.append(text)
-        return original(surface, text, position, font, color, *args, **kwargs)
-
-    monkeypatch.setattr(main_menu, "draw_text", record)
-    menu = desktop.router.current
-    for name in ("title_font", "menu_font", "detail_font", "badge_font", "small_font"):
-        setattr(menu, name, _RecordingFont(getattr(menu, name), seen))
-    desktop.router.draw(_surface())
-    return seen
-
-
-def test_main_menu_title_is_the_game_name_and_fits_the_left_panel(tmp_path: Path, monkeypatch) -> None:
+def test_main_menu_title_is_the_game_name_and_fits_its_corner(tmp_path: Path) -> None:
+    """DRAFT DRIVE / FOOTBALL and its tagline, whole, clear of the side panel and the
+    YOUR PROGRAM badge (a fixed pixel size: nothing to step down or clip)."""
     desktop = _new_desktop(tmp_path)
     assert desktop.router.current_id == "main_menu"
-    texts = _menu_texts(desktop, monkeypatch)
-    assert "DRAFT DRIVE FOOTBALL" in texts and "COLLEGE FOOTBALL" not in texts
-    assert "BUILD YOUR PROGRAM  /  CALL THE GAME" in texts
-    font = main_menu.title_font()
-    assert main_menu.TITLE_POS[0] + font.size(main_menu.GAME_TITLE)[0] <= main_menu.TITLE_RULE_RIGHT
+    records = _menu_records(desktop)
+    texts = [text for text, _rect, _box in records]
+    assert " ".join(main_menu.TITLE_LINES) == "DRAFT DRIVE FOOTBALL" and "COLLEGE FOOTBALL" not in texts
+    assert list(main_menu.TITLE_LINES) == texts[:2]
+    assert main_menu.TAGLINE == "BUILD YOUR PROGRAM  /  CALL THE GAME" and main_menu.TAGLINE in texts
+    corner = pygame.Rect(0, 0, main_menu.BADGE.left - 8, main_menu.SIDE_PANEL.top)
+    for text, rect, _box in records:
+        if text in (*main_menu.TITLE_LINES, main_menu.TAGLINE):
+            assert corner.contains(rect), (text, rect)
 
 
-def test_main_menu_title_steps_its_font_down_instead_of_clipping(monkeypatch) -> None:
-    pygame.font.init()
-    full = main_menu.title_font().size(main_menu.GAME_TITLE)[0]
-    narrow = main_menu.TITLE_POS[0] + full - 60
-    monkeypatch.setattr(main_menu, "TITLE_RULE_RIGHT", narrow)
-    font = main_menu.title_font()
-    assert font.size(main_menu.GAME_TITLE)[0] <= narrow - main_menu.TITLE_POS[0] < full
-
-
-def test_main_menu_focus_shows_no_focus_label(tmp_path: Path, monkeypatch) -> None:
+def test_main_menu_focus_shows_no_focus_label(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     menu = desktop.router.current
     menu.keyboard_focus = True
-    texts = _menu_texts(desktop, monkeypatch)
+    texts = [text for text, _rect, _box in _menu_records(desktop)]
     assert "FOCUS" not in texts
     # Keyboard navigation still moves focus between the menu buttons.
     before = menu.focus_index

@@ -1,4 +1,14 @@
-"""Pixel-art stadium and team-colored helmet for the desktop menu."""
+"""The main menu's pixel-art backdrop: a night stadium (light towers, flags, a pixel
+crowd, the field) under the indigo starfield, with the team's helmet large on the
+right in the profile's colors and the team's initial on the shell.
+
+The picture is drawn once per team on a ``DOT``-scaled grid (640x360 dots for the
+1280x720 canvas) and enlarged by a whole number without smoothing, so every dot
+stays crisp. It is cached by its colors and letter: an idle menu never redraws it.
+
+``_tinted_helmet`` (the helmet sprite in a team color) is shared with the Settings
+helmet and the match scoreboard.
+"""
 
 from functools import lru_cache
 import logging
@@ -6,202 +16,50 @@ from pathlib import Path
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
-    MENU_ART_FLOODLIGHT_GLOW,
-    MENU_ART_BAR_1,
-    MENU_ART_BAR_2,
-    MENU_ART_BAR_3,
-    MENU_ART_BAR_4,
-    MENU_ART_COLOR_1,
-    MENU_ART_COLOR_2,
-    MENU_ART_COLOR_3,
-    MENU_ART_COLOR_4,
-    MENU_ART_COLOR_5,
-    MENU_ART_CROWD_COLORS_1,
-    MENU_ART_CROWD_COLORS_2,
-    MENU_ART_CROWD_COLORS_3,
-    MENU_ART_CROWD_COLORS_4,
-    MENU_ART_CROWD_COLORS_5,
-    MENU_ART_CROWD_COLORS_6,
-    MENU_ART_CROWD_COLORS_7,
-    MENU_ART_CROWD_COLORS_8,
-    MENU_ART_DARK,
-    MENU_ART_FALLBACK_HELMET_1,
-    MENU_ART_FALLBACK_HELMET_10,
-    MENU_ART_FALLBACK_HELMET_11,
-    MENU_ART_FALLBACK_HELMET_12,
-    MENU_ART_FALLBACK_HELMET_13,
-    MENU_ART_FALLBACK_HELMET_14,
-    MENU_ART_FALLBACK_HELMET_15,
-    MENU_ART_FALLBACK_HELMET_2,
-    MENU_ART_FALLBACK_HELMET_3,
-    MENU_ART_FALLBACK_HELMET_4,
-    MENU_ART_FALLBACK_HELMET_5,
-    MENU_ART_FALLBACK_HELMET_6,
-    MENU_ART_FALLBACK_HELMET_7,
-    MENU_ART_FALLBACK_HELMET_8,
-    MENU_ART_FALLBACK_HELMET_9,
-    MENU_ART_FIELD_1,
-    MENU_ART_FIELD_2,
-    MENU_ART_FIELD_3,
-    MENU_ART_FIELD_4,
-    MENU_ART_FIELD_5,
-    MENU_ART_FIELD_6,
-    MENU_ART_FLAG_COLOR,
-    MENU_ART_FLOODLIGHT_1,
-    MENU_ART_FLOODLIGHT_10,
-    MENU_ART_FLOODLIGHT_2,
-    MENU_ART_FLOODLIGHT_3,
-    MENU_ART_FLOODLIGHT_4,
-    MENU_ART_FLOODLIGHT_5,
-    MENU_ART_FLOODLIGHT_6,
-    MENU_ART_FLOODLIGHT_7,
-    MENU_ART_FLOODLIGHT_8,
-    MENU_ART_FLOODLIGHT_9,
-    MENU_ART_HELMET,
+    BG0,
+    BG1,
+    DIM,
+    INK,
+    MENU_ART_HELMET_SHADE,
     MENU_ART_HIGHLIGHT,
-    MENU_ART_LIGHT,
-    MENU_ART_SHADOW,
-    MENU_ART_SHINE,
-    MENU_ART_STADIUM_1,
-    MENU_ART_STADIUM_2,
-    MENU_ART_STANDS_1,
-    MENU_ART_STANDS_10,
-    MENU_ART_STANDS_11,
-    MENU_ART_STANDS_12,
-    MENU_ART_STANDS_13,
-    MENU_ART_STANDS_2,
-    MENU_ART_STANDS_3,
-    MENU_ART_STANDS_4,
-    MENU_ART_STANDS_5,
-    MENU_ART_STANDS_6,
-    MENU_ART_STANDS_7,
-    MENU_ART_STANDS_8,
-    MENU_ART_STANDS_9,
-    STROKE_1,
-    STROKE_2,
-    STROKE_4,
-    STROKE_5,
-    STROKE_7,
-    STROKE_9,
+    MENU_ART_LAMP_WARM,
+    MENU_ART_TURF,
+    MENU_ART_TURF_STRIPE,
+    MENU_ART_YARD_LINE,
+    MUTED,
+    PANEL,
+    PANEL_EDGE,
+    PANEL_HI,
+    PANEL_LO,
+    WHITE,
 )
-from src.ui.theme import readable_ink
+from src.ui.team_colors import team_colors
 
-# The controls and their pressed state are inset from this uninterrupted backdrop.
-MENU_BACKDROP = pygame.Rect(0, 0, 576, 720)
 _ASSET_DIR = Path(__file__).parent / "assets"
 _LOG = logging.getLogger(__name__)
 
-
-def _blend(first: pygame.Color, second: pygame.Color, amount: float) -> pygame.Color:
-    return pygame.Color(*(round(a + (b - a) * amount)
-                          for a, b in zip(first[:3], second[:3])))
-
-
-def _floodlight(art: pygame.Surface, x: int, y: int, *, right: bool = False) -> None:
-    for radius, alpha in ((67, 3), (55, 5), (44, 8), (34, 13), (25, 20)):
-        glow = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
-        pygame.draw.ellipse(glow, (*MENU_ART_FLOODLIGHT_GLOW, alpha), glow.get_rect())
-        art.blit(glow, (x + 24 - radius, y + 15 - radius))
-    pygame.draw.polygon(art, MENU_ART_FLOODLIGHT_1, [(x + 18, y + 29), (x + 28, y + 29),
-                                        (x + 29, y + 90), (x + 17, y + 90)])
-    pygame.draw.rect(art, MENU_ART_FLOODLIGHT_2, (x + 20, y + 29, 6, 62))
-    pygame.draw.line(art, MENU_ART_FLOODLIGHT_3, (x + 21, y + 30), (x + 21, y + 89), STROKE_1)
-    pygame.draw.line(art, MENU_ART_FLOODLIGHT_4, (x + 25, y + 30), (x + 25, y + 89), STROKE_2)
-    slope = -1 if right else 1
-    panel = pygame.Surface((56, 38), pygame.SRCALPHA)
-    pygame.draw.polygon(panel, MENU_ART_FLOODLIGHT_5, [(1, 2), (5, 0), (52, 4), (55, 8),
-                                           (54, 35), (50, 37), (1, 32)])
-    pygame.draw.polygon(panel, MENU_ART_FLOODLIGHT_6, [(4, 4), (7, 3), (50, 7),
-                                           (51, 33), (5, 29)])
-    pygame.draw.polygon(panel, MENU_ART_FLOODLIGHT_7, [(5, 4), (49, 8), (49, 30), (5, 26)], STROKE_1)
-    for row in range(3):
-        for column in range(5):
-            lx = 7 + column * 9
-            ly = 5 + row * 8 + column // 2
-            pygame.draw.rect(panel, MENU_ART_FLOODLIGHT_8, (lx - 1, ly - 1, 7, 7))
-            pygame.draw.polygon(panel, MENU_ART_FLOODLIGHT_9, [(lx + 1, ly), (lx + 4, ly),
-                                                     (lx + 5, ly + 1), (lx + 5, ly + 4),
-                                                     (lx + 4, ly + 5), (lx, ly + 5),
-                                                     (lx, ly + 1)])
-            pygame.draw.line(panel, MENU_ART_FLOODLIGHT_10, (lx + 1, ly + 1), (lx + 3, ly + 1), STROKE_1)
-    art.blit(pygame.transform.flip(panel, slope < 0, False), (x - 3, y - 3))
+DOT = pixel.DOT
+ART_SIZE = (640, 360)  # in dots: the 1280x720 canvas at ``DOT`` pixels a dot
+# The menu's controls sit on the left; the art keeps its stars and towers clear of them.
+MENU_BACKDROP = pygame.Rect(0, 0, 576, 720)
+HELMET_POS = (436, 190)  # the helmet sprite's top-left, in dots
+ROOF_Y = 150  # the stands' roof line, in dots
+WALL_Y = 246  # the wall between the stands and the field
+FIELD_Y = 254
+TOWERS = (334, 604)  # light-tower centers, in dots
+FLAGS = (300, 352, 404, 456, 508, 560, 612)
+# Stars in the sky, in dots: right of the title, clear of the towers and the badge.
+STARS = ((300, 22), (352, 12), (388, 44), (300, 92), (462, 70), (520, 96), (560, 62),
+         (410, 118), (476, 122), (372, 126), (628, 112))
 
 
-def _stands(art: pygame.Surface, secondary: pygame.Color) -> None:
-    top = [(288, 157), (340, 167), (400, 175), (459, 179),
-           (522, 177), (583, 170), (640, 158)]
-    pygame.draw.polygon(art, MENU_ART_STANDS_1, top + [(640, 302), (288, 302)])
-    pygame.draw.lines(art, MENU_ART_STANDS_2, False, top, STROKE_5)
-    pygame.draw.lines(art, MENU_ART_STANDS_3, False,
-                      [(288, 164), (350, 176), (413, 184), (478, 186),
-                       (550, 181), (640, 165)], STROKE_2)
-
-    # Crowd pixels use a fixed integer pattern, not the gameplay random stream.
-    crowd_colors = (MENU_ART_CROWD_COLORS_1, MENU_ART_CROWD_COLORS_2, MENU_ART_CROWD_COLORS_3, MENU_ART_CROWD_COLORS_4,
-                    MENU_ART_CROWD_COLORS_5, MENU_ART_CROWD_COLORS_6, MENU_ART_CROWD_COLORS_7, MENU_ART_CROWD_COLORS_8)
-    for row in range(30):
-        y = 180 + row * 4
-        for column in range(88):
-            x = 289 + column * 4
-            pattern = (column * 37 + row * 73 + column * row * 11) % 23
-            if pattern < 8:
-                continue
-            color = crowd_colors[(column * 3 + row * 5 + pattern) % len(crowd_colors)]
-            pygame.draw.rect(art, color, (x + pattern % 2, y + pattern % 2,
-                                         2 + pattern % 2, 2 + pattern % 2))
-
-    # Sloping aisles, railings and illuminated advertising ribbon separate tiers.
-    for x, end in ((330, 355), (407, 420), (478, 478), (548, 532), (610, 585)):
-        pygame.draw.polygon(art, MENU_ART_STANDS_4, [(x - 3, 176), (x + 3, 176),
-                                             (end + 5, 300), (end - 6, 300)])
-        pygame.draw.line(art, MENU_ART_STANDS_5, (x + 2, 177), (end + 4, 300), STROKE_1)
-        for step in range(8):
-            y = 188 + step * 14
-            stair_x = x + round((end - x) * (y - 176) / 124)
-            pygame.draw.line(art, MENU_ART_STANDS_6, (stair_x - 2, y), (stair_x + 3, y + 1), STROKE_1)
-    for y in (214, 257, 296):
-        line = [(288, y - 8), (352, y + 2), (413, y + 9), (478, y + 11),
-                (548, y + 7), (640, y - 6)]
-        pygame.draw.lines(art, MENU_ART_STANDS_7, False, line, STROKE_9)
-        pygame.draw.lines(art, MENU_ART_STANDS_8, False, line, STROKE_5)
-        pygame.draw.lines(art, MENU_ART_STANDS_9, False,
-                          [(x, yy - 2) for x, yy in line], STROKE_1)
-    for x, y, width in ((294, 209, 25), (345, 217, 23), (391, 224, 22),
-                        (533, 226, 23), (573, 220, 22), (611, 213, 23)):
-        pygame.draw.polygon(art, MENU_ART_STANDS_10,
-                            [(x, y), (x + width, y + 3),
-                             (x + width, y + 6), (x, y + 3)])
-        pygame.draw.line(art, MENU_ART_STANDS_11, (x, y + 4), (x + width, y + 7), STROKE_1)
-
-    flag_color = _blend(secondary, pygame.Color(MENU_ART_FLAG_COLOR), 0.35)
-    for x, y in ((310, 142), (375, 151), (451, 154), (526, 151), (600, 141)):
-        pygame.draw.rect(art, MENU_ART_STANDS_12, (x, y, 2, 26))
-        pygame.draw.polygon(art, MENU_ART_STANDS_13, [(x + 2, y + 2), (x + 17, y + 5),
-                                            (x + 12, y + 10), (x + 2, y + 10)])
-        pygame.draw.polygon(art, flag_color, [(x + 2, y + 2), (x + 15, y + 5),
-                                             (x + 11, y + 8), (x + 2, y + 9)])
+def _blend(first, second, amount: float) -> pygame.Color:
+    return pygame.Color(*(round(a + (b - a) * amount) for a, b in zip(first[:3], second[:3])))
 
 
-def _field(art: pygame.Surface) -> None:
-    pygame.draw.rect(art, MENU_ART_FIELD_1, (288, 301, 352, 59))
-    pygame.draw.polygon(art, MENU_ART_FIELD_2, [(288, 308), (640, 307), (640, 360), (288, 360)])
-    for index in range(7):
-        y = 312 + index * 8
-        color = MENU_ART_COLOR_1 if index % 2 == 0 else MENU_ART_COLOR_2
-        pygame.draw.polygon(art, color, [(288, y), (640, y - 3),
-                                         (640, y + 2), (288, y + 5)])
-    pygame.draw.line(art, MENU_ART_FIELD_3, (288, 307), (640, 305), STROKE_2)
-    pygame.draw.line(art, MENU_ART_FIELD_4, (288, 312), (640, 310), STROKE_1)
-    for x, y, width in ((294, 319, 47), (351, 317, 35), (550, 316, 44),
-                        (602, 318, 31), (298, 337, 63), (555, 334, 57)):
-        pygame.draw.line(art, MENU_ART_FIELD_5, (x, y), (x + width, y - 1), STROKE_2)
-    for row in range(4):
-        for col in range(42):
-            x = 291 + col * 9 + (row * 7 % 6)
-            y = 314 + row * 11 + (col * 13 + row * 7) % 5
-            pygame.draw.line(art, MENU_ART_FIELD_6, (x, y), (x + 3 + col % 5, y), STROKE_1)
-
+# -- the helmet sprite (shared) ----------------------------------------------------------
 
 @lru_cache(maxsize=1)
 def _helmet_layers() -> tuple[pygame.Surface, pygame.Surface]:
@@ -214,6 +72,7 @@ def _helmet_layers() -> tuple[pygame.Surface, pygame.Surface]:
 
 @lru_cache(maxsize=32)
 def _tinted_helmet(primary_rgb: tuple[int, int, int]) -> pygame.Surface:
+    """The helmet sprite with its shell in ``primary_rgb`` (one sprite pixel a dot)."""
     base, shell = _helmet_layers()
     sprite = base.copy()
     primary = pygame.Color(*primary_rgb)
@@ -225,143 +84,159 @@ def _tinted_helmet(primary_rgb: tuple[int, int, int]) -> pygame.Surface:
                 continue
             if intensity <= 201:
                 factor = max(0.0, intensity / 201)
-                color = _blend(pygame.Color(MENU_ART_COLOR_3), primary, factor)
+                color = _blend(pygame.Color(MENU_ART_HELMET_SHADE), primary, factor)
             else:
                 color = _blend(primary, highlight, min(0.55, (intensity - 201) / 115))
             sprite.set_at((x, y), (*color[:3], alpha))
     return sprite
 
 
-def _helmet(art: pygame.Surface, primary: pygame.Color, secondary: pygame.Color) -> None:
-    pygame.draw.ellipse(art, MENU_ART_HELMET, (383, 312, 208, 12))
+# -- the scene, in dots ------------------------------------------------------------------
+
+def _dither(art: pygame.Surface, color, box: pygame.Rect, phase: int = 0) -> None:
+    """Every other dot of ``box`` in ``color``, checkerboard style."""
+    for y in range(box.top, box.bottom):
+        for x in range(box.left + (y + phase) % 2, box.right, 2):
+            art.set_at((x, y), color)
+
+
+def _sky(art: pygame.Surface) -> None:
+    art.fill(BG0)
+    art.fill(BG1, (0, ROOF_Y - 24, ART_SIZE[0], ROOF_Y))
+    _dither(art, BG1, pygame.Rect(0, ROOF_Y - 52, ART_SIZE[0], 28))
+    for x, y in STARS:
+        art.fill(DIM, (x - 1, y, 3, 1))
+        art.fill(DIM, (x, y - 1, 1, 3))
+        art.set_at((x, y), MUTED)
+
+
+def _tower(art: pygame.Surface, center: int) -> None:
+    """A light tower: a pole up from the roof and a bank of lamps with a dithered glow."""
+    bank = pygame.Rect(0, 0, 36, 22)
+    bank.midtop = (center, 66)
+    _dither(art, PANEL, bank.inflate(28, 24), phase=1)
+    _dither(art, PANEL_HI, bank.inflate(12, 10))
+    pole = pygame.Rect(center - 2, bank.bottom, 5, ROOF_Y - bank.bottom)
+    art.fill(INK, pole)
+    art.fill(PANEL_HI, pole.inflate(-2, 0))
+    art.fill(PANEL_EDGE, (pole.left + 1, pole.top, 1, pole.height))
+    for y in range(pole.top + 6, pole.bottom - 2, 8):  # the ladder rungs
+        art.fill(INK, (pole.left + 1, y, 3, 1))
+    art.fill(INK, bank)
+    art.fill(PANEL_LO, bank.inflate(-2, -2))
+    for row in range(3):
+        for column in range(5):
+            lamp = pygame.Rect(bank.left + 3 + column * 6 + row % 2, bank.top + 3 + row * 6, 5, 5)
+            art.fill(MENU_ART_LAMP_WARM, lamp)
+            art.fill(WHITE, lamp.inflate(-2, -2))
+
+
+def _stands(art: pygame.Surface, base: pygame.Color, secondary: pygame.Color) -> None:
+    width = ART_SIZE[0]
+    art.fill(PANEL_LO, (0, ROOF_Y, width, WALL_Y - ROOF_Y))
+    art.fill(PANEL_EDGE, (0, ROOF_Y, width, 2))
+    art.fill(PANEL_HI, (0, ROOF_Y + 2, width, 1))
+    # The crowd: heads in a fixed pattern (no random stream), a few in the team's colors.
+    crowd = (PANEL_HI, PANEL_EDGE, DIM, PANEL_HI, MUTED, base, PANEL_EDGE, secondary, DIM)
+    for row, y in enumerate(range(ROOF_Y + 8, WALL_Y - 4, 4)):
+        for column, x in enumerate(range(2 + row % 2 * 2, width - 2, 4)):
+            pattern = (column * 37 + row * 73 + column * row * 11) % 23
+            if pattern < 6:
+                continue
+            art.fill(crowd[(column * 3 + row * 5 + pattern) % len(crowd)], (x, y, 2, 2))
+    for y in (ROOF_Y + 30, ROOF_Y + 62):  # the tier rails
+        art.fill(INK, (0, y, width, 1))
+        art.fill(PANEL, (0, y + 1, width, 2))
+    for x in range(40, width, 96):  # the aisles
+        art.fill(PANEL_LO, (x, ROOF_Y + 3, 4, WALL_Y - ROOF_Y - 3))
+        for y in range(ROOF_Y + 6, WALL_Y, 6):
+            art.fill(PANEL, (x, y, 4, 1))
+    for index, x in enumerate(FLAGS):  # flags on the roof in the team's colors
+        art.fill(MUTED, (x, ROOF_Y - 16, 1, 16))
+        flag = pygame.Rect(x + 1, ROOF_Y - 16, 10, 6)
+        art.fill(INK, flag)
+        art.fill(base if index % 2 == 0 else secondary, flag.inflate(-2, -2))
+    art.fill(INK, (0, WALL_Y, width, 1))
+    art.fill(team_colors(base).dark, (0, WALL_Y + 1, width, FIELD_Y - WALL_Y - 1))
+    art.fill(PANEL_EDGE, (0, WALL_Y + 1, width, 1))
+
+
+def _field(art: pygame.Surface) -> None:
+    width, height = ART_SIZE
+    art.fill(MENU_ART_TURF, (0, FIELD_Y, width, height - FIELD_Y))
+    for y in range(FIELD_Y + 6, height, 16):  # mowed stripes
+        art.fill(MENU_ART_TURF_STRIPE, (0, y, width, 8))
+    _dither(art, BG1, pygame.Rect(0, FIELD_Y, width, 4))  # night falls on the far turf
+    # Yard lines fanning out toward the viewer.
+    middle = width // 2
+    for top in range(-160, width + 160, 64):
+        for y in range(FIELD_Y + 2, height):
+            spread = 1 + (y - FIELD_Y) / 40
+            art.set_at((round(middle + (top - middle) * spread), y), MENU_ART_YARD_LINE)
+
+
+def _helmet(art: pygame.Surface, primary: pygame.Color, secondary: pygame.Color,
+            letter: str) -> None:
+    """The team's helmet standing on the field, with its initial in the secondary color."""
+    from src.ui import team_helmet  # it imports this module
+
+    left, top = HELMET_POS
+    shadow = pygame.Rect(left + 4, top + 122, 172, 12)
+    for y in range(shadow.top, shadow.bottom):
+        inset = abs(y - shadow.centery) * 7
+        for x in range(shadow.left + inset + y % 2, shadow.right - inset, 2):
+            art.set_at((x, y), INK)
     try:
         sprite = _tinted_helmet(tuple(primary[:3]))
     except (OSError, pygame.error, ValueError) as error:
         _LOG.warning("Could not load menu helmet artwork: %s", error)
-        _fallback_helmet(art, primary, secondary)
-        return
-    art.blit(sprite, (398, 190))
+        helmet = _fallback_helmet(art, primary)
+        fallback = True
+    else:
+        bounds = sprite.get_bounding_rect()
+        art.blit(sprite, (left, top))
+        helmet = bounds.move(left, top)
+        fallback = False
+    if letter:
+        size, box = team_helmet._letter_fit(letter, helmet, fallback)
+        art.blit(team_helmet.outlined_letter(letter, size, tuple(secondary[:3])), box)
 
 
-def _fallback_helmet(art: pygame.Surface, primary: pygame.Color,
-                     secondary: pygame.Color) -> None:
-    dark = _blend(primary, pygame.Color(MENU_ART_DARK), 0.62)
-    shadow = _blend(primary, pygame.Color(MENU_ART_SHADOW), 0.35)
-    light = _blend(primary, pygame.Color(MENU_ART_LIGHT), 0.30)
-    shine = _blend(primary, pygame.Color(MENU_ART_SHINE), 0.55)
-    contrast = readable_ink(primary)
-
-    pygame.draw.ellipse(art, MENU_ART_FALLBACK_HELMET_1, (383, 312, 208, 12))
-    pygame.draw.ellipse(art, MENU_ART_FALLBACK_HELMET_2, (391, 310, 190, 8))
-    shell = [(398, 279), (397, 255), (403, 235), (414, 219), (429, 208),
-             (447, 201), (470, 200), (489, 204), (506, 214), (519, 229),
-             (525, 244), (522, 252), (505, 253), (493, 260), (484, 274),
-             (486, 289), (477, 305), (468, 312), (440, 314), (423, 307),
-             (411, 297), (405, 287)]
-    pygame.draw.polygon(art, MENU_ART_FALLBACK_HELMET_3, shell)
-    inner = [(402, 278), (402, 255), (408, 237), (419, 222), (433, 212),
-             (448, 206), (469, 205), (487, 209), (503, 218), (515, 232),
-             (520, 244), (517, 248), (504, 249), (490, 257), (480, 273),
-             (481, 288), (473, 302), (465, 307), (442, 309), (426, 303),
-             (415, 294), (408, 285)]
-    pygame.draw.polygon(art, primary, inner)
-    pygame.draw.polygon(art, _blend(primary, pygame.Color(MENU_ART_FALLBACK_HELMET_4), 0.18),
-                        [(477, 221), (493, 225), (507, 234), (516, 245),
-                         (505, 246), (491, 253), (480, 268), (477, 282),
-                         (468, 290), (453, 292), (461, 278), (471, 266),
-                         (478, 249)])
-    pygame.draw.polygon(art, _blend(primary, pygame.Color(MENU_ART_FALLBACK_HELMET_5), 0.13),
-                        [(408, 239), (419, 222), (433, 212), (448, 206),
-                         (469, 205), (487, 209), (503, 218), (514, 231),
-                         (501, 225), (485, 219), (468, 216), (450, 217),
-                         (434, 222), (421, 230), (413, 243)])
-    pygame.draw.polygon(art, shadow, [(403, 269), (407, 284), (415, 294),
-                                    (426, 303), (442, 309), (465, 307),
-                                    (473, 302), (478, 292), (461, 298),
-                                    (442, 298), (425, 290), (414, 279)])
-    pygame.draw.polygon(art, dark, [(405, 284), (415, 296), (425, 304),
-                                  (441, 310), (464, 308), (473, 302),
-                                  (466, 304), (444, 304), (428, 298),
-                                  (418, 288), (410, 275)])
-    pygame.draw.lines(art, light, False, [(407, 246), (413, 231), (422, 220),
-                                          (435, 212), (449, 208), (470, 207)], STROKE_2)
-    pygame.draw.lines(art, shine, False, [(415, 231), (422, 222), (434, 215)], STROKE_1)
-    pygame.draw.lines(art, light, False, [(405, 250), (403, 259), (403, 271)], STROKE_1)
-    pygame.draw.lines(art, dark, False, [(482, 211), (500, 220), (511, 233)], STROKE_2)
-
-    # The stripe is outlined so similar team colors remain distinguishable.
-    pygame.draw.lines(art, contrast, False, [(455, 205), (465, 208), (474, 213)], STROKE_7)
-    pygame.draw.lines(art, secondary, False, [(455, 205), (465, 208), (474, 213)], STROKE_4)
-
-    pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_6, (455, 280), 9)
-    pygame.draw.circle(art, dark, (455, 280), 6)
-    pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_6, (454, 280), 4)
-    for x, y in ((438, 299), (470, 298)):
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_6, (x, y), 4)
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_7, (x, y), 3)
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_8, (x, y), 1)
-    pygame.draw.polygon(art, MENU_ART_FALLBACK_HELMET_9, [(407, 300), (420, 302), (423, 310),
-                                         (410, 312), (405, 308)])
-    pygame.draw.polygon(art, MENU_ART_FALLBACK_HELMET_10, [(409, 301), (418, 303), (420, 309),
-                                         (411, 309)])
-
-    pygame.draw.polygon(art, MENU_ART_FALLBACK_HELMET_11, [(486, 279), (489, 268), (498, 255),
-                                        (508, 250), (528, 249), (533, 254),
-                                        (525, 259), (514, 259), (504, 267),
-                                        (500, 281), (509, 290), (538, 290),
-                                        (548, 294), (548, 313), (538, 317),
-                                        (506, 314), (497, 307), (491, 293)])
-    pygame.draw.polygon(art, MENU_ART_FALLBACK_HELMET_12, [(498, 273), (505, 261), (514, 257),
-                                         (526, 257), (528, 284), (511, 285),
-                                         (503, 280)])
-
-    def bar(points: list[tuple[int, int]], width: int = 4) -> None:
-        pygame.draw.lines(art, MENU_ART_BAR_1, False, points, width + 5)
-        pygame.draw.lines(art, MENU_ART_BAR_2, False, points, width + 2)
-        pygame.draw.lines(art, MENU_ART_BAR_3, False, points, width)
-        pygame.draw.lines(art, MENU_ART_BAR_4, False,
-                          [(x, y - 1) for x, y in points], STROKE_1)
-
-    bar([(489, 279), (493, 268), (502, 258), (512, 253), (530, 252)])
-    bar([(530, 252), (534, 253), (535, 257), (523, 257), (513, 258)], 3)
-    bar([(489, 281), (498, 287), (510, 289), (544, 290), (550, 293),
-         (550, 313), (546, 316), (512, 316), (503, 311), (498, 303),
-         (493, 288)], 3)
-    bar([(511, 258), (514, 273), (518, 289), (521, 314)], 3)
-    bar([(533, 259), (537, 288)], 3)
-    bar([(540, 293), (541, 312)], 3)
-    bar([(495, 279), (503, 272), (511, 281)], 3)
-    for x, y in ((497, 278), (491, 284), (511, 258), (542, 291)):
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_13, (x, y), 4)
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_14, (x, y), 3)
-        pygame.draw.circle(art, MENU_ART_FALLBACK_HELMET_15, (x - 1, y - 1), 1)
+def _fallback_helmet(art: pygame.Surface, primary: pygame.Color) -> pygame.Rect:
+    """A plain pixel helmet when the sprite can't load: a shell, ear hole, and facemask."""
+    left, top = HELMET_POS
+    shell = pygame.Rect(left + 10, top + 6, 140, 118)
+    pygame.draw.ellipse(art, INK, shell)
+    pygame.draw.ellipse(art, primary, shell.inflate(-6, -6))
+    pygame.draw.ellipse(art, _blend(primary, WHITE, 0.35), (shell.left + 22, shell.top + 14, 50, 18))
+    pygame.draw.circle(art, INK, (shell.centerx + 8, shell.centery + 20), 8)
+    for y in (shell.centery + 4, shell.centery + 24, shell.centery + 44):
+        art.fill(INK, (shell.right - 30, y - 1, 64, 6))
+        art.fill(WHITE, (shell.right - 29, y, 62, 4))
+    art.fill(INK, (shell.right + 28, shell.centery + 2, 6, 48))
+    art.fill(WHITE, (shell.right + 29, shell.centery + 3, 4, 46))
+    return shell
 
 
-@lru_cache(maxsize=32)
-def _stadium(primary_rgb: tuple[int, int, int],
-             secondary_rgb: tuple[int, int, int]) -> pygame.Surface:
-    primary = pygame.Color(*primary_rgb)
-    secondary = pygame.Color(*secondary_rgb)
-    art = pygame.Surface((640, 360))
-    for y in range(0, 180, 6):
-        color = _blend(pygame.Color(MENU_ART_COLOR_4), pygame.Color(MENU_ART_COLOR_5), y / 240)
-        pygame.draw.rect(art, color, (0, y, 640, 6))
-    for x, y in ((355, 88), (470, 110), (572, 79)):
-        pygame.draw.polygon(art, MENU_ART_STADIUM_1,
-                            [(x, y + 12), (x + 10, y + 8), (x + 17, y + 8),
-                             (x + 22, y + 3), (x + 34, y + 3), (x + 39, y),
-                             (x + 51, y + 1), (x + 54, y + 6), (x + 64, y + 7),
-                             (x + 69, y + 12)])
-    _floodlight(art, 331, 101)
-    _floodlight(art, 570, 96, right=True)
-    _stands(art, secondary)
+@lru_cache(maxsize=16)
+def _stadium(primary_rgb: tuple[int, int, int], secondary_rgb: tuple[int, int, int],
+             letter: str) -> pygame.Surface:
+    """The whole backdrop at canvas size (``DOT`` pixels a dot)."""
+    primary, secondary = pygame.Color(*primary_rgb), pygame.Color(*secondary_rgb)
+    art = pygame.Surface(ART_SIZE)
+    _sky(art)
+    for center in TOWERS:
+        _tower(art, center)
+    _stands(art, team_colors(primary).base, secondary)
     _field(art)
-    _helmet(art, primary, secondary)
-    pygame.draw.rect(art, MENU_ART_STADIUM_2, (0, 0, MENU_BACKDROP.width // 2, 360))
-    return art
+    _helmet(art, primary, secondary, letter)
+    return pygame.transform.scale_by(art, DOT)
 
 
 def draw_menu_stadium(surface: pygame.Surface, primary: pygame.Color,
-                      secondary: pygame.Color) -> None:
-    art = _stadium(tuple(primary[:3]), tuple(secondary[:3]))
-    surface.blit(pygame.transform.scale(art, surface.get_size()), (0, 0))
+                      secondary: pygame.Color, letter: str = "") -> None:
+    """Fill ``surface`` with the backdrop (a whole-number enlargement, never smoothed)."""
+    art = _stadium(tuple(primary[:3]), tuple(secondary[:3]), letter)
+    if art.get_size() != surface.get_size():
+        art = pygame.transform.scale(art, surface.get_size())
+    surface.blit(art, (0, 0))

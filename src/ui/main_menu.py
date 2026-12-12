@@ -1,4 +1,7 @@
-"""The desktop season menu and its profile-aware controls."""
+"""The desktop main menu: the pixel stadium backdrop, the DRAFT DRIVE FOOTBALL logo,
+a framed side panel of buttons (the selected one yellow with the play arrow), the
+YOUR PROGRAM badge, save and profile notices, and the help bar that describes the
+selected button."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,47 +11,32 @@ import pygame
 from src.ui import pixel
 from src.ui.team_colors import team
 from src.ui.style import (
+    DIM,
     INK,
-    YELLOW,
-    MENU_BUTTON_1,
-    MENU_BUTTON_2,
-    MENU_FILL_3,
-    MENU_OVERLAY_3,
-    MENU_OVERLAY_4,
-    MENU_OVERLAY_5,
-    MENU_SAVE_NOTICE_1,
-    MENU_SAVE_NOTICE_2,
-    MENU_SAVE_NOTICE_3,
-    RADIUS_6,
-    STROKE_2,
-    TEXT_15,
-    TEXT_17,
-    TEXT_21,
-    TEXT_25,
-    TEXT_28,
-    TEXT_30,
-    TEXT_32,
-    TEXT_34,
-    TEXT_36,
-    TEXT_38,
-    TEXT_40,
-    TEXT_42,
-    TEXT_44,
-    TEXT_46,
-    TEXT_48,
-    MENU_EDGE,
     MENU_MUTED,
     MENU_TEXT,
+    MENU_LOGO_FOOTBALL,
+    PANEL_LO,
+    RED_DK,
+    RED_TEXT,
+    TEXT_17,
+    TEXT_21,
+    TEXT_27,
+    TEXT_66,
+    YELLOW,
+    YEL_DK,
 )
 from src.ui import frame_clock
 from src.profile import MainMenuState
 from src.engine.football_ai_settings import FootballAIDifficulty
-from src.ui.coach_fonts import staff_font
 from src.ui.football_pause_menu import MenuEntry, draw_menu_panel
+from src.ui.football_ui_kit import CARD_STRIP, blit_text, draw_title_panel, narrow_font, plain_font
 from src.ui.main_menu_art import draw_menu_stadium
 from src.ui.screens import GAME_NAME, Navigate, Quit, Screen
+from src.ui.team_helmet import team_initial
+from src.ui.text import wrap_text_lines
 from src.ui.theme import Theme
-from src.ui.widgets import Button, draw_text
+from src.ui.widgets import Button
 
 CONTINUE_RUN = "CONTINUE RUN"
 START_RUN = "START RUN"
@@ -57,28 +45,25 @@ CANCEL = "CANCEL"
 REPLACE_TITLE = "START A NEW RUN?"
 ABANDON_SAVE = "ABANDON SAVE"
 HOW_TO_PLAY = "HOW TO PLAY"
-# Half-width buttons (SETTINGS beside HOW TO PLAY) show a shorter detail line.
 GAME_TITLE = GAME_NAME.upper()
-TITLE_POS = (36, 20)
-TITLE_RULE_RIGHT = 618  # the rule under the title; the title never runs past it
-TITLE_SIZES = (TEXT_48, TEXT_46, TEXT_44, TEXT_42, TEXT_40, TEXT_38, TEXT_36, TEXT_34, TEXT_32, TEXT_30, TEXT_28)
+TITLE_LINES = ("DRAFT DRIVE", "FOOTBALL")  # the logo: GAME_TITLE on two lines
+TAGLINE = "BUILD YOUR PROGRAM  /  CALL THE GAME"
+PANEL_TITLE = "MAIN MENU"
+DIFFICULTY_LABEL = "OPPONENT DIFFICULTY"
+PROGRAM_LABEL = "YOUR PROGRAM"
 
-
-def title_font():
-    """The largest title size that fits the left panel (the menu draws at 1280x720 and scales)."""
-    room = TITLE_RULE_RIGHT - TITLE_POS[0]
-    for size in TITLE_SIZES:
-        font = staff_font(size, semibold=True)
-        if font.size(GAME_TITLE)[0] <= room:
-            return font
-    return staff_font(TITLE_SIZES[-1], semibold=True)
-
-
-_SHORT_DETAILS = {
-    "SETTINGS": "Team, colors, and audio",
-    "CREATE PROFILE": "Create your team",
-    HOW_TO_PLAY: "The rules in one page",
-}
+MARGIN = 40
+TITLE_TOP = 18
+TITLE_SIZE = TEXT_66  # the 5x7 font at 6x
+TAGLINE_TOP = 142
+SIDE_PANEL = pygame.Rect(MARGIN, 172, 500, 0)  # its height follows the buttons
+BUTTON_HEIGHT = 42
+BUTTON_GAP = 8
+DIFFICULTY_HEIGHT = 34
+PANEL_PAD = 18
+BADGE = pygame.Rect(840, 24, 400, 0)  # YOUR PROGRAM; its height follows the name
+HELP_BAR = pygame.Rect(MARGIN, 642, 1200, 49)
+NOTICE_GAP = 12
 
 
 @dataclass(frozen=True)
@@ -146,12 +131,10 @@ class FootballMainMenuScreen(Screen):
         self.on_abandon_save = on_abandon_save
         self.confirm_replace = False
         self.difficulty = FootballAIDifficulty.STANDARD
-        self.title_font = title_font()
-        self.menu_font = staff_font(TEXT_25, semibold=True)
-        self.detail_font = staff_font(TEXT_17)
-        self.badge_font = staff_font(TEXT_21, semibold=True)
-        self.small_font = staff_font(TEXT_15, semibold=True)
-        self.overlay: pygame.Surface | None = None
+        self.menu_font = plain_font(TEXT_27)
+        self.small_font = plain_font(TEXT_17)
+        self.detail_font = plain_font(TEXT_17)
+        self.badge_font = plain_font(TEXT_21)
         self.keyboard_focus = True
 
     def on_enter(self) -> None:
@@ -215,76 +198,30 @@ class FootballMainMenuScreen(Screen):
         self.hover_index = None
         self.pressed_index = None
 
+    # -- drawing -------------------------------------------------------------------
+
+    def _team_name(self) -> str:
+        return self.menu_state.profile.team_name if self.menu_state else "NEW TEAM"
+
     def draw(self, surface: pygame.Surface) -> None:
-        draw_menu_stadium(surface, self.theme.primary, self.theme.secondary)
-        self.overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
-        self._draw_overlay(self.overlay)
-        surface.blit(self.overlay, (0, 0))
-
-    def _draw_overlay(self, surface: pygame.Surface) -> None:
-        draw_text(surface, GAME_TITLE, TITLE_POS, self.title_font, YELLOW)
-        draw_text(surface, "BUILD YOUR PROGRAM  /  CALL THE GAME", (39, 78),
-                  self.detail_font, MENU_MUTED)
-        pygame.draw.line(surface, MENU_EDGE, (39, 107), (TITLE_RULE_RIGHT, 107), STROKE_2)
-
-        badge = pygame.Rect(855, 25, 389, 68)
-        pixel.panel(surface, badge)
-        pixel.rect(surface, self.theme.primary, (badge.left + 13, badge.top + 13, 9, 42))
-        pixel.rect(surface, self.theme.secondary, (badge.left + 25, badge.top + 13, 5, 42))
-        draw_text(surface, "YOUR PROGRAM", (badge.left + 42, badge.top + 8),
-                  self.small_font, MENU_MUTED)
-        team_name = self.menu_state.profile.team_name if self.menu_state else "NEW TEAM"
-        _marquee(surface, team_name.upper(),
-                 pygame.Rect(badge.left + 42, badge.top + 30, badge.width - 54, 29),
-                 self.badge_font, MENU_TEXT)
+        letter = team_initial(self.menu_state.profile.team_name) if self.menu_state else ""
+        draw_menu_stadium(surface, self.theme.primary, self.theme.secondary, letter)
+        self._draw_logo(surface)
+        self._draw_badge(surface)
 
         summary = self.run_summary() if self.menu_state is not None else None
         continuing = summary is not None
         if not continuing and not self._blocked_save():
             self.confirm_replace = False
-        # With a remembered run, CONTINUE RUN leads and the rest compress to fit.
-        start_rect, panel_rect, difficulty_y, settings_rect, quit_rect, warning_y = (
-            (pygame.Rect(40, 222, 500, 62), pygame.Rect(40, 296, 500, 80), 326,
-             pygame.Rect(40, 388, 500, 62), pygame.Rect(40, 462, 500, 62), 536)
-            if continuing else
-            (pygame.Rect(40, 139, 500, 77), pygame.Rect(40, 228, 500, 86), 262,
-             pygame.Rect(40, 323, 500, 77), pygame.Rect(40, 415, 500, 77), 511)
-        )
-        buttons: list[Button] = []
-        if continuing:
-            buttons.append(Button(CONTINUE_RUN, self.on_continue_run,
-                                  pygame.Rect(40, 124, 500, 86), variant="continue"))
-        buttons.append(Button(START_RUN, self._start_run_pressed, start_rect,
-                              enabled=self.menu_state is not None))
-        first_difficulty = len(buttons)
-        for index, difficulty in enumerate(FootballAIDifficulty):
-            buttons.append(Button(
-                difficulty.value.upper(),
-                lambda choice=difficulty: self._select_difficulty(choice),
-                pygame.Rect(53 + index * 159, difficulty_y,
-                            151, 38 if continuing else 42),
-                variant="primary" if difficulty is self.difficulty else "quiet",
-            ))
-        half = (settings_rect.width - 12) // 2
-        buttons.extend((
-            Button("SETTINGS" if self.menu_state else "CREATE PROFILE",
-                   lambda: self.navigate("settings"),
-                   pygame.Rect(settings_rect.left, settings_rect.top, half, settings_rect.height),
-                   enabled=self.profile_error is None),
-            Button(HOW_TO_PLAY, lambda: self.navigate("how_to_play"),
-                   pygame.Rect(settings_rect.right - half, settings_rect.top, half,
-                               settings_rect.height)),
-            Button("QUIT", self.quit_application, quit_rect),
-        ))
+        buttons, first_difficulty, panel = self._layout(continuing)
         notice = self.save_notice() if self.menu_state is not None else None
         show_notice = notice is not None and not self.profile_error
-        notice_rect = pygame.Rect(40, warning_y, 650, 96 if continuing else 105)
+        notice_rect = pygame.Rect(MARGIN, panel.bottom + NOTICE_GAP, SIDE_PANEL.width,
+                                  HELP_BAR.top - NOTICE_GAP - panel.bottom - NOTICE_GAP)
         if show_notice and notice.abandonable:
-            buttons.append(Button(
-                ABANDON_SAVE, self._abandon_save,
-                pygame.Rect(notice_rect.right - 196, notice_rect.top + 12, 182, 40),
-                variant="abandon",
-            ))
+            button = pygame.Rect(0, 0, 190, 34)
+            button.topright = (notice_rect.right - 14, notice_rect.top + 14)
+            buttons.append(Button(ABANDON_SAVE, self._abandon_save, button, variant="abandon"))
         if self.focus_index == 0 and self.menu_state is None:
             self.focus_index = 4 if self.profile_error is None else 6
         if not self.confirm_replace:
@@ -292,9 +229,6 @@ class FootballMainMenuScreen(Screen):
         else:
             for button in buttons:
                 button.focused = False
-        pixel.panel(surface, panel_rect)
-        draw_text(surface, "OPPONENT DIFFICULTY", (panel_rect.left + 14, panel_rect.top + 7),
-                  self.small_font, MENU_MUTED)
 
         details = {
             CONTINUE_RUN: summary[0] if summary else "",
@@ -312,61 +246,48 @@ class FootballMainMenuScreen(Screen):
             "QUIT": "Exit the game.",
         }
         menu_active = not self.confirm_replace
+        selected = self.focus_index if self.keyboard_focus else self.hover_index
+        if not menu_active:
+            selected = None
+        draw_title_panel(surface, panel, PANEL_TITLE, sizes=(TEXT_21,))
+        label_y = buttons[first_difficulty].rect.top - 8
+        blit_text(surface, self.small_font, DIFFICULTY_LABEL, MENU_MUTED, panel,
+                  bottomleft=(panel.left + PANEL_PAD, label_y))
         for index, button in enumerate(buttons):
-            active = menu_active and (
-                (self.keyboard_focus and button.focused)
-                or self.hover_index == index
-                or self.pressed_index == index
-            )
             pressed = menu_active and self.pressed_index == index
-            if first_difficulty <= index < first_difficulty + len(FootballAIDifficulty):
-                self._draw_difficulty(surface, button, active, pressed)
-            elif button.variant == "continue":
-                self._draw_continue_button(surface, button, details[CONTINUE_RUN], active, pressed)
-            elif button.variant == "abandon":
-                continue  # drawn on its notice panel below
-            else:
-                self._draw_menu_button(surface, button, details[button.label], active, pressed)
+            if button.variant == "abandon":
+                continue  # drawn on its notice below
+            self._draw_button(surface, button, selected == index, pressed,
+                              small=first_difficulty <= index < first_difficulty + 3)
 
         if show_notice:
-            self._draw_save_notice(
-                surface, notice_rect, notice,
-                next((b for b in buttons if b.variant == "abandon"), None),
-                menu_active, buttons,
-            )
-        elif self.profile_error or (self.theme.warning and self.menu_state):
-            warning = pygame.Rect(40, warning_y, 650, 96 if continuing else 105)
-            pixel.rect(surface, MENU_OVERLAY_3, warning, border_radius=RADIUS_6)
-            pixel.rect(surface, MENU_OVERLAY_4, warning, STROKE_2, border_radius=RADIUS_6)
-            top = warning.top
-            if self.profile_error:
-                draw_text(surface, "PROFILE COULD NOT LOAD", (54, top + 9),
-                          self.small_font, pygame.Color(MENU_OVERLAY_5))
-                draw_text(surface, "Resolve the saved file outside the game; it will not be overwritten.",
-                          (54, top + 31), self.detail_font, MENU_TEXT)
-                _marquee(surface, self.profile_error,
-                         pygame.Rect(54, top + 57, warning.width - 28, 27),
-                         self.detail_font, MENU_MUTED)
-            else:
-                draw_text(surface, "COLOR FALLBACK", (54, top + 9),
-                          self.small_font, pygame.Color(MENU_OVERLAY_5))
-                _marquee(surface, self.theme.warning or "",
-                         pygame.Rect(54, top + 34, warning.width - 28, 30),
-                         self.detail_font, MENU_TEXT)
+            abandon = next((b for b in buttons if b.variant == "abandon"), None)
+            self._draw_notice(surface, notice_rect, notice.title, notice.message, abandon,
+                              selected is not None and abandon is not None
+                              and buttons.index(abandon) == selected,
+                              menu_active and abandon is not None
+                              and self.pressed_index == buttons.index(abandon))
+        elif self.profile_error:
+            self._draw_notice(surface, notice_rect, "PROFILE COULD NOT LOAD",
+                              "Resolve the saved file outside the game; it will not be "
+                              f"overwritten. {self.profile_error}")
+        elif self.theme.warning and self.menu_state:
+            self._draw_notice(surface, notice_rect, "COLOR FALLBACK", self.theme.warning)
 
-        footer = pygame.Rect(40, 642, 1200, 49)
-        pixel.panel(surface, footer)
-        pixel.rect(surface, team().base, (56, footer.centery - 6, 12, 12))
-        active_index = self.focus_index if self.keyboard_focus else self.hover_index
+        pixel.panel(surface, HELP_BAR)
+        pixel.rect(surface, team().base, (HELP_BAR.left + 16, HELP_BAR.centery - 6, 12, 12))
         active_button = (
-            buttons[active_index]
-            if active_index is not None and 0 <= active_index < len(buttons) else None
+            buttons[selected] if selected is not None and 0 <= selected < len(buttons) else None
         )
         if active_button and active_button.enabled:
             message = details.get(active_button.label, "Select the local opponent's difficulty.")
+        elif continuing and summary:
+            message = f"SAVED RUN: {summary[0]}"
         else:
             message = "Choose a difficulty, then start a new run."
-        _marquee(surface, message, pygame.Rect(80, 650, 1128, 32), self.detail_font, MENU_TEXT)
+        _marquee(surface, message, pygame.Rect(HELP_BAR.left + 40, HELP_BAR.top + 8,
+                                               HELP_BAR.width - 72, 32),
+                 self.detail_font, MENU_TEXT)
         if self.confirm_replace and summary is not None:
             self._draw_replace_confirmation(
                 surface, f"Your current run ({summary[1]}) will be lost."
@@ -378,31 +299,113 @@ class FootballMainMenuScreen(Screen):
         else:
             self.confirm_replace = False
 
-    def _draw_save_notice(
-        self, surface: pygame.Surface, rect: pygame.Rect, notice: MenuSaveNotice,
-        abandon: Button | None, menu_active: bool, buttons: list[Button],
-    ) -> None:
-        pixel.rect(surface, MENU_SAVE_NOTICE_1, rect, border_radius=RADIUS_6)
-        pixel.rect(surface, MENU_SAVE_NOTICE_2, rect, STROKE_2, border_radius=RADIUS_6)
-        text_width = rect.width - 28 - (abandon.rect.width + 14 if abandon else 0)
-        draw_text(surface, notice.title, (rect.left + 14, rect.top + 9),
-                  self.small_font, pygame.Color(MENU_SAVE_NOTICE_3))
-        lines = _wrap(notice.message, self.detail_font, text_width)[:3]
+    def _layout(self, continuing: bool) -> tuple[list[Button], int, pygame.Rect]:
+        """The side panel's buttons top to bottom (the tab order), the index of EASY,
+        and the panel."""
+        left = SIDE_PANEL.left + PANEL_PAD
+        width = SIDE_PANEL.width - 2 * PANEL_PAD
+        y = SIDE_PANEL.top + CARD_STRIP + PANEL_PAD
+
+        def row(height: int = BUTTON_HEIGHT) -> pygame.Rect:
+            nonlocal y
+            box = pygame.Rect(left, y, width, height)
+            y += height + BUTTON_GAP
+            return box
+
+        buttons: list[Button] = []
+        if continuing:
+            buttons.append(Button(CONTINUE_RUN, self.on_continue_run, row(), variant="continue"))
+        buttons.append(Button(START_RUN, self._start_run_pressed, row(),
+                              enabled=self.menu_state is not None))
+        y += self.small_font.get_height() + 8  # OPPONENT DIFFICULTY
+        first_difficulty = len(buttons)
+        line = row(DIFFICULTY_HEIGHT)
+        gap = 10
+        step = (line.width + gap) // 3
+        for index, difficulty in enumerate(FootballAIDifficulty):
+            box = pygame.Rect(line.left + index * step, line.top,
+                              line.width - 2 * step if index == 2 else step - gap, line.height)
+            buttons.append(Button(
+                difficulty.value.upper(),
+                lambda choice=difficulty: self._select_difficulty(choice),
+                box,
+                variant="primary" if difficulty is self.difficulty else "quiet",
+            ))
+        y += 6
+        buttons.extend((
+            Button("SETTINGS" if self.menu_state else "CREATE PROFILE",
+                   lambda: self.navigate("settings"), row(),
+                   enabled=self.profile_error is None),
+            Button(HOW_TO_PLAY, lambda: self.navigate("how_to_play"), row()),
+            Button("QUIT", self.quit_application, row()),
+        ))
+        panel = pygame.Rect(SIDE_PANEL.left, SIDE_PANEL.top, SIDE_PANEL.width,
+                            y - BUTTON_GAP + PANEL_PAD - SIDE_PANEL.top)
+        return buttons, first_difficulty, panel
+
+    def _draw_logo(self, surface: pygame.Surface) -> None:
+        """DRAFT DRIVE / FOOTBALL in big yellow pixel letters (each with its ink
+        shadow), the pixel football after FOOTBALL, and the tagline."""
+        font = plain_font(TITLE_SIZE)
+        page = surface.get_rect()
+        y = TITLE_TOP
+        last = None
+        for line in TITLE_LINES:
+            last = blit_text(surface, font, line, YELLOW, page, topleft=(MARGIN, y))
+            y = last.bottom + 4
+        ball = pixel.football(tuple(pygame.Color(MENU_LOGO_FOOTBALL))[:3], 5)
+        surface.blit(ball, ball.get_rect(midleft=(last.right + 8, last.top + 21)))
+        blit_text(surface, self.small_font, TAGLINE, MENU_MUTED, page,
+                  topleft=(MARGIN + 2, TAGLINE_TOP))
+
+    def _draw_badge(self, surface: pygame.Surface) -> None:
+        """YOUR PROGRAM: the team's colors and its whole name (narrow, then two lines,
+        when it is long)."""
+        name = self._team_name().upper()
+        room = BADGE.width - 2 * 16 - 38
+        font, lines = self.badge_font, (name,)
+        if font.size(name)[0] > room:
+            font = narrow_font()
+            lines = wrap_text_lines(name, font, room)
+        line_height = font.get_height() + 2
+        badge = pygame.Rect(BADGE.left, BADGE.top, BADGE.width,
+                            CARD_STRIP + 14 + len(lines) * line_height + 10)
+        draw_title_panel(surface, badge, PROGRAM_LABEL, sizes=(TEXT_17,))
+        body = pygame.Rect(badge.left + 16, badge.top + CARD_STRIP + 12, badge.width - 32,
+                           len(lines) * line_height)
+        for index, color in enumerate((self.theme.primary, self.theme.secondary)):
+            chip = pygame.Rect(body.left + index * 16, body.centery - 9, 12, 18)
+            pixel.rect(surface, INK, chip.inflate(4, 4))
+            pixel.rect(surface, color, chip)
         for index, line in enumerate(lines):
-            draw_text(surface, line, (rect.left + 14, rect.top + 31 + index * 21),
-                      self.detail_font, MENU_TEXT)
-        if abandon is None:
-            return
-        index = buttons.index(abandon)
-        active = menu_active and (
-            (self.keyboard_focus and abandon.focused)
-            or self.hover_index == index or self.pressed_index == index
-        )
-        button_rect = abandon.rect
-        text = self._paint_button(surface, button_rect, abandon, main=False, active=active,
-                                  pressed=menu_active and self.pressed_index == index)
-        label = self.small_font.render(ABANDON_SAVE, True, text)
-        surface.blit(label, label.get_rect(center=button_rect.center))
+            blit_text(surface, font, line, MENU_TEXT, badge,
+                      topleft=(body.left + 38, body.top + index * line_height))
+
+    def _draw_notice(self, surface: pygame.Surface, rect: pygame.Rect, title: str,
+                     message: str, abandon: Button | None = None, selected: bool = False,
+                     pressed: bool = False) -> None:
+        """A save or profile problem: a red-framed kit panel under the buttons."""
+        font = narrow_font()
+        text_room = rect.width - 28
+        lines = wrap_text_lines(message, font, text_room)
+        head = max(self.small_font.get_height(), abandon.rect.height if abandon else 0)
+        rect.height = min(rect.height, 14 + head + 8 + len(lines) * font.get_height() + 12)
+        inside = pixel.panel(surface, rect, fill=PANEL_LO, border=RED_DK)
+        title_room = (abandon.rect.left - 12 if abandon else inside.right - 10) - (rect.left + 14)
+        blit_text(surface, self.small_font if self.small_font.size(title)[0] <= title_room
+                  else font, title, RED_TEXT, rect, topleft=(rect.left + 14, rect.top + 14))
+        y = rect.top + 14 + head + 8
+        fits = (inside.bottom - y) // font.get_height()
+        if len(lines) > max(1, fits):
+            # Too long for the room left (an unexpected error detail): it scrolls.
+            _marquee(surface, message, pygame.Rect(rect.left + 14, y, text_room, font.get_height()),
+                     font, MENU_TEXT)
+        else:
+            for line in lines:
+                blit_text(surface, font, line, MENU_TEXT, rect, topleft=(rect.left + 14, y))
+                y += font.get_height()
+        if abandon is not None:
+            self._draw_button(surface, abandon, selected, pressed, small=True)
 
     def _draw_replace_confirmation(self, surface: pygame.Surface, message: str) -> None:
         entries = (
@@ -417,74 +420,43 @@ class FootballMainMenuScreen(Screen):
         )
         self._set_buttons(buttons)
 
-    def _draw_menu_button(self, surface: pygame.Surface, button: Button,
-                          detail: str, active: bool, pressed: bool) -> None:
+    def _draw_button(self, surface: pygame.Surface, button: Button, selected: bool,
+                     pressed: bool, *, small: bool = False) -> None:
+        """A kit button: the selected one is yellow with the play arrow; a chosen
+        difficulty keeps the toggle's yellow edge and letters; the rest are plain."""
         rect = button.rect
-        compact = rect.height < 70
-        # START RUN is the main button, unless CONTINUE RUN leads.
-        main = button.label == START_RUN and self.run_summary() is None
-        text = self._paint_button(surface, rect, button, main=main, active=active, pressed=pressed)
-        narrow = rect.width < 300
-        if narrow:
-            detail = _SHORT_DETAILS.get(button.label, detail)
-        draw_text(surface, button.label, (rect.left + 25, rect.top + (12 if compact else 15)),
-                  self.menu_font, text)
-        draw_text(surface, detail, (rect.left + 26, rect.top + (34 if compact else 43)),
-                  self.detail_font, text if main or not button.enabled else MENU_MUTED)
-
-    @staticmethod
-    def _paint_button(surface: pygame.Surface, rect: pygame.Rect, button: Button, *, main: bool,
-                      active: bool, pressed: bool) -> pygame.Color:
-        """A menu key (yellow when ``main``); the focused or hovered one is ringed.
-        Returns the color of its text."""
+        chosen = button.variant == "primary"
         if not button.enabled:
-            pixel.button_face(surface, rect, fill=MENU_BUTTON_1, top=MENU_BUTTON_1)
-            return pygame.Color(MENU_BUTTON_2)
-        if active:
-            pixel.focus_ring(surface, rect)
-        pixel.button_face(
-            surface, rect, main=main, pressed=pressed,
-            fill=None if main else MENU_EDGE if active else MENU_FILL_3,
-            top=YELLOW if active and not main else None,
-        )
-        return pygame.Color(INK) if main else MENU_TEXT
-
-    def _draw_continue_button(self, surface: pygame.Surface, button: Button,
-                              summary: str, active: bool, pressed: bool) -> None:
-        """The main button while a run is saved; the ring marks keyboard/hover state."""
-        rect = button.rect
-        ink = self._paint_button(surface, rect, button, main=True, active=active, pressed=pressed)
-        tag_box = pygame.Rect((0, 0), self.small_font.size("RESUME")).inflate(16, 4)
-        tag_box.topright = (rect.right - 16, rect.top + 14)
-        pixel.rect(surface, INK, tag_box)
-        tag = self.small_font.render("RESUME", True, YELLOW)
-        surface.blit(tag, tag.get_rect(center=tag_box.center))
-        draw_text(surface, button.label, (rect.left + 25, rect.top + 14), self.menu_font, ink)
-        _marquee(surface, summary, pygame.Rect(rect.left + 26, rect.top + 46, rect.width - 52, 26),
-                 self.badge_font, ink)
-
-    def _draw_difficulty(self, surface: pygame.Surface, button: Button,
-                         active: bool, pressed: bool) -> None:
-        rect = button.rect
-        selected = button.variant == "primary"
-        text = self._paint_button(surface, rect, button, main=selected, active=active, pressed=pressed)
-        label = self.small_font.render(button.label, True, text)
-        surface.blit(label, label.get_rect(center=(rect.centerx, rect.centery - 1)))
+            face = pixel.button_face(surface, rect, fill=PANEL_LO, top=PANEL_LO)
+            ink = pygame.Color(DIM)
+        elif selected:
+            pixel.shadow(surface, rect, pixel.DOT)
+            face = pixel.button_face(surface, rect, main=True, pressed=pressed)
+            ink = pygame.Color(INK)
+        else:
+            face = pixel.button_face(surface, rect, pressed=pressed,
+                                     top=YELLOW if chosen else None,
+                                     low=YEL_DK if chosen else None)
+            ink = pygame.Color(YELLOW if chosen else RED_TEXT if button.variant == "abandon"
+                               else MENU_TEXT)
+        font = self.small_font if small else self.menu_font
+        arrow = pixel.icon("play", INK, pixel.DOT if small else 3)
+        if small:
+            width = font.size(button.label)[0] + (arrow.get_width() + 8 if selected else 0)
+            left = face.centerx - width // 2
+        else:
+            left = face.left + 20
+        if selected:
+            surface.blit(arrow, arrow.get_rect(midleft=(left, face.centery)))
+        if selected or not small:
+            left += arrow.get_width() + (8 if small else 14)
+        label = blit_text(surface, font, button.label, ink, rect, midleft=(left, face.centery + 1))
+        if button.variant == "continue":
+            tag = pygame.Rect((0, 0), self.small_font.size("RESUME")).inflate(14, 8)
+            tag.midright = (face.right - 14, face.centery)
+            if tag.left > label.right + 8:
+                pixel.rect(surface, INK, tag)
+                blit_text(surface, self.small_font, "RESUME", YELLOW, rect, center=tag.center)
 
     def _select_difficulty(self, difficulty: FootballAIDifficulty) -> None:
         self.difficulty = difficulty
-
-
-def _wrap(text: str, font: pygame.font.Font, width: int) -> list[str]:
-    lines: list[str] = []
-    current = ""
-    for word in text.split():
-        candidate = f"{current} {word}".strip()
-        if current and font.size(candidate)[0] > width:
-            lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
-    return lines

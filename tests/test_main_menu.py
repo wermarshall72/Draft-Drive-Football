@@ -15,6 +15,9 @@ from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui import main_menu, main_menu_art
 from src.ui.main_menu_art import MENU_BACKDROP, draw_menu_stadium
+from src.ui.football_ui_kit import text_audit
+
+HELMET_POINT = (950, 480)  # on the helmet's shell, clear of every control
 from src.ui.theme import readable_ink, relative_luminance
 
 
@@ -74,14 +77,14 @@ def test_keyboard_and_mouse_press_release_leave_and_redraw(
     assert desktop.router.current_id == "main_menu"
     assert menu.hover_index is None and menu.pressed_index is None
     active_labels = []
-    original = menu._draw_menu_button
+    original = menu._draw_button
 
-    def record(surface, button, detail, active, pressed):
-        if active:
+    def record(surface, button, selected, pressed, **options):
+        if selected:
             active_labels.append(button.label)
-        original(surface, button, detail, active, pressed)
+        original(surface, button, selected, pressed, **options)
 
-    monkeypatch.setattr(menu, "_draw_menu_button", record)
+    monkeypatch.setattr(menu, "_draw_button", record)
     _draw(desktop)
     assert not active_labels
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
@@ -132,42 +135,30 @@ def test_missing_and_corrupt_profiles_disable_start_and_preserve_file(tmp_path: 
     assert path.read_text(encoding="utf-8") == "{"
 
 
-def test_profile_edit_updates_badge_and_helmet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_profile_edit_updates_badge_and_helmet(tmp_path: Path) -> None:
     desktop = _desktop(tmp_path)
     old = _draw(desktop)
     desktop.save_profile("Northern Prairie University", "gold", "blue")
-    captured = []
-    original = main_menu._marquee
-
-    def record(surface, text, rect, font, color):
-        captured.append(text)
-        original(surface, text, rect, font, color)
-
-    monkeypatch.setattr(main_menu, "_marquee", record)
-    new = _draw(desktop)
-    assert "NORTHERN PRAIRIE UNIVERSITY" in captured
+    with text_audit() as records:
+        new = _draw(desktop)
+    assert "NORTHERN PRAIRIE UNIVERSITY" in [text for text, _rect, _box in records]
     assert desktop.menu_screen.theme.primary == pygame.Color("#ffd700")
     assert desktop.menu_screen.theme.secondary == pygame.Color("#0000ff")
-    assert old.get_at((950, 480)) != new.get_at((950, 480))
+    assert old.get_at(HELMET_POINT) != new.get_at(HELMET_POINT)
 
 
-def test_error_and_color_warning_are_persistent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_error_and_color_warning_are_persistent(tmp_path: Path) -> None:
     desktop = _desktop(tmp_path)
-    captured = []
-    original = main_menu._marquee
-
-    def record(surface, text, rect, font, color):
-        captured.append(text)
-        original(surface, text, rect, font, color)
-
-    monkeypatch.setattr(main_menu, "_marquee", record)
     desktop.menu_screen.theme = replace(desktop.theme, warning="Color warning detail")
-    _draw(desktop)
-    assert "Color warning detail" in captured
-    captured.clear()
+    with text_audit() as records:
+        _draw(desktop)
+    texts = " ".join(text for text, _rect, _box in records)
+    assert "COLOR FALLBACK" in texts and "Color warning detail" in texts
     desktop.menu_screen.profile_error = "Profile error detail"
-    _draw(desktop)
-    assert "Profile error detail" in captured
+    with text_audit() as records:
+        _draw(desktop)
+    texts = " ".join(text for text, _rect, _box in records)
+    assert "PROFILE COULD NOT LOAD" in texts and "Profile error detail" in texts
 
 
 @pytest.mark.parametrize("primary,secondary", [("#00005f", "#0000ff"), ("#ffff00", "#ffd700")])
@@ -193,20 +184,38 @@ def test_stadium_details_and_team_colors_are_independent() -> None:
     base = pygame.Surface(LOGICAL_SIZE)
     changed_primary = pygame.Surface(LOGICAL_SIZE)
     changed_secondary = pygame.Surface(LOGICAL_SIZE)
-    draw_menu_stadium(base, primary, secondary)
-    draw_menu_stadium(changed_primary, pygame.Color("#00d700"), secondary)
-    draw_menu_stadium(changed_secondary, primary, pygame.Color("#0000ff"))
-    assert base.get_at((950, 480)) != changed_primary.get_at((950, 480))
-    assert base.get_at((950, 480)) == changed_secondary.get_at((950, 480))
-    assert any(base.get_at((x, y)) != changed_secondary.get_at((x, y))
-               for x in range(624, 650, 2) for y in range(288, 304, 2))
-    # The scene includes distinct illuminated lamps, shaded stands and field stripes.
-    for region in ((650, 200, 125, 70), (580, 350, 190, 240), (1120, 605, 150, 34)):
+    draw_menu_stadium(base, primary, secondary, "T")
+    draw_menu_stadium(changed_primary, pygame.Color("#00d700"), secondary, "T")
+    draw_menu_stadium(changed_secondary, primary, pygame.Color("#0000ff"), "T")
+    assert base.get_at(HELMET_POINT) != changed_primary.get_at(HELMET_POINT)
+    assert base.get_at(HELMET_POINT) == changed_secondary.get_at(HELMET_POINT)
+    # The secondary color is on the flags and the helmet's initial.
+    flag = (2 * (main_menu_art.FLAGS[1] + 5), 2 * (main_menu_art.ROOF_Y - 13))
+    assert base.get_at(flag) != changed_secondary.get_at(flag)
+    assert base.get_at(flag) == changed_primary.get_at(flag)
+    letter = pygame.Surface(LOGICAL_SIZE)
+    draw_menu_stadium(letter, primary, secondary, "")
+    assert pygame.image.tobytes(letter, "RGB") != pygame.image.tobytes(base, "RGB")
+    # The scene has lit lamps, a crowd in the stands, and the field.
+    for region, least in (((620, 120, 100, 70), 5), ((580, 320, 190, 150), 6), ((0, 500, 500, 210), 3)):
         area = base.subsurface(region)
         colors = {area.get_at((x, y))[:3]
                   for y in range(0, area.get_height(), 2)
                   for x in range(0, area.get_width(), 2)}
-        assert len(colors) >= 8
+        assert len(colors) >= least, region
+
+
+def test_the_backdrop_is_crisp_pixel_art_and_cached() -> None:
+    """Every dot is a whole 2x2 block (no smoothing), and a second draw reuses it."""
+    surface = pygame.Surface(LOGICAL_SIZE)
+    draw_menu_stadium(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
+    for x, y in ((40, 40), (668, 150), (700, 400), (950, 480), (300, 600), (1100, 560)):
+        x, y = x // 2 * 2, y // 2 * 2
+        dot = surface.get_at((x, y))
+        assert surface.get_at((x + 1, y)) == surface.get_at((x, y + 1)) == surface.get_at((x + 1, y + 1)) == dot
+    hits = main_menu_art._stadium.cache_info().hits
+    draw_menu_stadium(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
+    assert main_menu_art._stadium.cache_info().hits == hits + 1
 
 
 def test_helmet_layers_recolor_only_shell_and_remove_green() -> None:
@@ -239,17 +248,19 @@ def test_helmet_load_failure_logs_and_draws_fallback(
         raise FileNotFoundError("missing helmet")
 
     monkeypatch.setattr(main_menu_art, "_tinted_helmet", fail)
-    surface = pygame.Surface((640, 360))
-    main_menu_art._helmet(surface, pygame.Color("red"), pygame.Color("blue"))
+    surface = pygame.Surface(main_menu_art.ART_SIZE)
+    main_menu_art._helmet(surface, pygame.Color("red"), pygame.Color("blue"), "T")
     assert "Could not load menu helmet artwork" in caplog.text
-    assert surface.get_at((440, 250)) != pygame.Color("black")
+    left, top = main_menu_art.HELMET_POS
+    assert surface.get_at((left + 30, top + 90))[:3] == (255, 0, 0)
 
 
-def test_long_names_scroll_within_badge_and_controls_fit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_long_names_show_whole_in_the_badge_and_controls_fit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     desktop = _desktop(tmp_path)
-    name = "Very Long Mountain State University Football Program"
+    name = "The Extraordinarily Long Named Northern State University Fighting Owls"
     desktop.save_profile(name, "crimson", "gold")
-    _draw(desktop)
+    with text_audit() as records:
+        _draw(desktop)
     menu = desktop.menu_screen
     canvas = pygame.Rect((0, 0), LOGICAL_SIZE)
     assert all(canvas.contains(button.rect) for button in menu.buttons)
@@ -257,7 +268,12 @@ def test_long_names_scroll_within_badge_and_controls_fit(tmp_path: Path, monkeyp
                for button in menu.buttons)
     assert all(not first.rect.colliderect(second.rect)
                for i, first in enumerate(menu.buttons) for second in menu.buttons[i + 1:])
-    font = menu.badge_font
+    # The badge shows the whole name (on two lines), never cut or scrolled.
+    badge = [(text, rect) for text, rect, box in records if box.left == main_menu.BADGE.left]
+    assert " ".join(text for text, _rect in badge[1:]) == name.upper()
+    assert all(rect.right <= main_menu.BADGE.right for _text, rect in badge)
+    # Long help and error lines still scroll inside their box.
+    font = menu.detail_font
     rect = pygame.Rect(10, 10, 180, 30)
     assert font.size(name.upper())[0] > rect.width
     surface = pygame.Surface((220, 50))
@@ -266,17 +282,20 @@ def test_long_names_scroll_within_badge_and_controls_fit(tmp_path: Path, monkeyp
     assert surface.get_at((rect.right + 1, rect.centery)) == pygame.Color("black")
 
 
-def test_resized_presentation_keeps_art_pixel_scaled(tmp_path: Path) -> None:
+def test_resized_presentation_scales_the_menu_like_any_screen(tmp_path: Path, monkeypatch) -> None:
+    from src.ui.application import _scaled
+
     desktop = _desktop(tmp_path)
     canvas = _draw(desktop)
-    pygame.display.init()
-    try:
-        window = pygame.display.set_mode((960, 600))
-        desktop._present(canvas, window, menu_overlay=desktop.menu_screen.overlay, theme=desktop.theme)
-        expected = pygame.Surface((960, 540))
-        draw_menu_stadium(expected, desktop.theme.primary, desktop.theme.secondary)
-        # This point is in the helmet, outside all overlay controls.
-        assert window.get_at((660, 405)) == expected.get_at((660, 375))
-        assert window.get_at((0, 0)) == pygame.Color("black")
-    finally:
-        pygame.display.quit()
+    monkeypatch.setattr(pygame.display, "flip", lambda: None)
+    window = pygame.Surface((960, 600))
+    desktop._present(canvas, window)
+    expected = _scaled(canvas, (960, 540))
+    assert window.get_at((660, 405)) == expected.get_at((660, 375))
+    assert window.get_at((0, 0)) == pygame.Color("black")
+    # At twice the size every canvas pixel is a crisp 2x2 block.
+    window = pygame.Surface((2560, 1440))
+    desktop._present(canvas, window)
+    x, y = HELMET_POINT
+    assert all(window.get_at((2 * x + dx, 2 * y + dy))[:3] == canvas.get_at((x, y))[:3]
+               for dx in (0, 1) for dy in (0, 1))

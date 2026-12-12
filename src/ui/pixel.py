@@ -300,6 +300,40 @@ def draw_football(surface: pygame.Surface, center: tuple[int, int], color, scale
     surface.blit(ball, ball.get_rect(center=center))
 
 
+@lru_cache(maxsize=8)
+def trophy(scale: int, gold: tuple[int, int, int], dark: tuple[int, int, int],
+           light: tuple[int, int, int]) -> pygame.Surface:
+    """The pixel trophy (24x26 dots at ``scale``): a gold cup with handles, a stem, and
+    a stepped base, outlined in ink (shared: never draw onto it)."""
+    cup = pygame.Surface((24, 26), pygame.SRCALPHA)
+    for left in (0, 17):  # the handles: gold loops behind the bowl
+        loop = pygame.Rect(left, 4, 7, 9)
+        cup.fill(INK, loop)
+        cup.fill(gold, loop.inflate(-2, -2))
+        cup.fill((0, 0, 0, 0), loop.inflate(-4, -4))
+    insets = (0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 4)
+    for row, inset in enumerate(insets):  # the bowl narrows to its foot
+        y = 2 + row
+        left, right = 4 + inset, 20 - inset
+        cup.fill(INK, (left, y, right - left, 1))
+        cup.fill(gold, (left + 1, y, right - left - 2, 1))
+        cup.fill(light, (left + 2, y, 1, 1))
+        cup.fill(dark, (right - 3, y, 1, 1))
+    cup.fill(INK, (7 + 1, 14, 8 - 2, 1))
+    cup.fill(INK, (3, 0, 18, 2))  # the rim
+    cup.fill(light, (4, 1, 16, 1))
+    cup.fill(INK, (10, 14, 4, 5))  # the stem and its knot
+    cup.fill(gold, (11, 14, 2, 5))
+    cup.fill(INK, (8, 16, 8, 2))
+    cup.fill(gold, (9, 16, 6, 1))
+    cup.fill(INK, (6, 19, 12, 4))  # the base
+    cup.fill(gold, (7, 20, 10, 2))
+    cup.fill(light, (7, 20, 10, 1))
+    cup.fill(INK, (4, 23, 16, 3))
+    cup.fill(dark, (5, 24, 14, 1))
+    return pygame.transform.scale_by(cup, scale)
+
+
 def selection_arrow(surface: pygame.Surface, box: pygame.Rect) -> None:
     """The arrow above a selected card. It stays still."""
     draw_icon(surface, "cursor", midbottom=(box.centerx, box.top - DOT))

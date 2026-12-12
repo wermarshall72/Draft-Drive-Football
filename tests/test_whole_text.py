@@ -31,6 +31,8 @@ from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_gr
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
 from src.ui.football_ui_kit import text_audit
 
+from test_football_result_screen import finished  # noqa: F401  (fixture)
+
 HAND_WIDTHS = range(MIN_CARD_WIDTH, MAX_CARD_WIDTH + 1)
 QUICK_WIDTHS = (MIN_CARD_WIDTH, 80, 90, 100, MAX_CARD_WIDTH)
 SHOP_SIZES = ((196, 194, 40), (198, 243, 44))  # shop offer and Playbook cards, and their bottom gaps
@@ -578,3 +580,111 @@ def test_stars_skip_anything_drawn_near_them() -> None:
     canvas.fill((255, 255, 0), near.move(1, 0))
     assert stars[0] in pixel.draw_stars(canvas.copy())
     assert stars[0] not in pixel.draw_stars(canvas.copy(), avoid=(stars[0].move(0, 12),))
+
+
+# -- menu, settings, How to Play, result, bracket, champion (plan step 22) ------------
+
+LONGEST_TEAM = "The Extraordinarily Long Named Northern State University Fighting Owls"
+
+
+def _widest_rivals(count: int) -> list[str]:
+    """The catalog rival names that draw widest in the narrow font, widest first."""
+    from src.engine.football_ai_teams import AI_TEAM_CATALOG
+    from src.ui.pixel_font import kit_font
+    from src.ui.style import TEXT_15
+
+    font = kit_font(TEXT_15)
+    return sorted((team.name for team in AI_TEAM_CATALOG),
+                  key=lambda name: -font.size(name.upper())[0])[:count]
+
+
+def _with_rivals(bracket):
+    """A bracket whose AI teams carry the widest rival names."""
+    names = iter(_widest_rivals(len(bracket.teams)))
+    return replace(bracket, teams=tuple(team if team.is_human else replace(team, name=next(names))
+                                        for team in bracket.teams))
+
+
+def _screen_records(desktop):
+    surface = pygame.Surface((1280, 720))
+    for _ in range(2):  # the first draw may settle focus
+        with text_audit() as records:
+            desktop.router.draw(surface)
+    return list(records)
+
+
+@pytest.mark.parametrize("notice", ["none", "restored", "damaged", "newer", "unsupported"])
+def test_main_menu_is_whole_at_the_longest_name(tmp_path: Path, notice: str) -> None:
+    from src.ui import application, main_menu
+    from test_football_desktop import _new_desktop
+
+    desktop = _new_desktop(tmp_path, team_name=LONGEST_TEAM, primary="navy", secondary="gold")
+    menu = desktop.menu_screen
+    notices = {
+        "none": None, "restored": application.RESTORED_NOTICE,
+        "damaged": application.DAMAGED_NOTICE, "newer": application.NEWER_VERSION_NOTICE,
+        "unsupported": main_menu.MenuSaveNotice(
+            "SAVED RUN CAN'T BE LOADED",
+            "This version can't continue it (unknown card id 'zone-blitz-99'). "
+            "Abandon it to start over.", abandonable=True),
+    }
+    menu.save_notice = lambda: notices[notice]
+    if notice == "none":
+        menu.run_summary = lambda: ("WEEK 07 · 5-1 · STANDARD", "Week 7, 5-1")
+    texts = _assert_records_whole(_screen_records(desktop), notice)
+    assert " ".join(texts).count(LONGEST_TEAM.upper().split()[-1]) >= 1
+    if notices[notice] is not None:
+        assert notices[notice].title in texts
+        body = " ".join(texts)
+        assert _whole(notices[notice].message) in _whole(body), texts
+
+
+def test_settings_and_how_to_play_are_whole_at_the_longest_name(tmp_path: Path) -> None:
+    from src.ui.how_to_play import SECTIONS
+    from test_football_desktop import _new_desktop
+
+    desktop = _new_desktop(tmp_path, team_name=LONGEST_TEAM, primary="yellow", secondary="navy")
+    desktop.navigate("settings")
+    _assert_records_whole(_screen_records(desktop), "settings")
+    desktop.navigate("how_to_play")
+    texts = _assert_records_whole(_screen_records(desktop), "how to play")
+    joined = _whole(" ".join(texts))
+    for heading, paragraphs in SECTIONS:
+        assert _whole(heading.upper()) in joined.upper(), heading
+        for paragraph in paragraphs:
+            assert _whole(paragraph) in joined, paragraph
+
+
+@pytest.mark.parametrize("team", [None, "Northwestern Mountain Ridgeback Thunder", LONGEST_TEAM])
+def test_result_bracket_and_champion_are_whole_with_long_names(finished, team) -> None:
+    from src.ui.football_champion import FootballChampionView
+    from src.ui.football_playoff_bracket import FootballPlayoffBracketView
+    from src.ui.football_result import ResultVariant
+    from src.ui.theme import Theme
+    from src.profile import new_team_profile
+    from test_football_result_screen import _draw as draw_result, _variants
+
+    rival = _widest_rivals(1)[0]
+    theme = Theme.from_profile(new_team_profile(team or "Test Owls", "navy", "gold"))
+    surface = pygame.Surface((1280, 720))
+    for variant, state in _variants(finished).items():
+        match = replace(state.match, team_b=replace(state.match.team_b, team_name=rival))
+        if team is not None:
+            match = replace(match, team_a=replace(match.team_a, team_name=team))
+        state = replace(state, match=match)
+        if state.playoffs is not None:
+            state = replace(state, playoffs=_with_rivals(state.playoffs))
+        _buttons, _texts, records, _calls, _view = draw_result(state)
+        texts = _assert_records_whole(records, variant)
+        if variant is not ResultVariant.BYE_WEEK:
+            assert rival.upper() in " ".join(texts), (variant, texts)
+        if state.playoffs is not None:
+            with text_audit() as records:
+                FootballPlayoffBracketView().draw(surface, state.playoffs, theme, record="9-1",
+                                                  primary=lambda: None, request_exit=None)
+            _assert_records_whole(records, (variant, "bracket"))
+        if variant is ResultVariant.CHAMPION:
+            with text_audit() as records:
+                FootballChampionView(lambda: None, lambda: None, clock=lambda: 2400).draw(
+                    surface, state, theme)
+            _assert_records_whole(records, "champion")

@@ -292,3 +292,52 @@ def test_coach_pick_and_draft_go_idle_with_a_raised_card(tmp_path: Path, monkeyp
     assert inspection.active_index(desktop.run_screen.focus_index) == 1 and 5 in loop.frames
     assert loop.last == loop.fresh
     assert loop.drew_none(8, 40)
+
+
+@pytest.mark.parametrize("route", ["settings", "how_to_play"])
+def test_settings_and_how_to_play_go_idle(tmp_path: Path, monkeypatch, route: str) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    desktop.navigate(route)
+    # Settings opens on the name field, whose caret blinks: Tab moves off it first.
+    loop = _run(desktop, {3: _key(pygame.K_TAB)} if route == "settings" else {}, 40, monkeypatch)
+    assert loop.last == loop.fresh
+    assert loop.drew_none(6, 40)
+
+
+def test_the_settings_name_caret_only_wakes_to_blink(tmp_path: Path, monkeypatch) -> None:
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    desktop.navigate("settings")
+    loop = _run(desktop, {}, 106, monkeypatch)  # 2120 ms: four or five 530 ms blinks
+    ticks = sorted(loop.frames)
+    assert len(ticks) <= 2 + 2 * 5, ticks  # a frame and its settle per blink
+    # Between blinks it draws nothing: after the opening frame, wakes come in pairs at
+    # least ~530 ms apart.
+    wakes = [tick for tick in ticks if tick - 1 not in loop.frames][1:]
+    assert all(later - earlier >= 530 // TICK_MS - 1 for earlier, later in zip(wakes, wakes[1:])), ticks
+
+
+@pytest.mark.slow
+def test_the_result_and_bracket_go_idle_after_the_count_up(tmp_path: Path, monkeypatch) -> None:
+    from src.engine.football_enums import FootballTeamSide
+    from test_football_desktop import _force_result, _play_first_match_card, _win_to_the_playoffs
+
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    _start_match(desktop)
+    _force_result(monkeypatch, FootballTeamSide.TEAM_A)
+    _play_first_match_card(desktop)
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
+    assert "OPEN NEXT WEEK SHOP" in [b.label for b in desktop.router.current.buttons]
+    loop = _run(desktop, {}, 90, monkeypatch)  # the scores count up for 700 ms
+    assert loop.last == loop.fresh
+    assert loop.drew_none(45, 90)
+
+    desktop = _new_desktop(tmp_path / "playoffs")
+    _win_to_the_playoffs(desktop, monkeypatch)
+    _activate(desktop, "VIEW PLAYOFF BRACKET")
+    loop = _run(desktop, {}, 40, monkeypatch)
+    assert "OPEN QUARTERFINAL SHOP" in [b.label for b in desktop.router.current.buttons]
+    assert loop.last == loop.fresh
+    assert loop.drew_none(5, 40)
