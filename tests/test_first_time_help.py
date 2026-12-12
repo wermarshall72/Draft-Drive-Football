@@ -213,7 +213,7 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
         assert lines[3] == SECRET_DEFENSE_LINE
 
 
-def test_card_tooltip_appears_after_a_short_hover_over_the_strip_only(tmp_path: Path) -> None:
+def test_card_tooltip_appears_after_a_short_hover_beside_the_card_in_the_hand(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     _mark_all_seen(desktop)
@@ -230,9 +230,10 @@ def test_card_tooltip_appears_after_a_short_hover_over_the_strip_only(tmp_path: 
     now[0] += 500
     texts = _texts(_draw(desktop))
     rect = screen.card_tip_rect
-    assert rect is not None and STRIP_RECT.contains(rect)
-    assert not rect.colliderect(HAND_RECT) and not rect.colliderect(FIELD_RECT)
-    assert SECRET_DEFENSE_LINE in texts
+    # Beside the card, ending at the hand's top edge: it never covers the strip.
+    assert rect is not None and HAND_RECT.contains(rect)
+    assert not rect.colliderect(STRIP_RECT) and not rect.colliderect(card.rect)
+    assert "DEEP PASS" in texts and SECRET_DEFENSE_LINE in texts
     assert not any(text.startswith("Stopped by") or text == "Open" for text in texts)
     # Esc hides the tooltip before it can pause.
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))

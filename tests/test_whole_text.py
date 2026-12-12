@@ -156,17 +156,26 @@ def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
     for start in range(0, len(plays), 6):
         groups.append(([], [], [_slot(S.PLAYS_SCHEMES, i + 1, card, can=True)
                                 for i, card in enumerate(plays[start:start + 6])]))
+    from src.ui.football_display import _POSITION_LABELS
+
+    positions = {label.upper() for label in _POSITION_LABELS.values()}
+    position_heights = set()
     for players_, coaches_, plays_ in groups:
         _set_slots(desktop, players_, coaches_, plays_)
         for selected in range(len(players_ + coaches_ + plays_) + 1):
             with text_audit() as records:
                 _draw(desktop)
             texts = _assert_records_whole(records, selected)
+            cards = [card.card_rect for card in _cards(desktop) if card.section is S.PLAYER_UPGRADES]
+            position_heights |= {drawn.height for text, drawn, _c in records
+                                 if text in positions and any(card.contains(drawn) for card in cards)}
             joined = _whole("".join(texts))
             for slot in coaches_ + plays_:
                 assert _whole(slot.card.name.upper()) in joined.upper(), (slot.card.name, texts)
             _key(desktop, pygame.K_TAB)
         assert len(_cards(desktop)) == len(players_ + coaches_ + plays_)
+    # Every position name on an upgrade card is one size (SAFETIES as CORNERBACKS).
+    assert len(position_heights) == 1, position_heights
 
 
 @pytest.mark.slow

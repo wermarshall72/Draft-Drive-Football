@@ -96,10 +96,12 @@ the Play Log line add `clock_note` after the detail and before any period end:
   (`FootballAI.choose_toss_choice`), never the match RNG.
 * The toss reveals nothing about defense calls.
 
-The popup, drawn over the field in the 2:00 WARNING style (`draw_alert_frame`):
+The popup, drawn over the field in the 2:00 WARNING style (`draw_alert_frame`, the
+popups' kit panel):
 
 * COIN TOSS with HEADS / TAILS (also H / T, arrows, Enter).
-* A spinning coin for about 1.5 s (`SPIN_MS`); a click, Enter, or Space skips it.
+* A spinning pixel coin (stepped frames) for about 1.5 s (`SPIN_MS`); a click, Enter,
+  or Space skips it.
 * Then "HEADS · YOU WON THE TOSS" with RECEIVE / KICK OFF, or "TAILS · <RIVAL> WON
   THE TOSS" with "<RIVAL> WILL RECEIVE" / "WILL KICK OFF" and one CONTINUE.
 * Esc opens the pause menu. The popup takes every input while shown, and waits for

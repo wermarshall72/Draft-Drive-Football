@@ -23,7 +23,9 @@ from src.ui import pixel
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, whole_yards
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import EVENT_DURATION_MS
-from src.ui.football_ui_kit import fitted, blit_text, draw_button_label, match_font, mix, plain_font
+from src.ui.football_ui_kit import (
+    fitted, blit_text, draw_button_label, fitting_font, match_font, mix, plain_font,
+)
 from src.ui.style import (
     MATCH_DANGER,
     MATCH_DIM,
@@ -45,15 +47,15 @@ from src.ui.style import (
     TEXT_14,
     TEXT_16,
     TEXT_20,
-    TEXT_24,
     TEXT_26,
     TEXT_28,
-    TEXT_32,
+    TEXT_40,
 )
+from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.text import fit_text
 from src.ui.widgets import Button
 
-STRIP_HEIGHT = 64
+STRIP_HEIGHT = 68
 
 OUTCOME_COLORS = {
     PlayLineKind.RUN: OUTCOME_RUN,
@@ -61,7 +63,7 @@ OUTCOME_COLORS = {
     PlayLineKind.OTHER: OUTCOME_OTHER,
 }
 
-HEADLINE_SIZES = (TEXT_32, TEXT_28, TEXT_24, TEXT_20)
+HEADLINE_SIZES = (TEXT_40, TEXT_28, TEXT_20)  # the mockup's 4x headline, then 3x and 2x
 
 
 @dataclass(frozen=True)
@@ -221,6 +223,7 @@ def prompt_lines(state: FootballGameControllerState) -> tuple[str, ...]:
 
 
 CALLOUT_CYCLE_MS = 1400
+HEADLINE_MIDDLE = 22  # the headline row's middle, from the strip's top
 
 
 def callout_text(callouts: tuple[str, ...], elapsed_ms: int) -> str | None:
@@ -265,53 +268,125 @@ def draw_outcome_strip(
     bar = pygame.Rect(rect.left + 12, rect.top + 12, 6, rect.height - 24)
     pixel.rect(surface, color, bar)
 
-    # Right side: decision buttons, playback controls, or a prompt.
+    # Right side: decision buttons, then the prompt or replay label.
     button_rects: list[pygame.Rect] = []
     right = rect.right - 10
     if reserve_right:
         right -= reserve_right + 14
+    left = bar.right + 14
+    room = max(60, right - left)  # between the color bar and the KICK button
+    label = playback_label or prompt
+    label_color = MATCH_FOCUS if prompt and not playback_label else MATCH_MUTED
+    detail_text = ""
+    if outcome is not None:
+        detail_text = outcome.detail + (f" · {outcome.why}" if outcome.why else "")
+    else:
+        detail_text = "Waiting for the first snap"
+    detail_need = plain_font(TEXT_14).size(detail_text)[0]  # the narrow font
+    callout = callout_text(outcome.callouts, elapsed_ms) if outcome is not None else None
+    callout_font = plain_font(TEXT_12)
+    pill_need = callout_font.size(callout)[0] + 18 if callout is not None else 0
+
+    # Choose a layout where everything is whole: the prompt or replay label as a
+    # column at the right (with its sub-lines), or, when it is one line, at the right
+    # of the headline row so the detail runs under it; its big font before the narrow
+    # one; and the callout pill beside the detail, else beside the headline.
+    headline_text = outcome.headline if outcome is not None else "OPENING DRIVE"
+    label_layouts = []  # (label placement, label width, pill on the headline row)
+    if label:
+        big_need = max([match_font(TEXT_16).size(label)[0],
+                        *(plain_font(TEXT_16).size(line)[0] for line in sub_lines)])
+        narrow_need = max([match_font(NARROW_HEIGHT).size(label)[0],
+                           *(plain_font(NARROW_HEIGHT).size(line)[0] for line in sub_lines)])
+        places = ("column",) if sub_lines else ("column", "top")
+        for place in places:
+            for width in (big_need, narrow_need):
+                label_layouts += [(place, width, False), (place, width, True)]
+    else:
+        label_layouts = [(None, 0, False), (None, 0, True)]
+    # Buttons: full height at the right in the big font, then the narrow one; when
+    # even that leaves too little room, short buttons on the headline row, so the
+    # detail runs on under them.
+    button_layouts = [("side", None)]
     if actions:
-        widths = [_action_width(action) for action in actions]
+        button_layouts = [("side", False), ("side", True), ("top", False), ("top", True)]
+    layouts = [(buttons, narrow_buttons, *layout)
+               for buttons, narrow_buttons in button_layouts for layout in label_layouts]
+
+    def buttons_width(narrow_buttons: bool | None) -> int:
+        if not actions:
+            return 0
+        return sum(_action_width(action, bool(narrow_buttons)) for action in actions) \
+            + 10 * (len(actions) - 1) + 14
+
+    def fits(buttons: str, narrow_buttons: bool | None, place: str | None, width: int,
+             pill_on_top: bool, headline_need: int) -> bool:
+        taken = buttons_width(narrow_buttons)
+        top = room - taken - (width + 18 if place else 0)
+        # The detail row runs on under short buttons, unless the full-height prompt
+        # column stands left of them.
+        bottom = room - (taken if buttons == "side" or place == "column" else 0) \
+            - (width + 18 if place == "column" else 0)
+        top_need = headline_need + (pill_need + 12 if pill_need and pill_on_top else 0)
+        bottom_need = detail_need + (pill_need + 12 if pill_need and not pill_on_top else 0)
+        return top_need <= top and bottom_need <= bottom
+
+    # The headline in its smallest pixel size first; the narrow font only when
+    # nothing else lets every part stay whole.
+    needs = [plain_font(size).size(headline_text)[0] for size in (HEADLINE_SIZES[-1], NARROW_HEIGHT)]
+    buttons, narrow_buttons, place, width, pill_on_top = next(
+        (layout for need in needs for layout in layouts if fits(*layout, need)), layouts[-1])
+    top_right = detail_right = right
+    if actions:
+        widths = [_action_width(action, bool(narrow_buttons)) for action in actions]
         total = sum(widths) + 10 * (len(actions) - 1)
         x = right - total
-        for action, width in zip(actions, widths):
-            button_rects.append(pygame.Rect(x, rect.top + 10, width, rect.height - 20))
-            x += width + 10
-        right = right - total - 14
-    if prompt or playback_label:
-        text = playback_label or prompt
-        font = match_font(TEXT_14)
-        # Keep at least ~360px for the headline; the prompt gets the rest.
-        max_width = max(140, right - (bar.right + 14) - 360)
-        text = fit_text(text, font, max_width)
-        prompt_box = pygame.Rect(right - max_width, rect.top, max_width, rect.height)
-        extra = [] if playback_label else _sub_lines(sub_lines, max_width, rect.height - 8 - font.get_height())
-        height = font.get_height() + sum(line_font.get_height() for _line, line_font, _c in extra)
-        y = rect.centery - height // 2
-        prompt_rect = blit_text(
-            surface, font, text, MATCH_FOCUS if prompt and not playback_label else MATCH_MUTED,
-            prompt_box, topright=(right, y),
-        )
-        left_edge = prompt_rect.left
-        y = prompt_rect.bottom
-        for line, line_font, color in extra:
-            drawn = blit_text(surface, line_font, line, color, prompt_box, topright=(right, y))
-            left_edge = min(left_edge, drawn.left)
-            y = drawn.bottom
-        right = left_edge - 18
+        for action, button_width in zip(actions, widths):
+            if buttons == "side":
+                button_rects.append(pygame.Rect(x, rect.top + 10, button_width, rect.height - 20))
+            else:
+                button_rects.append(pygame.Rect(x, rect.top + 8, button_width, SHORT_BUTTON_HEIGHT))
+            x += button_width + 10
+        right = top_right = right - total - 14
+        if buttons == "side" or place == "column":
+            detail_right = right
+    if place == "column":
+        top_right = detail_right = _draw_column(surface, rect, label, label_color, sub_lines, right,
+                                                width, bool(playback_label)) - 18
+    elif place == "top":
+        font = fitting_font(label, width, TEXT_16, icons=True)
+        drawn = blit_text(surface, font, label, label_color, rect,
+                          midright=(right, rect.top + HEADLINE_MIDDLE))
+        top_right = drawn.left - 18
 
-    left = bar.right + 14
-    headline_width = max(60, right - left)
-    headline_box = pygame.Rect(left, rect.top, headline_width, rect.height)
+    headline_width = max(60, top_right - left)
+    detail_width = max(60, detail_right - left)
+    headline_box = pygame.Rect(left, rect.top, max(headline_width, detail_width), rect.height)
     if outcome is None:
         title_font = plain_font(TEXT_26)
         blit_text(surface, *fitted(title_font, "OPENING DRIVE", headline_width),
                   OUTCOME_OTHER, headline_box, topleft=(left, rect.top + 9))
         detail_font = plain_font(TEXT_14, False)
-        blit_text(surface, *fitted(detail_font, "Waiting for the first snap", headline_width),
+        blit_text(surface, *fitted(detail_font, detail_text, detail_width),
                   MATCH_MUTED, headline_box, topleft=(left + 1, rect.bottom - 25))
         return button_rects
-    headline_font = plain_font(HEADLINE_SIZES[-1])
+
+    # The callout pill: at the right of the detail row when both fit there whole,
+    # else at the right of the headline row.
+    if callout is not None:
+        pill = pygame.Rect(0, 0, pill_need, 20)
+        if not pill_on_top:
+            pill.bottomright = (left + detail_width, rect.bottom - 6)
+            detail_width -= pill_need + 12
+        else:
+            pill.midright = (left + headline_width, rect.top + HEADLINE_MIDDLE)
+            headline_width = max(60, headline_width - pill_need - 12)
+        pixel.rect(surface, mix(MATCH_PANEL_DEEP, MATCH_GOLD, 0.18), pill)
+        pixel.rect(surface, MATCH_GOLD, pill, STROKE_2)
+        blit_text(surface, *fitted(callout_font, callout, pill.width - 14), MATCH_GOLD,
+                  pill, center=pill.center)
+
+    headline_font = plain_font(NARROW_HEIGHT)
     for size in HEADLINE_SIZES:
         candidate = plain_font(size)
         if candidate.size(outcome.headline)[0] <= headline_width:
@@ -319,28 +394,33 @@ def draw_outcome_strip(
             break
     headline = fit_text(outcome.headline, headline_font, headline_width)
     blit_text(surface, headline_font, headline, color, headline_box,
-              midleft=(left, rect.top + 10 + (rect.height - 36) // 2))
-    detail_font = plain_font(TEXT_14)
-    detail_width = headline_width
-    callout = callout_text(outcome.callouts, elapsed_ms)
-    if callout is not None:
-        # Perk callout: a gold pill at the right of the detail row; it takes the whole
-        # row when the detail would be squeezed below ~160px.
-        callout_font = plain_font(TEXT_12)
-        pill_width = min(callout_font.size(callout)[0] + 18, headline_width)
-        if headline_width - pill_width - 12 < 160:
-            pill_width, detail_width = headline_width, 0
-        else:
-            detail_width = headline_width - pill_width - 12
-        pill = pygame.Rect(0, 0, pill_width, 20)
-        pill.bottomright = (left + headline_width, rect.bottom - 6)
-        pixel.rect(surface, mix(MATCH_PANEL_DEEP, MATCH_GOLD, 0.18), pill)
-        pixel.rect(surface, MATCH_GOLD, pill, STROKE_2)
-        blit_text(surface, *fitted(callout_font, callout, pill.width - 14), MATCH_GOLD,
-                  pill, center=pill.center)
-    if detail_width:
-        _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 25, detail_width)
+              midleft=(left, rect.top + HEADLINE_MIDDLE))
+    # The big pixel font when the whole row fits in it, else the narrow one.
+    fits = plain_font(TEXT_16).size(detail_text)[0] <= detail_width
+    detail_font = plain_font(TEXT_16 if fits else TEXT_14)
+    _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 25, detail_width)
     return button_rects
+
+
+def _draw_column(
+    surface: pygame.Surface, rect: pygame.Rect, label: str, color: pygame.Color,
+    sub_lines: tuple[str, ...], right: int, width: int, replaying: bool,
+) -> int:
+    """The prompt (or replay label) and its sub-lines, right-aligned at ``right`` in a
+    column ``width`` wide, centred on the strip; returns the column's left edge."""
+    font = fitting_font(label, width, TEXT_16, icons=True)
+    box = pygame.Rect(right - width, rect.top, width, rect.height)
+    extra = [] if replaying else _sub_lines(sub_lines, width, rect.height - 8 - font.get_height())
+    height = font.get_height() + sum(line_font.get_height() for _line, line_font, _c in extra)
+    y = rect.centery - height // 2
+    drawn = blit_text(surface, font, label, color, box, topright=(right, y))
+    left_edge = drawn.left
+    y = drawn.bottom
+    for line, line_font, line_color in extra:
+        line_rect = blit_text(surface, line_font, line, line_color, box, topright=(right, y))
+        left_edge = min(left_edge, line_rect.left)
+        y = line_rect.bottom
+    return left_edge
 
 
 def _fit_detail(outcome: Outcome, font: pygame.font.Font, width: int) -> str:
@@ -391,7 +471,7 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
     """(text, font, color) for the prompt's sub-lines that fit ``width`` and ``room``."""
     fitted: list[tuple[str, pygame.font.Font, pygame.Color]] = []
     for index, line in enumerate(lines):
-        font = plain_font(TEXT_12, index > 0)
+        font = fitting_font(line, width, TEXT_16)
         if font.size(line)[0] > width or font.get_height() > room:
             continue  # skip rather than truncate (scouting is optional)
         fitted.append((line, font, MATCH_MUTED if index == 0 else MATCH_TEXT))
@@ -399,10 +479,15 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
     return fitted
 
 
-def _action_width(action: StripAction) -> int:
-    font = match_font(TEXT_16)
-    extra = 0
-    return max(118, font.size(action.label)[0] + 36 + extra)
+SHORT_BUTTON_HEIGHT = 30  # strip buttons moved up to the headline row
+
+
+def _action_width(action: StripAction, narrow: bool = False) -> int:
+    """A strip button's width for its label in the big font, or the narrow one (the
+    room keeps the shortcut number clear of the label)."""
+    if narrow:
+        return max(96, match_font(NARROW_HEIGHT).size(action.label)[0] + 30)
+    return max(118, match_font(TEXT_16).size(action.label)[0] + 36)
 
 
 def draw_strip_button(

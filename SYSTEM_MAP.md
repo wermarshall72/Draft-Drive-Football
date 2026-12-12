@@ -132,7 +132,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coin toss and 2:00 popups:** [football_match_alerts.py](src/ui/football_match_alerts.py), [football_coin_toss.py](src/ui/football_coin_toss.py),
   [football_two_minute.py](src/ui/football_two_minute.py). Tests: [test_coin_toss_popup.py](tests/test_coin_toss_popup.py), [test_two_minute_warning.py](tests/test_two_minute_warning.py).
 - **Card faces:** [football_card_faces.py](src/ui/football_card_faces.py) (`draw_card_face`), shared by the hand, shop, and
-  Playbook.
+  Playbook. Tests: [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
+  the pixel coin).
 
 ## Saving and tools
 

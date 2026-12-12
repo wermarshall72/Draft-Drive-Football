@@ -18,16 +18,17 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from functools import lru_cache
 from dataclasses import dataclass
 from enum import Enum
 
 import pygame
 
+from src.ui import pixel
 from src.ui.style import (
     COIN_EDGE,
     COIN_GOLD,
     COIN_SHINE,
-    STROKE_2,
     TEXT_40,
     MATCH_FOCUS,
     MATCH_INK,
@@ -196,40 +197,74 @@ def _sublines(view: TossView, rival: str) -> tuple[str, str]:
     return result_line(view, rival), rival_choice_line(view.rival_choice, rival)
 
 
+SPIN_STEPS = (1.0, 0.7, 0.4, 0.12)  # the coin's width per spin frame, full face to edge
+
+
+def spin_step(width_share: float) -> int:
+    """The stepped frame for a coin ``width_share`` of its full width wide."""
+    return min(range(len(SPIN_STEPS)), key=lambda index: abs(SPIN_STEPS[index] - width_share))
+
+
+@lru_cache(maxsize=None)
+def coin_sprite(step: int, letter: str) -> pygame.Surface:
+    """The pixel coin at spin frame ``step``: drawn on the dot grid (an ink outline,
+    the gold face with its darker rim and a shine, the edge below), then scaled by
+    whole dots with no smoothing. The letter shows only on the full face."""
+    radius = COIN_RADIUS // pixel.DOT
+    width = max(2, round(2 * radius * SPIN_STEPS[step]))
+    depth = 2  # dots of coin edge showing below the face
+    small = pygame.Surface((width + 2, 2 * radius + depth + 2), pygame.SRCALPHA)
+
+    def inside(x: int, y: int, shrink: float = 1.0) -> bool:
+        nx = (x + 0.5 - width / 2) / (width / 2 * shrink)
+        ny = (y + 0.5 - radius) / (radius * shrink)
+        return nx * nx + ny * ny <= 1.0
+
+    face = {(x, y) for x in range(width) for y in range(2 * radius) if inside(x, y)}
+    edge = {(x, y + d) for x, y in face for d in range(1, depth + 1)} - face
+    body = face | edge
+    for x, y in body:
+        color = COIN_EDGE if (x, y) in edge else COIN_GOLD
+        if (x, y) in face and width > 6 and not inside(x, y, 0.8):
+            color = COIN_EDGE  # the rim
+        small.set_at((x + 1, y + 1), color)
+    for x, y in body:  # the ink outline around the whole coin
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if (nx, ny) not in body:
+                small.set_at((nx + 1, ny + 1), MATCH_INK)
+    if width > radius:  # a shine on the upper left of the face
+        cx, cy = width // 2 - width // 5, radius - radius // 2
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (0, 2), (1, -1)):
+            small.set_at((cx + dx + 1, cy + dy + 1), COIN_SHINE)
+    sprite = pygame.transform.scale(small, (small.get_width() * pixel.DOT,
+                                            small.get_height() * pixel.DOT))
+    if step == 0:
+        font = plain_font(TEXT_40)
+        text = font.render(letter, False, MATCH_INK)
+        sprite.blit(text, text.get_rect(center=(sprite.get_width() // 2,
+                                                pixel.DOT + radius * pixel.DOT)))
+    return sprite
+
+
 def draw_coin(surface: pygame.Surface, center: tuple[int, int], face: str,
               elapsed_ms: int | None) -> None:
-    """The coin: spinning (squashed and bobbing) while ``elapsed_ms`` < SPIN_MS,
-    else flat on ``face`` ("heads" / "tails"), or blank before the call."""
+    """The pixel coin: spinning in stepped frames (and bobbing by whole dots) while
+    ``elapsed_ms`` < SPIN_MS, else flat on ``face`` ("heads" / "tails"), or H before
+    the call."""
     x, y = center
-    width = COIN_RADIUS * 2
     letter = {"heads": "H", "tails": "T"}.get(face, "H")
+    step = 0
     if elapsed_ms is not None and elapsed_ms < SPIN_MS:
         progress = max(0.0, elapsed_ms / SPIN_MS)
         half_turns = SPIN_HALF_TURNS * (1.0 - (1.0 - progress) ** 2)  # slows as it lands
-        width = max(4, int(COIN_RADIUS * 2 * abs(math.cos(half_turns * math.pi))))
-        y -= int(26 * math.sin(math.pi * progress))
+        step = spin_step(abs(math.cos(half_turns * math.pi)))
+        y -= int(26 * math.sin(math.pi * progress)) // pixel.DOT * pixel.DOT
         # The face flips every half turn and finishes on the result.
         if (SPIN_HALF_TURNS - math.floor(half_turns + 0.5)) % 2:
             letter = "T" if letter == "H" else "H"
-    rect = pygame.Rect(0, 0, width, COIN_RADIUS * 2)
-    rect.center = (x, y)
-    pygame.draw.ellipse(surface, COIN_EDGE, rect.move(0, 4))
-    pygame.draw.ellipse(surface, COIN_GOLD, rect)
-    if rect.width > 12:
-        inner = rect.inflate(-max(2, rect.width // 6), -COIN_RADIUS // 3)
-        pygame.draw.ellipse(surface, COIN_EDGE, inner, STROKE_2)
-    if rect.width > COIN_RADIUS:
-        shine = pygame.Rect(0, 0, max(2, rect.width // 5), COIN_RADIUS // 2)
-        shine.center = (rect.centerx - rect.width // 5, rect.centery - COIN_RADIUS // 3)
-        pygame.draw.ellipse(surface, COIN_SHINE, shine)
-        font = plain_font(TEXT_40)
-        text = font.render(letter, True, MATCH_INK)
-        scale = rect.width / (COIN_RADIUS * 2)
-        if scale < 0.98:
-            text = pygame.transform.smoothscale(
-                text, (max(1, int(text.get_width() * scale)), text.get_height())
-            )
-        surface.blit(text, text.get_rect(center=rect.center))
+    sprite = coin_sprite(step, letter)
+    top = y - COIN_RADIUS - pixel.DOT
+    surface.blit(sprite, (x - sprite.get_width() // 2, top))
 
 
 def draw_toss_popup(
@@ -246,7 +281,7 @@ def draw_toss_popup(
     """The popup; ``actions`` holds one callback per button of this phase (none
     while spinning). Returns the buttons."""
     rect, title_box = draw_alert_frame(surface, TOSS_POPUP_SIZE, COIN_TOSS_TITLE)
-    coin_center = (rect.centerx, title_box.bottom + 14 + COIN_RADIUS)
+    coin_center = (rect.centerx, title_box.bottom + 34 + COIN_RADIUS)
     face = view.coin or ""
     draw_coin(surface, coin_center, face,
               elapsed_ms if view.phase is TossPhase.SPIN else None)

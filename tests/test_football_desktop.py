@@ -68,7 +68,7 @@ from src.ui.application import DesktopApplication
 from src.ui.football_display import _PLAY_LABELS
 from src.ui.football_match_events import OutcomeEmphasis, outcome
 from src.ui.football_match_field import FieldOverlay, draw_match_field
-from src.ui.football_match_hand import FALLBACK_DISPLAY_ID, HandView, layout_groups
+from src.ui.football_match_hand import FALLBACK_DISPLAY_ID, HandView, layout_groups, RAISE
 from src.ui.football_match_layout import (
     FIELD_RECT,
     HAND_RECT,
@@ -95,7 +95,7 @@ from src.ui.football_match_screen import FootballMatchScreen
 from src.ui.football_player_perks import partner_tag, perk_card_line, perk_rules
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.style import SKIN_TONES, TEXT_14, YELLOW
+from src.ui.style import SKIN_TONES, TEXT_16, YELLOW
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -1399,9 +1399,9 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
             prompt="", actions=[], playback_label=None, elapsed_ms=0,
         )
     detail_rect = next(rect for value, rect, _ in records if value == text.detail)
-    assert detail_rect.width == plain_font(TEXT_14).size(text.detail)[0]
+    assert detail_rect.width == plain_font(TEXT_16).size(text.detail)[0]
     # Card names never get a stat icon, even through a stat-icon font.
-    assert match_font(TEXT_14).size(text.detail) == plain_font(TEXT_14).size(text.detail)
+    assert match_font(TEXT_16).size(text.detail) == plain_font(TEXT_16).size(text.detail)
 
 
 def test_match_outcome_and_log_label_ball_hawk_defensive_touchdown() -> None:
@@ -1901,7 +1901,8 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
     match = state.match
     offense = tuple(
         FootballCardCopy(f"o{index}", card_id)
-        for index, card_id in enumerate(("rb_run", "offensive_draw", "challenge", "deep_pass", "go_ball", "inside_zone"))
+        for index, card_id in enumerate(("rb_run", "offensive_draw", "challenge", "deep_pass", "go_ball",
+                                         "inside_zone", "screen_pass"))
     )
     defense = tuple(
         FootballCardCopy(f"d{index}", card_id)
@@ -1922,7 +1923,7 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
         offense_layout, defense_layout = layout_groups(HAND_RECT, len(offense), len(defense), {})
         rects = list(offense_layout.card_rects) + list(defense_layout.card_rects) + [defense_layout.active_slot]
         assert len(offense_layout.card_rects) + len(defense_layout.card_rects) >= 8
-        # Nine cards do not all fit, so the offense group scrolls to reach the rest.
+        # Ten cards do not all fit, so the offense group scrolls to reach the rest.
         assert offense_layout.max_scroll + defense_layout.max_scroll == 1
         assert all(HAND_RECT.contains(rect) for rect in rects)
         assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[i + 1:])
@@ -2359,7 +2360,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         fallback = next(b for b in buttons if b.variant == "hand-fallback")
         assert fallback.rect.width >= 72 - 1
         assert fallback.label == "FALLBACK / INSIDE RUN"
-        face = fallback.rect.move(0, -8) if hovered else fallback.rect
+        face = fallback.rect.move(0, -RAISE) if hovered else fallback.rect
         drawn = [card for card, rect in art if card.band_text == "FALLBACK" and face == rect]
         assert drawn and [row.code for row in drawn[0].rows] == ["OL", "RB"]
         inside = [text for text, rect, _ in records if face.contains(rect)]

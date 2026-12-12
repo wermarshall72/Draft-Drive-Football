@@ -27,7 +27,6 @@ from src.ui.style import (
     TIRED_ORANGE,
     RADIUS_6,
     RADIUS_7,
-    STROKE_1,
     TEXT_8,
     TEXT_9,
     TEXT_10,
@@ -50,7 +49,6 @@ from src.ui.style import (
     TEXT_16,
     TEXT_17,
     TEXT_18,
-    TEXT_20,
 )
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -80,13 +78,23 @@ from src.ui.football_ui_kit import (
 
 CardDefinition = FootballPlayDefinition | FootballSchemeDefinition | FootballBonusCardDefinition | None
 
-BAND_HEIGHT = 22
+BAND_HEIGHT = 26
 NARROW_WIDTH = 90  # below this, the smaller size set
-STATS_HEIGHT = 40
-BONUS_STATS_HEIGHT = 36  # a bonus card's, which leaves its text more room
-BODY_LINE_HEIGHT = 13  # the closest bonus text lines may sit (15 when there is room)
+STATS_HEIGHT = 44
+BONUS_STATS_HEIGHT = 30  # a bonus card's, which leaves its text more room
+BODY_LINE_HEIGHT = 12  # the closest bonus text lines may sit (15 when there is room)
 NARROW_STEP = 13  # stacked narrow-font lines (its capitals are 10 pixels tall)
 THICK_FRAME = 4  # a selected or active card's frame; the name fits inside it either way
+# A player row on a hand card: the position code and its energy pips on one line
+# ("QB" then four pips), as in the match mockup.
+ROW_HEIGHT = 22
+PIP_GAP = 2
+PIP_HEIGHT = 10
+MAX_PIP_WIDTH = 10
+# Every STOPS label (hand, shop, Playbook, pile list) draws its family in this one
+# size: the narrow font, the size that keeps PLAY-ACTION PASS whole on the
+# narrowest (72 px) hand card.
+STOPS_SIZE = TEXT_9
 
 
 @dataclass(frozen=True)
@@ -171,6 +179,48 @@ def draw_energy_bar(
                     pixel.rect(surface, glow, lit, border_radius=radius)
 
 
+def draw_energy_pips(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    bars: float,
+    *,
+    flash_from: float | None = None,
+    flash: float = 0.0,
+) -> None:
+    """Four pips right-aligned in ``rect`` (the energy bar's segments, colors, half
+    bars, and refill flash, drawn as the mockup's square pips)."""
+    width = max(2, min(MAX_PIP_WIDTH, (rect.width - 3 * PIP_GAP) // 4))
+    height = min(PIP_HEIGHT, rect.height)
+    color = bar_color(bars)
+    refill = flash > 0 and flash_from is not None and flash_from < bars
+    glow = color.lerp(REFILL_GREEN, min(1.0, flash)) if refill else color
+    left = rect.right - (4 * width + 3 * PIP_GAP)
+    top = rect.centery - height // 2
+    for index in range(4):
+        pip = pygame.Rect(left + index * (width + PIP_GAP), top, width, height)
+        pygame.draw.rect(surface, PANEL, pip)
+        fill = max(0.0, min(1.0, bars - index))
+        if fill > 0:
+            part = pip.copy()
+            part.width = max(1, round(pip.width * fill))
+            pygame.draw.rect(surface, color, part)
+            if refill:
+                start = max(0.0, min(1.0, flash_from - index))
+                if start < fill:
+                    lit = part.copy()
+                    lit.left = pip.left + round(pip.width * start)
+                    lit.width = max(1, part.right - lit.left)
+                    pygame.draw.rect(surface, glow, lit)
+
+
+def pip_area_width(card_width: int) -> int:
+    """How wide a row's pips are on a hand card ``card_width`` wide."""
+    row = card_width - 2 * (THICK_FRAME + pixel.DOT)
+    room = row - 4 - plain_font(TEXT_16).size("QB")[0] - 4 - 2
+    width = max(2, min(MAX_PIP_WIDTH, (room - 3 * PIP_GAP) // 4))
+    return 4 * width + 3 * PIP_GAP
+
+
 def _star(surface: pygame.Surface, center: tuple[float, float], radius: float = 4.5) -> None:
     import math
 
@@ -240,16 +290,19 @@ def wrap_label(text: str, font: pygame.font.Font, width: int) -> list[str] | Non
 
 def fit_name(
     text: str, width: int, height: int, sizes: tuple[int, ...] = NAME_SIZES, max_lines: int = 3,
+    pixel_lines: int | None = None,
 ) -> tuple[pygame.font.Font, list[str], int]:
     """The biggest size whose words fit ``width`` on at most ``max_lines`` lines inside
-    ``height``; returns (font, lines, line height). Falls back to the smallest size,
-    fitted and truncated."""
+    ``height`` (``pixel_lines`` for the 5x7 font, when given); returns (font, lines,
+    line height). Falls back to the smallest size, fitted and truncated."""
     for size in sizes:
         font = plain_font(size)
         line_height = _line_height(font)
+        narrow = size == NARROW_HEIGHT
+        limit = max_lines if narrow or pixel_lines is None else min(max_lines, pixel_lines)
         # The narrow font may run two pixels nearer each edge to keep a word whole.
-        lines = _wrap_words(text, font, width + (4 if size == NARROW_HEIGHT else 0))
-        if lines is not None and len(lines) <= max_lines and len(lines) * line_height <= height:
+        lines = _wrap_words(text, font, width + (4 if narrow else 0))
+        if lines is not None and len(lines) <= limit and len(lines) * line_height <= height:
             return font, lines, line_height
     font = plain_font(sizes[-1])
     for word, broken in SOFT_BREAKS.items():
@@ -269,25 +322,41 @@ def _fit_body(text: str, width: int, height: int) -> tuple[pygame.font.Font, tup
     return fit_wrapped(text, width, (TEXT_13,), max(1, height // BODY_LINE_HEIGHT))
 
 
+def band_label(text: str, width: int, icon: str | None = None, short: str | None = None,
+               ) -> tuple[pygame.font.Font, str, bool]:
+    """(font, text, with the icon) for a band ``width`` wide: the full label whenever
+    it fits (so a defense card says DEFENSE CALL), in the 5x7 font when it can, else
+    the narrow one; the icon goes before the text shrinks; ``short`` only when the
+    full label can't fit even in the narrow font."""
+    big = plain_font(TEXT_16)
+    mark = pixel.icon(icon, MATCH_INK).get_width() + 8 if icon is not None else None
+    labels = [text] + ([short] if short else [])
+    for label in labels:
+        for font in (big, plain_font(NARROW_HEIGHT)):
+            label_width = font.size(label)[0]
+            if mark is not None and label_width + mark <= width - 4:
+                return font, label, True
+            if label_width <= width - 2:
+                return font, label, False
+    return plain_font(NARROW_HEIGHT), labels[-1], False
+
+
 def draw_band(
     surface: pygame.Surface, band: pygame.Rect, text: str, color, icon: str | None = None,
-    short: str | None = None,
+    short: str | None = None, fit_width: int | None = None,
 ) -> None:
     """A colored band with its label (or ``short`` when it can't fit), and the sword or
-    shield when both fit."""
+    shield when both fit. ``fit_width`` chooses the label for a narrower band (a hand
+    card's thick selected frame), so selecting a card never changes it."""
     pixel.rect(surface, color, band)
-    font = fitting_font(text, band.width - 4, TEXT_16)
-    if short is not None and font.size(text)[0] > band.width - 2:
-        text = short
-        font = fitting_font(text, band.width - 4, TEXT_16)
+    font, text, with_icon = band_label(text, fit_width or band.width, icon, short)
     width = font.size(text)[0]
-    if icon is not None:
+    if with_icon and icon is not None:
         mark = pixel.icon(icon, MATCH_INK)
-        if width + mark.get_width() + 8 <= band.width - 4:
-            left = band.centerx - (width + mark.get_width() + 6) // 2
-            surface.blit(mark, mark.get_rect(midleft=(left, band.centery)))
-            blit_text(surface, font, text, MATCH_INK, band, midleft=(left + mark.get_width() + 6, band.centery))
-            return
+        left = band.centerx - (width + mark.get_width() + 6) // 2
+        surface.blit(mark, mark.get_rect(midleft=(left, band.centery)))
+        blit_text(surface, font, text, MATCH_INK, band, midleft=(left + mark.get_width() + 6, band.centery))
+        return
     blit_text(surface, font, text, MATCH_INK, band, center=band.center)
 
 
@@ -296,6 +365,23 @@ def band_icon(face: CardFace) -> str | None:
     if face.stops is not None:
         return "shield"
     return "sword" if face.cells is not None else None
+
+
+def stops_lines(label: str, width: int) -> list[str]:
+    """A family under STOPS in ``STOPS_SIZE``, wrapped to ``width`` (inside a word only
+    after its own hyphen); never shortened."""
+    font = plain_font(STOPS_SIZE)
+    if font.size(label)[0] <= width:
+        return [label]
+    return wrap_label(label, font, width + 4) or [label]
+
+
+def stops_height(width: int) -> int:
+    """The STOPS box on a hand card ``width`` wide: STOPS over as many lines as the
+    longest family takes there, so every defense card of a hand matches."""
+    families = {definition.family.label.upper() for definition in DEFENSIVE_SCHEME_CATALOG.values()}
+    lines = max(len(stops_lines(label, width - 12)) for label in families)
+    return max(STATS_HEIGHT, (lines + 1) * NARROW_STEP + 8)
 
 
 def draw_card_face(
@@ -308,28 +394,45 @@ def draw_card_face(
     bottom_gap: int = 6,
 ) -> FaceLayout:
     """Draw ``face`` in ``rect`` (a ``bottom_gap`` strip left free at the bottom,
-    for example the shop's price button) and return where each region went."""
+    for example the shop's price button) and return where each region went.
+
+    The match mockup's card: the band, the name in the 5x7 font on up to two lines
+    (the narrow font, on up to three, when it can't), one row per player (the code
+    and its four energy pips), then EST YDS / CLOCK or STOPS. Everything is placed
+    inside the thick selected frame, so selecting a card changes no font or line."""
     narrow = rect.width < NARROW_WIDTH
     pixel.shadow(surface, rect, 4)
     pixel.bevel(surface, rect, face.fill, edge, edge=border)
     inset = border + pixel.DOT
-    band = pygame.Rect(rect.left + inset, rect.top + inset, rect.width - 2 * inset, BAND_HEIGHT - 2)
-    draw_band(surface, band, face.band_text, face.band_color, band_icon(face), face.band_short)
-
-    inner = rect.inflate(-12, 0)
-    stats_height = STATS_HEIGHT if face.body is None else BONUS_STATS_HEIGHT
-    stats = pygame.Rect(inner.left, rect.bottom - bottom_gap - stats_height, inner.width, stats_height)
-    row_height = 38 if any(row.bars is not None for row in face.rows) else 38 if face.body is not None else 28
-    middle_height = 2 * row_height + CARD_FACE_ROW_GAP
-    if face.body is not None and rect.height - bottom_gap > 190:
-        middle_height += 15  # a tall hand card has room for one more line
-    middle = pygame.Rect(inner.left, stats.top - (2 if face.body is not None else 5) - middle_height, inner.width, middle_height)
-
-    # Name (and the family when the name doesn't say it) between the band and rows,
-    # inside the thick frame whatever this card's frame, so selecting a card never
-    # changes its name's size or line breaks.
     thick = THICK_FRAME + pixel.DOT
-    name_top = rect.top + thick + BAND_HEIGHT
+    band = pygame.Rect(rect.left + inset, rect.top + inset, rect.width - 2 * inset, BAND_HEIGHT - 2)
+    draw_band(surface, band, face.band_text, face.band_color, band_icon(face), face.band_short,
+              fit_width=rect.width - 2 * thick)
+
+    inner = rect.inflate(-2 * thick, 0)
+    if face.body is not None:
+        stats_height = BONUS_STATS_HEIGHT
+    elif face.stops is not None:
+        stats_height = stops_height(rect.width)
+    else:
+        stats_height = STATS_HEIGHT
+    stats = pygame.Rect(inner.left, rect.bottom - bottom_gap - stats_height, inner.width, stats_height)
+    if face.body is not None:
+        middle_height = 2 * 38 + CARD_FACE_ROW_GAP
+        if rect.height - bottom_gap > 190:
+            middle_height += 15  # a tall hand card has room for one more line
+        # The name keeps room for three narrow lines (a long name on a narrow card).
+        room = stats.top - 2 - (rect.top + thick + BAND_HEIGHT - 2) - 3 * _line_height(plain_font(TEXT_15)) - 2
+        middle_height = max(2 * 30, min(middle_height, room))
+        middle = pygame.Rect(inner.left, stats.top - 2 - middle_height, inner.width, middle_height)
+    else:
+        rows = max(1, len(face.rows[:2]))
+        middle_height = rows * ROW_HEIGHT + (rows - 1) * CARD_FACE_ROW_GAP
+        middle = pygame.Rect(inner.left, stats.top - CARD_FACE_ROW_GAP - middle_height,
+                             inner.width, middle_height)
+
+    # Name (and the family when the name doesn't say it) between the band and rows.
+    name_top = rect.top + thick + BAND_HEIGHT - 2  # just under the band, selected or not
     name_area = pygame.Rect(0, name_top, rect.width - 2 * thick, max(10, middle.top - name_top - 1))
     name_area.centerx = rect.centerx
     sizes = NAME_SIZES
@@ -337,17 +440,21 @@ def draw_card_face(
     subtitle_lines = (wrap_label(face.subtitle, subtitle_font, name_area.width + 4) or [face.subtitle]
                       ) if face.subtitle else []
     subtitle_height = len(subtitle_lines) * NARROW_STEP + 2 if subtitle_lines else 0
-    font, lines, line_height = fit_name(face.name, name_area.width, name_area.height - subtitle_height, sizes)
+
+    def fit(height: int):
+        return fit_name(face.name, name_area.width, height, sizes, pixel_lines=2)
+
+    font, lines, line_height = fit(name_area.height - subtitle_height)
     subtitle = face.subtitle
     if subtitle:
-        bigger = fit_name(face.name, name_area.width, name_area.height, sizes)
+        bigger = fit(name_area.height)
         if bigger[0].get_height() > font.get_height():
             # The family line gives way to a bigger name.
             font, lines, line_height = bigger
             subtitle = None
     if subtitle and len(lines) * line_height + subtitle_height > name_area.height:
         subtitle = None  # no room even for the smallest name and the family: the name wins
-        font, lines, line_height = fit_name(face.name, name_area.width, name_area.height, sizes)
+        font, lines, line_height = fit(name_area.height)
     block = len(lines) * line_height + (subtitle_height if subtitle else 0)
     y = name_area.top + max(0, (name_area.height - block) // 2)
     for line in lines:
@@ -369,8 +476,9 @@ def draw_card_face(
             blit_text(surface, body_font, line, MATCH_TEXT, middle,
                       midtop=(middle.centerx, top + index * step - 1))
     for index, row in enumerate(face.rows[:2]):
-        row_rect = pygame.Rect(middle.left, middle.top + index * (row_height + CARD_FACE_ROW_GAP), middle.width, row_height)
-        _draw_row(surface, row_rect, row, narrow)
+        row_rect = pygame.Rect(middle.left, middle.top + index * (ROW_HEIGHT + CARD_FACE_ROW_GAP),
+                               middle.width, ROW_HEIGHT)
+        _draw_row(surface, row_rect, row)
         row_rects.append(row_rect)
 
     # Bottom.
@@ -485,40 +593,26 @@ def draw_shop_card(
 
 
 def _draw_shop_stops(surface: pygame.Surface, stats: pygame.Rect, label: str, color: pygame.Color) -> None:
-    """The shield, then STOPS over the family, always whole: the family in the 5x7 font
-    when it fits, else the narrow font (wrapped when even that is too wide)."""
+    """The shield, then STOPS over the family in ``STOPS_SIZE``, always whole."""
     shield = pixel.draw_icon(surface, "shield", color, midleft=(stats.left + 8, stats.centery))
     column = pygame.Rect(shield.right + 8, stats.top, stats.right - 6 - shield.right - 8, stats.height)
-    caption = plain_font(TEXT_9)
-    font = fitting_font(label, column.width, TEXT_16)
-    lines = [label] if font.size(label)[0] <= column.width else (wrap_label(label, font, column.width) or [label])
-    narrow = font.get_height() == NARROW_HEIGHT
-    steps = [NARROW_STEP + (0 if narrow else 2)] + [NARROW_STEP if narrow else font.get_height()] * len(lines)
+    font = plain_font(STOPS_SIZE)
+    lines = stops_lines(label, column.width)
     # The narrow font's capitals start 3 pixels down its line.
-    y = stats.top + (stats.height - sum(steps)) // 2 - 3
+    y = stats.top + (stats.height - (len(lines) + 1) * NARROW_STEP) // 2 - 3
     for index, line in enumerate(["STOPS", *lines]):
-        blit_text(surface, caption if index == 0 else font, line, MATCH_MUTED if index == 0 else color,
-                  stats, topleft=(column.left, y + (3 if index and not narrow else 0)))
-        y += steps[index]
+        blit_text(surface, font, line, MATCH_MUTED if index == 0 else color,
+                  stats, topleft=(column.left, y + index * NARROW_STEP))
 
 
 def _draw_stops(surface: pygame.Surface, stats: pygame.Rect, card: pygame.Rect, label: str,
                 color: pygame.Color) -> None:
-    """STOPS and the family, always whole: one line in the biggest font that fits, else
-    stacked narrow lines (two under STOPS; three without it on the narrowest cards)."""
-    caption_font = plain_font(TEXT_9)
-    font = fitting_font(label, stats.width, TEXT_16)
-    if font.size(label)[0] <= stats.width:
-        blit_text(surface, caption_font, "STOPS", MATCH_MUTED, stats, midtop=(stats.centerx, stats.top + 3))
-        blit_text(surface, font, label, color, stats, midbottom=(stats.centerx, stats.bottom - 2))
-        return
-    lines = wrap_label(label, font, stats.width) or [label]
-    caption = len(lines) < 3
-    if caption:
-        lines = ["STOPS", *lines]
+    """STOPS over the family in ``STOPS_SIZE``, wrapped to the box, never shortened."""
+    font = plain_font(STOPS_SIZE)
+    lines = ["STOPS", *stops_lines(label, stats.width)]
     top = stats.top + (stats.height - len(lines) * NARROW_STEP) // 2 - 3  # capitals start 3 down
     for index, line in enumerate(lines):
-        blit_text(surface, font, line, MATCH_MUTED if caption and index == 0 else color, card,
+        blit_text(surface, font, line, MATCH_MUTED if index == 0 else color, card,
                   midtop=(stats.centerx, top + index * NARROW_STEP))
 
 
@@ -571,21 +665,24 @@ def _draw_cells(surface: pygame.Surface, stats: pygame.Rect, cells, value_font) 
                      (stats.left + half, stats.bottom - 7))
 
 
-def _draw_row(surface: pygame.Surface, rect: pygame.Rect, row: FaceRow, narrow: bool) -> None:
+def _draw_row(surface: pygame.Surface, rect: pygame.Rect, row: FaceRow) -> None:
+    """One player: the position code at the left and, in a match, its four energy pips
+    at the right; a TIRED player's row turns orange. A ready perk puts a gold star on
+    the row's corner."""
     tired = row.bars is not None and row.bars <= 1.5
-    pixel.rect(surface, CARD_TIRED_FILL if tired else MATCH_PANEL_DEEP, rect, border_radius=RADIUS_6)
+    pygame.draw.rect(surface, CARD_TIRED_FILL if tired else MATCH_INK, rect)
     if tired:
-        pixel.rect(surface, TIRED_ORANGE, rect, STROKE_1, border_radius=RADIUS_6)
-    color = TIRED_ORANGE if tired else MATCH_TEXT
+        pygame.draw.rect(surface, TIRED_ORANGE, rect, pixel.DOT)
+    color = TIRED_ORANGE if tired else team().light
+    font = plain_font(TEXT_16)
     if row.bars is None:
-        blit_text(surface, match_font(TEXT_18 if narrow else TEXT_20), row.code, color, rect, center=rect.center)
+        blit_text(surface, font, row.code, color, rect, center=(rect.centerx, rect.centery + 1))
     else:
-        blit_text(surface, match_font(TEXT_16 if narrow else TEXT_18), row.code, color, rect,
-                  midtop=(rect.centerx, rect.top + 4))
-        draw_energy_bar(surface, pygame.Rect(rect.left + 6, rect.bottom - 13, rect.width - 12, 8), row.bars,
-                        flash_from=row.flash_from, flash=row.flash)
+        code = blit_text(surface, font, row.code, color, rect, midleft=(rect.left + 4, rect.centery + 1))
+        pips = pygame.Rect(code.right + 4, rect.top, rect.right - 2 - code.right - 4, rect.height)
+        draw_energy_pips(surface, pips, row.bars, flash_from=row.flash_from, flash=row.flash)
     if row.perk:
-        _star(surface, (rect.left + 8, rect.top + 8))
+        pixel.draw_icon(surface, "star", scale=1, center=(rect.left + 1, rect.top + 1))
 
 
 # -- building faces -------------------------------------------------------------------

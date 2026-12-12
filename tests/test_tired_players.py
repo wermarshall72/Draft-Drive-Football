@@ -406,18 +406,34 @@ def test_the_in_match_depth_chart_draws_energy() -> None:
 
 
 
-def test_a_five_line_tooltip_keeps_the_secret_line_inside_the_strip() -> None:
-    from src.ui.football_match_layout import STRIP_RECT
+def test_a_five_line_tooltip_sits_beside_the_card_and_keeps_name_text_and_secret() -> None:
+    """The longest tooltip, beside a card anywhere in the hand (the narrowest card
+    too): inside the hand, off the strip and the card, with the card's name, what it
+    does, and the secret line always drawn whole."""
+    from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
+    from src.ui.football_match_layout import HAND_RECT, STRIP_RECT
     from src.ui.football_match_overlays import draw_card_tooltip
+    from src.ui.football_ui_kit import text_audit
 
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
+    play = max(OFFENSIVE_PLAY_CATALOG.values(), key=lambda definition: len(definition.description))
     lines = ("~2 yds expected", "~1.6% fumble", "21s clock",
              "RB tired (41%): −18% power", "Rival call: secret")
-    for centre in (120, 640, 1180):
-        rect = draw_card_tooltip(surface, lines, pygame.Rect(centre - 50, 500, 100, 100),
-                                 right_limit=STRIP_RECT.right - 8)
-        assert STRIP_RECT.contains(rect)
+    for left, width in ((HAND_RECT.left, 72), (600, 116), (HAND_RECT.right - 72, 72)):
+        card = pygame.Rect(left, HAND_RECT.top + 24, width, 202)
+        with text_audit() as records:
+            rect = draw_card_tooltip(surface, lines, card, right_limit=1272,
+                                     title=play.name, body=play.description)
+        assert HAND_RECT.contains(rect), (left, rect)
+        assert not rect.colliderect(STRIP_RECT) and not rect.colliderect(card), (left, rect)
+        texts = [text for text, _rect, _container in records]
+        joined = " ".join(texts)
+        assert "Rival call: secret" in texts
+        assert all(word in joined for word in play.name.upper().split())
+        assert all(word in joined for word in play.description.split()), (play.description, texts)
+        for text, drawn, _container in records:
+            assert "..." not in text and rect.contains(drawn), (text, drawn, rect)
 
 
 def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:

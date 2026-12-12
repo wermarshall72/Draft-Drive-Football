@@ -21,6 +21,7 @@ from src.ui.football_match_layout import (
     PERK_CHIP_VARIANT,
     PERK_OVERLAY_TOP,
     PERK_TRAY_RECT,
+    HAND_RECT,
     STRIP_RECT,
     MatchActions,
 )
@@ -46,8 +47,12 @@ from src.ui.football_pause_menu import (
     draw_pause_audio,
     draw_pause_menu,
 )
-from src.ui.football_ui_kit import fitted, blit_text, draw_popup_button, plain_font
+from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
+from src.ui.football_ui_kit import fitted, fit_wrapped, blit_text, draw_popup_button, plain_font
+from src.ui.text import wrap_text_lines
 from src.ui.style import (
+    MATCH_FOCUS,
+    TEXT_16,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
@@ -59,50 +64,86 @@ from src.ui.widgets import Button
 TOOLTIP_FONT_SIZE = TEXT_13
 
 
+TOOLTIP_WIDTH = 236
+TOOLTIP_PAD = 8
+TOOLTIP_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
+
+
+def tooltip_content(
+    lines: tuple[str, ...], title: str | None, body: str | None, width: int, height: int,
+) -> tuple[pygame.font.Font, list[str], list[str], list[str]]:
+    """(title font, title lines, body lines, stat lines) that fit ``height``.
+
+    The card's name, what it does, and the last line ("Rival call: secret") always
+    stay; when the box would be too tall the stat lines go first, from the end (the
+    perk and energy lines, then the clock, the risk, and the yards)."""
+    title_font = plain_font(TEXT_16)
+    title_lines: list[str] = []
+    if title:
+        title_font, title_lines = fit_wrapped(title.upper(), width, (TEXT_16, TEXT_13), 2)
+        title_lines = list(title_lines)
+    narrow = plain_font(TOOLTIP_FONT_SIZE, False)
+    body_lines = list(wrap_text_lines(body, narrow, width)) if body else []
+    stats, last = list(lines[:-1]), list(lines[-1:])
+
+    def needed() -> int:
+        top = len(title_lines) * (title_font.get_height() - 1)
+        return (2 * TOOLTIP_PAD + top + (4 if title_lines else 0)
+                + (len(body_lines) * TOOLTIP_STEP + 4 if body_lines else 0)
+                + (len(stats) + len(last)) * TOOLTIP_STEP)
+
+    while stats and needed() > height:
+        stats.pop()
+    return title_font, title_lines, body_lines, stats + last
+
+
 def draw_card_tooltip(
     surface: pygame.Surface,
     lines: tuple[str, ...],
     anchor: pygame.Rect,
     *,
-    right_limit: int = STRIP_RECT.right,
+    right_limit: int = 1272,
+    title: str | None = None,
+    body: str | None = None,
+    area: pygame.Rect = HAND_RECT,
 ) -> pygame.Rect:
-    """A compact tooltip over the outcome strip, above the hovered card.
+    """A small tooltip beside the hovered card: the name, what the card does, the
+    estimate lines, and the muted last line (the rival's call is secret).
 
-    Lines fill columns of two, top to bottom then left to right (expected yards
-    and risk; clock and, when a contributor is tired, its energy line; then the
-    secret call), so a fifth line adds a third column. It sits inside the strip
-    so it never covers the hand or the field, and it never takes clicks. The last
-    line (the rival's call is secret) is muted.
-    """
-    font = plain_font(TOOLTIP_FONT_SIZE, False)
-    pad, gap = 14, 22
-    columns = [tuple(lines[index:index + 2]) for index in range(0, len(lines), 2)]
-    max_width = max(200, right_limit - STRIP_RECT.left - 8)
-    widths = [max(font.size(line)[0] for line in column) for column in columns]
-    # Over the limit: later columns give way first (their text is fitted).
-    room = max_width - pad * 2 - gap * (len(columns) - 1)
-    for index in range(len(widths) - 1, 0, -1):
-        excess = sum(widths) - room
-        if excess <= 0:
-            break
-        widths[index] = max(40, widths[index] - excess)
-    rect = pygame.Rect(0, 0, pad * 2 + sum(widths) + gap * (len(columns) - 1), STRIP_RECT.height - 8)
-    rect.centerx = anchor.centerx
-    rect.centery = STRIP_RECT.centery
-    rect.right = min(rect.right, right_limit)
-    rect.left = max(rect.left, STRIP_RECT.left + 4)
+    It sits to the right of the card (the left when there is no room), inside the
+    hand's rows: its top never rises above the hand (``area``), so it never covers
+    the outcome strip, and it never takes clicks."""
+    width = TOOLTIP_WIDTH
+    inner = width - 2 * TOOLTIP_PAD
+    title_font, title_lines, body_lines, stat_lines = tooltip_content(
+        lines, title, body, inner, area.height)
+    narrow = plain_font(TOOLTIP_FONT_SIZE, False)
+    height = (2 * TOOLTIP_PAD + len(title_lines) * (title_font.get_height() - 1)
+              + (4 if title_lines else 0) + (len(body_lines) * TOOLTIP_STEP + 4 if body_lines else 0)
+              + len(stat_lines) * TOOLTIP_STEP)
+    rect = pygame.Rect(0, 0, width, height)
+    rect.left = anchor.right + 8
+    if rect.right > right_limit:
+        rect.right = anchor.left - 8
+    rect.left = max(rect.left, 4)
+    rect.bottom = min(anchor.bottom, area.bottom)
+    rect.top = max(rect.top, area.top)
     pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
-    row_height = font.get_height() + 4
-    top = rect.centery - row_height
-    x = rect.left + pad
-    last = len(lines) - 1
-    for column_index, (column, width) in enumerate(zip(columns, widths)):
-        for row, line in enumerate(column):
-            color = MATCH_MUTED if column_index * 2 + row == last else MATCH_TEXT
-            box = pygame.Rect(x, top + row * row_height, width, row_height)
-            blit_text(surface, *fitted(font, line, width), color, box,
-                      midleft=(x, box.centery))
-        x += width + gap
+    x, y = rect.left + TOOLTIP_PAD, rect.top + TOOLTIP_PAD
+    box = rect.inflate(-TOOLTIP_PAD, 0)
+    for line in title_lines:
+        blit_text(surface, title_font, line, MATCH_FOCUS, box, topleft=(x, y))
+        y += title_font.get_height() - 1
+    y += 4 if title_lines else 0
+    for line in body_lines:
+        blit_text(surface, narrow, line, MATCH_TEXT, box, topleft=(x, y - 3))
+        y += TOOLTIP_STEP
+    y += 4 if body_lines else 0
+    last = len(stat_lines) - 1
+    for index, line in enumerate(stat_lines):
+        blit_text(surface, *fitted(narrow, line, inner), MATCH_MUTED if index == last else MATCH_TEXT,
+                  box, topleft=(x, y - 3))
+        y += TOOLTIP_STEP
     return rect
 
 
@@ -399,6 +440,8 @@ class MatchOverlaysMixin:
         lines = self.hand.card_tooltip(display, card_id)
         if not lines:
             return
-        strip_buttons = [b.rect for b in buttons if b.variant.startswith("strip")]
-        limit = min((rect.left for rect in strip_buttons), default=STRIP_RECT.right) - 8
-        self.card_tip_rect = draw_card_tooltip(surface, lines, anchor, right_limit=limit)
+        definition = OFFENSIVE_PLAY_CATALOG[card_id]
+        self.card_tip_rect = draw_card_tooltip(
+            surface, lines, anchor, right_limit=surface.get_width() - 8,
+            title=definition.name, body=definition.description,
+        )

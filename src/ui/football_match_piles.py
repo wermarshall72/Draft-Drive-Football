@@ -19,7 +19,7 @@ from src.ui.style import (
     TEXT_11,
     TEXT_12,
     TEXT_16,
-    TEXT_30,
+    TEXT_40,
     TEXT_38,
     MATCH_FOCUS,
     MATCH_MUTED,
@@ -33,8 +33,10 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.ui.football_card_faces import card_identity, draw_mini_face
-from src.ui.football_ui_kit import blit_text, match_font, mix, plain_font
+from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.widgets import Button
+
+COUNT_SIZE = TEXT_40  # the mockup's 2x counts, doubled
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str, tuple
         play = OFFENSIVE_PLAY_CATALOG[card.card_id]
         return play.name, play.family.label.upper(), identity
     scheme = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-    return scheme.name, f"VS {scheme.family.label.upper()}", identity
+    return scheme.name, f"STOPS {scheme.family.label.upper()}", identity
 
 
 def pile_cards(
@@ -96,8 +98,8 @@ def draw_pile_panel(
     side = ORANGE if offensive else CYAN
     pixel.draw_icon(surface, "sword" if offensive else "shield", side,
                     center=(header.left + 18, header.centery))
-    blit_text(surface, plain_font(TEXT_16), title, MATCH_TEXT, header,
-              midleft=(header.left + 34, header.centery))
+    blit_text(surface, fitting_font(title, header.right - 4 - (header.left + 34), TEXT_16), title,
+              MATCH_TEXT, header, midleft=(header.left + 34, header.centery + 1))
     counts = pile_counts(deck)
     owned_box = pygame.Rect(inside.left, header.bottom, inside.width, 20)
     blit_text(surface, match_font(TEXT_12), f"{counts.owned} OWNED", MATCH_MUTED, owned_box,
@@ -118,16 +120,16 @@ def draw_pile_panel(
         if highlighted:
             pixel.rect(surface, SELECTED_FILL, cell)
             pixel.rect(surface, MATCH_FOCUS, cell, STROKE_2)
-        card_rect = pygame.Rect(0, 0, min(cell.width - 22, 84), min(cell.height - 70, 116))
+        card_rect = pygame.Rect(0, 0, min(cell.width - 14, 84), min(cell.height - 70, 116))
         card_rect.midtop = (cell.centerx, cell.top + 8)
         if pile == "draw":
             _draw_stack(surface, card_rect, count, back_color, back_ink, initial)
         else:
             _draw_discard_top(surface, card_rect, deck, offensive)
-        blit_text(surface, plain_font(TEXT_30), str(count), MATCH_TEXT if count else MATCH_MUTED, cell,
-                  midtop=(cell.centerx, card_rect.bottom + 8))
-        blit_text(surface, match_font(TEXT_12), caption, MATCH_MUTED, cell,
-                  midtop=(cell.centerx, card_rect.bottom + 38))
+        blit_text(surface, plain_font(COUNT_SIZE), str(count), MATCH_TEXT if count else MATCH_MUTED, cell,
+                  midtop=(cell.centerx, card_rect.bottom + 2))
+        blit_text(surface, fitting_font(caption, cell.width - 2, TEXT_16), caption, MATCH_MUTED, cell,
+                  midtop=(cell.centerx, card_rect.bottom + 40))
         buttons.append(
             Button(
                 f"{title.split()[0]} {caption}",

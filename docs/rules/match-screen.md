@@ -7,23 +7,30 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 
 ## Card faces (one look everywhere, `football_card_faces.py`)
 
-* A band on top: RUN red, PASS blue, DEFENSE CALL in the color of the family it stops
-  (DEFENSE on narrow cards), with a sword (offense) or shield (defense) where it fits;
-  BONUS gold, SERVICE, FALLBACK.
-* The name at the biggest size that fits: up to 3 lines, breaking only at spaces and the
-  name's own hyphens (QUARTERBACK alone may break as QUARTER-BACK). It is fitted inside
-  the thick selected frame on every card, so selecting a card never changes its name's
-  font or line breaks.
+* A band on top: RUN red, PASS blue, DEFENSE CALL in the color of the family it stops,
+  with a sword (offense) or shield (defense) where it fits; BONUS gold, SERVICE,
+  FALLBACK. The full label in the big pixel font when it fits, else in the narrow font
+  (DEFENSE CALL), and the short label (DEFENSE) only when even that can't fit. The
+  label is chosen for the width inside the selected frame, so selecting never changes it.
+* The name at the biggest size that fits: the big pixel font on up to 2 lines, else the
+  narrow font on up to 3, breaking only at spaces and the name's own hyphens
+  (QUARTERBACK alone may break as QUARTER-BACK). It is fitted inside the thick selected
+  frame on every card, so selecting a card never changes its name's font or line breaks.
 * The family line only when the name doesn't say it, on two lines if needed; it gives way
   to a bigger name.
-* The two positions centred, with energy bars in a match and a gold star on a row whose
-  perk is ready (the perk text is in the tooltip).
+* One row per position: its code in the big pixel font with its energy pips on the same
+  row in a match ("QB ■■■■", four pips, half pips for half bars) and a gold star at the
+  row's corner when its perk is ready (the perk text is in the tooltip).
 * Yards / clock cells with no "~": the live hand says EST YDS and CLOCK at every width;
   the unused hand's printed numbers say BASE (one BASE under both cells when BASE YDS and
   BASE CLOCK can't fit), so they never pass for live estimates.
-* A defense call shows STOPS + the whole family, never shortened: on one line when it
-  fits, else two narrow lines under STOPS, else (the narrowest cards) three lines without
-  STOPS, breaking inside a word only after its own hyphen ("PLAY-" / "ACTION" / "PASS").
+* A defense call shows STOPS over the whole family, never shortened, in one narrow size
+  (`STOPS_SIZE`) on every defense face (hand, shop, Playbook, deck pile popup): the
+  size that keeps PLAY-ACTION PASS whole on the narrowest hand card. The family wraps
+  under STOPS when needed, breaking inside a word only after its own hyphen ("PLAY-" /
+  "ACTION" / "PASS"); a hand's STOPS boxes are all as tall as its longest family needs.
+* The shop's player-upgrade cards name the position in one size for every position:
+  the biggest that keeps the longest (CORNERBACKS, LINEBACKERS) whole.
 * Small faces (piles, Read Keys, Green Dog) break names the same way as big ones.
 * Card names are always plain text: a stat word inside one (Power Toss, Power Run) never
   gets its stat icon, wherever the name is drawn. `StatIconFont` skips catalog card names;
@@ -83,6 +90,38 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Only the group for the current decision is selectable. Two-point tries use offensive
   play cards.
 * Hands shrink, then scroll, to fit. Scrolling reveals a playable card once per decision.
+* The hover tooltip sits beside the card (left of it when there is no room on the right),
+  inside the hand area: it never covers the outcome strip or the card. It shows the
+  card's name and what it does, then the estimate lines, ending "Rival call: secret" on
+  plays; when space runs short, estimate lines go first, never the name, the text, or
+  the secret line.
+
+## Outcome strip (`football_match_outcome.py`)
+
+* The headline on top, the detail (and any WHY reason) under it, the prompt or replay
+  label at the right. Nothing is shortened to make room for something else: the strip
+  picks the first layout where the headline, detail, callout pill, and prompt are all
+  whole. The prompt is a right-hand column (big font, then narrow); a one-line prompt
+  or replay label may move up beside the headline so the detail runs under it. The
+  callout pill sits at the right of the detail row, else beside the headline. The
+  detail uses the big pixel font when it fits, else the narrow one; the headline drops
+  to the narrow font only when nothing else fits.
+* Decision buttons (Green Dog's KEEP / SWAP, fourth down, Challenge) stand full height
+  at the right, with labels in the big font, then the narrow one; when even that
+  leaves too little room, they shrink to the headline row's height and stand at its
+  right, so the detail runs on under them. Their keys and clicks are unchanged.
+
+## Field, scoreboard, and popups (`football_match_field.py`, `football_match_drive.py`)
+
+* Both end zones have diagonal pixel stripes in the team's color and its name in big
+  pixel letters running along the zone: the biggest size whose lines (broken at spaces)
+  fit, so the longest names stay whole; a rival falls back to its abbreviation only when
+  even the narrow font can't hold its name. The ball never bobs.
+* The rival drive box shows each team's whole name over its score in big pixel digits.
+* The coin toss coin is a pixel sprite: it spins in a few stepped widths (full face to
+  edge) and bobs by whole dots, never smooth-scaled, and asks for frames only while
+  spinning. The coin toss and 2:00 WARNING use the popups' kit panel with the title in
+  its strip, like the pause menu, kick confirm, and Play Log.
 
 ## Perk tray
 

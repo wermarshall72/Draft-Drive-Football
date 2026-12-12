@@ -33,6 +33,7 @@ from src.engine.football_estimates import (
     calculate_match_play_estimate,
     defense_call_weights,
 )
+from src.ui.football_match_hand import SECRET_DEFENSE_LINE
 from src.ui.football_match_events import outcome, perk_callouts, perk_log_text, shown_perk_effects, whole_yards
 from src.ui.football_match_perks import ALWAYS_ON, tray_perks
 from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
@@ -107,9 +108,14 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=card.rect.center))
     _draw(desktop)
     now[0] += 600
-    texts = _texts(_draw(desktop))
+    records = _draw(desktop)
+    texts = _texts(records)
     assert screen.card_tip_rect is not None
     _assert_no_reveal(texts)
+    # The tooltip beside the card: its name and what it does, then the secret line last.
+    tip = [text for text, rect, _container in records if screen.card_tip_rect.contains(rect)]
+    assert tip and tip[-1] == SECRET_DEFENSE_LINE  # drawn last, over the cards beneath
+    _assert_no_reveal(tip)
     # The Play Log renders each event's outcome, coach effects, and perk line.
     screen.open_play_log()
     _draw(desktop)

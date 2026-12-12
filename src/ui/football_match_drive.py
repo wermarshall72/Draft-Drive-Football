@@ -14,12 +14,11 @@ import pygame
 from src.ui import pixel
 from src.ui.style import (
     RED_DK,
-    STROKE_4,
     STROKE_1,
-    STROKE_2,
     TEXT_13,
     TEXT_16,
-    TEXT_42,
+    TEXT_14,
+    TEXT_66,
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_MUTED,
@@ -28,20 +27,21 @@ from src.ui.style import (
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     TEXT_19,
-    TEXT_22,
-    TEXT_26,
     TEXT_30,
 )
 from src.ui.football_match_replay import RivalDriveEnd
 from src.ui.football_match_field import field_geometry
-from src.ui.football_ui_kit import fitted, blit_text, draw_button_label, match_font, plain_font, team_accent
+from src.ui.football_ui_kit import (
+    fitted, fit_wrapped, blit_text, draw_button_label, match_font, plain_font,
+)
+from src.ui.team_colors import team_colors
 
 SKIP_DRIVE_LABEL = "SKIP TO END OF DRIVE"
 SKIP_LABEL = "SKIP"
 SKIP_VARIANT = "match-skip"
 BOX_BUTTON_VARIANT = "drive-box"
 SKIP_FONT_SIZE = TEXT_13
-BOX_SIZE = (540, 206)
+BOX_SIZE = (560, 236)
 BOX_ALPHA = 212  # about 83% opaque, so the drive chart shows through
 BOX_BUTTON_SIZE = (200, 36)
 
@@ -84,34 +84,8 @@ def _fitted_font(text: str, width: int, sizes: tuple[int, ...]) -> pygame.font.F
     return plain_font(sizes[-1])
 
 
-def _outlined_number(
-    surface: pygame.Surface, text: str, center: tuple[int, int], fill: pygame.Color,
-    outline: pygame.Color,
-) -> pygame.Rect:
-    """A large score filled with the team's primary and outlined in its secondary."""
-    font = plain_font(TEXT_42)
-    edge = font.render(text, True, outline)
-    body = font.render(text, True, fill)
-    rect = body.get_rect(center=center)
-    for dx in (-2, 0, 2):
-        for dy in (-2, 0, 2):
-            if dx or dy:
-                surface.blit(edge, rect.move(dx, dy))
-    surface.blit(body, rect)
-    return rect.inflate(4, 4)
-
-
-def score_colors(primary: pygame.Color, secondary: pygame.Color) -> tuple[pygame.Color, pygame.Color]:
-    """Fill and outline kept visible on navy; a fill matching its outline gets ink edges."""
-    fill = team_accent(primary)
-    outline = team_accent(secondary)
-    if _distance(fill, outline) < 60:
-        outline = MATCH_INK if sum(fill[:3]) > 380 else MATCH_TEXT
-    return fill, outline
-
-
-def _distance(first: pygame.Color, second: pygame.Color) -> float:
-    return sum((a - b) ** 2 for a, b in zip(first[:3], second[:3])) ** 0.5
+SCORE_SIZE = TEXT_66  # the scoreboard's big pixel scores
+NAME_SIZES = (TEXT_16, TEXT_14)  # the 5x7 font, then the narrow one on up to two lines
 
 
 def draw_drive_box(
@@ -125,34 +99,45 @@ def draw_drive_box(
     hovered: bool,
     pressed: bool,
 ) -> pygame.Rect:
-    """Draw the box over the middle of the field; returns its button's rect."""
+    """Draw the box over the middle of the field; returns its button's rect.
+
+    A see-through panel in the rival's red frame: the headline, the detail, then
+    each team's whole name in its own light color over its score in big pixel
+    digits, and the one button."""
     rect = box_rect(field_rect)
+    pixel.shadow(surface, rect)
     panel = pygame.Surface(rect.size, pygame.SRCALPHA)
     panel.fill((*MATCH_PANEL[:3], BOX_ALPHA))
     surface.blit(panel, rect.topleft)
-    pixel.rect(surface, MATCH_INK, rect, STROKE_2)
-    pixel.rect(surface, RED_DK, rect.inflate(-4, -4), STROKE_4)
+    pixel.rect(surface, MATCH_INK, rect, 2 * pixel.DOT, border_radius=pixel.DOT)
+    pygame.draw.rect(surface, RED_DK, rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT), 2 * pixel.DOT)
 
     inner = rect.inflate(-40, 0)
-    headline_font = _fitted_font(drive.headline, inner.width, (TEXT_30, TEXT_26, TEXT_22, TEXT_19))
+    headline_font = _fitted_font(drive.headline, inner.width, (TEXT_30, TEXT_19))
     headline_font, headline = fitted(headline_font, drive.headline, inner.width)
-    blit_text(surface, headline_font, headline, MATCH_TEXT, rect,
+    blit_text(surface, headline_font, headline, MATCH_FOCUS, rect,
               midtop=(rect.centerx, rect.top + 14))
     if drive.detail:
-        detail_font = match_font(TEXT_13)
+        detail_font = _fitted_font(drive.detail, inner.width, (TEXT_16, TEXT_13))
         blit_text(surface, *fitted(detail_font, drive.detail, inner.width),
-                  MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 50))
+                  MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 48))
 
-    name_font = match_font(TEXT_13)
     half = inner.width // 2
+    score_font = plain_font(SCORE_SIZE)
     for index, side in enumerate((human, rival)):
-        cell = pygame.Rect(inner.left + index * half, rect.top + 72, half, 74)
-        blit_text(surface, *fitted(name_font, side.name.upper(), half - 16),
-                  MATCH_TEXT, cell, midtop=(cell.centerx, cell.top))
-        fill, outline = score_colors(side.primary, side.secondary)
-        _outlined_number(surface, str(side.score), (cell.centerx, cell.top + 46), fill, outline)
+        cell = pygame.Rect(inner.left + index * half, rect.top + 72, half, 110)
+        name_font, lines = fit_wrapped(side.name.upper(), half - 16, NAME_SIZES, 2)
+        step = name_font.get_height() - (1 if name_font.get_height() % 9 == 0 else 3)
+        name_bottom = cell.top + 2 * step
+        for row, line in enumerate(lines):
+            blit_text(surface, name_font, line, team_colors(side.primary).light, cell,
+                      midbottom=(cell.centerx, name_bottom - (len(lines) - 1 - row) * step))
+        score = blit_text(surface, score_font, str(side.score), MATCH_TEXT, cell,
+                          midtop=(cell.centerx, name_bottom + 4))
+        pygame.draw.rect(surface, team_colors(side.primary).base,
+                         (score.left, score.bottom + 2, score.width - pixel.DOT * 3, pixel.DOT * 2))
     pygame.draw.line(surface, MATCH_PANEL_EDGE, (rect.centerx, rect.top + 86),
-                     (rect.centerx, rect.top + 136), STROKE_1)
+                     (rect.centerx, rect.top + 170), STROKE_1)
 
     button = box_button_rect(field_rect)
     draw_box_button(surface, button, drive.button, focused=focused, hovered=hovered, pressed=pressed)

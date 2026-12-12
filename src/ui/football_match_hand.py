@@ -19,17 +19,14 @@ from src.ui.style import (
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_4,
     RADIUS_5,
-    RADIUS_8,
     STROKE_2,
     TEXT_10,
     TEXT_12,
     TEXT_13,
-    TEXT_15,
     TEXT_16,
     TEXT_9,
     STROKE_1,
@@ -61,7 +58,9 @@ from src.ui.football_ui_kit import blit_text, fit_wrapped, fitting_font, match_f
 from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
-GROUP_LABEL_HEIGHT = 22
+GROUP_LABEL_HEIGHT = 20
+CARD_TOP_GAP = 4  # between the label row and the cards
+RAISE = 3 * pixel.DOT  # a hovered or focused card rises this far
 MAX_CARD_WIDTH = 116
 MIN_CARD_WIDTH = 72
 OFFENSE = "offense"
@@ -179,7 +178,7 @@ def layout_groups(
     total_slots = offense_slots + defense_slots + fixed
     available = rect.width - HAND_GROUP_GAP - HAND_CARD_GAP * (total_slots - 2) - 6
     width = min(MAX_CARD_WIDTH, available // total_slots)
-    card_top = rect.top + GROUP_LABEL_HEIGHT + 6
+    card_top = rect.top + GROUP_LABEL_HEIGHT + CARD_TOP_GAP
     height = min(rect.bottom - card_top - 2, round(MAX_CARD_WIDTH * 1.84))
     if width >= MIN_CARD_WIDTH:
         visible_offense, visible_defense = offense_slots, defense_slots
@@ -314,10 +313,10 @@ class HandView:
             self._draw_group_label(surface, layout, len(deck.hand), is_active)
             visible = deck.hand[layout.first_visible:layout.first_visible + len(layout.card_rects)]
             if not deck.hand and layout.card_rects == () and layout.fallback_slot is None:
-                slot = pygame.Rect(layout.area.left, rect.top + GROUP_LABEL_HEIGHT + 6,
+                slot = pygame.Rect(layout.area.left, rect.top + GROUP_LABEL_HEIGHT + CARD_TOP_GAP,
                                    (layout.active_slot.left - layout.area.left - HAND_CARD_GAP - 6)
                                    if layout.active_slot else layout.area.width,
-                                   rect.bottom - rect.top - GROUP_LABEL_HEIGHT - 8)
+                                   rect.bottom - rect.top - GROUP_LABEL_HEIGHT - CARD_TOP_GAP - 2)
                 slot.height = min(slot.height, round(MAX_CARD_WIDTH * 1.84))
                 fallback = is_active and state.human_decision in (
                     FootballHumanDecision.OFFENSIVE_PLAY, FootballHumanDecision.DEFENSIVE_SCHEME,
@@ -348,7 +347,7 @@ class HandView:
                 hovered = selectable and hover_index == index
                 pressed = selectable and pressed_index == index
                 being_dragged = interaction.dragging_card_id == card.copy_id and interaction.dragging
-                face_rect = card_rect.move(0, -8 if (focused or hovered) and enabled and not pressed else 0)
+                face_rect = card_rect.move(0, -RAISE if (focused or hovered) and enabled and not pressed else 0)
                 self._draw_card(
                     surface, face_rect, card, layout.name, display_match,
                     selectable=selectable, enabled=enabled, reason=reason,
@@ -565,35 +564,41 @@ class HandView:
     def _draw_group_label(
         surface: pygame.Surface, layout: GroupLayout, count: int, active: bool
     ) -> None:
+        """The mockup's label row: OFFENSE HAND (white when it is your call), the card
+        count in a small box, and the yellow YOUR CALL tag."""
         title = "OFFENSE" if layout.name == OFFENSE else "DEFENSE"
         color = MATCH_TEXT if active else MATCH_MUTED
         reserved = 60 if layout.max_scroll else 0  # room for the scroll arrows
+        tag_font = fitting_font("YOUR CALL", 10_000, TEXT_16)
+        tag_width = tag_font.size("YOUR CALL")[0] + 12
+        badge_width = 24
+        tag_height = 24
+        room = layout.area.width - reserved - 8 - badge_width - (tag_width + 8 if active else 0)
         text = f"{title} HAND"
-        room = layout.area.width - 40 - (90 if active else 0) - reserved
-        if match_font(TEXT_15).size(text)[0] > room:
+        font = plain_font(TEXT_16)
+        if font.size(text)[0] > room:
             text = title
-        font = fitting_font(text, room, TEXT_16)
+            font = fitting_font(text, room, TEXT_16)
         y = layout.area.top + GROUP_LABEL_HEIGHT // 2
         label_box = pygame.Rect(layout.area.left, layout.area.top, layout.area.width - reserved,
                                 GROUP_LABEL_HEIGHT)
         label_rect = blit_text(surface, font, text, color, label_box,
-                               midleft=(layout.area.left + 2, y))
-        chip_font = match_font(TEXT_12)
-        chip_rect = pygame.Rect((0, 0), chip_font.size(str(count))).inflate(12, 1)
-        chip_rect.midleft = (label_rect.right + 8, y)
-        pixel.rect(surface, MATCH_TEXT if active else MATCH_DIM, chip_rect, border_radius=RADIUS_8)
-        blit_text(surface, chip_font, str(count), MATCH_INK, chip_rect.inflate(2, 2), center=chip_rect.center)
-        if active and chip_rect.right + 90 + reserved <= layout.area.right:
-            call_rect = pygame.Rect((0, 0), chip_font.size("YOUR CALL")).inflate(14, 1)
-            call_rect.midleft = (chip_rect.right + 8, y)
-            pixel.rect(surface, MATCH_FOCUS, call_rect, border_radius=RADIUS_8)
-            blit_text(surface, chip_font, "YOUR CALL", MATCH_INK, call_rect, center=call_rect.center)
-        pygame.draw.line(
-            surface, MATCH_FOCUS if active else MATCH_PANEL_EDGE_SOFT,
-            (layout.area.left, layout.area.top + GROUP_LABEL_HEIGHT + 1),
-            (layout.area.right, layout.area.top + GROUP_LABEL_HEIGHT + 1),
-            STROKE_2 if active else STROKE_1,
-        )
+                               midleft=(layout.area.left + 2, y + 1))
+        badge = pygame.Rect(0, 0, badge_width, tag_height)
+        badge.midleft = (label_rect.right + 8, y)
+        pygame.draw.rect(surface, MATCH_INK, badge)
+        pygame.draw.rect(surface, MATCH_PANEL_HIGH if active else MATCH_PANEL, badge.inflate(-4, -4))
+        count_font = fitting_font(str(count), badge.width - 4, TEXT_16)
+        blit_text(surface, count_font, str(count), MATCH_TEXT if active else MATCH_MUTED,
+                  badge.inflate(2, 2), center=(badge.centerx + 1, badge.centery + 1))
+        if active:
+            tag = pygame.Rect(0, 0, tag_width, tag_height)
+            tag.midleft = (badge.right + 8, y)
+            if tag.right <= layout.area.right - reserved:
+                pygame.draw.rect(surface, MATCH_INK, tag)
+                pygame.draw.rect(surface, MATCH_FOCUS, tag.inflate(-4, -4))
+                blit_text(surface, tag_font, "YOUR CALL", MATCH_INK, tag,
+                          center=(tag.centerx + 1, tag.centery + 1))
 
     def _draw_card(
         self,
@@ -679,7 +684,7 @@ class HandView:
     ) -> None:
         """The engine's basic action, drawn as a playable card that is not in the deck."""
         card = FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID)
-        face = slot.move(0, -8 if (focused or hovered) and not pressed else 0)
+        face = slot.move(0, -RAISE if (focused or hovered) and not pressed else 0)
         self._draw_card(
             surface, face, card, group, match, selectable=True, enabled=True, reason=None,
             highlighted=focused or hovered, ghost=False, fallback=True,

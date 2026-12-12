@@ -41,7 +41,7 @@ saved (no format bump).
 Labels: FRESH at 4 bars, TIRED at 1½ bars or fewer. The human sees only their own
 players' energy; a rival defender's is never shown.
 
-* A 4-segment bar under each position on every offense and defense-call hand card. A
+* Four energy pips beside each position on every offense and defense-call hand card. A
   TIRED player's row turns orange.
 * A hand-tooltip line, "QB 2 bars: 50% power" (the contributor keeping the least
   power), between the clock and "Rival call: secret", when either has lost energy.

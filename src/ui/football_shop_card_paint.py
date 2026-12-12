@@ -147,6 +147,14 @@ def draw_price_button(surface: pygame.Surface, rect: pygame.Rect, label: str, st
         blit_text(surface, font, label, ink, rect, center=(face.centerx, face.centery + 1))
 
 
+def position_name_font(width: int) -> pygame.font.Font:
+    """One font for every position name on the shop's upgrade cards: the largest
+    that keeps the longest name (CORNERBACKS, LINEBACKERS) whole in ``width``."""
+    longest = max((label.upper() for label in _POSITION_LABELS.values()),
+                  key=lambda label: plain_font(TEXT_16).size(label)[0])
+    return fitting_font(longest, width, TEXT_16)
+
+
 @dataclass
 class ShopCardButton(PaintedButton):
     """One shop offer or locked slot: focusable as a whole, bought via ``click_rect``."""
@@ -323,7 +331,7 @@ class ShopCardPaintMixin:
         surface.blit(icon, icon.get_rect(center=badge.center))
         name = _POSITION_LABELS[upgrade.position].upper()
         name_box = pygame.Rect(inside.left, tile.bottom + 3, inside.width, 18)
-        blit_text(surface, fitting_font(name, name_box.width, TEXT_16), name, MATCH_TEXT, name_box,
+        blit_text(surface, position_name_font(name_box.width), name, MATCH_TEXT, name_box,
                   midtop=(name_box.centerx, name_box.top))
         cell = pygame.Rect(inside.left + pixel.DOT, name_box.bottom + 3, inside.width - 2 * pixel.DOT, 24)
         pygame.draw.rect(surface, MATCH_INK, cell)

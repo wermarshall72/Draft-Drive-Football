@@ -74,10 +74,27 @@ a 10-week run plus 3 playoff rounds) are settled in each step's questions.
     [docs/mockups/retro/step20/](docs/mockups/retro/step20/). Left over: hover
     in the real-window screenshots is shown by keyboard focus (synthetic mouse
     moves don't reach a real window).
-21. [ ] Reskin 4: the match screen and its popups (coin toss, 2:00 warning,
-    kick confirm, rival drive box, Play Log, pause). Left over: narrow hand
-    cards (small band text, wrapped names); the hover tooltip covers the
-    strip; small scores in the drive box; the coin is still smooth.
+21. [x] (2026-12-11) Reskin 4: the match screen in its mockup's layout
+    (scoreboard with big score and clock and PAUSE [ESC] at the top right,
+    striped end zones lettered with each whole team name, the outcome strip,
+    decks, and hand labels with the YOUR CALL tag) and its popups. Hand cards
+    put each position beside its energy pips, use the big pixel font for the
+    band and name, and change no font when selected; the hover tooltip sits
+    beside the card inside the hand (never over the strip); STOPS is one size
+    on every defense face (the pile popup now says STOPS, not VS); shop
+    position names are one size; the drive box has big pixel scores; the coin
+    is a stepped pixel sprite; the coin toss and 2:00 warning use the kit
+    popup panel like pause, kick confirm, and the Play Log. Fixes step 21's
+    leftovers. Rules in [docs/rules/match-screen.md](docs/rules/match-screen.md),
+    before/after pictures in [docs/mockups/retro/step21/](docs/mockups/retro/step21/).
+    Left over: defense-card bands say DEFENSE CALL in the narrow font (the
+    wording rule wins over the mockup's big DEFENSE); long play names such as
+    PLAY-ACTION PASS drop to the narrow font on hand cards; pile-top mini
+    faces show no STOPS line; seconds read "22S" in the pixel font; hover in
+    the real-window screenshots is shown by keyboard focus. The outcome
+    strip keeps its detail line, callout pill, and prompt whole with the
+    longest team names, the Green Dog strip with its three buttons included
+    (pictures 12-16 in step21/).
 22. [ ] Reskin 5: everything else: the main menu (the old main-menu redesign
     step), settings, results, the playoff bracket, and the champion screen.
     Left over: the menu's old stadium art and plain left panel.

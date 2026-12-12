@@ -1,8 +1,8 @@
 """The 2:00 WARNING popup (plan step 14).
 
 When an action stops the clock at 2:00 in a regulation half, the match screen
-pauses (mid-replay too) and shows this popup, styled like the shop's
-rarity-unlock popup: a title, one subline ("2:00 LEFT IN THE 1ST HALF"), and a
+pauses (mid-replay too) and shows this popup, in the popups' kit
+panel: a title, one subline ("2:00 LEFT IN THE 1ST HALF"), and a
 single OK button. Enter, Esc, or a click outside closes it. It is derived from
 the match events (``MatchPlayback.warnings``); nothing is saved.
 """
@@ -20,6 +20,7 @@ from src.ui.football_ui_kit import (
     draw_veil,
     fit_wrapped,
     PaintedButton,
+    POPUP_STRIP,
 )
 from src.ui.style import (
     MATCH_FOCUS,
@@ -30,28 +31,27 @@ from src.ui.style import (
     TEXT_22,
     TEXT_26,
     TEXT_30,
-    TEXT_34,
 )
 
 WARNING_TITLE = "2:00 WARNING"
 OK_LABEL = "OK"
 WARNING_OK_VARIANT = "popup-primary"
-# The rarity-unlock popup's width, a little taller for the subline.
-WARNING_POPUP_SIZE = (760, 206)
+# The rarity-unlock popup's width: the title strip, the subline, and OK.
+WARNING_POPUP_SIZE = (760, 196)
 
 
 def draw_alert_frame(
     surface: pygame.Surface, size: tuple[int, int], title: str,
 ) -> tuple[pygame.Rect, pygame.Rect]:
-    """The shared alert look (2:00 WARNING, COIN TOSS): veil, a centred panel of
-    ``size`` with a gold border, and its gold title. Returns (panel, title box)."""
-    color = MATCH_FOCUS
+    """The shared alert look (2:00 WARNING, COIN TOSS): veil, a centred kit panel
+    of ``size`` with the popups' title strip, and the gold title centred in it.
+    Returns (panel, title box)."""
     draw_veil(surface)
     rect = pygame.Rect((0, 0), size)
     rect.center = (surface.get_width() // 2, surface.get_height() // 2)
-    pixel.panel(surface, rect, border=color)
-    title_box = pygame.Rect(rect.left + 24, rect.top + 20, rect.width - 48, 44)
-    draw_centered_line(surface, title_box, title, (TEXT_34, TEXT_30, TEXT_26, TEXT_22), color)
+    pixel.panel(surface, rect, strip=POPUP_STRIP)
+    title_box = pygame.Rect(rect.left + 24, rect.top + 4, rect.width - 48, POPUP_STRIP - 4)
+    draw_centered_line(surface, title_box, title, (TEXT_30, TEXT_26, TEXT_22), MATCH_FOCUS)
     return rect, title_box
 
 
@@ -72,7 +72,7 @@ def draw_warning_popup(
 ) -> tuple[list[PaintedButton], pygame.Rect]:
     """Veil, panel with a gold border and title, the subline, and the OK button."""
     rect, title_box = draw_alert_frame(surface, WARNING_POPUP_SIZE, WARNING_TITLE)
-    sub_box = pygame.Rect(rect.left + 24, title_box.bottom + 6, rect.width - 48, 28)
+    sub_box = pygame.Rect(rect.left + 24, title_box.bottom + 18, rect.width - 48, 28)
     draw_centered_line(surface, sub_box, subline, (TEXT_20, TEXT_18, TEXT_16), MATCH_TEXT)
     width, height = 170, 46
     button = PaintedButton(

@@ -10,16 +10,13 @@ import pygame
 
 from src.ui import pixel
 from src.ui.style import (
-    TEXT_20,
     TEXT_40,
-    TEXT_42,
     TEXT_16,
     FIELD_FLASH_GLOW,
     FIELD_CHART_MARGIN,
     FIELD_BALL_1,
     FIELD_DROP_HINT,
     FIELD_PLAY_LINE,
-    FIELD_STRIPE,
     RADIUS_4,
     RADIUS_5,
     RADIUS_8,
@@ -35,7 +32,7 @@ from src.ui.style import (
     TEXT_12,
     TEXT_13,
     TEXT_14,
-    TEXT_30,
+    TEXT_27,
     TEXT_34,
     TURNOVER_MARK,
     FIRST_DOWN_LINE,
@@ -57,14 +54,15 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
 from src.ui.football_match_lines import absolute_spot, direction, PlayLine, PlayLineKind
-from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
+from src.ui.football_ui_kit import audit_text, blit_text, match_font, mix, plain_font
+from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_scoreboard import down_text
 from src.ui.text import fit_text
 from src.ui.theme import readable_ink
 
-FIELD_HEIGHT = 286
-END_ZONE_WIDTH = 92
+FIELD_HEIGHT = 280
+END_ZONE_WIDTH = 124  # the mockup's 62 dots
 
 PLAY_LINE_COLORS = {
     PlayLineKind.RUN: PLAY_LINE_RUN,
@@ -166,30 +164,89 @@ def _turf_surface(size: tuple[int, int]) -> pygame.Surface:
     return surface
 
 
+# End zones (the match mockup): diagonal pixel stripes in the team's color, the name
+# in big pixel letters running along the zone.
+STRIPE_PERIOD = 10 * pixel.DOT
+STRIPE_WIDTH = 3 * pixel.DOT
+END_ZONE_NAME_SIZES = (TEXT_40, TEXT_27, TEXT_16, NARROW_HEIGHT)
+END_ZONE_NAME_MARGIN = 12
+
+
+@lru_cache(maxsize=8)
+def _stripes(size: tuple[int, int], fill: tuple[int, int, int], stripe: tuple[int, int, int]
+             ) -> pygame.Surface:
+    """The zone's fill with its diagonal stripes, drawn dot by dot (no smoothing)."""
+    width, height = size[0] // pixel.DOT + 1, size[1] // pixel.DOT + 1
+    small = pygame.Surface((width, height))
+    small.fill(fill)
+    period, band = STRIPE_PERIOD // pixel.DOT, STRIPE_WIDTH // pixel.DOT
+    for y in range(height):
+        for x in range(width):
+            if (x + y) % period < band:
+                small.set_at((x, y), stripe)
+    return pygame.transform.scale_by(small, pixel.DOT).subsurface((0, 0, *size)).copy()
+
+
+def stripe_color(fill: pygame.Color) -> pygame.Color:
+    """The stripes: the fill darkened, or lightened when it is already dark."""
+    dark = sum(fill[:3]) < 180
+    return mix(fill, pygame.Color(255, 255, 255) if dark else MATCH_INK, 0.22 if dark else 0.3)
+
+
+def _wrap_words(text: str, font: pygame.font.Font, width: int) -> list[str] | None:
+    """``text`` broken at spaces into lines ``width`` wide, or None when a word can't fit."""
+    lines: list[str] = []
+    for word in text.split():
+        if font.size(word)[0] > width:
+            return None
+        if lines and font.size(f"{lines[-1]} {word}")[0] <= width:
+            lines[-1] = f"{lines[-1]} {word}"
+        else:
+            lines.append(word)
+    return lines or [text]
+
+
+def end_zone_name(name: str, length: int, across: int, short: str | None = None,
+                  ) -> tuple[pygame.font.Font, list[str]]:
+    """(font, lines) lettering a zone: the biggest of ``END_ZONE_NAME_SIZES`` whose
+    lines (broken at spaces) are each at most ``length`` long and stack within
+    ``across``; the whole name always, falling back to ``short`` only when even the
+    narrow font can't hold it."""
+    for text in (name, short) if short else (name,):
+        words = text.upper()
+        for size in END_ZONE_NAME_SIZES:
+            font = plain_font(size)
+            lines = _wrap_words(words, font, length)
+            if lines is None:
+                continue
+            step = font.get_height() - (2 if size % 9 == 0 else 3)
+            if len(lines) * step <= across:
+                return font, lines
+    font = plain_font(NARROW_HEIGHT)
+    return font, [fit_text((short or name).upper(), font, length)]
+
+
 def _end_zone(
     surface: pygame.Surface, rect: pygame.Rect, fill: pygame.Color, name: str, *, left: bool,
     short: str | None = None,
 ) -> None:
-    """Fill and stripe an end zone and letter it with the team name (or ``short`` if it won't fit)."""
-    pixel.rect(surface, fill, rect)
-    stripe = mix(fill, pygame.Color(FIELD_STRIPE), 0.16)
-    clip = surface.get_clip()
-    surface.set_clip(rect.clip(clip))
-    for offset in range(-rect.height, rect.width, 18):
-        start = (rect.left + offset, rect.bottom)
-        end = (rect.left + offset + rect.height, rect.top)
-        pygame.draw.line(surface, stripe, start, end, STROKE_6)
-    surface.set_clip(clip)
+    """Fill and stripe an end zone and letter it with the team name, running up the
+    left zone and down the right one."""
+    fill = pygame.Color(fill)
+    surface.blit(_stripes(rect.size, tuple(fill[:3]), tuple(stripe_color(fill)[:3])), rect.topleft)
     ink = readable_ink(fill)
-    available = rect.height - 24
-    font = fitting_font(name.upper(), available, TEXT_42, TEXT_30, TEXT_20)
-    if short and font.size(name.upper())[0] > available:
-        name = short
-        font = fitting_font(name.upper(), available, TEXT_42, TEXT_30, TEXT_20)
-    text = fit_text(name.upper(), font, available)
-    label = font.render(text, True, ink)
-    rotated = pygame.transform.rotate(label, 90 if left else -90)
+    length = rect.height - 2 * END_ZONE_NAME_MARGIN
+    across = rect.width - 2 * END_ZONE_NAME_MARGIN
+    font, lines = end_zone_name(name, length, across, short)
+    step = font.get_height() - (2 if font.get_height() % 9 == 0 else 3)
+    block = pygame.Surface((length, len(lines) * step), pygame.SRCALPHA)
+    for index, line in enumerate(lines):
+        text = font.render(line, False, ink)  # audited below, as placed on the field
+        block.blit(text, text.get_rect(midtop=(length // 2, index * step)))
+    rotated = pygame.transform.rotate(block, 90 if left else -90)
     surface.blit(rotated, rotated.get_rect(center=rect.center))
+    for line in lines:
+        audit_text(line, rotated.get_rect(center=rect.center), rect)
 
 
 def _casing_line(

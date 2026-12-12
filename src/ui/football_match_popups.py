@@ -15,7 +15,7 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_faces import draw_identity_tile
+from src.ui.football_card_faces import draw_identity_tile, NARROW_STEP, STOPS_SIZE, stops_lines
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_match_events import (
     bonus_owner,
@@ -323,8 +323,7 @@ def draw_pile_popup(
         name_font = plain_font(TEXT_13)
         y = card_rect.top + 108
         for line in wrap_text_lines(name.upper(), name_font, card_rect.width - 8)[:2]:
-            name_surface = name_font.render(line, True, MATCH_TEXT)
-            surface.blit(name_surface, name_surface.get_rect(midtop=(card_rect.centerx, y)))
+            blit_text(surface, name_font, line, MATCH_TEXT, card_rect, midtop=(card_rect.centerx, y))
             y += 15
         family_font = plain_font(TEXT_11, False)
         family_color = MATCH_MUTED
@@ -340,9 +339,15 @@ def draw_pile_popup(
             pixel.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
             surface.blit(tag, tag.get_rect(center=plate.center))
             family, family_color = USED_TAG.split(" · ")[1], MATCH_GOLD
-        for line in wrap_text_lines(family, family_font, card_rect.width - 8)[:2]:
-            family_surface = family_font.render(line, True, family_color)
-            surface.blit(family_surface, family_surface.get_rect(midtop=(card_rect.centerx, y + 2)))
+        if not offensive and family.startswith("STOPS ") and family_color == MATCH_MUTED:
+            # A defense card: STOPS, then its family in the one STOPS size, whole.
+            family_font = plain_font(STOPS_SIZE)
+            family_lines = ["STOPS", *stops_lines(family.removeprefix("STOPS "), card_rect.width - 8)]
+        else:
+            family_lines = wrap_text_lines(family, family_font, card_rect.width - 8)[:2]
+        for line in family_lines:
+            blit_text(surface, family_font, line, family_color, card_rect, midtop=(card_rect.centerx, y + 2))
+            y += NARROW_STEP
             y += 15
     if not cards:
         empty = match_font(TEXT_16).render("This pile is empty.", True, MATCH_MUTED)

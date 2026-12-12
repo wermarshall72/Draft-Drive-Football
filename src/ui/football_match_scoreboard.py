@@ -16,13 +16,12 @@ from src.ui.style import (
     RADIUS_1,
     RADIUS_2,
     STROKE_1,
-    TEXT_12,
     TEXT_13,
     TEXT_16,
     TEXT_20,
-    TEXT_40,
     TEXT_46,
-    TEXT_48,
+    TEXT_56,
+    TEXT_66,
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
@@ -39,12 +38,16 @@ from src.engine.football_match_flow import overtime_possession_number
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_replay import period_label
 from src.ui.football_ui_kit import fitted, blit_text, fitting_font, match_font, mix, plain_font
+from src.ui.team_colors import team_colors
 from src.ui.theme import Theme, readable_ink
 
 _LOG = logging.getLogger(__name__)
 
-SCOREBOARD_HEIGHT = 92
+SCOREBOARD_HEIGHT = 96
 CENTER_WIDTH = 368  # the clock panel and its gaps
+SCORE_SIZE = TEXT_66  # the mockup's 3x scores, doubled
+CLOCK_SIZE = TEXT_56  # 5x: the 6x clock would run under PAUSE [ESC]
+PAUSE_LEFT = 640 + 88  # where the clock panel's PAUSE [ESC] starts (football_match_layout)
 
 
 @lru_cache(maxsize=8)
@@ -164,8 +167,9 @@ def _draw_team_block(
     name_font = plain_font(TEXT_20)
     name_font, name = fitted(name_font, match.team_a.team_name.upper(), max(40, name_width))
     block = pygame.Rect(rect.left, rect.top, rect.width // 2 - 180, rect.height)
-    blit_text(surface, name_font, name, MATCH_TEXT, block, topleft=(name_left, rect.top + 10))
-    score_font = plain_font(TEXT_48)
+    blit_text(surface, name_font, name, team_colors(theme.primary).light, block,
+              topleft=(name_left, rect.top + 10))
+    score_font = plain_font(SCORE_SIZE)
     score = blit_text(surface, score_font, str(match.team_a_score), MATCH_TEXT, block,
                       topleft=(name_left - 2, rect.top + 30))
     if match.possession is FootballTeamSide.TEAM_A:
@@ -195,8 +199,9 @@ def _draw_opponent_block(
     name_width = rect.width // 2 - 190 - (rect.right - right)
     name_font, name = fitted(name_font, match.team_b.team_name.upper(), max(40, name_width))
     block = pygame.Rect(rect.centerx + 180, rect.top, rect.right - rect.centerx - 180, rect.height)
-    blit_text(surface, name_font, name, MATCH_TEXT, block, topright=(right, rect.top + 10))
-    score_font = plain_font(TEXT_48)
+    blit_text(surface, name_font, name, team_colors(opponent.primary).light, block,
+              topright=(right, rect.top + 10))
+    score_font = plain_font(SCORE_SIZE)
     score_rect = blit_text(surface, score_font, str(match.team_b_score), MATCH_TEXT, block,
                            topright=(right + 2, rect.top + 30))
     cursor = score_rect.left - 16
@@ -258,8 +263,10 @@ def _draw_center(
     # Overtime has no clock: the round ("OT1") and whose drive it is instead.
     overtime = match.period >= 3
     big = f"OT{match.period - 2}" if overtime else clock_text(match.game_clock_seconds)
-    blit_text(surface, plain_font(TEXT_40), big, YELLOW, center,
-              midtop=(rect.centerx, rect.top + 10))
+    clock_box = pygame.Rect(center.left, center.top, PAUSE_LEFT - center.left, 56)
+    blit_text(surface, plain_font(CLOCK_SIZE), big, YELLOW, clock_box,
+              midtop=(min(rect.centerx, clock_box.right - 6 - plain_font(CLOCK_SIZE).size(big)[0] // 2),
+                      rect.top + 6))
     label = period_label(match.period)
     if overtime:
         number = overtime_possession_number(match)
@@ -281,6 +288,7 @@ def _draw_center(
         situation = f"{down_text(match)} · {ball_spot_text(match)}"
     situation_font = fitting_font(situation, center.width - 16, TEXT_16)
     situation_font, situation = fitted(situation_font, situation, center.width - 16)
-    blit_text(surface, situation_font, situation, MATCH_TEXT, center, midtop=(rect.centerx, rect.top + 46))
+    blit_text(surface, situation_font, situation, MATCH_TEXT, center, midtop=(rect.centerx, rect.top + 52))
     meta = f"{label} · {game_label(game_number)} · RECORD {wins}-{losses}"
-    blit_text(surface, match_font(TEXT_12), meta, MATCH_MUTED, center, midtop=(rect.centerx, rect.top + 66))
+    meta_font = fitting_font(meta, center.width - 16, TEXT_16)
+    blit_text(surface, meta_font, meta, MATCH_MUTED, center, midtop=(rect.centerx, rect.top + 72))

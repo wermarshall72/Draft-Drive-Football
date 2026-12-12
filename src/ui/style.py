@@ -342,7 +342,6 @@ CARD_TIRED_FILL = pygame.Color(66, 36, 26)
 # -- Match field -----------------------------------------------------------------
 
 FIELD_FLASH_GLOW = (255, 240, 170)  # alpha is set where it is drawn
-FIELD_STRIPE = "#000000"
 FIELD_PLAY_LINE = ORANGE
 FIELD_BALL_1 = "#9b5a2a"
 FIELD_BALL_2 = "#c47b43"
