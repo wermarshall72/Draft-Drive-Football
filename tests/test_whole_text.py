@@ -33,7 +33,8 @@ from src.ui.football_ui_kit import text_audit
 
 HAND_WIDTHS = range(MIN_CARD_WIDTH, MAX_CARD_WIDTH + 1)
 QUICK_WIDTHS = (MIN_CARD_WIDTH, 80, 90, 100, MAX_CARD_WIDTH)
-SHOP_SIZES = ((195, 209), (198, 252))  # shop offer and Playbook cards (bottom gap 44)
+SHOP_SIZES = ((196, 194, 40), (198, 243, 44))  # shop offer and Playbook cards, and their bottom gaps
+LONG_TEAM = "Northern Saskatchewan Polytechnic Huskies"
 
 
 def _hand_height() -> int:
@@ -101,14 +102,148 @@ def test_hand_cards_show_names_stops_and_captions_whole_at_every_width() -> None
 
 
 def test_shop_and_playbook_faces_are_whole() -> None:
+    from src.ui.football_card_faces import draw_shop_card
+
     catalog = (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values(),
                *BONUS_CARD_CATALOG.values())
-    for size in SHOP_SIZES:
+    for width, height, gap in SHOP_SIZES:
         for definition in catalog:
             face = shop_face(definition)
-            rect = pygame.Rect((10, 10), size)
-            records, _layout = _face_records(face, rect, border=4, bottom_gap=44)
-            _assert_face_whole("shop", face, records, rect)
+            rect = pygame.Rect(10, 10, width, height)
+            for selected in (False, True):
+                surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
+                with text_audit() as records:
+                    draw_shop_card(surface, rect, face, edge=pygame.Color("white"),
+                                   selected=selected, bottom_gap=gap)
+                _assert_face_whole("shop", face, list(records), rect)
+
+
+def _assert_records_whole(records, where) -> list[str]:
+    texts = []
+    for text, drawn, container in records:
+        assert "..." not in text and "\u2026" not in text, (where, text)
+        assert container.inflate(2, 2).contains(drawn), (where, text, drawn, container)
+        texts.append(text)
+    return texts
+
+
+def _long_shop(tmp_path: Path):
+    from test_football_shop_screens import _shop_desktop
+
+    return _shop_desktop(tmp_path, team_name=LONG_TEAM, primary="navy", secondary="gold")
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("tips_seen")
+def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
+    """Every player upgrade, coach upgrade, play, defense call, and bonus card, on its
+    shop card and selected (raised), at the longest team name."""
+    from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG, PLAYER_UPGRADE_CATALOG
+    from src.engine.football_shop_models import FootballShopSection as S
+    from test_football_shop_screens import PLAYS, _cards, _draw, _key, _set_slots, _slot
+
+    desktop = _long_shop(tmp_path)
+    groups = []
+    players = list(PLAYER_UPGRADE_CATALOG)
+    for start in range(0, len(players), 4):
+        groups.append(([_slot(S.PLAYER_UPGRADES, i + 1, card, can=True)
+                        for i, card in enumerate(players[start:start + 4])], [], []))
+    coaches = list(COACH_UPGRADE_CATALOG)
+    for start in range(0, len(coaches), 2):
+        groups.append(([], [_slot(S.COACH_UPGRADES, i + 1, card, can=True)
+                            for i, card in enumerate(coaches[start:start + 2])], []))
+    plays = list(PLAYS)
+    for start in range(0, len(plays), 6):
+        groups.append(([], [], [_slot(S.PLAYS_SCHEMES, i + 1, card, can=True)
+                                for i, card in enumerate(plays[start:start + 6])]))
+    for players_, coaches_, plays_ in groups:
+        _set_slots(desktop, players_, coaches_, plays_)
+        for selected in range(len(players_ + coaches_ + plays_) + 1):
+            with text_audit() as records:
+                _draw(desktop)
+            texts = _assert_records_whole(records, selected)
+            joined = _whole("".join(texts))
+            for slot in coaches_ + plays_:
+                assert _whole(slot.card.name.upper()) in joined.upper(), (slot.card.name, texts)
+            _key(desktop, pygame.K_TAB)
+        assert len(_cards(desktop)) == len(players_ + coaches_ + plays_)
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("tips_seen")
+def test_every_transfer_card_and_its_confirm_popup_are_whole(tmp_path: Path) -> None:
+    from src.engine.football_shop_catalog import TRANSFER_CATALOG
+    from src.ui.football_transfer_view import draw_transfer_confirm
+    from test_football_shop_screens import _draw
+    from test_transfers import PLAYERS, TRANSFER_BASE_STATS, _shop_with_transfer
+
+    desktop = _long_shop(tmp_path)
+    for card in TRANSFER_CATALOG:
+        _shop_with_transfer(desktop, card.transfer.tier, card.transfer.position)
+        shop = desktop.football_controller._shop
+        shop._offers[PLAYERS][0] = card
+        shop._transfer_offer_stats = {card.card_id: TRANSFER_BASE_STATS[card.transfer.position][card.transfer.tier]}
+        desktop.run_screen.state = desktop.football_controller.state
+        with text_audit() as records:
+            _draw(desktop)
+            surface = pygame.Surface((1280, 720))
+            draw_transfer_confirm(surface, desktop.run_screen.state.shop, card, lambda: None, lambda: None)
+        texts = _assert_records_whole(records, card.card_id)
+        assert any(text.startswith("Are you sure") for text in texts), texts
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("tips_seen")
+def test_every_depth_chart_card_is_whole_front_and_modified(tmp_path: Path) -> None:
+    """Every real player type on its Depth Chart card, with the longest team name, in
+    STARTING STATS and MODIFIED STATS; eight cards share one name size."""
+    from src.engine.football_player_catalog import player_from_type
+    from test_football_desktop import _activate
+    from test_football_shop_screens import _draw
+
+    desktop = _long_shop(tmp_path)
+    _activate(desktop, "DEPTH CHART")
+    screen = desktop.run_screen
+    by_position = {}
+    for player_type in PLAYER_TYPES:
+        by_position.setdefault(player_type.position, []).append(player_type)
+    for index in range(max(len(types) for types in by_position.values())):
+        chosen = {position: types[index % len(types)] for position, types in by_position.items()}
+        state = screen.state
+        roster = replace(state.shop.roster, players={
+            position: player_from_type(player_type) for position, player_type in chosen.items()})
+        screen.state = replace(state, shop=replace(state.shop, roster=roster))
+        for modified in (False, True):
+            screen.shop_review.modified_stats = modified
+            with text_audit() as records:
+                _draw(desktop)
+            texts = _assert_records_whole(records, (index, modified))
+            for player_type in chosen.values():
+                assert player_type.name.upper() in texts or player_type.name in texts, (player_type.name, texts)
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("tips_seen")
+def test_unlock_and_player_popups_are_whole(tmp_path: Path) -> None:
+    from src.engine.football_enums import FootballPosition
+    from src.engine.football_shop_models import FootballShopRarity
+    from src.ui.football_player_popup import PlayerPopup, draw_player_popup
+    from src.ui.football_shop_unlock import draw_unlock_popup, unlock_title
+
+    desktop = _long_shop(tmp_path)
+    state = desktop.run_screen.state
+    surface = pygame.Surface((1280, 720))
+    for rarity in FootballShopRarity:
+        with text_audit() as records:
+            draw_unlock_popup(surface, rarity, lambda: None)
+        texts = _assert_records_whole(records, rarity)
+        assert unlock_title(rarity) in texts
+    popup = PlayerPopup()
+    for position in FootballPosition:
+        popup.open(position)
+        with text_audit() as records:
+            draw_player_popup(surface, state, popup, pygame.Color("navy"), lambda _d: None, lambda: None)
+        _assert_records_whole(records, position)
 
 
 def _name_lines(records, layout, rect):

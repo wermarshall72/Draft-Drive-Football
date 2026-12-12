@@ -54,6 +54,7 @@ from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_ui_kit import (
+    draw_ap_amount,
     blit_text,
     fit_wrapped,
     match_font,
@@ -254,7 +255,8 @@ def draw_inspect_panel(
                               text_box, topleft=(meta_x, ty + 4))
             meta_x = drawn.right + 8
         if content.cost is not None:
-            blit_text(surface, meta_font, f"{content.cost} AP", MATCH_FOCUS, text_box, topleft=(meta_x, ty + 4))
+            draw_ap_amount(surface, meta_font, f"{content.cost} AP", MATCH_FOCUS, text_box,
+                           midleft=(meta_x, ty + 4 + meta_font.get_height() // 2))
     y = rect.top + INSPECT_PAD + header + 6
     pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (rect.left + INSPECT_PAD, y), (rect.right - INSPECT_PAD, y))
     y += 8

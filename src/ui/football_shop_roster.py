@@ -19,7 +19,7 @@ from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.ui.style import (
     CYAN,
     ORANGE,
-    MATCH_PANEL,
+    MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_HIGH,
     ROSTER_GROUP_GAP,
@@ -55,9 +55,9 @@ from src.ui.player_art import player_head
 from src.ui.stat_icons import stat_icon
 
 # Geometry on the 1280x720 logical surface (shop content starts at x=20).
-STRIP_TOP = 80
-STRIP_HEIGHT = 76
-DEPTH_BUTTON_WIDTH = 112
+STRIP_TOP = 84
+STRIP_HEIGHT = 68
+DEPTH_BUTTON_WIDTH = 108
 POWER_FLASH_MS = 800
 
 def format_power(value: float) -> str:
@@ -78,7 +78,7 @@ def tile_powers(shop: FootballShopState) -> dict[FootballPosition, tuple[float, 
 def strip_rects(content: pygame.Rect) -> tuple[pygame.Rect, list[pygame.Rect]]:
     """The DEPTH CHART button and the eight tiles (offense, gap, defense)."""
     depth = pygame.Rect(content.left, STRIP_TOP, DEPTH_BUTTON_WIDTH, STRIP_HEIGHT)
-    left = depth.right + 12
+    left = depth.right + 8
     width = (content.right - left - ROSTER_GROUP_GAP - ROSTER_TILE_GAP * 6) // 8
     tiles: list[pygame.Rect] = []
     x = left
@@ -162,7 +162,7 @@ def draw_position_tile(
     side = ORANGE if position in OFFENSIVE_POSITIONS else CYAN
     strength = flash[1] if flash is not None else 0.0
     tint = MATCH_GOLD if flash is not None and flash[0].pending else MATCH_GOOD
-    fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
+    fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL_DEEP
     pixel.rect(surface, MATCH_INK, rect, border_radius=RADIUS_10)
     inner = rect.inflate(-4, -4)
     pixel.rect(surface, mix(fill, tint, 0.3 * strength), inner)

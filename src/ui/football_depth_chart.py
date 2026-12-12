@@ -22,10 +22,17 @@ from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area, coach_upgrade_detail_sections, coach_upgrade_short_line,
 )
+from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
 from src.ui.football_display import _POSITION_LABELS, player_partnership_text
-from src.ui.football_player_draft_view import _draft_percentage, draw_perk_heading, perk_heading_extra
-from src.ui.football_player_perks import limit_label, partner_tag, perk_card_line, perk_rules
+from src.ui.football_player_draft_view import (
+    PARTNER_LABEL,
+    VOLATILITY_BAR_FULL,
+    _draft_percentage,
+    draw_perk_heading,
+    perk_heading_extra,
+)
+from src.ui.football_player_perks import POSITION_SHORT, limit_label, partner_tag, perk_card_line, perk_rules
 from src.ui.football_match_perks import perk_status_for
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
@@ -42,8 +49,11 @@ from src.ui.football_ui_kit import (
     draw_popup_button,
     draw_popup_panel,
     draw_stat_value,
+    draw_title_panel,
     draw_veil,
     fit_wrapped,
+    fitting_font,
+    narrow_font,
     match_font,
     mix,
     PaintedButton,
@@ -54,6 +64,10 @@ from src.ui.football_ui_kit import (
 )
 from src.ui.style import (
     CYAN,
+    DIM,
+    GREEN,
+    RED_TEXT,
+    YELLOW,
     ORANGE,
     YEL_DK,
     MATCH_DANGER,
@@ -74,7 +88,6 @@ from src.ui.style import (
     RADIUS_6,
     RADIUS_7,
     RADIUS_8,
-    RADIUS_10,
     RADIUS_13,
     RADIUS_16,
     STROKE_1,
@@ -211,11 +224,15 @@ def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
 
 
 CARD_LINE_STEP = 14  # a card's perk lines sit a little closer than the font's own
-
-
-def _fit_card_line(text: str, width: int, height: int) -> tuple[pygame.font.Font, tuple[str, ...]]:
-    """The wrapped perk line of a card front: up to three lines, as ``height`` allows."""
-    return fit_wrapped(text, width, (TEXT_11,), max(1, min(3, height // CARD_LINE_STEP)))
+CARD_STRIP = 30  # the name strip across a roster card's top
+CARD_INSET = 10
+STATS_HEIGHT = 58  # POWER, VOLATILITY, STAMINA: three rows
+PARTNER_HEIGHT = 18
+CARD_GAP = 3  # between a card's blocks
+PERK_HEADING = 18
+MIN_PORTRAIT = 40
+MAX_PORTRAIT = 84
+STAT_ROW_GAP = 8  # between a stat row's label, bar, and value
 
 
 def _perk_status(state: FootballGameControllerState, perk, in_match: bool) -> str | None:
@@ -224,89 +241,184 @@ def _perk_status(state: FootballGameControllerState, perk, in_match: bool) -> st
     return perk_status_for(state.match, FootballTeamSide.TEAM_A, perk.kind)
 
 
+def _card_perk(state: FootballGameControllerState, position: FootballPosition):
+    player = state.shop.roster.players[position]
+    return player_type_for_id(player.player_type_id).perk if player.player_type_id else None
+
+
 def _heading_extra(state: FootballGameControllerState, position: FootballPosition, in_match: bool,
                    width: int) -> int:
     """Extra height the position's perk heading needs when its tags stack."""
-    player = state.shop.roster.players[position]
-    perk = player_type_for_id(player.player_type_id).perk if player.player_type_id else None
+    perk = _card_perk(state, position)
     if perk is None:
         return 0
     return perk_heading_extra(perk, _perk_status(state, perk, in_match), width)
 
 
+def perk_block_height(state: FootballGameControllerState, position: FootballPosition, in_match: bool,
+                      width: int) -> int:
+    """The perk heading and its whole card line (never cut), as a card front draws them."""
+    perk = _card_perk(state, position)
+    if perk is None:
+        return PERK_HEADING
+    _font, lines = fit_wrapped(perk_card_line(perk), width - 4, (TEXT_11,), 99)
+    heading = width - pixel.icon("star").get_width() - 6
+    return PERK_HEADING + _heading_extra(state, position, in_match, heading) + len(lines) * CARD_LINE_STEP
+
+
+def portrait_height(card_height: int, perk_room: int) -> int:
+    """The portrait gets what the strip, stats, partner, and the tallest perk leave."""
+    fixed = CARD_STRIP + 4 + 3 * CARD_GAP + STATS_HEIGHT + PARTNER_HEIGHT + perk_room + 6
+    return max(MIN_PORTRAIT, min(MAX_PORTRAIT, card_height - fixed))
+
+
+LONGEST_PARTNER = "CORNERBACKS"
+
+
+def name_room(card_width: int, tag_text: str) -> int:
+    tag = plain_font(TEXT_16).size(tag_text)[0] + 8
+    return card_width - 2 * CARD_INSET - tag - 6
+
+
+def roster_name_size(state: FootballGameControllerState, card_width: int) -> int:
+    """One name size for the whole roster: the 5x7 font when every name fits, else the
+    narrow font (names are never cut)."""
+    players = state.shop.roster.players
+    fits = all(plain_font(TEXT_16).size(players[position].name.upper())[0]
+               <= name_room(card_width, POSITION_SHORT[position]) for position in PLAYER_DRAFT_ORDER)
+    return TEXT_16 if fits else NARROW_HEIGHT
+
+
+def _name_strip(surface: pygame.Surface, card: pygame.Rect, name: str, tag_text: str,
+                size: int = TEXT_16) -> None:
+    """The player's name and short position tag on the card's title strip."""
+    middle = card.top + CARD_STRIP // 2 + 2
+    tag_font = plain_font(TEXT_16)
+    tag = pygame.Rect(0, 0, tag_font.size(tag_text)[0] + 8, 22)
+    tag.midright = (card.right - CARD_INSET, middle)
+    pygame.draw.rect(surface, MATCH_INK, tag)
+    pygame.draw.rect(surface, MATCH_PANEL_DEEP, tag.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+    blit_text(surface, tag_font, tag_text, MATCH_TEXT, tag, center=(tag.centerx, tag.centery + 1))
+    room = pygame.Rect(card.left + CARD_INSET, card.top, tag.left - 6 - card.left - CARD_INSET, CARD_STRIP + 4)
+    blit_text(surface, fitting_font(name, room.width, size), name, MATCH_TEXT, room,
+              midleft=(room.left, middle + 1))
+
+
+def _stat_rows(surface: pygame.Surface, box: pygame.Rect, start, values, modified: bool) -> None:
+    """The draft's stat box: POWER, VOLATILITY, and STAMINA, each an icon and its word,
+    then (volatility and stamina) a bar and the value. MODIFIED STATS shows the
+    starting value, an arrow, and the modified one in its comparison color."""
+    pixel.inset(surface, box)
+    inner = box.inflate(-16, 0)
+    font, small = plain_font(TEXT_16), narrow_font()
+    line = font.get_height()
+    step = (box.height - 4 - line) // 2
+    first = box.top + (box.height - line - 2 * step) // 2
+    rows = (
+        ("power", "POWER", ORANGE, start.power, values[0], False, None),
+        ("volatility", "VOLATILITY", RED_TEXT, start.volatility, values[1], True, VOLATILITY_BAR_FULL),
+        ("stamina", "STAMINA", GREEN, start.stamina, values[2], True, 1.0),
+    )
+    icons = [stat_icon(stat, 12) for stat, *_rest in rows]
+    label_left = inner.left + max(icon.get_width() for icon in icons) + 6
+    labels_right = label_left + max(small.size(label)[0] for _s, label, *_r in rows)
+    for index, ((stat, label, color, base, current, percentage, full), icon) in enumerate(zip(rows, icons)):
+        top = first + index * step
+        surface.blit(icon, icon.get_rect(midleft=(inner.left, top + line // 2)))
+        blit_text(surface, small, label, color, box, midleft=(label_left, top + line // 2))
+        base_text = _draft_percentage(round(base, 8)) if percentage else f"{base:g}"
+        pieces = [(base_text, MATCH_TEXT)]
+        if modified:
+            shown, shown_color = _comparison(current, base, lower_is_better=stat == "volatility",
+                                             percentage=percentage)
+            pieces = [(base_text, MATCH_MUTED), ("->", MATCH_MUTED), (shown, shown_color)]
+        value_font = font
+        width = sum(value_font.size(text)[0] for text, _c in pieces) + 4 * (len(pieces) - 1)
+        bar_room = inner.right - width - STAT_ROW_GAP - (labels_right + STAT_ROW_GAP)
+        if full is not None and bar_room < 40 or width > inner.right - labels_right - STAT_ROW_GAP:
+            value_font = small
+            width = sum(value_font.size(text)[0] for text, _c in pieces) + 4 * (len(pieces) - 1)
+        x = inner.right - width
+        for text, text_color in pieces:
+            drawn = blit_text(surface, value_font, text, text_color, box, midleft=(x, top + line // 2 + 1))
+            x = drawn.right + 4
+        if full is not None:
+            bar_left = labels_right + STAT_ROW_GAP
+            bar = pygame.Rect(bar_left, top + line // 2 - 5, inner.right - width - STAT_ROW_GAP - bar_left, 10)
+            if bar.width >= 12:
+                pixel.stat_bar(surface, bar, min(1.0, (current if modified else base) / full), color)
+
+
+def _partner_line(surface: pygame.Surface, box: pygame.Rect, player_type) -> None:
+    """The draft's partner line: the link, PARTNER, and the partner position."""
+    partner, _explanation = player_partnership_text(player_type)
+    link = pixel.draw_icon(surface, "link", midleft=(box.left, box.centery))
+    font = plain_font(TEXT_16)
+    if not partner.startswith("Partner: "):
+        blit_text(surface, fitting_font(partner.upper(), box.right - link.right - 6, TEXT_16), partner.upper(),
+                  MATCH_MUTED, box, midleft=(link.right + 6, box.centery + 1))
+        return
+    label = partner.removeprefix("Partner: ").upper()
+    room = box.right - link.right - 6
+    # One size on every card: the 5x7 font only when the longest partner fits.
+    if font.size(f"{PARTNER_LABEL} {LONGEST_PARTNER}")[0] + 6 > room:
+        font = narrow_font()
+    word = blit_text(surface, font, PARTNER_LABEL, CYAN, box, midleft=(link.right + 6, box.centery + 1))
+    blit_text(surface, font, label, MATCH_TEXT, box, midleft=(word.right + 6, box.centery + 1))
+
+
 def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballPosition,
                  state: FootballGameControllerState, interaction: ShopReviewInteraction,
-                 theme: Theme | None, in_match: bool = False, heading_extra: int | None = None) -> None:
+                 theme: Theme | None, in_match: bool = False, perk_room: int | None = None,
+                 name_size: int | None = None) -> None:
+    """A roster card front, as the draft draws a candidate: the name strip, the
+    portrait, the stat box, the partner, and the perk with its whole card line."""
     shop = state.shop
     player = shop.roster.players[position]
-    pixel.small_panel(surface, card, MATCH_PANEL_HIGH, MATCH_PANEL_EDGE, 2)
-    inner = card.inflate(-16, -16)
+    draw_title_panel(surface, card, "", sizes=(TEXT_16,), drop=True)
+    _name_strip(surface, card, player.name.upper(), POSITION_SHORT[position],
+                roster_name_size(state, card.width) if name_size is None else name_size)
+    inner = card.inflate(-2 * CARD_INSET, 0)
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     perk = player_type.perk if player_type is not None else None
     status = _perk_status(state, perk, in_match)
-    if heading_extra is None:
-        heading_extra = _heading_extra(state, position, in_match, inner.width)
-    # A long perk name stacks its tags on a second row; the artwork gives up that room
-    # (down to the flip button's height) so the card line keeps its two lines.
-    tile_height = max(28 if heading_extra else 40, min(100, card.height - 210) - heading_extra)
-    tile = pygame.Rect(inner.left, inner.top, inner.width, tile_height)
+    if perk_room is None:
+        perk_room = perk_block_height(state, position, in_match, inner.width)
+    tile = pygame.Rect(inner.left, card.top + CARD_STRIP + 4, inner.width, portrait_height(card.height, perk_room))
     pixel.portrait_box(surface, tile)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
-        draw_draft_player(surface, tile.inflate(-8, -8), appearance,
-                          transfer=player.transfer is not None)
+        draw_draft_player(surface, tile.inflate(-10, -6), appearance, transfer=player.transfer is not None)
     else:
         blit_text(surface, plain_font(TEXT_11), "NO ARTWORK", MATCH_MUTED, tile, center=tile.center)
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
     _draw_pending_chips(surface, tile, _pending_badges(shop, position))
-    y = tile.bottom + 2
-    blit_text(surface, plain_font(TEXT_11), _POSITION_LABELS[position], MATCH_MUTED, inner, topleft=(inner.left, y))
     if in_match and state.match is not None:
         # Your player's energy this match (the rival's is never shown).
-        draw_energy_row(surface, pygame.Rect(inner.left, y, inner.width, 18),
+        draw_energy_row(surface, pygame.Rect(tile.left + 4, tile.bottom - 22, tile.width - 8, 18),
                         human_energy(state.match)[position])
-    name_font = plain_font(TEXT_16)
-    blit_text(surface, *fitted(name_font, player.name.upper(), inner.width), MATCH_TEXT, inner,
-              topleft=(inner.left, y + 17))
-    y += 37
     start = state.drafted_players[position]
     values = modified_player_stats(state, position) if interaction.modified_stats else (
         start.power, start.volatility, start.stamina)
-    stats = pygame.Rect(inner.left, y, inner.width, 62)
-    pixel.inset(surface, stats)
-    for index, (stat, base, current, percentage) in enumerate((
-        ("power", start.power, values[0], False),
-        ("volatility", start.volatility, values[1], True),
-        ("stamina", start.stamina, values[2], True),
-    )):
-        row = pygame.Rect(stats.left + 8, stats.top + 2 + index * 19, stats.width - 16, 19)
-        base_text = _draft_percentage(round(base, 8)) if percentage else f"{base:g}"
-        draw_stat_value(surface, stat, base_text, row, size=TEXT_15, midleft=row.midleft)
-        if interaction.modified_stats:
-            shown, color = _comparison(current, base, lower_is_better=stat == "volatility",
-                                       percentage=percentage)
-            blit_text(surface, plain_font(TEXT_15), f"-> {shown}", color, row, midright=row.midright)
-    y = stats.bottom + 4
-    partner, _explanation = player_partnership_text(player_type)
-    partner_label = partner.removeprefix("Partner: ").upper()
-    chip_font = plain_font(TEXT_11)
-    chip_text = f"PARTNER  {partner_label}"
-    chip = pygame.Rect(inner.left, y, min(inner.width, chip_font.size(chip_text)[0] + 14), 20)
-    pixel.rect(surface, MATCH_PANEL_DEEP, chip, border_radius=RADIUS_10)
-    blit_text(surface, *fitted(chip_font, chip_text, chip.width - 10), MATCH_TEXT, chip,
-              center=chip.center)
-    perk_row = pygame.Rect(inner.left, chip.bottom + 3, inner.width, 17)
+    stats = pygame.Rect(inner.left, tile.bottom + CARD_GAP, inner.width, STATS_HEIGHT)
+    _stat_rows(surface, stats, start, values, interaction.modified_stats)
+    partner = pygame.Rect(inner.left, stats.bottom + CARD_GAP, inner.width, PARTNER_HEIGHT)
+    _partner_line(surface, partner, player_type)
+    perk_row = pygame.Rect(inner.left, partner.bottom + CARD_GAP, inner.width, PERK_HEADING)
     if perk is None:
-        blit_text(surface, chip_font, "NO PERK", MATCH_MUTED, perk_row, midleft=(perk_row.left + 2, perk_row.centery))
+        star = pixel.draw_icon(surface, "star", DIM, midleft=(perk_row.left, perk_row.centery))
+        blit_text(surface, plain_font(TEXT_16), "NO PERK", MATCH_MUTED, perk_row,
+                  midleft=(star.right + 6, perk_row.centery + 1))
         return
-    heading_bottom = draw_perk_heading(surface, perk_row, perk, status)
-    line_box = pygame.Rect(inner.left, heading_bottom + 2, inner.width, max(10, card.bottom - 6 - heading_bottom - 2))
-    font, lines = _fit_card_line(perk_card_line(perk), line_box.width - 4, line_box.height)
-    step = min(font.get_height() - 1, line_box.height // len(lines))
+    star = pixel.draw_icon(surface, "star", midleft=(perk_row.left, perk_row.centery))
+    heading_bottom = draw_perk_heading(
+        surface, pygame.Rect(star.right + 6, perk_row.top, perk_row.right - star.right - 6, PERK_HEADING),
+        perk, status, color=YELLOW)
+    font, lines = fit_wrapped(perk_card_line(perk), inner.width - 4, (TEXT_11,), 99)
     for index, line in enumerate(lines):
-        blit_text(surface, font, line, MATCH_TEXT, line_box.inflate(0, 8),
-                  topleft=(line_box.left + 2, line_box.top + index * step))
+        blit_text(surface, font, line, MATCH_TEXT, card,
+                  topleft=(inner.left + 2, heading_bottom + index * CARD_LINE_STEP - 1))
 
 
 def pending_chip_layout(widths: list[int], available: int, plus_width: Callable[[int], int],
@@ -366,8 +478,10 @@ def _draw_roster(surface: pygame.Surface, rect: pygame.Rect, state: FootballGame
     grid = pygame.Rect(rect.left + 10, rect.top + 36, rect.width - 20, rect.height - 46)
     width = (grid.width - gap * (columns - 1)) // columns
     height = max(250, (grid.height - gap * (rows - 1)) // rows)
-    # Every card trims its artwork by the same amount, so the rows stay aligned.
-    heading_extra = max(_heading_extra(state, position, in_match, width - 16) for position in PLAYER_DRAFT_ORDER)
+    # Every card's portrait gives up the room the tallest perk needs, so rows stay aligned.
+    perk_room = max(perk_block_height(state, position, in_match, width - 2 * CARD_INSET)
+                    for position in PLAYER_DRAFT_ORDER)
+    name_size = roster_name_size(state, width)
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
         card = pygame.Rect(grid.left + (index % columns) * (width + gap),
                            grid.top + (index // columns) * (height + gap), width, height)
@@ -375,13 +489,16 @@ def _draw_roster(surface: pygame.Surface, rect: pygame.Rect, state: FootballGame
         _flippable(
             surface, card, key, interaction,
             lambda target, r, position=position: _roster_card(
-                target, r, position, state, interaction, theme, in_match, heading_extra),
+                target, r, position, state, interaction, theme, in_match, perk_room, name_size),
             lambda target, r, live=True, position=position: _roster_back(
                 target, r, position, state, in_match, interaction if live else None),
             (id(state), in_match, len(state.match.match_events) if state.match is not None else 0),
         )
         if flips is not None:
-            flips.append(_flip_button(f"FLIP {_POSITION_LABELS[position]}", key, card, interaction))
+            # On the front the arrow sits on the portrait; the back keeps it at the top right.
+            back = interaction is not None and interaction.flips.get(key, (False, 0))[0]
+            flips.append(_flip_button(f"FLIP {_POSITION_LABELS[position]}", key, card, interaction,
+                                      top=None if back else card.top + CARD_STRIP + 8))
     return max(rect.height, 46 + rows * height + (rows - 1) * gap)
 
 
@@ -423,8 +540,12 @@ def _flippable(surface: pygame.Surface, rect: pygame.Rect, key, interaction: Sho
     surface.blit(squeezed, squeezed.get_rect(midtop=(rect.centerx, rect.top)))
 
 
-def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInteraction) -> Button:
-    rect = pygame.Rect(card.right - FLIP_SIZE - 8, card.top + 8, FLIP_SIZE, FLIP_SIZE)
+def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInteraction,
+                 top: int | None = None) -> Button:
+    """The flip arrow at a card's top right (a roster card's front puts it on its
+    portrait)."""
+    rect = pygame.Rect(card.right - FLIP_SIZE - (14 if top is not None else 8),
+                       card.top + 8 if top is None else top, FLIP_SIZE, FLIP_SIZE)
 
     def paint(surface: pygame.Surface, button: Button, hovered: bool, pressed: bool) -> None:
         if button.focused:

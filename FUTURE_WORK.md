@@ -62,9 +62,18 @@ a 10-week run plus 3 playoff rounds) are settled in each step's questions.
     tighten their line spacing; 1600x900 was checked through the app's scaling,
     since this Mac's screen can't open a window that large (a 1440x776 window
     was checked too).
-20. [ ] Reskin 3: the shop, with the Depth Chart, Playbook, player popup,
-    and the shop popups (rarity unlock, Transfer confirm). Left over: tiny
-    player art on Depth Chart cards; the tracker is squeezed beside the tip.
+20. [x] (2026-12-11) Reskin 3: the shop in its mockup's layout (header with
+    the big run tracker, rival box, and AP wallet; offer cards; the bottom bar
+    with the first-visit tip in the hint's spot), the gold whistle before every
+    AP amount, gray price buttons you can't afford, the raised selected card on
+    the shop and Playbook, and draft-style Depth Chart cards. The player popup,
+    rarity unlock popup, and Transfer confirm keep their step-18 style (neither
+    popup shows an AP amount, so no whistle). Fixes step 20's leftovers (tiny
+    Depth Chart art, the tracker squeezed beside the tip). Rules in
+    [docs/rules/screens.md](docs/rules/screens.md), before/after pictures in
+    [docs/mockups/retro/step20/](docs/mockups/retro/step20/). Left over: hover
+    in the real-window screenshots is shown by keyboard focus (synthetic mouse
+    moves don't reach a real window).
 21. [ ] Reskin 4: the match screen and its popups (coin toss, 2:00 warning,
     kick confirm, rival drive box, Play Log, pause). Left over: narrow hand
     cards (small band text, wrapped names); the hover tooltip covers the

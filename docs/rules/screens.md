@@ -24,6 +24,10 @@ pixels):
 * Shapes come from `pixel.py`: square corners with one notched pixel, bevel edges, hard
   shadows. Run screens draw the dithered `night_field`; nothing on it moves.
 * Sword = offense, shield = defense; stats keep the power, volatility, and stamina icons.
+* **AP** always has the gold whistle icon (`pixel` icon `whistle`, style's yellow) just
+  before its amount: the shop wallet, every price button, NEXT DAY, slot unlock prices,
+  coach upgrades, the "+N AP NEXT SHOP" line, and inspect panels. Never a coin; sentences
+  ("NEED 2 MORE AP", the expiry hint, the removal banner) have no whistle.
 * **Run tracker** (`run_tracker.py`): coach pick, draft, shop, results, and bracket, never
   the match. Draft, 10 weeks, 3 playoff rounds; only the current stop is labeled; wins
   green, losses red, a skipped Bye Week neutral, future dim. Read from run state only.
@@ -66,6 +70,32 @@ sample text, RISK/STAM, or pair style tags.
   (volatility's bar is full at 20%). Labels, tag, numbers, and bars keep clear gaps.
 * Coach and player names, partner links, perk lines, and the team name are never cut with
   "..." (`tests/test_whole_text.py` checks every pair and every player type).
+
+## Shop, Depth Chart, and Playbook
+
+Code: `football_shop_view.py`, `football_shop_card_paint.py`, `football_depth_chart.py`,
+`football_review_view.py`. The shop follows its mockup at the grid doubled, with the
+README's differences (rarity colors on cards, run red / pass blue, defense calls in the
+color of the family they stop, full words, no sample data).
+
+* **Header:** SHOP and "<TEAM> · WEEK N · DAY N" left; the big run tracker (`big=True`)
+  centered; the rival box (helmet, red frame, "NEXT UP · WEEK 01" over "VS <RIVAL>"); the
+  yellow AP wallet; PAUSE [ESC] top right.
+* **Bottom bar:** NEXT DAY with its whistle price, PLAYBOOK, the note spot, and the yellow
+  FINISH SHOP / START MATCH with the play arrow. The note spot shows a transition or error
+  message first, else the first-visit shop tip, else the orange "UNSPENT AP EXPIRES AT
+  KICKOFF" hint; the hint returns once the tip is dismissed.
+* **Cards:** the hovered or keyboard-focused shop or Playbook card is raised 6 game pixels
+  with a yellow frame and the still arrow; its pointer area covers both heights. Other
+  cards keep their rarity frame. A price button is yellow when you can buy, gray (like a
+  locked slot's) when you can't; the card keeps its art and text and its hover details.
+  Locked slots are dashed with a lock and their unlock price.
+* **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
+  on it; a card's back keeps it top right), the POWER / VOLATILITY / STAMINA box with
+  bars, partner, and perk. All eight share one name size; the perk text is never cut, the
+  portrait gives up the room instead.
+* Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
+  longest real names (`tests/test_whole_text.py`).
 
 ## Background stars
 

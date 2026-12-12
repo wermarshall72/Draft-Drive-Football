@@ -21,7 +21,7 @@ from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
 from src.ui.football_review_view import FootballReviewView
-from src.ui.football_shop_view import FootballShopView
+from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, SHOP_TRACKER_POS, FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
 from src.ui.football_coach_view import FootballCoachView
 from src.ui.football_match_screen import FootballMatchScreen
@@ -36,7 +36,7 @@ from src.ui.football_tips import (
 )
 from src.ui.football_ui_kit import draw_message_banner, night_field
 from src.ui.layout import Layout
-from src.ui.run_tracker import TRACKER_SIZE, draw_run_tracker
+from src.ui.run_tracker import TRACKER_BIG_SIZE, TRACKER_SIZE, draw_run_tracker
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.theme import Theme
 from src.ui.widgets import Button, draw_text
@@ -62,7 +62,7 @@ SAVE_NOTICE_RECT = pygame.Rect(430, 4, 480, 30)
 SAVE_NOTICE_MS = 6000
 # One-time tips: the shop's header message spot, and the left of the match strip.
 TRACKER_POS = (1120 - TRACKER_SIZE[0], 14)  # left of the PAUSE button
-SHOP_TIP_RECT = pygame.Rect(388, 8, 464, 52)
+SHOP_TIP_RECT = SHOP_NOTE_RECT  # the bottom bar's hint spot
 
 
 class FootballRunScreen(RunMatchMixin, Screen):
@@ -459,6 +459,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     hover_key=getattr(hovered, "inspect_key", None),
                     focus_key=getattr(focused, "inspect_key", None),
                     error=self.last_error is not None,
+                    tip_showing=self.tips.current == TIP_SHOP,
                 )
                 self.buttons = shop_buttons
 
@@ -466,6 +467,8 @@ class FootballRunScreen(RunMatchMixin, Screen):
         if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
             draw_run_tracker(surface, state, TRACKER_POS)
             tracker = (pygame.Rect(TRACKER_POS, TRACKER_SIZE),)
+        elif state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None:
+            tracker = (pygame.Rect(SHOP_TRACKER_POS, TRACKER_BIG_SIZE),)
         pixel.draw_stars(surface, avoid=tracker)  # on the night-field screens, after their text
 
         pause_rect = (
@@ -473,7 +476,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
             if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT)
             else pygame.Rect(content.right - 120, content.top, 120, 36)
             if depth_review or playbook_review
-            else pygame.Rect(content.right - 120, 656, 120, 42)
+            else pygame.Rect(1140, 20, 120, 36)
             if state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None
             else pygame.Rect(layout.content.right - 118, layout.content.top, 118, 30)
         )
@@ -519,7 +522,8 @@ class FootballRunScreen(RunMatchMixin, Screen):
     def _draw_shop_tip(
         self, surface: pygame.Surface, state: FootballGameControllerState, shop_landing: bool,
     ) -> None:
-        """The first shop visit's tip, in the header spot used for shop messages."""
+        """The first shop visit's tip, in the bottom bar's hint spot (the hint returns
+        once it is dismissed)."""
         if state.phase is not FootballRunPhase.PRE_MATCH_SHOP or state.shop is None:
             self.tips.update(None)
             return

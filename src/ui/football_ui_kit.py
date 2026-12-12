@@ -162,6 +162,54 @@ def blit_text(
     return rect
 
 
+# -- AP amounts: the gold whistle, then "N AP" ---------------------------------------
+
+AP_ICON_GAP = 2 * pixel.DOT
+_AP_AUDIT: list[tuple[str, pygame.Rect, pygame.Rect]] | None = None
+
+
+@contextmanager
+def ap_audit() -> Iterator[list[tuple[str, pygame.Rect, pygame.Rect]]]:
+    """Record every ``draw_ap_amount`` as (text, whistle rect, text rect) for tests."""
+    global _AP_AUDIT
+    previous = _AP_AUDIT
+    records: list[tuple[str, pygame.Rect, pygame.Rect]] = []
+    _AP_AUDIT = records
+    try:
+        yield records
+    finally:
+        _AP_AUDIT = previous
+
+
+def ap_amount_width(font: pygame.font.Font, text: str, *, scale: int = pixel.DOT) -> int:
+    """The width ``draw_ap_amount`` takes: the whistle, a gap, and the text."""
+    return pixel.icon("whistle", scale=scale).get_width() + AP_ICON_GAP + font.size(text)[0]
+
+
+def draw_ap_amount(surface: pygame.Surface, font: pygame.font.Font, text: str, color,
+                   container: pygame.Rect, *, whistle=None, scale: int = pixel.DOT,
+                   **anchor) -> pygame.Rect:
+    """An AP amount ("2 AP", "+1 AP NEXT SHOP") behind the gold whistle, placed by a
+    pygame Rect anchor (``center=...``, ``midleft=...``). Returns the whole area.
+    ``scale=1`` draws the small whistle for a narrow line in a tight box."""
+    icon = pixel.icon("whistle", whistle, scale)
+    box = pygame.Rect(0, 0, ap_amount_width(font, text, scale=scale), max(icon.get_height(), font.get_height()))
+    setattr(box, *next(iter(anchor.items())))
+    mark = icon.get_rect(midleft=(box.left, box.centery))
+    surface.blit(icon, mark)
+    drawn = blit_text(surface, font, text, color, container,
+                      midleft=(mark.right + AP_ICON_GAP, box.centery + 1))
+    record_ap(text, mark, drawn)
+    return box.union(drawn)
+
+
+def record_ap(text: str, whistle: pygame.Rect, drawn: pygame.Rect) -> None:
+    """Record an AP amount drawn after its whistle without ``draw_ap_amount`` (the
+    shop's wallet) for tests."""
+    if _AP_AUDIT is not None:
+        _AP_AUDIT.append((text, pygame.Rect(whistle), pygame.Rect(drawn)))
+
+
 def fit_wrapped(
     text: str, width: int, sizes: tuple[int, ...], max_lines: int
 ) -> tuple[pygame.font.Font, tuple[str, ...]]:

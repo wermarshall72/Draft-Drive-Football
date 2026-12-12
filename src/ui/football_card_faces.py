@@ -42,6 +42,9 @@ from src.ui.style import (
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     PLAY_LINE_OTHER,
+    BG0,
+    PANEL,
+    SELECTED_FILL,
     TEXT_13,
     TEXT_15,
     TEXT_16,
@@ -64,6 +67,7 @@ from src.ui.football_match_events import bars_gained_text, bonus_effect
 from src.ui.football_match_lines import play_family_kind
 from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_player_perks import POSITION_SHORT
+from src.ui.team_colors import team
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
@@ -384,6 +388,120 @@ def draw_card_face(
     return FaceLayout(band, name_area, tuple(row_rects), middle, stats)
 
 
+# -- the shop's card (shop offers and the Playbook) ------------------------------------
+
+SHOP_BAND_HEIGHT = 22
+SHOP_CHIP_HEIGHT = 26
+SHOP_STATS_HEIGHT = 44
+SHOP_GAP = 6
+
+
+def draw_shop_card(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    face: CardFace,
+    *,
+    edge: pygame.Color = MATCH_PANEL_EDGE,
+    selected: bool = False,
+    bottom_gap: int = 6,
+) -> FaceLayout:
+    """A shop or Playbook card as the shop mockup draws it, above a ``bottom_gap`` strip
+    left for its price button: the type strip with its sword or shield, the name on up
+    to two lines (three in the narrow font), the two position chips side by side, and
+    the STOPS or EST YDS / CLOCK box. A bonus or service card shows its effect in place
+    of the chips. ``edge`` is the rarity color; a selected card is framed in yellow
+    with the rarity just inside."""
+    if selected:
+        inside = pixel.selected_panel(surface, rect, fill=SELECTED_FILL)
+        pygame.draw.rect(surface, edge, inside.inflate(2 * pixel.DOT, 2 * pixel.DOT), pixel.DOT)
+    else:
+        pixel.shadow(surface, rect, 2 * pixel.DOT)
+        inside = pixel.bevel(surface, rect, face.fill if face.body is not None else PANEL, edge,
+                             edge=2 * pixel.DOT)
+    band = pygame.Rect(inside.left, inside.top, inside.width, SHOP_BAND_HEIGHT)
+    draw_band(surface, band, face.band_text, face.band_color, band_icon(face), face.band_short)
+    inner = inside.inflate(-2 * pixel.DOT, 0)
+    stats = pygame.Rect(inner.left, rect.bottom - bottom_gap - SHOP_STATS_HEIGHT, inner.width,
+                        SHOP_STATS_HEIGHT)
+    if face.body is not None:
+        middle = pygame.Rect(inner.left, 0, inner.width, 0)
+        name_area = pygame.Rect(inner.left, band.bottom + SHOP_GAP, inner.width, 0)
+        font, lines, line_height = fit_name(face.name, inner.width, 40, NAME_SIZES, 2)
+        name_area.height = len(lines) * line_height
+        middle.top = name_area.bottom + SHOP_GAP
+        middle.height = stats.top - SHOP_GAP - middle.top
+    else:
+        middle = pygame.Rect(inner.left, stats.top - SHOP_GAP - SHOP_CHIP_HEIGHT, inner.width,
+                             SHOP_CHIP_HEIGHT)
+        name_area = pygame.Rect(inner.left, band.bottom + 2, inner.width,
+                                middle.top - 2 - band.bottom - 2)
+        font, lines, line_height = fit_name(face.name, inner.width, name_area.height, NAME_SIZES)
+    subtitle = face.subtitle
+    subtitle_font = plain_font(TEXT_10, False)
+    if subtitle and (len(lines) * line_height + NARROW_STEP + 2 > name_area.height
+                     or subtitle_font.size(subtitle)[0] > inner.width):
+        subtitle = None  # the family line gives way to the name
+    block = len(lines) * line_height + (NARROW_STEP + 2 if subtitle else 0)
+    y = name_area.top + max(0, (name_area.height - block) // 2)
+    for line in lines:
+        blit_text(surface, font, line, MATCH_TEXT, rect, midtop=(rect.centerx, y))
+        y += line_height
+    if subtitle:
+        blit_text(surface, subtitle_font, subtitle, MATCH_MUTED, rect, midtop=(rect.centerx, y + 1))
+
+    chips: list[pygame.Rect] = []
+    if face.body is not None:
+        pixel.inset(surface, middle)
+        body_font, body_lines = _fit_body(face.body, middle.width - 8, middle.height - 4)
+        step = min(15, (middle.height - 4) // len(body_lines))
+        top = middle.centery - len(body_lines) * step // 2
+        for index, line in enumerate(body_lines):
+            blit_text(surface, body_font, line, MATCH_TEXT, middle,
+                      midtop=(middle.centerx, top + index * step - 1))
+    else:
+        codes = face.rows[:2]
+        width = (middle.width - SHOP_GAP * (len(codes) - 1)) // max(1, len(codes))
+        for index, row in enumerate(codes):
+            chip = pygame.Rect(middle.left + index * (width + SHOP_GAP), middle.top, width, middle.height)
+            pygame.draw.rect(surface, MATCH_INK, chip)
+            pygame.draw.rect(surface, MATCH_PANEL_HIGH, chip.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+            chip_font = fitting_font(row.code, chip.width - 6, TEXT_16)
+            blit_text(surface, chip_font, row.code, team().light, chip, center=(chip.centerx, chip.centery + 1))
+            chips.append(chip)
+
+    pixel.inset(surface, stats, BG0)
+    if face.cells is not None:
+        _draw_cells(surface, stats, face.cells, plain_font(TEXT_18))
+    elif face.stops is not None:
+        _draw_shop_stops(surface, stats, *face.stops)
+    elif face.single is not None:
+        value, caption, color = face.single
+        value_font = plain_font(TEXT_18)
+        blit_text(surface, *fitted(value_font, value, stats.width - 4), color, stats,
+                  midtop=(stats.centerx, stats.top + 4))
+        blit_text(surface, plain_font(TEXT_8), caption, MATCH_MUTED, stats,
+                  midbottom=(stats.centerx, stats.bottom - 2))
+    return FaceLayout(band, name_area, tuple(chips), middle, stats)
+
+
+def _draw_shop_stops(surface: pygame.Surface, stats: pygame.Rect, label: str, color: pygame.Color) -> None:
+    """The shield, then STOPS over the family, always whole: the family in the 5x7 font
+    when it fits, else the narrow font (wrapped when even that is too wide)."""
+    shield = pixel.draw_icon(surface, "shield", color, midleft=(stats.left + 8, stats.centery))
+    column = pygame.Rect(shield.right + 8, stats.top, stats.right - 6 - shield.right - 8, stats.height)
+    caption = plain_font(TEXT_9)
+    font = fitting_font(label, column.width, TEXT_16)
+    lines = [label] if font.size(label)[0] <= column.width else (wrap_label(label, font, column.width) or [label])
+    narrow = font.get_height() == NARROW_HEIGHT
+    steps = [NARROW_STEP + (0 if narrow else 2)] + [NARROW_STEP if narrow else font.get_height()] * len(lines)
+    # The narrow font's capitals start 3 pixels down its line.
+    y = stats.top + (stats.height - sum(steps)) // 2 - 3
+    for index, line in enumerate(["STOPS", *lines]):
+        blit_text(surface, caption if index == 0 else font, line, MATCH_MUTED if index == 0 else color,
+                  stats, topleft=(column.left, y + (3 if index and not narrow else 0)))
+        y += steps[index]
+
+
 def _draw_stops(surface: pygame.Surface, stats: pygame.Rect, card: pygame.Rect, label: str,
                 color: pygame.Color) -> None:
     """STOPS and the family, always whole: one line in the biggest font that fits, else
@@ -603,11 +721,12 @@ def draw_play_card_face(
     *,
     bottom_gap: int,
     service_line: str = "PICK ANY COPY",
+    selected: bool = False,
 ) -> pygame.Rect:
     """The shop / Playbook card above a ``bottom_gap`` footer strip; returns the
     inner rect."""
     face = shop_face(definition, service_line)
-    draw_card_face(surface, rect, face, edge=rarity_color(rarity), border=4, bottom_gap=bottom_gap)
+    draw_shop_card(surface, rect, face, edge=rarity_color(rarity), selected=selected, bottom_gap=bottom_gap)
     return rect.inflate(-12, 0)
 
 
@@ -679,6 +798,6 @@ def draw_mini_face(
 __all__ = [
     "CardFace", "FaceLayout", "FaceRow", "bar_color", "bonus_face", "card_band", "card_identity",
     "definition_identity", "draw_card_face", "draw_energy_bar", "draw_identity_tile",
-    "draw_mini_face", "draw_play_card_face", "family_color", "family_subtitle", "fit_name",
+    "draw_mini_face", "draw_play_card_face", "draw_shop_card", "family_color", "family_subtitle", "fit_name",
     "play_face", "run_or_pass", "scheme_face", "service_face", "shop_face",
 ]

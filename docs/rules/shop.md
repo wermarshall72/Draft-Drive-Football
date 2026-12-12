@@ -101,9 +101,9 @@ Effect math:
 
 ## Landing screen
 
-UI only. A roster strip under the title (`football_shop_roster.py`): a tall DEPTH CHART
-button (no longer in the footer) and eight position tiles in draft order, offense then
-defense, in translucent grey glass.
+UI only; layout and look in [screens.md](screens.md#shop-depth-chart-and-playbook). A
+roster strip under the header (`football_shop_roster.py`): a tall DEPTH CHART button and
+eight position tiles in draft order, offense then defense.
 
 * Each tile shows the player's head cropped from their sprite (`player_art.player_head`,
   Transfer gear when signed), the position code, a POWER caption with the power icon, the
@@ -115,10 +115,13 @@ defense, in translucent grey glass.
   number and flashes gold "+N NEXT". A coach power upgrade flashes its four tiles.
   Nothing else flashes (`PowerFlashTracker`).
 * Focus order: DEPTH CHART, the tiles, the offers, the footer.
-* Offer boxes are short, so player and coach card art shrinks with the card
-  (`player_art_height`, the coach portrait) and play faces may drop the family line.
-* Only an offer's price button buys. Player-upgrade cards show the stat icon, nominal
-  value, and duration icon, with no stat or duration words.
+* Player-upgrade cards show the portrait, duration icon, position, and an effect row
+  (stat icon and nominal value), with no stat or duration words. Coach cards show the
+  portrait, side, name, and short line. Play and defense-call cards show the type strip,
+  the name (two lines at most), position chips side by side, and EST YDS / CLOCK or the
+  STOPS family.
+* Only an offer's price button buys (raised or not). Messages after a decision show in
+  the bottom bar's note spot.
 
 Player popup (`football_player_popup.py`, 860 × 520), opened by a click or Enter/Space on
 a tile:

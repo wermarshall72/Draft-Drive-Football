@@ -1045,8 +1045,11 @@ def test_depth_chart_modified_values_use_comparison_colors(tmp_path: Path, monke
     _draw(desktop)
     for position in FootballPosition:
         power = depth_module.modified_player_stats(desktop.run_screen.state, position)[0]
-        # One decimal, the same number the shop's position tile shows.
-        assert f"-> {round(power, 1):g}" in texts
+        start = desktop.run_screen.state.drafted_players[position].power
+        # Starting power, an arrow, then the modified power to one decimal, the same
+        # number the shop's position tile shows.
+        assert any(texts[i:i + 3] == [f"{start:g}", "->", f"{round(power, 1):g}"]
+                   for i in range(len(texts) - 2)), position
     value, color = depth_module._comparison(51, 50, lower_is_better=False, percentage=False)
     assert (value, color) == ("51", depth_module._POSITIVE)
     assert depth_module._comparison(0.12, 0.10, lower_is_better=True, percentage=True)[1] == depth_module._NEGATIVE
@@ -1171,9 +1174,9 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     assert rival is not None and rival is screen.state.regular_season_teams[0]
     records = _texts(desktop)
     texts = [text for text, _rect, _container in records]
-    assert "WEEK 01" in texts and rival.name.upper() in texts
+    assert "NEXT UP · WEEK 01" in texts and f"VS {rival.name.upper()}" in texts
     ap = next(rect for text, rect, _c in records if text == "AP")
-    name = next(rect for text, rect, _c in records if text == rival.name.upper())
+    name = next(rect for text, rect, _c in records if text == f"VS {rival.name.upper()}")
     assert name.right < ap.left
 
     font = plain_font(22)
@@ -1181,10 +1184,11 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     message = "A long message banner fills the header."
     screen.state = replace(screen.state, opponent_team=widest, transition_message=message)
     records = _texts(desktop)
-    name = next((rect, c) for text, rect, c in records if text.startswith(widest.name.upper()[:6]))
+    name = next((rect, c) for text, rect, c in records if text.startswith(f"VS {widest.name.upper()[:6]}"))
     assert name[1].contains(name[0])
     texts = [text for text, _rect, _container in records]
-    assert widest.name.upper() in texts  # the widest name still fits uncut
+    assert f"VS {widest.name.upper()}" in texts  # the widest name still fits uncut
+    assert message in texts  # a message takes the bottom bar's hint spot
 
 
 @pytest.mark.slow
@@ -1211,7 +1215,7 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
     assert any("WEEK 8" in text and "DAY 1" in text for text in texts)  # shop header
-    assert "WEEK 08" in texts  # next-opponent card
+    assert "NEXT UP · WEEK 08" in texts  # next-opponent card
     assert not any("GAME 8" in text or "GAME 7" in text for text in texts)
     _assert_text_fits(records)
 

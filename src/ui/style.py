@@ -187,15 +187,15 @@ PAUSE_AUDIO_BACK_GAP = 30
 
 # -- Shop roster strip -----------------------------------------------------------
 
-ROSTER_STRIP_GAP_BELOW = 10
-ROSTER_TILE_GAP = 8
-ROSTER_GROUP_GAP = 18  # between the offense and defense tiles
+ROSTER_STRIP_GAP_BELOW = 8
+ROSTER_TILE_GAP = 4
+ROSTER_GROUP_GAP = 12  # between the offense and defense tiles
 
 
 # -- Shop ------------------------------------------------------------------------
 
-SHOP_COLUMN_GAP = 16
-SHOP_SECTION_GAP = 12
+SHOP_COLUMN_GAP = 12
+SHOP_SECTION_GAP = 10
 
 
 # -- How to Play -----------------------------------------------------------------
@@ -565,3 +565,7 @@ MENU_ART_STADIUM_2 = "#061629"
 TRACKER_DOT = 8
 TRACKER_STEP = 18
 TRACKER_GROUP_GAP = 8
+# The shop's bigger tracker (centered in its header).
+TRACKER_BIG_DOT = 10
+TRACKER_BIG_STEP = 24
+TRACKER_BIG_GROUP_GAP = 12

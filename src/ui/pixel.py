@@ -236,9 +236,12 @@ ICONS = {
     "star": "....o.... ...o#o... ...o#o... oo#w##oo. o#w####o. .o####o.. .o#oo#o.. o#o..o#o. oo....oo.",
     "updown": "..o.....o.. .o#o....o.. o###o...o.. ..#....o#o. ..#...o###o ..#.....#.. ........#..",
     "link": ".ooo..... o#.#o.... o#.#ooo.. .o##..#o. ..ooo.#o. .....o#o. ......o..",
+    # The AP whistle: a round chamber with its opening, the mouthpiece to the right.
+    "whistle": "...ooooooooo ..o#w######o .o#w##oooooo o#######o... o##oo###o... "
+               "o##oo###o... .o#####o.... ..ooooo.....",
 }
 ICON_COLORS = {"sword": ORANGE, "shield": CYAN, "lock": MUTED, "cursor": YELLOW, "play": INK,
-               "star": YELLOW, "updown": GREEN, "link": CYAN}
+               "star": YELLOW, "updown": GREEN, "link": CYAN, "whistle": YELLOW}
 
 
 @lru_cache(maxsize=64)

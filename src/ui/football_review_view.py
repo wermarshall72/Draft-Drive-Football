@@ -30,7 +30,6 @@ from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
-    draw_focus_ring,
     draw_message_banner,
     kit_button,
     mix,
@@ -60,6 +59,7 @@ from src.ui.style import (
     TEXT_30,
 )
 from src.ui.football_depth_chart import draw_depth_chart
+from src.ui.football_shop_card_paint import RAISE, hit_rect
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.theme import Theme
@@ -230,13 +230,13 @@ class FootballReviewView:
 
         # Cards come first in focus order; filters and Back follow.
         buttons: list[Button] = []
-        list_top = toolbar_top + 52
+        list_top = toolbar_top + 60  # room for the selected card's arrow above the first row
         footer_top = content.bottom - 42
         list_bottom = footer_top - 12
         list_height = max(1, list_bottom - list_top)
         columns = 6
         card_gap_x = 10
-        card_gap_y = 12
+        card_gap_y = 22  # a second-row card's arrow sits in the gap
         card_width = (content.width - card_gap_x * (columns - 1)) // columns
         card_height = min(262, max(220, (list_height - card_gap_y) // 2))
         visible_rows = max(1, (list_height + card_gap_y) // (card_height + card_gap_y))
@@ -285,12 +285,12 @@ class FootballReviewView:
                 contents[key] = (scheme_inspect(entry.definition, entry.rarity, None, painter, extra), rect)
             else:
                 contents[key] = (bonus_inspect(entry.definition, entry.rarity, None, painter, extra), rect)
-            remove_rect = pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30)
+            remove_rect = hit_rect(pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30))
             buttons.append(PaintedButton(
                 "REMOVE" if pending else entry.definition.name.upper(),
                 (lambda copy_id=entry.copy.copy_id, allowed=can_remove:
                  self.remove(copy_id) if allowed else None),
-                rect,
+                hit_rect(rect),
                 variant="playbook-card",
                 click_rect=remove_rect if pending else pygame.Rect(rect.left, rect.top, 0, 0),
                 painter=(lambda target, button, hovered, pressed, e=entry, removable=can_remove,
@@ -300,6 +300,7 @@ class FootballReviewView:
                                           removable=removable, number=number, total=total)),
             ))
             buttons[-1].inspect_key = key
+            buttons[-1].card_rect = rect
             buttons[-1].removable = can_remove
             buttons[-1].copy_id = entry.copy.copy_id
             buttons[-1].card_id = entry.copy.card_id
@@ -334,11 +335,13 @@ class FootballReviewView:
     def _paint_card(self, surface: pygame.Surface, button: PaintedButton, entry: "_PlaybookEntry",
                     hovered: bool, pressed: bool, *, pending: bool, removable: bool,
                     number: int, total: int) -> None:
+        # The hovered or keyboard-focused card is raised in yellow with the still arrow,
+        # as in the shop.
         highlighted = hovered or (button.focused and self.interaction.inspect.keyboard)
-        rect = button.rect.move(0, -5 if highlighted and not pressed else 0)
+        rect = button.card_rect.move(0, -RAISE) if highlighted else pygame.Rect(button.card_rect)
+        draw_play_card_face(surface, rect, entry.definition, entry.rarity, bottom_gap=44, selected=highlighted)
         if highlighted:
-            draw_focus_ring(surface, rect, 9)
-        draw_play_card_face(surface, rect, entry.definition, entry.rarity, bottom_gap=44)
+            pixel.selection_arrow(surface, rect)
         footer = pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30)
         if total > 1:
             badge_font = plain_font(TEXT_11)

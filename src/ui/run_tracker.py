@@ -27,6 +27,10 @@ from src.ui.style import (
     MUTED,
     RED,
     TEXT_12,
+    TEXT_16,
+    TRACKER_BIG_DOT,
+    TRACKER_BIG_GROUP_GAP,
+    TRACKER_BIG_STEP,
     TRACKER_DOT,
     TRACKER_GROUP_GAP,
     TRACKER_STEP,
@@ -67,30 +71,34 @@ def run_stops(state: FootballGameControllerState) -> tuple[Stop, ...]:
     return tuple(stops)
 
 
-def _centers() -> list[int]:
+def _centers(big: bool = False) -> list[int]:
     """Each dot's center, from the tracker's left edge; a gap splits its three parts."""
-    centers, x = [], TRACKER_STEP // 2
+    step, gap = (TRACKER_BIG_STEP, TRACKER_BIG_GROUP_GAP) if big else (TRACKER_STEP, TRACKER_GROUP_GAP)
+    centers, x = [], step // 2
     for index in range(1 + WEEKS + len(FootballPlayoffRound)):
         if index in (1, 1 + WEEKS):
-            x += TRACKER_GROUP_GAP
+            x += gap
         centers.append(x)
-        x += TRACKER_STEP
+        x += step
     return centers
 
 
 TRACKER_SIZE = (_centers()[-1] + TRACKER_STEP // 2, 42)
+# The shop's bigger tracker: larger dots, wider steps, and the label in the 5x7 font.
+TRACKER_BIG_SIZE = (_centers(True)[-1] + TRACKER_BIG_STEP // 2, 50)
 
 
 def draw_run_tracker(surface: pygame.Surface, state: FootballGameControllerState,
-                     topleft: tuple[int, int]) -> pygame.Rect:
+                     topleft: tuple[int, int], *, big: bool = False) -> pygame.Rect:
     """Draw the dots and the current stop's label under its dot; returns the area."""
-    area = pygame.Rect(topleft, TRACKER_SIZE)
-    middle = area.top + 12
-    centers = [area.left + x for x in _centers()]
+    area = pygame.Rect(topleft, TRACKER_BIG_SIZE if big else TRACKER_SIZE)
+    middle = area.top + (14 if big else 12)
+    centers = [area.left + x for x in _centers(big)]
+    dot = TRACKER_BIG_DOT if big else TRACKER_DOT
     pygame.draw.rect(surface, DIM, (centers[0], middle - 1, centers[-1] - centers[0], 2))
     for stop, x in zip(run_stops(state), centers):
         title = stop.label == TITLE_LABEL
-        size = TRACKER_DOT + 4 if title else TRACKER_DOT
+        size = dot + 4 if title else dot
         box = pygame.Rect(0, 0, size, size)
         box.center = (x, middle)
         if stop.current:
@@ -108,11 +116,11 @@ def draw_run_tracker(surface: pygame.Surface, state: FootballGameControllerState
             color = {WIN: GREEN, LOSS: RED}.get(stop.status, MUTED)
             pygame.draw.rect(surface, color, box)
         if stop.current:
-            font = plain_font(TEXT_12)
+            font = plain_font(TEXT_16 if big else TEXT_12)
             width = font.size(stop.label)[0]
             left = max(area.left, min(x - width // 2, area.right - width))
-            blit_text(surface, font, stop.label, YELLOW, area, topleft=(left, middle + 12))
+            blit_text(surface, font, stop.label, YELLOW, area, topleft=(left, middle + (16 if big else 12)))
     return area
 
 
-__all__ = ["Stop", "TRACKER_SIZE", "draw_run_tracker", "run_stops"]
+__all__ = ["Stop", "TRACKER_BIG_SIZE", "TRACKER_SIZE", "draw_run_tracker", "run_stops"]

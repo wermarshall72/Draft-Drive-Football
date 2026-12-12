@@ -395,11 +395,17 @@ def test_bonus_card_text_fits_every_hand_size_and_the_shop(monkeypatch, tmp_path
     _start_run(desktop)
     _draft_to_shop(desktop)
     desktop.router.draw(_surface())
-    slots = [b.rect for b in desktop.run_screen.buttons if b.variant == "shop-card"]
+    from src.engine.football_shop_models import FootballShopSection
+    from src.ui.football_shop_card_paint import PLAY_BOTTOM_GAP
+
+    slots = [b.card_rect for b in desktop.run_screen.buttons
+             if b.variant == "shop-card" and b.section is FootballShopSection.PLAYS_SCHEMES]
     assert slots
     records.clear()
     for rect in {(r.width, r.height) for r in slots}:
         for definition in BONUS_CARD_CATALOG.values():
-            draw_play_card_face(surface, pygame.Rect((0, 0), rect), definition,
-                                FootballShopRarity.UNCOMMON, bottom_gap=44)
+            for selected in (False, True):
+                draw_play_card_face(surface, pygame.Rect((0, 0), rect), definition,
+                                    FootballShopRarity.UNCOMMON, bottom_gap=PLAY_BOTTOM_GAP,
+                                    selected=selected)
     _assert_bodies(records, len(BONUS_CARD_CATALOG))

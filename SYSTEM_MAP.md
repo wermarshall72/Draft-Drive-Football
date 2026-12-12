@@ -64,7 +64,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
   [football_shop_roster.py](src/ui/football_shop_roster.py) (roster strip), [football_player_popup.py](src/ui/football_player_popup.py),
   [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
-  panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_shop_player_strip.py](tests/test_shop_player_strip.py).
+  panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_shop_player_strip.py](tests/test_shop_player_strip.py),
+  [test_shop_reskin.py](tests/test_shop_reskin.py) (tip spot, whistle, gray prices, raised card).
 - **Depth Chart and Playbook:** [football_review_view.py](src/ui/football_review_view.py), [football_depth_chart.py](src/ui/football_depth_chart.py),
   [football_shop_review.py](src/ui/football_shop_review.py) (filters, flips, scrolling), [football_player_upgrade_details.py](src/ui/football_player_upgrade_details.py).
   Tests: [test_football_playbook_view.py](tests/test_football_playbook_view.py), [test_football_shop_screens.py](tests/test_football_shop_screens.py).
