@@ -134,14 +134,14 @@ CARD_FACE_ROW_GAP = 4
 
 COACH_CARD_GAP = 12
 COACH_PERK_GAP = 8
-COACH_BUTTON_BOTTOM_GAP = 16
+COACH_BUTTON_BOTTOM_GAP = 20
 
 
 # -- Player draft ----------------------------------------------------------------
 
 DRAFT_CARD_GAP = 12
-DRAFT_ROW_GAP = 5
-DRAFT_BUTTON_BOTTOM_GAP = 16
+DRAFT_ROW_GAP = 6
+DRAFT_BUTTON_BOTTOM_GAP = 20
 DRAFT_HEADING_STACK_GAP = 2
 
 
@@ -242,6 +242,7 @@ WHITE = pygame.Color(244, 238, 222)
 # The mockups' (146, 140, 186), lifted to read at 4.5:1 on PANEL_HI too.
 MUTED = pygame.Color(170, 164, 208)
 DIM = pygame.Color(88, 84, 132)  # disabled items and decoration only: too dark to read
+STAR_CLEARANCE = 8  # bare sky around a background star: none touch text
 YELLOW = pygame.Color(255, 206, 60)  # titles, selection, the main button
 YEL_DK = pygame.Color(196, 126, 24)  # the main button's lower edge, title underlines
 GREEN = pygame.Color(92, 220, 110)

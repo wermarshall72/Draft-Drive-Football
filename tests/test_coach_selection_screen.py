@@ -16,7 +16,8 @@ from src.engine.football_coaches import (
 from src.engine.football_run_state import FootballRunPhase
 from src.ui import football_depth_chart as depth_module
 from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
-from src.ui.football_coach_view import SELECT_LABEL, select_button_rect
+from src.ui import football_coach_view as coach_view
+from src.ui.football_coach_view import HIRE_LABEL, select_button_rect
 from src.ui.football_inspect import HOVER_DELAY_MS, coach_inspect
 from src.ui.football_ui_kit import plain_font, text_audit
 from test_football_desktop import _draft_to_shop, _new_desktop, _start_run, _surface
@@ -99,9 +100,11 @@ def test_every_coach_has_short_and_full_wording(coach_id):
     else:
         for detail in EXPECTED_RULE_DETAILS[coach.perk.kind]:
             assert detail in rules, (coach_id, detail)
-    # One line on the card at the largest perk size, with room for the OFF/DEF tag.
+    # At most two lines in the perk box's big pixel font, beside the sword or shield.
     pygame.font.init()
-    assert plain_font(14).size(short)[0] <= 250
+    row = coach_view._perk_rects(coach_view.pair_card_rects(3)[0])[0]
+    font, lines = coach_view.perk_lines(short, coach_view.perk_text_rect(row).width)
+    assert font is plain_font(18) and len(lines) <= 2 and " ".join(lines) == short
 
 
 @pytest.mark.parametrize("coach_id", [c for c in sorted(COACHES_BY_ID) if COACHES_BY_ID[c].perk])
@@ -133,8 +136,10 @@ def test_coach_screen_text_fits_for_team_colors_and_names(tmp_path, primary, tea
         assert SCREEN.contains(rect), text
     texts = {text for text, _rect, _container in records}
     joined = " ".join(text for text, _rect, _container in records)  # lines may wrap
-    assert {"SELECT YOUR COACHES", "COACHING IMPACT", "POSITION BOOSTS", "COACH PERK",
-            "FOR THE RUN", SELECT_LABEL} <= texts
+    assert {"CHOOSE YOUR STAFF", "HOW IT WORKS", "STAT BOOSTS", "COACH PERK", "LOCKED IN",
+            "LEGEND", "TAB", "NEXT PAIR", "ENTER", "HIRE", "BROWSE", "PERKS", HIRE_LABEL} <= texts
+    assert any(text.endswith("PICK 1 PAIR FOR THE RUN") for text in texts)
+    assert not {"ALL-ROUND", "TRENCHES", "TRICKSTER", "OFF", "DEF", "SELECT PAIR"} & texts
     for item in OFFER:
         for coach in (item.offense, item.defense):
             assert coach_perk_short(coach) in joined
@@ -153,8 +158,12 @@ def test_buttons_keep_labels_order_and_focus(tmp_path):
     desktop, screen, _clock = _desktop(tmp_path)
     labels = [button.label for button in screen.buttons]
     assert labels == ["CHOOSE STAFF 01", "CHOOSE STAFF 02", "CHOOSE STAFF 03", "PAUSE"]
-    for button, card in zip(screen.buttons, screen.coach_inspection.card_rects):
-        assert button.rect == select_button_rect(card) and card.contains(button.rect)
+    active = screen.coach_inspection.active_index(screen.focus_index)
+    places = coach_view.pair_card_rects(3)
+    for index, (button, card, place) in enumerate(zip(screen.buttons, screen.coach_inspection.card_rects, places)):
+        drawn = coach_view.raised(place, index == active)
+        assert button.rect == select_button_rect(drawn) and card.contains(button.rect)
+        assert drawn.top == place.top - (coach_view.RAISE if index == active else 0)
 
 
 def test_depth_chart_front_and_back_use_the_short_line(tmp_path):
@@ -195,7 +204,7 @@ def test_hover_opens_panel_after_delay_with_full_rules(tmp_path):
     assert coach_perk_short(coach) in joined
     assert "Interceptions on regular plays" in joined and "two-point" in joined
     assert "BALL-HAWK" in texts and "DEFENSE COACH" in texts
-    # The panel never covers any SELECT PAIR button.
+    # The panel never covers any HIRE PAIR button.
     for button in screen.buttons[:3]:
         assert not panel.colliderect(button.rect)
     # Hovering the perk row opens the same coach; leaving the coach closes it.
@@ -375,3 +384,73 @@ def test_every_position_plays_in_three_families_on_each_side():
     defenders = Counter(p for _, pair in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
     assert set(attackers.values()) == {3} and len(attackers) == 4
     assert set(defenders.values()) == {3} and len(defenders) == 4
+
+
+def test_arrow_keys_browse_pairs_raise_them_and_enter_hires(tmp_path):
+    desktop, screen, _clock = _desktop(tmp_path, offer=None)
+    offer = desktop.football_controller.state.team_builder.coach_offer
+    assert screen.focus_index == 0
+    for key, expected in ((pygame.K_RIGHT, 1), (pygame.K_RIGHT, 2), (pygame.K_LEFT, 1),
+                          (pygame.K_DOWN, 2), (pygame.K_UP, 1)):
+        _send(desktop, pygame.KEYDOWN, key=key)
+        desktop.router.draw(_surface())
+        assert screen.coach_inspection.active_index(screen.focus_index) == expected
+        # Only the browsed pair is raised, with its button.
+        places = coach_view.pair_card_rects(3)
+        for index, (button, place) in enumerate(zip(screen.buttons, places)):
+            assert button.rect == select_button_rect(coach_view.raised(place, index == expected))
+    _send(desktop, pygame.KEYDOWN, key=pygame.K_RETURN)
+    assert desktop.football_controller.state.selected_coach_pair is offer[1]
+    assert desktop.football_controller.state.phase is FootballRunPhase.PLAYER_DRAFT
+
+
+def _key(desktop, key, mod=0):
+    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod, unicode=""))
+    desktop.router.draw(_surface())
+
+
+def _shown(screen):
+    return screen.coach_inspection.active_index(screen.focus_index)
+
+
+@pytest.mark.parametrize("key", [pygame.K_RIGHT, pygame.K_DOWN, pygame.K_TAB])
+@pytest.mark.parametrize("pointer", ["still", "on pair 01", "off the cards"])
+def test_one_press_moves_from_the_shown_pair_to_pair_02(tmp_path, key, pointer):
+    desktop, screen, _clock = _desktop(tmp_path, offer=None)
+    if pointer == "on pair 01":
+        card = screen.coach_inspection.card_rects[0]
+        _send(desktop, pygame.MOUSEMOTION, pos=(card.centerx, card.top + 20))
+    elif pointer == "off the cards":
+        _send(desktop, pygame.MOUSEMOTION, pos=(640, 90))
+    desktop.router.draw(_surface())
+    assert _shown(screen) == 0  # Pair 01 is the one drawn selected
+    _key(desktop, key)
+    assert _shown(screen) == 1
+
+
+@pytest.mark.parametrize("key, mod", [(pygame.K_LEFT, 0), (pygame.K_UP, 0), (pygame.K_TAB, pygame.KMOD_SHIFT)])
+def test_back_from_pair_01_wraps_to_pair_03(tmp_path, key, mod):
+    desktop, screen, _clock = _desktop(tmp_path, offer=None)
+    _key(desktop, key, mod)
+    assert _shown(screen) == 2 and screen.buttons[screen.focus_index].label == "CHOOSE STAFF 03"
+
+
+def test_hovered_pair_is_where_keys_start_and_tab_still_reaches_pause(tmp_path):
+    desktop, screen, _clock = _desktop(tmp_path, offer=None)
+    offer = desktop.football_controller.state.team_builder.coach_offer
+    card = screen.coach_inspection.card_rects[1]
+    _send(desktop, pygame.MOUSEMOTION, pos=(card.centerx, card.top + 20))
+    desktop.router.draw(_surface())
+    assert _shown(screen) == 1
+    _key(desktop, pygame.K_RIGHT)
+    assert _shown(screen) == 2
+    _key(desktop, pygame.K_RIGHT)  # arrows stay on the pairs
+    assert _shown(screen) == 0
+    _key(desktop, pygame.K_LEFT)  # from Pair 01 back round to Pair 03
+    assert _shown(screen) == 2
+    _key(desktop, pygame.K_TAB)  # after the last pair, Tab reaches PAUSE
+    assert screen.buttons[screen.focus_index].label == "PAUSE" and _shown(screen) is None
+    _key(desktop, pygame.K_TAB)
+    assert _shown(screen) == 0
+    _key(desktop, pygame.K_RETURN)
+    assert desktop.football_controller.state.selected_coach_pair is offer[0]

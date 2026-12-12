@@ -193,6 +193,8 @@ class FootballChampionView:
         elapsed = self._elapsed()
         accent = team_accent(theme.primary_accent)
         surface.blit(night_field(surface.get_size()), (0, 0))
+        # Before the glow and confetti, so the stars hold still; none near the title.
+        pixel.draw_stars(surface, avoid=(TITLE_RECT,))
         self._draw_glow(surface)
         self._draw_streamers(surface, elapsed, theme)
         # Confetti falls behind the panels and trophy so every line stays readable.

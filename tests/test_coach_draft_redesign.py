@@ -95,8 +95,14 @@ def test_every_pair_renders_complete_inline_data(tmp_path, monkeypatch, pair):
     assert all(not a.rect.colliderect(b.rect) for a, b in zip(buttons, buttons[1:]))
     for text, rect, container in records:
         assert container.contains(rect), (text, rect, container)
+    width = football_coach_view._column_rects(football_coach_view.pair_card_rects(3)[0])[0].width
+    names = {coach: football_coach_view.name_lines(coach.name, width) for coach in (pair.offense, pair.defense)}
     for coach in (pair.offense, pair.defense):
-        assert sum(text == coach.name for text, _ in texts) == 3
+        # The whole name in the big pixel font, on one or two lines.
+        assert " ".join(names[coach]) == coach.name and 1 <= len(names[coach]) <= 2
+        for line in names[coach]:
+            sharing = sum(line in lines for lines in names.values())
+            assert sum(text == line for text, _ in texts) == 3 * sharing, (line, coach.name)
         same = sum(coach_perk_short(other) == coach_perk_short(coach) for other in (pair.offense, pair.defense))
         # A longer line may wrap, so read the text as one run of words.
         assert " ".join(text for text, _ in texts).count(coach_perk_short(coach)) == 3 * same

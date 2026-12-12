@@ -269,3 +269,26 @@ def test_cached_text_follows_text_color_and_style() -> None:
         assert wrapped.size("Owls")[0] == raw.size("Owls")[0] != width
     finally:
         raw.set_bold(False)
+
+
+@pytest.mark.slow
+def test_coach_pick_and_draft_go_idle_with_a_raised_card(tmp_path: Path, monkeypatch) -> None:
+    """A selected (raised) pair or candidate card is still: no frames once settled."""
+    pygame.init()
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
+    card = desktop.run_screen.coach_inspection.card_rects[2]
+    hover_ms = HOVER_DELAY_MS // TICK_MS + 4  # the keyboard-focus panel's delay
+    loop = _run(desktop, {5: [_motion((card.centerx, card.top + 20))]}, 40 + hover_ms, monkeypatch)
+    assert desktop.run_screen.coach_inspection.active_index(desktop.run_screen.focus_index) == 2
+    assert loop.last == loop.fresh
+    assert loop.drew_none(10 + hover_ms, 40 + hover_ms)
+    _activate(desktop, "CHOOSE STAFF 01")
+    desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
+    card = desktop.run_screen.player_inspection.card_rects[1]
+    loop = _run(desktop, {5: [_motion((card.centerx, card.top + 120))]}, 40, monkeypatch)
+    inspection = desktop.run_screen.player_inspection
+    assert inspection.active_index(desktop.run_screen.focus_index) == 1 and 5 in loop.frames
+    assert loop.last == loop.fresh
+    assert loop.drew_none(8, 40)

@@ -123,6 +123,7 @@ class FootballPlayoffBracketView:
         self._draw_header(surface, bracket, record)
         self._draw_board(surface, bracket, accent)
         self._draw_footer_note(surface, bracket, record)
+        pixel.draw_stars(surface)
         next_round = None if bracket.human_eliminated else bracket.next_human_round
         label = SHOP_LABELS[next_round] if next_round is not None else RETURN_TO_MENU
         buttons = [kit_button(label, primary, PRIMARY_RECT, variant="kit-primary")]

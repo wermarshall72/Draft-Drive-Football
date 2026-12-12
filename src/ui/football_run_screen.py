@@ -6,7 +6,7 @@ from src.ui.style import (
     RUN_SCREEN_CANVAS,
     TEXT_17,
 )
-from src.ui import frame_clock
+from src.ui import frame_clock, pixel
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import (
     FootballGameControllerState,
@@ -247,6 +247,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     return
             if self.shop_review.handle_scroll(event):
                 return
+        if self._current_state().phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
+            if self._pick_key(event):
+                return
         if self._current_state().phase is FootballRunPhase.COACH_DRAFT:
             self.coach_inspection.handle_event(event)
             if (
@@ -282,9 +285,46 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self._current_state().phase is FootballRunPhase.PLAYER_DRAFT
             and not self.pause.is_open
             and event.type == pygame.MOUSEMOTION
-            and self.focus_index != previous_focus
         ):
-            self._focus(previous_focus)
+            # The hovered card is the selected one; pointing elsewhere keeps the focus.
+            hovered = self.player_inspection.hover_index
+            if hovered is not None and hovered < len(self.buttons):
+                self._focus(hovered)
+            elif self.focus_index != previous_focus:
+                self._focus(previous_focus)
+
+    def _pick_key(self, event: pygame.event.Event) -> bool:
+        """Arrow and Tab keys on coach pick and the draft move from the card drawn
+        selected: arrows wrap round the cards, Tab goes on to PAUSE after the last one,
+        and Shift+Tab or Left from the first goes to the last. True when handled."""
+        if self.pause.is_open or event.type != pygame.KEYDOWN or event.key not in (
+            pygame.K_TAB, pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP,
+        ):
+            return False
+        coach = self._current_state().phase is FootballRunPhase.COACH_DRAFT
+        inspection = self.coach_inspection if coach else self.player_inspection
+        cards = [index for index, button in enumerate(self.buttons)
+                 if button.variant in ("coach-select", "draft-select")]
+        if not cards:
+            return False
+        shown = inspection.active_index(self.focus_index)
+        back = event.key in (pygame.K_LEFT, pygame.K_UP) or (
+            event.key == pygame.K_TAB and getattr(event, "mod", 0) & pygame.KMOD_SHIFT)
+        pause = next((index for index, button in enumerate(self.buttons)
+                      if button.variant == RUN_PAUSE_VARIANT), None)
+        if shown is None or shown >= len(cards):
+            target = cards[-1] if back else cards[0]
+        elif back:
+            target = cards[shown - 1] if shown > 0 else cards[-1]
+        elif shown + 1 < len(cards):
+            target = cards[shown + 1]
+        else:
+            target = pause if event.key == pygame.K_TAB and pause is not None else cards[0]
+        inspection.handle_event(event)  # hands the highlight to the keyboard
+        if coach:
+            self.coach_inspection.inspect.handle_event(event)
+        self._focus(target)
+        return True
 
     def draw(self, surface: pygame.Surface) -> None:
         self._draw_run(surface)
@@ -422,8 +462,11 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 )
                 self.buttons = shop_buttons
 
+        tracker: tuple[pygame.Rect, ...] = ()
         if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
             draw_run_tracker(surface, state, TRACKER_POS)
+            tracker = (pygame.Rect(TRACKER_POS, TRACKER_SIZE),)
+        pixel.draw_stars(surface, avoid=tracker)  # on the night-field screens, after their text
 
         pause_rect = (
             pygame.Rect(1140, 20, 120, 36)
@@ -561,13 +604,16 @@ class FootballRunScreen(RunMatchMixin, Screen):
     def _player_draft_view(self) -> FootballPlayerDraftView:
         return FootballPlayerDraftView(
             self.theme, self.player_inspection, self.focus_index,
-            lambda position, choice, appearance: self._submit(
-                lambda: self._require_controller().choose_player(
-                    position, choice, appearance=appearance
-                )
-            ),
+            self._choose_player,
             self.team_name,
         )
+
+    def _choose_player(self, position, choice, appearance) -> None:
+        self._submit(lambda: self._require_controller().choose_player(position, choice, appearance=appearance))
+        # Each new offer starts on its first card, as the draft opens.
+        self.focus_index = 0
+        self.player_inspection.hover_index = None
+        self.player_inspection.keyboard = False
 
     def _leave_shop_review(self) -> None:
         if (

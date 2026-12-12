@@ -42,6 +42,7 @@ from src.ui.style import (
     TEXT_13,
     TEXT_16,
     TEXT_17,
+    TEXT_18,
     TEXT_19,
     TEXT_22,
     TEXT_28,
@@ -365,6 +366,20 @@ def draw_button_label(surface: pygame.Surface, face: pygame.Rect, label: str,
     font = fitting_font(label, face.width - 12, size, icons=icons)
     font, text = fitted(font, label, face.width - 8)
     blit_text(surface, font, text, ink, face if container is None else container, center=face.center)
+
+
+def draw_card_button_label(surface: pygame.Surface, face: pygame.Rect, label: str, main: bool) -> None:
+    """A pick card's button label (HIRE PAIR, DRAFT QB); the main, yellow one leads with
+    the play arrow."""
+    font = plain_font(TEXT_18)
+    if not main:
+        blit_text(surface, font, label, MATCH_MUTED, face, center=face.center)
+        return
+    arrow = pixel.icon("play", MATCH_INK)
+    width = arrow.get_width() + 10 + font.size(label)[0]
+    left = face.centerx - width // 2
+    surface.blit(arrow, arrow.get_rect(midleft=(left, face.centery)))
+    blit_text(surface, font, label, MATCH_INK, face, midleft=(left + arrow.get_width() + 10, face.centery))
 
 
 def draw_kit_button(

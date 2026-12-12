@@ -49,9 +49,19 @@ a 10-week run plus 3 playoff rounds) are settled in each step's questions.
     mockups' own 5x7 font plus Jersey 10 for long text; rules in
     [docs/rules/screens.md](docs/rules/screens.md), before/after pictures in
     [docs/mockups/retro/step18/](docs/mockups/retro/step18/).
-19. [ ] Reskin 2: coach pick and player draft. Left over from step 18: coach
-    and player names come out in two sizes; the roster rows still shorten long
-    player names and "Partner Cornerbacks" / "Partner Linebackers" with "...".
+19. [x] (2026-12-11) Reskin 2: coach pick and player draft, in the mockups' layouts
+    (CHOOSE YOUR STAFF with HOW IT WORKS; the draft's roster rows and stat box).
+    Fixes step 18's leftovers: every coach name in one pixel-font size, and no
+    player name or partner link cut with "...". Rules in
+    [docs/rules/screens.md](docs/rules/screens.md), before/after pictures in
+    [docs/mockups/retro/step19/](docs/mockups/retro/step19/). Follow-up fixes
+    (2026-12-11): keys move from the card shown selected (arrows wrap round the
+    cards, Tab reaches PAUSE after the last), the draft opens on its first card,
+    an evenly spaced stat box with longer bars, and no background star touches
+    text. Left over: the two longest perks (Trail Corner, Toss Keeper) still
+    tighten their line spacing; 1600x900 was checked through the app's scaling,
+    since this Mac's screen can't open a window that large (a 1440x776 window
+    was checked too).
 20. [ ] Reskin 3: the shop, with the Depth Chart, Playbook, player popup,
     and the shop popups (rarity unlock, Transfer confirm). Left over: tiny
     player art on Depth Chart cards; the tracker is squeezed beside the tip.

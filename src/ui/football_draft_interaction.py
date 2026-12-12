@@ -26,6 +26,12 @@ CoachKey = tuple[str, int, str]  # ("coach", pair index, "offense" | "defense" |
 _FOCUS_KEYS = frozenset({pygame.K_TAB, pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT})
 
 
+def selected_card(focus_index: int, keyboard: bool, hover_index: int | None, cards: int) -> int | None:
+    if not keyboard and hover_index is not None:
+        return hover_index
+    return focus_index if 0 <= focus_index < cards else None
+
+
 @dataclass
 class CoachInspection:
     """Pair highlight plus the coach inspect panel on the coach selection screen.
@@ -71,7 +77,9 @@ class CoachInspection:
             self.window_left = True
 
     def active_index(self, focus_index: int) -> int | None:
-        return focus_index if self.keyboard else self.hover_index
+        """The card drawn selected: the hovered one, else the focused one (so one is
+        always selected, as in the mockups), or None while focus is off the cards."""
+        return selected_card(focus_index, self.keyboard, self.hover_index, len(self.card_rects))
 
     def focus_key(self, focus_index: int) -> CoachKey | None:
         """The keyboard-focused pair, whose panel shows both coaches (None off the pairs)."""
@@ -123,4 +131,6 @@ class PlayerInspection:
             self.window_left = True
 
     def active_index(self, focus_index: int) -> int | None:
-        return focus_index if self.keyboard else self.hover_index
+        """The card drawn selected: the hovered one, else the focused one (so one is
+        always selected, as in the mockups), or None while focus is off the cards."""
+        return selected_card(focus_index, self.keyboard, self.hover_index, len(self.card_rects))

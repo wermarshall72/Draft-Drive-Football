@@ -29,6 +29,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     night_field,
 )
+from src.ui import pixel
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.text import wrap_text_lines
 from src.ui.theme import Theme
@@ -102,6 +103,7 @@ class HowToPlayScreen(Screen):
         blit_text(surface, plain_font(TEXT_34), TITLE, MATCH_FOCUS, page, topleft=(HOW_TO_PLAY_MARGIN, 22))
         blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page, topleft=(HOW_TO_PLAY_MARGIN + 2, 66))
         pygame.draw.line(surface, MATCH_PANEL_EDGE_SOFT, (HOW_TO_PLAY_MARGIN, 92), (page.right - HOW_TO_PLAY_MARGIN, 92))
+        pixel.draw_stars(surface)
 
         columns, rows = 2, (len(SECTIONS) + 1) // 2
         width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns

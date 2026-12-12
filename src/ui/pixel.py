@@ -14,6 +14,7 @@ import pygame
 
 from src.ui.style import (
     BG0,
+    STAR_CLEARANCE,
     BG1,
     CYAN,
     DIM,
@@ -232,8 +233,12 @@ ICONS = {
     "lock": "..ooo... .o...o.. .o...o.. oooooooo o#w####o o##oo##o o###o##o o######o oooooooo",
     "cursor": "ooooooooooo o#########o .o#######o. ..o#####o.. ...o###o... ....o#o.... .....o.....",
     "play": "#.... ##... ###.. ####. ###.. ##... #....",
+    "star": "....o.... ...o#o... ...o#o... oo#w##oo. o#w####o. .o####o.. .o#oo#o.. o#o..o#o. oo....oo.",
+    "updown": "..o.....o.. .o#o....o.. o###o...o.. ..#....o#o. ..#...o###o ..#.....#.. ........#..",
+    "link": ".ooo..... o#.#o.... o#.#ooo.. .o##..#o. ..ooo.#o. .....o#o. ......o..",
 }
-ICON_COLORS = {"sword": ORANGE, "shield": CYAN, "lock": MUTED, "cursor": YELLOW, "play": INK}
+ICON_COLORS = {"sword": ORANGE, "shield": CYAN, "lock": MUTED, "cursor": YELLOW, "play": INK,
+               "star": YELLOW, "updown": GREEN, "link": CYAN}
 
 
 @lru_cache(maxsize=64)
@@ -299,13 +304,14 @@ def selection_arrow(surface: pygame.Surface, box: pygame.Rect) -> None:
 
 # -- background ----------------------------------------------------------------------------
 
-_STARS = ((300, 8), (360, 22), (420, 6), (470, 30), (250, 26), (520, 14), (600, 40), (230, 6))
+# Where the stars may sit, in night-field dots (``DOT`` pixels each) on a 1280x720 canvas.
+_STARS = ((300, 8), (360, 22), (420, 6), (470, 30), (250, 26), (520, 14), (600, 36), (230, 6))
 
 
 @lru_cache(maxsize=2)
 def night_field(size: tuple[int, int]) -> pygame.Surface:
     """The run screens' background: a night sky dithered into a dark field, with faint
-    yard lines and still stars."""
+    yard lines. Its stars come after the screen's text (``draw_stars``)."""
     width, height = size[0] // DOT, size[1] // DOT
     small = pygame.Surface((width, height))
     small.fill(BG0)
@@ -317,8 +323,33 @@ def night_field(size: tuple[int, int]) -> pygame.Surface:
     for y in range(44, height, 32):
         for x in range(0, width, 4):
             small.fill(FIELD_YARD_LINE, (x, y, 2, 1))
-    for x, y in _STARS:
-        small.fill(DIM, (x - 1, y, 3, 1))
-        small.fill(DIM, (x, y - 1, 1, 3))
-        small.set_at((x, y), MUTED)
     return pygame.transform.scale(small, size)
+
+
+def star_rects(size: tuple[int, int]) -> list[pygame.Rect]:
+    """Each star's 3x3-dot cross, in pixels, on a night field of ``size``."""
+    fx, fy = size[0] / (size[0] // DOT), size[1] / (size[1] // DOT)
+    return [pygame.Rect(round((x - 1) * fx), round((y - 1) * fy), round(3 * fx), round(3 * fy))
+            for x, y in _STARS]
+
+
+def draw_stars(surface: pygame.Surface, avoid: tuple[pygame.Rect, ...] = ()) -> list[pygame.Rect]:
+    """Draw the night field's stars, skipping any that would come within
+    ``STAR_CLEARANCE`` of something already drawn (only bare sky, ``BG0``, may surround
+    a star) or of an ``avoid`` rect. Call it once the title, subtitle, and tracker are
+    drawn. Returns the stars drawn."""
+    drawn = []
+    bounds = surface.get_rect()
+    for star in star_rects(surface.get_size()):
+        room = star.inflate(2 * STAR_CLEARANCE, 2 * STAR_CLEARANCE)
+        if not bounds.contains(room) or room.collidelist(list(avoid)) != -1:
+            continue
+        sky = pygame.mask.from_threshold(surface.subsurface(room), BG0, (1, 1, 1, 255))
+        if sky.count() != room.width * room.height:
+            continue
+        third_w, third_h = star.width // 3, star.height // 3
+        surface.fill(DIM, (star.left, star.top + third_h, star.width, third_h))
+        surface.fill(DIM, (star.left + third_w, star.top, third_w, star.height))
+        surface.fill(MUTED, (star.left + third_w, star.top + third_h, third_w, third_h))
+        drawn.append(star)
+    return drawn

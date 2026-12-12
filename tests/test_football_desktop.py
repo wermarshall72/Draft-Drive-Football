@@ -393,7 +393,8 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
                 texts = [text for text, _ in inside]
                 assert player_type.name in texts
                 perk_lines = [text for text, rect in inside
-                              if rect.top >= card.top + 364 and not rect.colliderect(button)]
+                              if rect.top >= card.top + football_player_draft_module._PERK_TOP
+                              and not rect.colliderect(button)]
                 assert all(not rect.colliderect(button) for text, rect in inside
                            if text in perk_lines)
                 joined = " ".join(perk_lines)
@@ -541,7 +542,8 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
     assert not controller.state.team_builder.selected_players
     poses.clear()
     desktop.router.draw(canvas)
-    assert poses[2] == (selected_appearance, False)
+    # Leaving the window keeps the last hovered card selected (one always is).
+    assert poses[2] == (selected_appearance, True)
     mouse(pygame.MOUSEBUTTONDOWN, button.rect.center, button=1)
     mouse(pygame.MOUSEBUTTONUP, (1, 1), button=1)
     assert not controller.state.team_builder.selected_players
@@ -614,7 +616,7 @@ def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
         desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
         seen.clear()
         desktop.router.draw(canvas)
-        assert not any(active for _, active in seen)
+        assert [active for _, active in seen] == [False, False, True]  # the last hovered stays
         screen._focus(1)
         desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_TAB}))
         seen.clear()
@@ -661,17 +663,22 @@ def test_draft_progress_uses_selected_players_and_selection_actions(tmp_path: Pa
         records = _draft_texts(desktop)
         rows = football_player_draft_module.tracker_row_rects()
         displayed = [text for text, _, _ in records]
-        assert displayed.count("CURRENT PICK") == 1
-        assert displayed.count("UP NEXT") == len(PLAYER_DRAFT_ORDER) - index - 1
+        # The hovered card's partner row says PARTNER in place of its second line.
+        lit = screen.player_inspection.partner_row
+        lit_index = PLAYER_DRAFT_ORDER.index(lit) if lit is not None else -1
+        assert displayed.count(football_player_draft_module.PICKING_NOW) == 1
+        assert displayed.count("UP NEXT") == len(PLAYER_DRAFT_ORDER) - index - 1 - (lit_index > index)
         for row_index, row_position in enumerate(PLAYER_DRAFT_ORDER):
             row_texts = [text for text, drawn, _ in records if rows[row_position].contains(drawn)]
+            if row_index == lit_index:
+                assert row_texts.count("PARTNER") == 1
             if row_index < index:
-                assert any(text.startswith(chosen[row_index][:3]) for text in row_texts)
-                assert any(text.startswith("PWR ") for text in row_texts)
+                assert chosen[row_index] in row_texts
+                assert row_index == lit_index or any(text.startswith("PWR ") for text in row_texts)
             elif row_index == index:
-                assert "CURRENT PICK" in row_texts
+                assert football_player_draft_module.PICKING_NOW in row_texts
             else:
-                assert "UP NEXT" in row_texts
+                assert "UP NEXT" in row_texts or row_index == lit_index
         candidate = controller.state.team_builder.current_offer[1]
         appearance = screen.player_inspection.skin_tones[1]
         chosen.append(candidate.name)

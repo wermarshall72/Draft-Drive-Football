@@ -259,6 +259,7 @@ class ProfileScreen(Screen):
         primary = pygame.Color(COLOR_BY_ID[self.primary_color_id].hex_value)
         accent = team_accent(primary)
         self._draw_header(surface, page, primary, accent)
+        pixel.draw_stars(surface)
 
         footer_top = page.bottom - PROFILE_FOOTER_BOTTOM_GAP - FOOTER_HEIGHT
         cards_bottom = footer_top - PROFILE_GAP + 4

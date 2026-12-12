@@ -2,6 +2,7 @@
 family, and coach name, at every hand card width, never shortened with "..."."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 from pathlib import Path
 
 import pygame
@@ -204,9 +205,7 @@ def test_partner_callouts_are_whole_for_every_player_pair(tmp_path: Path) -> Non
     view = desktop.run_screen._player_draft_view()
     candidate = builder.current_offer[0].player
     card = draft_view.pair_card_rects(3)[0]
-    inner = card.inflate(-24, 0)
-    box = pygame.Rect(inner.left, card.top + draft_view._PARTNER_TOP, inner.width,
-                      draft_view._PERK_TOP - draft_view._PARTNER_TOP - 6)
+    box = draft_view.partner_box(card)
     surface = pygame.Surface((1280, 720))
     by_position = {}
     for player_type in PLAYER_TYPES:
@@ -230,4 +229,208 @@ def test_partner_callouts_are_whole_for_every_player_pair(tmp_path: Path) -> Non
             for t, drawn, container in records:
                 assert "..." not in t and container.inflate(2, 2).contains(drawn), (t, drawn, container)
                 assert drawn.bottom <= card.top + draft_view._PERK_TOP, (t, drawn)
+            # No line covers another (a two-line callout keeps clear of the explanation).
+            for first, (t, drawn, _container) in enumerate(records):
+                for other, other_drawn, _ in records[first + 1:]:
+                    assert not drawn.colliderect(other_drawn), (t, other)
             assert text in " ".join(texts), texts
+
+
+# -- coach pick and player draft (plan step 19) ----------------------------------------
+
+def _coach_records(view, state, pair, active: int):
+    from src.ui import football_coach_view as coach_view
+
+    view.inspection.keyboard = True
+    view.focus_index = active
+    offer = replace(state, team_builder=replace(state.team_builder, coach_offer=(pair,) * 3))
+    surface = pygame.Surface((1280, 720))
+    with text_audit() as records:
+        view.draw(surface, pygame.Rect(0, 0, 1280, 720), offer)
+    cards = [coach_view.raised(card, index == active)
+             for index, card in enumerate(coach_view.pair_card_rects(3))]
+    return list(records), cards
+
+
+@pytest.mark.slow
+def test_every_coach_pair_is_whole_with_names_in_one_size(tmp_path: Path) -> None:
+    from src.engine.football_coaches import COACH_PAIR_OFFERS
+    from src.ui import football_coach_view as coach_view
+    from src.ui.football_coach_perks import coach_perk_short
+    from test_football_desktop import _new_desktop, _start_run
+
+    desktop = _new_desktop(tmp_path)
+    _start_run(desktop)
+    state = desktop.football_controller.state
+    view = desktop.run_screen._coach_view()
+    name_heights = set()
+    for pair in COACH_PAIR_OFFERS:
+        records, cards = _coach_records(view, state, pair, active=1)
+        for text, drawn, container in records:
+            assert "..." not in text and "…" not in text, (pair, text)
+            assert container.contains(drawn), (text, drawn, container)
+        for card in cards:
+            inside = [(text, drawn) for text, drawn, _container in records if card.contains(drawn)]
+            for column, coach in zip(coach_view._column_rects(card), (pair.offense, pair.defense)):
+                # The name: in the column, under the OFFENSE/DEFENSE label, whole.
+                lines = [(text, drawn) for text, drawn in inside if column.contains(drawn)
+                         and card.top + coach_view._NAME_TOP <= drawn.top < card.top + coach_view._MODS_TOP]
+                assert " ".join(text for text, _drawn in lines) == coach.name, (coach.name, lines)
+                assert 1 <= len(lines) <= 2
+                name_heights |= {drawn.height for _text, drawn in lines}
+            perks = " ".join(text for text, drawn in inside if drawn.top >= card.top + coach_view._PERK_TOP)
+            for coach in (pair.offense, pair.defense):
+                assert coach_perk_short(coach) in perks, (coach.name, perks)
+    # Every coach name uses the big pixel font, never the narrow fallback.
+    assert name_heights == {18}
+
+
+@pytest.mark.slow
+def test_every_player_is_whole_on_cards_and_roster_rows(tmp_path: Path) -> None:
+    """Every real player name, drafted and on a card, and every partner link, whole."""
+    from src.engine.football_player_catalog import player_from_type
+
+    desktop = _draft_desktop(tmp_path)
+    state = desktop.football_controller.state
+    builder = state.team_builder
+    view = desktop.run_screen._player_draft_view()
+    surface = pygame.Surface((1280, 720))
+    rows = draft_view.tracker_row_rects()
+    others = {}
+    for player_type in PLAYER_TYPES:
+        others.setdefault(player_type.position, player_from_type(player_type))
+    for player_type in PLAYER_TYPES:
+        player = player_from_type(player_type)
+        candidate = replace(builder.current_offer[0], player=player)
+        partner = player_type.partner_position
+        for partner_drafted in (False, True):
+            # Everyone drafted but one open pick (and the partner, until it is drafted).
+            drafted = {position: other for position, other in others.items()
+                       if partner_drafted or position is not partner}
+            drafted[player_type.position] = player
+            current = next((p for p in draft_view.PLAYER_DRAFT_ORDER if p not in drafted),
+                           builder.required_position)
+            changed = replace(state, team_builder=replace(
+                builder, selected_players=drafted, required_position=current,
+                current_offer=(candidate,) * 3))
+            view.player_inspection.hover_index = 1  # the middle card selected
+            with text_audit() as records:
+                view.draw(surface, pygame.Rect(0, 0, 1280, 720), changed)
+            for text, drawn, container in records:
+                assert "..." not in text and "…" not in text, (player_type.name, text)
+                assert container.inflate(2, 2).contains(drawn), (text, drawn, container)
+            # The drafted row: the whole name, then the partner link with its short name.
+            row = draft_view.tracker_row(changed.team_builder, player_type.position)
+            row_texts = [text for text, drawn, _c in records if rows[player_type.position].contains(drawn)]
+            assert player_type.name in row_texts and draft_view.tracker_partner_text(row) in row_texts, row_texts
+            # The selected card's partner row says PARTNER, drafted or not.
+            assert view.player_inspection.partner_row is partner
+            if partner is not None:
+                assert [text for text, drawn, _c in records if rows[partner].contains(drawn)].count("PARTNER") == 1
+            # Each candidate card: the whole name in its title strip.
+            for index, card in enumerate(draft_view.pair_card_rects(3)):
+                drawn_card = draft_view.raised(card, index == 1)
+                strip = pygame.Rect(drawn_card.left, drawn_card.top, drawn_card.width, 40)
+                assert player_type.name in [text for text, drawn, _c in records if strip.contains(drawn)]
+
+
+def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
+    """POWER, VOLATILITY, and STAMINA sit evenly; labels, the coach tag, numbers, bars,
+    and values never overlap or touch, for every real player at its roll extremes."""
+    from src.engine.football_coaches import OFFENSIVE_COACHES as OFFENSE, DEFENSIVE_COACHES as DEFENSE
+    from src.engine.football_player_catalog import player_from_type
+
+    pygame.font.init()
+    card = draft_view.pair_card_rects(3)[0]
+    inner = card.inflate(-2 * draft_view._INSET, 0)
+    box = pygame.Rect(inner.left, card.top + draft_view._STATS_TOP, inner.width, draft_view._STATS_HEIGHT)
+    for player_type in PLAYER_TYPES:
+        base = player_from_type(player_type)
+        for power, volatility, stamina in ((base.power - 2, base.volatility - 0.01, base.stamina - 0.03),
+                                           (base.power + 2, base.volatility + 0.01, base.stamina + 0.03)):
+            player = replace(base, power=power, volatility=round(volatility, 2), stamina=round(stamina, 2))
+            for modifier in (-0.1, 0.0, 0.05, 0.1, 0.2):
+                # Only the modifiers matter here (a stand-in pair, not a valid staff).
+                pair = SimpleNamespace(
+                    offense=SimpleNamespace(position_modifiers={p: modifier for p in OFFENSE[0].position_modifiers}),
+                    defense=SimpleNamespace(position_modifiers={p: modifier for p in DEFENSE[0].position_modifiers}))
+                layout = draft_view.stat_box_layout(box, player, SimpleNamespace(selected_coach_pair=pair))
+                rows = layout.rows
+                assert rows[1] - rows[0] == rows[2] - rows[1] >= 22, rows
+                assert rows[0] - box.top == box.bottom - (rows[2] + 18), rows  # even margins
+                parts = [*layout.icon_rects, *layout.label_rects, layout.tag,
+                         *(rect for _t, _c, rect in layout.numbers), *layout.bars,
+                         *(rect for _t, rect in layout.values)]
+                if layout.arrow is not None:
+                    parts.append(layout.arrow)
+                for index, part in enumerate(parts):
+                    assert box.inflate(-8, -4).contains(part), (player_type.name, part)
+                    for other in parts[index + 1:]:
+                        # At least 4 pixels apart side by side.
+                        assert not part.inflate(8, 0).colliderect(other), (player_type.name, modifier, part, other)
+                # Labels keep a clear gap before their bars; the bars use the room left.
+                for label, bar in zip(layout.label_rects[1:], layout.bars):
+                    assert bar.left - label.right >= draft_view.STAT_LABEL_GAP
+                    assert bar.width >= 120, bar
+                assert layout.tag_text == f"{draft_view.modifier_text(modifier)} COACH"
+
+
+
+def _star_check(canvas, records, avoid=()):
+    """No drawn star comes within the clearance of any text; returns the stars drawn."""
+    from src.ui import pixel
+    from src.ui.style import MUTED, STAR_CLEARANCE
+
+    drawn = [star for star in pixel.star_rects(canvas.get_size()) if canvas.get_at(star.center) == MUTED
+             and canvas.get_at((star.left, star.centery))[:3] == pixel.DIM[:3]]
+    for star in drawn:
+        room = star.inflate(2 * STAR_CLEARANCE, 2 * STAR_CLEARANCE)
+        for text, rect, _ in records:
+            assert not room.colliderect(rect), (text, rect, star)
+        assert room.collidelist(list(avoid)) == -1, star
+    return drawn
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("team_name", ["Owls", "The Extraordinarily Long Named Northern State University Fighting Owls"])
+def test_no_star_touches_the_title_subtitle_or_tracker(tmp_path: Path, team_name: str) -> None:
+    """The coach pick, draft, and shop headers, at short and long names: every drawn
+    star keeps clear of every text (titles, subtitles, the tracker's label)."""
+    from tests.test_football_desktop import _activate, _new_desktop, _start_run
+    from src.ui.football_run_screen import TRACKER_POS, TRACKER_SIZE
+
+    desktop = _new_desktop(tmp_path)
+    desktop.run_screen.team_name = team_name
+    _start_run(desktop)
+    seen = 0
+    for step in ("coach", "draft"):
+        canvas = pygame.Surface((1280, 720))
+        with text_audit() as records:
+            desktop.router.draw(canvas)
+        tracker = pygame.Rect(TRACKER_POS, TRACKER_SIZE)
+        seen += len(_star_check(canvas, records, avoid=(tracker,)))
+        if step == "coach":
+            _activate(desktop, "CHOOSE STAFF 01")
+    assert seen >= 6  # most stars still shine
+
+
+def test_stars_skip_anything_drawn_near_them() -> None:
+    from src.ui import pixel
+    from src.ui.style import STAR_CLEARANCE
+
+    size = (1280, 720)
+    canvas = pygame.Surface(size)
+    canvas.blit(pixel.night_field(size), (0, 0))
+    stars = pixel.star_rects(size)
+    assert len(pixel.draw_stars(canvas.copy())) == len(stars)
+    # Text one pixel inside the clearance, beside the first star: that star is skipped.
+    near = pygame.Rect(stars[0].right + STAR_CLEARANCE - 1, stars[0].top, 40, 10)
+    canvas.fill((255, 255, 0), near)
+    drawn = pixel.draw_stars(canvas.copy())
+    assert stars[0] not in drawn and len(drawn) == len(stars) - 1
+    # Just outside it, the star shines; an avoid rect skips it too.
+    canvas = pygame.Surface(size)
+    canvas.blit(pixel.night_field(size), (0, 0))
+    canvas.fill((255, 255, 0), near.move(1, 0))
+    assert stars[0] in pixel.draw_stars(canvas.copy())
+    assert stars[0] not in pixel.draw_stars(canvas.copy(), avoid=(stars[0].move(0, 12),))

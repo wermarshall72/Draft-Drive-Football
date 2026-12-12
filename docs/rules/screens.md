@@ -28,6 +28,53 @@ pixels):
   the match. Draft, 10 weeks, 3 playoff rounds; only the current stop is labeled; wins
   green, losses red, a skipped Bye Week neutral, future dim. Read from run state only.
 
+## Coach pick and player draft
+
+Code: `football_coach_view.py`, `football_player_draft_view.py`. Both follow their mockups
+([README](../mockups/retro/README.md)) at the mockup grid doubled, without the mockups'
+sample text, RISK/STAM, or pair style tags.
+
+* **Selected card:** the selected pair or candidate is raised 6 game pixels with a yellow
+  frame and the still arrow above it; its button is the yellow main button with the play
+  arrow (HIRE PAIR, DRAFT <POSITION>). Its pointer area covers both heights, so it never
+  flickers. Nothing animates: an idle screen draws no frames.
+* **One card is always selected:** the first when the screen opens and after each draft
+  pick, then the hovered one (it stays selected when the pointer leaves the cards), else
+  the keyboard's. The card shown selected is where keys start: Right, Down, and Tab go to
+  the next card; Left, Up, and Shift+Tab to the one before. Arrows wrap round the cards
+  (Left from the first goes to the last); Tab goes on to PAUSE after the last card, which
+  shows no card selected, and on to the first again. Enter hires or drafts the selected
+  card.
+* **Coach pick:** CHOOSE YOUR STAFF, "<TEAM> · PICK 1 PAIR FOR THE RUN". Each coach shows
+  the sword OFFENSE or shield DEFENSE label, then the name in the 5x7 font (the same size
+  for every coach, at most two lines), then four position rows: one pip per 5% (green up,
+  red down) and the value with its % sign. PERKS has one box per coach with its sword or
+  shield and `coach_perk_short` (two lines at most). The HOW IT WORKS panel explains stat
+  boosts, the coach perk, that the staff is locked in, the pip legend, and the keys (TAB
+  next pair, ENTER hire, arrow keys browse). Hovering a coach still opens the inspect
+  panel with the full rules.
+* **Draft roster rows:** an open pick shows its position, UP NEXT or PICKING NOW, the coach
+  pips, and the coach bonus. A drafted pick shows a short position tag and the player's
+  whole name, then PWR and the partner link by its short position ("✓ CB" once drafted,
+  "Partner CB" before, or "No partner"), with the bonus on the right. While a candidate is
+  selected or hovered, its partner position's row lights cyan and says PARTNER in place of
+  its second line.
+* **Candidate cards:** the name and short position tag in the title strip, the portrait, a
+  stat box, the partnership, and the perk box. The stat box has three evenly spaced rows,
+  each an icon and its full word: POWER with the "+N% COACH" tag and base → coached power,
+  then VOLATILITY and STAMINA with a bar as long as the box allows and the whole %
+  (volatility's bar is full at 20%). Labels, tag, numbers, and bars keep clear gaps.
+* Coach and player names, partner links, perk lines, and the team name are never cut with
+  "..." (`tests/test_whole_text.py` checks every pair and every player type).
+
+## Background stars
+
+The night field (`pixel.night_field`) has no stars; each screen draws them with
+`pixel.draw_stars` once its title, subtitle, and tracker are down. A star is skipped
+unless bare sky surrounds it for `STAR_CLEARANCE` pixels and it is clear of any `avoid`
+rect (the draft tracker's box, the champion title), so no star touches text at any title
+length. The champion screen draws them before its glow and confetti, so they hold still.
+
 ## Redrawing
 
 * The run loop skips frames when nothing changed. Input draws a frame plus one "settle"

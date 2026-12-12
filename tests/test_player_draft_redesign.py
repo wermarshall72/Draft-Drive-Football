@@ -139,6 +139,8 @@ def test_drafted_rows_show_name_power_and_partner_link_state(tmp_path: Path) -> 
         _pick(desktop, 0)
         builder = _state(desktop).team_builder
         records = _draw(desktop)
+        # The selected card's partner row shows PARTNER in place of its own link.
+        lit = desktop.run_screen.player_inspection.partner_row
         rows = draft_view.tracker_row_rects()
         for position, player in builder.selected_players.items():
             row = draft_view.tracker_row(builder, position)
@@ -148,10 +150,18 @@ def test_drafted_rows_show_name_power_and_partner_link_state(tmp_path: Path) -> 
             assert row.partner_drafted == (partner is not None and partner in builder.selected_players)
             texts = [text for text, rect, _ in records if rows[position].contains(rect)]
             assert f"PWR {row.power}" in texts
+            if position is lit:
+                assert "PARTNER" in texts and player.name in texts
+                continue
             if partner is None:
                 assert row.partner is None and draft_view.NO_PARTNER in texts
             else:
-                assert f"Partner {row.partner}" in texts
+                # The short position name, after a check once the partner is drafted.
+                assert row.partner == draft_view.short_position(partner)
+                expected = row.partner if row.partner_drafted else f"Partner {row.partner}"
+                assert draft_view.tracker_partner_text(row) == expected and expected in texts
+            # The name and partner are whole: never shortened.
+            assert player.name in texts and not any("..." in text for text in texts)
     # QB's partner toggles from muted to drafted once that position is picked.
     desktop = _to_draft(tmp_path / "toggle")
     _pick(desktop, 0)
@@ -203,9 +213,11 @@ def test_hovering_a_card_highlights_its_partner_row(tmp_path: Path) -> None:
         for position, row in rows.items():
             lit = canvas.get_at((row.left + 4, row.centery)) == CYAN
             assert lit == (position is partner)
+    # Leaving the window keeps the last hovered card selected, with its partner lit.
     desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
     desktop.router.draw(_surface())
-    assert screen.player_inspection.partner_row is None
+    last = player_type_for_id(offers[-1].player.player_type_id).partner_position
+    assert screen.player_inspection.partner_row is last
 
 
 def test_basic_player_display_names() -> None:
@@ -275,3 +287,60 @@ def test_pause_button_moves_to_header(tmp_path: Path) -> None:
     pause = next(b for b in desktop.run_screen.buttons if b.label == "PAUSE")
     assert pause.rect == pygame.Rect(1140, 20, 120, 36)
     assert pause.rect.bottom < draft_view.BODY_TOP
+
+
+def _key(desktop, key, mod=0):
+    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod, unicode=""))
+    desktop.router.draw(_surface())
+
+
+def _shown(screen):
+    return screen.player_inspection.active_index(screen.focus_index)
+
+
+def test_draft_opens_and_reopens_with_card_1_selected_and_its_partner_lit(tmp_path: Path) -> None:
+    desktop = _to_draft(tmp_path)
+    screen = desktop.run_screen
+    desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
+    for _pick_number in range(3):
+        canvas = _surface()
+        desktop.router.draw(canvas)
+        offer = _state(desktop).team_builder.current_offer
+        partner = player_type_for_id(offer[0].player.player_type_id).partner_position
+        assert _shown(screen) == 0
+        assert screen.player_inspection.partner_row is partner
+        if partner is not None:
+            row = draft_view.tracker_row_rects()[partner]
+            assert canvas.get_at((row.left + 4, row.centery)) == CYAN
+        # The selected card is raised, with the main button.
+        assert screen.buttons[0].rect == draft_view.draft_button_rect(
+            draft_view.raised(draft_view.pair_card_rects(3)[0], True))
+        _key(desktop, pygame.K_TAB)
+        _key(desktop, pygame.K_RETURN)  # drafts card 2; the next pick starts on card 1 again
+
+
+@pytest.mark.parametrize("key, mod, expected", [
+    (pygame.K_RIGHT, 0, 1), (pygame.K_TAB, 0, 1), (pygame.K_LEFT, 0, 2), (pygame.K_TAB, pygame.KMOD_SHIFT, 2),
+])
+def test_draft_keys_move_from_the_shown_card(tmp_path: Path, key, mod, expected) -> None:
+    desktop = _to_draft(tmp_path)
+    screen = desktop.run_screen
+    desktop.router.draw(_surface())
+    assert _shown(screen) == 0
+    _key(desktop, key, mod)
+    assert _shown(screen) == expected
+
+
+def test_draft_keys_start_from_the_hovered_card_and_enter_drafts_it(tmp_path: Path) -> None:
+    desktop = _to_draft(tmp_path)
+    screen = desktop.run_screen
+    expected = _state(desktop).team_builder.current_offer[1].player
+    _hover_card(desktop, 1)
+    desktop.router.draw(_surface())
+    assert _shown(screen) == 1
+    _key(desktop, pygame.K_RETURN)
+    assert _state(desktop).team_builder.selected_players[FootballPosition.QB] is expected
+    _hover_card(desktop, 1)
+    desktop.router.draw(_surface())
+    _key(desktop, pygame.K_RIGHT)
+    assert _shown(screen) == 2

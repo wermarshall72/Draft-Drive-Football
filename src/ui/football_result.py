@@ -250,6 +250,7 @@ class FootballResultView:
                                 error, danger=True)
         else:
             self._draw_key_hint(surface)
+        pixel.draw_stars(surface)
 
         if variant is ResultVariant.REGULAR:
             buttons: list[Button] = [
