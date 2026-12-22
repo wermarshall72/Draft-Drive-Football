@@ -483,6 +483,8 @@ class DesktopApplication:
                 if not frames_owed:
                     # Nothing changed since the last frame (frame_clock.py): skip it.
                     self.playtest_frame()
+                    if self.football_controller is not None:
+                        self.football_controller.prepare_rival()  # idle: no frame to slow
                     clock.tick(60)
                     continue
                 frames_owed -= 1

@@ -24,7 +24,7 @@ from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
-from src.engine.football_ai_shop import build_rival, stable_seed
+from src.engine.football_ai_shop import RivalBuild, build_rival, stable_seed
 from src.engine.football_ai_teams import (
     SCHEDULED_AI_TEAMS,
     FootballAITeam,
@@ -80,6 +80,9 @@ class FootballGameController(ControllerSaveMixin):
 
     REGULAR_SEASON_GAMES = 10
     LOSSES_TO_BE_FIRED = 3
+    # This week's rival, partly or fully built. Not saved: it depends only on its
+    # arguments, so a restored run just builds it again.
+    _prepared_rival: RivalBuild | None = None
 
     def __init__(
         self,
@@ -466,6 +469,22 @@ class FootballGameController(ControllerSaveMixin):
         self._advance_match()
         return self.state
 
+    def _rival_args(self) -> tuple[int, str, int, FootballAIDifficulty]:
+        return (
+            self._ai.seed, self._current_opponent().team_id, self._game_number, self._difficulty,
+        )
+
+    def prepare_rival(self) -> None:
+        """While the player shops, do a slice of building this week's rival, so
+        START MATCH doesn't wait for it. Cheap once built; changes nothing about
+        the run."""
+        if self._phase is not FootballRunPhase.PRE_MATCH_SHOP:
+            return
+        args = self._rival_args()
+        if self._prepared_rival is None or self._prepared_rival.args != args:
+            self._prepared_rival = RivalBuild(*args)
+        self._prepared_rival.step()
+
     def _start_match(self) -> None:
         if (
             self._shop is None
@@ -475,8 +494,11 @@ class FootballGameController(ControllerSaveMixin):
             raise ValueError("The pre-match shop must be finished before a match.")
         # The rival is rebuilt from its own seeded draft and simulated shopping
         # history (football_ai_shop.py); no saved stream is read or advanced.
-        rival = build_rival(
-            self._ai.seed, self._current_opponent().team_id, self._game_number, self._difficulty,
+        args = self._rival_args()
+        prepared, self._prepared_rival = self._prepared_rival, None
+        rival = (
+            prepared.finish() if prepared is not None and prepared.args == args
+            else build_rival(*args)
         )
         opponent = rival.roster
         opponent_offense, opponent_defense = rival.offensive_deck, rival.defensive_deck

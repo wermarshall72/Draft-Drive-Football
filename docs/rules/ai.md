@@ -42,6 +42,8 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
   never Python's `hash`). Building reads or advances no other stream (human shop, match,
   deck, bracket, AI decision). So the same inputs always give the same rival, and the
   first k shops of any rebuild are identical.
+* The desktop builds it ahead, one shop visit at a time while the shop is idle
+  (`FootballGameController.prepare_rival`), so START MATCH doesn't wait.
 * Nothing new is saved between weeks. The run records `rival_builder` (1), and a match in
   progress keeps its rival.
 * No new screens: a rival's purchases show only on the field (perk tray TRANSFER tags,

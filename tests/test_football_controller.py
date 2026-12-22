@@ -26,6 +26,7 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_ai_shop import RivalBuild, build_rival
 from src.engine.football_playoffs import FootballPlayoffRound
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import (
@@ -169,6 +170,37 @@ def _start_match(controller: FootballGameController) -> None:
     assert len(controller.state.shop.offer) == 3
     controller.finish_shop()
     receive_opening_kickoff(controller)
+
+
+def test_a_rival_prepared_in_the_shop_is_the_one_the_match_uses(monkeypatch) -> None:
+    plain, ahead = _controller(), _controller()
+    ahead.prepare_rival()  # not shopping yet: nothing to build
+    assert ahead._prepared_rival is None
+    _draft_to_shop(plain)
+    _draft_to_shop(ahead)
+    ahead.prepare_rival()
+    prepared = ahead._prepared_rival
+    ahead.prepare_rival()  # called every idle frame: one build only
+    assert ahead._prepared_rival is prepared
+    plain.finish_shop()
+
+    def not_again(*_args):
+        raise AssertionError("START MATCH rebuilt a prepared rival")
+
+    monkeypatch.setattr("src.engine.football_controller.build_rival", not_again)
+    ahead.finish_shop()
+    assert ahead.state.match == plain.state.match
+    assert ahead._prepared_rival is None
+
+
+def test_rivals_built_in_slices_side_by_side_match_rivals_built_whole() -> None:
+    builds = [RivalBuild(seed, "antelopes", 6, FootballAIDifficulty.HARD) for seed in (5, 6)]
+    slices = 1
+    while not all([build.step() for build in builds]):
+        slices += 1
+    assert slices == 6  # one for each of the five shop visits, then the finish
+    for seed, build in zip((5, 6), builds):
+        assert build.finish() == build_rival(seed, "antelopes", 6, FootballAIDifficulty.HARD)
 
 
 def _enter_next_match(controller: FootballGameController) -> None:

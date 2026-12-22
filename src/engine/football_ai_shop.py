@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import random
 from collections import Counter
+from collections.abc import Generator
 from dataclasses import dataclass
 from math import comb
 from types import MappingProxyType
@@ -290,6 +291,32 @@ class FootballRivalTeam:
     removals: int = 0
 
 
+class RivalBuild:
+    """``build_rival`` a shop visit at a time, so the desktop can build the next rival
+    in the shop's idle moments instead of all at once on START MATCH."""
+
+    def __init__(
+        self, ai_seed: int, team_id: str, game_number: int, difficulty: FootballAIDifficulty,
+    ) -> None:
+        self.args = (ai_seed, team_id, game_number, difficulty)
+        self._rival: FootballRivalTeam | None = None
+        self._steps = _build_steps(*self.args)
+
+    def step(self) -> bool:
+        """Do one slice of the work; True once the rival is ready."""
+        if self._rival is None:
+            try:
+                next(self._steps)
+            except StopIteration as done:
+                self._rival = done.value
+        return self._rival is not None
+
+    def finish(self) -> FootballRivalTeam:
+        while not self.step():
+            pass
+        return self._rival
+
+
 def build_rival(
     ai_seed: int,
     team_id: str,
@@ -304,6 +331,16 @@ def build_rival(
     playoffs, ``PLAYOFF_POWER_STEP`` per round. Its first k shops are the same
     in every rebuild, so a playoff rematch continues the regular-season team.
     """
+    return RivalBuild(ai_seed, team_id, game_number, difficulty).finish()
+
+
+def _build_steps(
+    ai_seed: int,
+    team_id: str,
+    game_number: int,
+    difficulty: FootballAIDifficulty,
+) -> Generator[None, None, FootballRivalTeam]:
+    """``build_rival``, pausing after each shop visit."""
     if isinstance(ai_seed, bool) or not isinstance(ai_seed, int):
         raise ValueError("The AI seed must be an integer.")
     if isinstance(game_number, bool) or not isinstance(game_number, int) or not (
@@ -329,6 +366,7 @@ def build_rival(
             shop.complete_match()
             shop.open_next_visit(week)
         policy.shop_visit(shop)
+        yield
     if shops:
         shop.complete_match()  # its last pretend game: temporaries expire
     playoff_round = playoff_round_for_game(game_number)
