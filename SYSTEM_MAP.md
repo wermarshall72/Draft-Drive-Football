@@ -13,7 +13,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   `--profile-path`), [application.py](src/ui/application.py) (`DesktopApplication.run`,
   saving, starting and continuing runs, transitions), [navigation.py](src/ui/navigation.py) (`ScreenManager`).
   Tests: [test_desktop.py](tests/test_desktop.py).
-- **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`),
+- **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`sharp_scale`: window scaling on several cores),
   `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
   [test_present.py](tests/test_present.py).
 - **Retro kit:** [pixel.py](src/ui/pixel.py) (shapes, icons, `night_field`, `draw_stars`), [pixel_font.py](src/ui/pixel_font.py) (5x7 and narrow

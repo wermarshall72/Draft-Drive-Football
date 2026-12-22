@@ -1,6 +1,5 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
-import math
 from pathlib import Path
 import logging
 import secrets
@@ -32,6 +31,7 @@ from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
 from src.ui.navigation import ScreenManager
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
+from src.ui.scaling import sharp_scale
 from src.ui.screens import GAME_NAME
 from src.ui.team_colors import use_team_color
 from src.ui.theme import Theme
@@ -604,7 +604,6 @@ class DesktopApplication:
 
     @staticmethod
     def _present(canvas: pygame.Surface, window: pygame.Surface) -> None:
-        window.fill(WINDOW_LETTERBOX)
         logical_width, logical_height = LOGICAL_SIZE
         window_width, window_height = window.get_size()
         scale = min(window_width / logical_width, window_height / logical_height)
@@ -613,10 +612,16 @@ class DesktopApplication:
             max(1, round(logical_height * scale)),
         )
         scaled = _scaled(canvas, size)
-        window.blit(
-            scaled,
-            ((window_width - size[0]) // 2, (window_height - size[1]) // 2),
-        )
+        left, top = (window_width - size[0]) // 2, (window_height - size[1]) // 2
+        # Clearing a whole large window costs milliseconds, so paint only the bars.
+        for bar in (
+            (0, 0, window_width, top),
+            (0, top + size[1], window_width, window_height),
+            (0, 0, left, window_height),
+            (left + size[0], 0, window_width, window_height),
+        ):
+            window.fill(WINDOW_LETTERBOX, bar)
+        window.blit(scaled, (left, top))
         pygame.display.flip()
 
 
@@ -630,14 +635,9 @@ def opaque_surface(size: tuple[int, int]) -> pygame.Surface:
 def _scaled(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
     """``surface`` at ``size`` with crisp, even dots: enlarged by the next whole
     number with hard edges, then smoothed down to size, so every dot is the same
-    size and only its edge softens. At its own size a plain copy, much cheaper."""
-    if surface.get_size() == size:
-        scaled = surface.copy()
-    else:
-        times = max(1, math.ceil(size[0] / surface.get_width()))
-        scaled = pygame.transform.scale_by(surface, times) if times > 1 else surface
-        if scaled.get_size() != size:
-            scaled = pygame.transform.smoothscale(scaled, size)
+    size and only its edge softens (``scaling.py``). At its own size a plain copy,
+    much cheaper."""
+    scaled = surface.copy() if surface.get_size() == size else sharp_scale(surface, size)
     if not surface.get_flags() & pygame.SRCALPHA:
         # macOS gives an opaque Surface an alpha channel that blended drawing
         # leaves at 0, and copy() turns blending on: text would come out black.

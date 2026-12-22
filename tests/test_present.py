@@ -56,6 +56,20 @@ def test_the_menu_draws_its_stadium_into_a_macos_canvas(window, tmp_path) -> Non
         assert window.get_at(point)[:3] == stadium.get_at(point)[:3]
 
 
+@pytest.mark.parametrize("size", [LOGICAL_SIZE, (2560, 1440), (1440, 900), (1600, 720)])
+def test_presenting_leaves_nothing_of_the_last_frame(window, size) -> None:
+    """Only the bars around the picture are cleared."""
+    old = (255, 0, 255)
+    target = pygame.Surface(size)
+    target.fill(old)
+    canvas = opaque_surface(LOGICAL_SIZE)
+    canvas.fill((10, 20, 30))
+    DesktopApplication._present(canvas, target)
+    right, bottom = size[0] - 1, size[1] - 1
+    for point in ((0, 0), (right, 0), (0, bottom), (right, bottom), (right // 2, bottom // 2)):
+        assert target.get_at(point)[:3] != old
+
+
 def test_the_run_canvas_has_no_alpha_channel() -> None:
     """With one (macOS's display format), see-through sprite pixels came out black."""
     canvas = opaque_surface((40, 40))
