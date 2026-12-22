@@ -70,24 +70,32 @@ def _helmet_layers() -> tuple[pygame.Surface, pygame.Surface]:
     return base, shell
 
 
-@lru_cache(maxsize=32)
-def _tinted_helmet(primary_rgb: tuple[int, int, int]) -> pygame.Surface:
-    """The helmet sprite with its shell in ``primary_rgb`` (one sprite pixel a dot)."""
-    base, shell = _helmet_layers()
-    sprite = base.copy()
-    primary = pygame.Color(*primary_rgb)
-    highlight = pygame.Color(MENU_ART_HIGHLIGHT)
+@lru_cache(maxsize=1)
+def _shell_dots() -> tuple[tuple[tuple[int, int], int, int], ...]:
+    """(position, intensity, alpha) of each shell pixel, read once for every color."""
+    shell = _helmet_layers()[1]
+    dots = []
     for y in range(shell.get_height()):
         for x in range(shell.get_width()):
             intensity, _, _, alpha = shell.get_at((x, y))
-            if not alpha:
-                continue
-            if intensity <= 201:
-                factor = max(0.0, intensity / 201)
-                color = _blend(pygame.Color(MENU_ART_HELMET_SHADE), primary, factor)
-            else:
-                color = _blend(primary, highlight, min(0.55, (intensity - 201) / 115))
-            sprite.set_at((x, y), (*color[:3], alpha))
+            if alpha:
+                dots.append(((x, y), intensity, alpha))
+    return tuple(dots)
+
+
+@lru_cache(maxsize=32)
+def _tinted_helmet(primary_rgb: tuple[int, int, int]) -> pygame.Surface:
+    """The helmet sprite with its shell in ``primary_rgb`` (one sprite pixel a dot)."""
+    sprite = _helmet_layers()[0].copy()
+    primary = pygame.Color(*primary_rgb)
+    shade, highlight = pygame.Color(MENU_ART_HELMET_SHADE), pygame.Color(MENU_ART_HIGHLIGHT)
+    colors = [  # one per intensity, so no pixel mixes its own
+        _blend(shade, primary, intensity / 201)[:3] if intensity <= 201
+        else _blend(primary, highlight, min(0.55, (intensity - 201) / 115))[:3]
+        for intensity in range(256)
+    ]
+    for position, intensity, alpha in _shell_dots():
+        sprite.set_at(position, (*colors[intensity], alpha))
     return sprite
 
 
