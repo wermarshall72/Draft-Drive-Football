@@ -10,7 +10,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 ## Shell and menus
 
 - **Launch and run loop:** [desktop.py](src/desktop.py) (`python -m src.desktop`, `--data-dir`,
-  `--profile-path`), [application.py](src/ui/application.py) (`DesktopApplication.run`,
+  `--profile-path`; [play.command](play.command) starts it with uv), [application.py](src/ui/application.py) (`DesktopApplication.run`,
   saving, starting and continuing runs, transitions), [navigation.py](src/ui/navigation.py) (`ScreenManager`).
   Tests: [test_desktop.py](tests/test_desktop.py).
 - **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`sharp_scale`: window scaling on several cores),

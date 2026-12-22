@@ -8,6 +8,9 @@ From the project directory, launch the resizable Pygame shell with:
 python -m src.desktop
 ```
 
+On macOS you can instead double-click `play.command`. It needs
+[uv](https://docs.astral.sh/uv/), which sets up Python and pygame by itself.
+
 If no team profile exists, choose **Create Profile** from the menu,
 enter a team name, and choose different primary and secondary colors. Use
 **Settings** to edit an existing profile. Changes are saved only when you
