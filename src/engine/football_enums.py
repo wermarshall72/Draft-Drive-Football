@@ -685,13 +685,16 @@ def matchup_for_play(
 def matchup_for_scheme(
     scheme: DefensiveSchemeAction,
 ) -> tuple[tuple[FootballPosition, ...], frozenset[OffensivePlayAction]]:
-    if not isinstance(scheme, DefensiveSchemeAction) or scheme not in DEFENSIVE_SCHEME_FAMILIES:
+    if not isinstance(scheme, DefensiveSchemeAction) or scheme not in _SCHEME_ANSWERS:
         raise ValueError(f"Unsupported scheme: {scheme!r}")
-    family = DEFENSIVE_SCHEME_FAMILIES[scheme]
-    contributors = FOOTBALL_SCHEME_MATCHUPS[family][0]
-    counters = frozenset(
-        play
-        for play, play_family in OFFENSIVE_PLAY_FAMILIES.items()
-        if play_family is family
+    return _SCHEME_ANSWERS[scheme]
+
+
+# Built once: every play estimate asks several times.
+_SCHEME_ANSWERS = MappingProxyType({
+    scheme: (
+        FOOTBALL_SCHEME_MATCHUPS[family][0],
+        frozenset(play for play, stopped in OFFENSIVE_PLAY_FAMILIES.items() if stopped is family),
     )
-    return contributors, counters
+    for scheme, family in DEFENSIVE_SCHEME_FAMILIES.items()
+})

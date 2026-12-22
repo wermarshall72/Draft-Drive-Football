@@ -214,6 +214,9 @@ def coach_upgrade_magnitude(
     *,
     family: FootballCardFamily | None = None,
 ) -> float:
+    # Most teams own no upgrades; answer that without hashing anything.
+    if upgrades == () and isinstance(kind, FootballCoachUpgradeKind):
+        return 0
     # Cached: it runs for every player of every estimate. The key holds the
     # argument types so a value merely equal to an enum member is still rejected.
     try:

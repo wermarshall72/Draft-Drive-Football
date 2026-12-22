@@ -355,6 +355,10 @@ class FootballShop(ShopOffersMixin):
         return self._defensive_deck
 
     @property
+    def owned_coach_upgrades(self) -> tuple[FootballShopCard, ...]:
+        return tuple(self._owned_coach_upgrades)
+
+    @property
     def state(self) -> FootballShopState:
         sections = tuple(self._section_state(section) for section in FootballShopSection)
         return FootballShopState(

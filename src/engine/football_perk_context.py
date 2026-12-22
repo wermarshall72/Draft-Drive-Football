@@ -381,6 +381,8 @@ class FootballPerkEstimateInputs:
     activations: tuple[FootballPerkActivation, ...] = ()
 
     def power_delta(self, side: str, position: FootballPosition) -> float:
+        if not self.power:
+            return 0
         return sum(amount for owner, slot, amount in self.power if owner == side and slot is position)
 
 

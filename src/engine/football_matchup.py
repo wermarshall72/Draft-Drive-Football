@@ -96,19 +96,15 @@ def calculate_matchup_power(
 
     offense_positions = OFFENSIVE_PLAY_CATALOG[play.value].contributors
     defense_positions = DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
-    offense_players = tuple(
-        offense_roster.players[position] for position in offense_positions
-    )
-    defense_players = tuple(
-        defense_roster.players[position] for position in defense_positions
-    )
+    offense_players = [offense_roster.players[position] for position in offense_positions]
+    defense_players = [defense_roster.players[position] for position in defense_positions]
     offense_coach, _ = coaches_for_assignment(offense_roster.coach_assignment)
     _, defense_coach = coaches_for_assignment(defense_roster.coach_assignment)
     offense_stamina_bonus = coach_stamina_bonus(offense_coach_upgrades, offense=True)
     defense_stamina_bonus = coach_stamina_bonus(defense_coach_upgrades, offense=False)
     offense_floor = coach_power_floor(offense_coach_upgrades, offense=True)
     defense_floor = coach_power_floor(defense_coach_upgrades, offense=False)
-    offense_power = sum(
+    offense_power = sum([
         _adjusted_player_power(
             player,
             offense_energy.get(player.position, FULL_BARS),
@@ -122,8 +118,8 @@ def calculate_matchup_power(
             else 0.0,
         )
         for player in offense_players
-    )
-    defense_power = sum(
+    ])
+    defense_power = sum([
         _adjusted_player_power(
             player,
             defense_energy.get(player.position, FULL_BARS),
@@ -137,7 +133,7 @@ def calculate_matchup_power(
             else 0.0,
         )
         for player in defense_players
-    )
+    ])
     matches = (
         _scheme_matches_play(scheme, play)
         if perk_inputs.counter is None

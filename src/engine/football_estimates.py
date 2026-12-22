@@ -353,19 +353,18 @@ def calculate_play_estimate(
     multiplier on the offense players' volatility."""
     if not isinstance(perk_inputs, FootballPerkEstimateInputs):
         raise ValueError("Player-perk inputs must be FootballPerkEstimateInputs.")
-    if not all(isfinite(value) for value in (
-        yardage_bonus, completion_bonus, offense_card_power, defense_card_power,
-    )) or not isfinite(offense_volatility_scale) or offense_volatility_scale < 0:
-        raise ValueError("Play bonuses must be finite numbers.")
-    if any(
-        not isinstance(upgrades, tuple)
-        or any(
-            not isinstance(upgrade, FootballCoachUpgradeEffect)
-            for upgrade in upgrades
-        )
-        for upgrades in (offense_coach_upgrades, defense_coach_upgrades)
+    if not (
+        isfinite(yardage_bonus) and isfinite(completion_bonus)
+        and isfinite(offense_card_power) and isfinite(defense_card_power)
+        and isfinite(offense_volatility_scale) and offense_volatility_scale >= 0
     ):
-        raise ValueError("Play estimates require typed immutable coach upgrades.")
+        raise ValueError("Play bonuses must be finite numbers.")
+    for upgrades in (offense_coach_upgrades, defense_coach_upgrades):
+        if upgrades != () and (
+            not isinstance(upgrades, tuple)
+            or any(not isinstance(upgrade, FootballCoachUpgradeEffect) for upgrade in upgrades)
+        ):
+            raise ValueError("Play estimates require typed immutable coach upgrades.")
     matchup = calculate_matchup_power(
         offense_roster,
         defense_roster,
@@ -394,24 +393,24 @@ def calculate_play_estimate(
         drive_events=drive_events,
         is_conversion=is_conversion,
     )
-    offense_players = tuple(
+    offense_players = [
         offense_roster.players[position]
         for position in OFFENSIVE_PLAY_CATALOG[play.value].contributors
-    )
-    defense_players = tuple(
+    ]
+    defense_players = [
         defense_roster.players[position]
         for position in DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
-    )
+    ]
     offense_volatility_multiplier = coach_volatility_multiplier(offense_coach_upgrades, offense=True)
     defense_volatility_multiplier = coach_volatility_multiplier(defense_coach_upgrades, offense=False)
     spread = max(
         MIN_PLAY_YARDAGE_SPREAD,
         (
-            sum(player.volatility for player in offense_players)
+            sum([player.volatility for player in offense_players])
             * offense_volatility_multiplier
             * offense_volatility_scale
             / len(offense_players)
-            + sum(player.volatility for player in defense_players)
+            + sum([player.volatility for player in defense_players])
             * defense_volatility_multiplier
             / len(defense_players)
         )
