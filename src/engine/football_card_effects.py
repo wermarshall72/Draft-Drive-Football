@@ -107,6 +107,11 @@ class FootballCardEffectReading:
 NO_READING = FootballCardEffectReading(False)
 
 
+# (id(state), side, conversion) -> (state, situation). States are immutable and one
+# is asked about many times (every card, call, and clock check).
+_SITUATIONS: dict = {}
+
+
 def snap_situation(
     state: FootballMatchState,
     offense_side: FootballTeamSide | None = None,
@@ -115,9 +120,13 @@ def snap_situation(
 ) -> FootballSnapSituation:
     """The situation of ``offense_side``'s next snap (default: the team with the
     ball) in ``state``."""
+    side = offense_side or state.possession
+    key = (id(state), side, is_conversion)
+    hit = _SITUATIONS.get(key)
+    if hit is not None and hit[0] is state:
+        return hit[1]
     from src.engine.football_perk_context import perk_history
 
-    side = offense_side or state.possession
     own, other = (
         (state.team_a_score, state.team_b_score)
         if side is FootballTeamSide.TEAM_A
@@ -131,7 +140,7 @@ def snap_situation(
             since, first_downs = 0, first_downs + 1
         else:
             since += 1
-    return FootballSnapSituation(
+    situation = FootballSnapSituation(
         down=state.down,
         is_conversion=is_conversion,
         period=state.period,
@@ -144,6 +153,10 @@ def snap_situation(
         drive_first_downs=first_downs,
         grow_counts=_grow_counts(history.snaps, side),
     )
+    if len(_SITUATIONS) >= 256:
+        _SITUATIONS.clear()
+    _SITUATIONS[key] = (state, situation)
+    return situation
 
 
 _GROW_COUNTS: dict = {}

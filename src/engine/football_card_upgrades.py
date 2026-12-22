@@ -88,6 +88,22 @@ def active_call_copy(state: FootballMatchState) -> FootballCardCopy | None:
     return owned_copy(state, defense, active_scheme_copy_id(state), offensive=False)
 
 
+# id(owned cards) -> (the tuple, its No-Tire copy ids). Owned tuples are immutable
+# and shared by every later deck state until a card is added or changed.
+_NO_TIRE_IDS: dict[int, tuple[tuple, tuple[str, ...]]] = {}
+
+
+def _no_tire_in(owned: tuple[FootballCardCopy, ...]) -> tuple[str, ...]:
+    hit = _NO_TIRE_IDS.get(id(owned))
+    if hit is not None and hit[0] is owned:
+        return hit[1]
+    found = tuple(card.copy_id for card in owned if copy_no_tire(card))
+    if len(_NO_TIRE_IDS) >= 256:
+        _NO_TIRE_IDS.clear()
+    _NO_TIRE_IDS[id(owned)] = (owned, found)
+    return found
+
+
 def no_tire_copy_ids(state: FootballMatchState) -> frozenset[str]:
     """Every No-Tire copy either team owns (copy ids are unique per owner)."""
     found: set[str] = set()
@@ -95,7 +111,7 @@ def no_tire_copy_ids(state: FootballMatchState) -> frozenset[str]:
         for offensive in (True, False):
             deck = _deck(state, side, offensive)
             if deck is not None:
-                found.update(card.copy_id for card in deck.owned if copy_no_tire(card))
+                found.update(_no_tire_in(deck.owned))
     return frozenset(found)
 
 

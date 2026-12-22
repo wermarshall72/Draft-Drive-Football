@@ -202,71 +202,121 @@ def perk_history(state: FootballMatchState) -> FootballPerkHistory:
     return _history(state.match_events, state.awaited_action, state.period)
 
 
+def _add_event(
+    events: tuple[FootballMatchEvent, ...],
+    index: int,
+    reversed_sequences: set[int],
+    snaps: list[FootballSnapRecord],
+    activations: list[tuple[int, int, int, FootballPerkActivation]],
+    drive: int,
+    scheme: DefensiveSchemeAction | None,
+) -> tuple[int, DefensiveSchemeAction | None]:
+    """Record ``events[index]``; returns the (drive, defense call) after it."""
+    event = events[index]
+    previous = events[index - 1] if index else None
+    pre_period = previous.period if previous is not None else 1
+    if isinstance(event.action, DefensiveSchemeAction):
+        drive += 1
+        scheme = event.action
+    result = event.play_result
+    if result is not None and previous is not None and not result.conversion_attempt:
+        family = OFFENSIVE_PLAY_FAMILIES[result.offensive_play]
+        team = previous.possession
+        line_to_gain = max(0.1, min(
+            previous.yards_to_go, GOAL_LINE_YARDS - previous.offense_field_position,
+        ))
+        touchdown = bool(event.points_scored) and event.scoring_team is team and not result.turnover
+        first_down = (
+            not result.incomplete
+            and not result.turnover
+            and not touchdown
+            and result.yards_gained >= line_to_gain
+        )
+        snaps.append(FootballSnapRecord(
+            index=index,
+            team=team,
+            play=result.offensive_play,
+            family=family,
+            scheme=result.defensive_scheme or scheme,
+            down=previous.down,
+            yards_to_go=previous.yards_to_go,
+            field_position=previous.offense_field_position,
+            period=pre_period,
+            clock=previous.game_clock_seconds,
+            yards=result.yards_gained,
+            incomplete=result.incomplete,
+            turnover=result.turnover,
+            touchdown=touchdown,
+            first_down=first_down,
+            reversed=event.sequence in reversed_sequences,
+            drive=drive,
+        ))
+    if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
+        scheme = DefensiveSchemeAction(event.card_id)
+    if event.defense_reset is not None:
+        scheme = DefensiveSchemeAction(event.defense_reset[0])
+    for activation in event.perk_activations:
+        activations.append((index, half_of(pre_period), max(drive, 0), activation))
+    return drive, scheme
+
+
+# id(a history's last event) -> (history, snaps, activations, drive, call). Histories
+# share event objects, so one event more than a cached history is one step (unless
+# that event reverses earlier snaps, which needs a full rebuild).
+_RECORDS: dict[int, tuple] = {}
+
+
+def _records(events: tuple[FootballMatchEvent, ...]) -> tuple:
+    if not events:
+        return events, (), (), -1, None
+    last = events[-1]
+    cached = _RECORDS.get(id(last))
+    if cached is not None and cached[0] is events:
+        return cached
+    previous = _RECORDS.get(id(events[-2])) if len(events) > 1 else None
+    if (
+        previous is not None
+        and len(previous[0]) == len(events) - 1
+        and previous[0][-1] is events[-2]
+        # The rest of the prefix too: compared by identity first, so this is cheap.
+        and previous[0] == events[:-1]
+        and not last.reverses_event_sequences
+    ):
+        _, old_snaps, old_activations, drive, scheme = previous
+        snaps: list[FootballSnapRecord] = []
+        activations: list[tuple[int, int, int, FootballPerkActivation]] = []
+        drive, scheme = _add_event(events, len(events) - 1, set(), snaps, activations, drive, scheme)
+        entry = (events, old_snaps + tuple(snaps), old_activations + tuple(activations), drive, scheme)
+    else:
+        reversed_sequences = {
+            sequence for event in events for sequence in event.reverses_event_sequences
+        }
+        snaps, activations, drive, scheme = [], [], -1, None
+        for index in range(len(events)):
+            drive, scheme = _add_event(
+                events, index, reversed_sequences, snaps, activations, drive, scheme,
+            )
+        entry = (events, tuple(snaps), tuple(activations), drive, scheme)
+    if len(_RECORDS) >= 256:
+        _RECORDS.clear()
+    _RECORDS[id(last)] = entry
+    return entry
+
+
 @_events_memo(maxsize=64)
 def _history(
     events: tuple[FootballMatchEvent, ...],
     awaited: FootballAwaitedAction | None,
     period: int,
 ) -> FootballPerkHistory:
-    reversed_sequences = {
-        sequence for event in events for sequence in event.reverses_event_sequences
-    }
-    snaps: list[FootballSnapRecord] = []
-    activations: list[tuple[int, int, int, FootballPerkActivation]] = []
-    drive = -1
-    scheme: DefensiveSchemeAction | None = None
-    for index, event in enumerate(events):
-        previous = events[index - 1] if index else None
-        pre_period = previous.period if previous is not None else 1
-        if isinstance(event.action, DefensiveSchemeAction):
-            drive += 1
-            scheme = event.action
-        result = event.play_result
-        if result is not None and previous is not None and not result.conversion_attempt:
-            family = OFFENSIVE_PLAY_FAMILIES[result.offensive_play]
-            team = previous.possession
-            line_to_gain = max(0.1, min(
-                previous.yards_to_go, GOAL_LINE_YARDS - previous.offense_field_position,
-            ))
-            touchdown = bool(event.points_scored) and event.scoring_team is team and not result.turnover
-            first_down = (
-                not result.incomplete
-                and not result.turnover
-                and not touchdown
-                and result.yards_gained >= line_to_gain
-            )
-            snaps.append(FootballSnapRecord(
-                index=index,
-                team=team,
-                play=result.offensive_play,
-                family=family,
-                scheme=result.defensive_scheme or scheme,
-                down=previous.down,
-                yards_to_go=previous.yards_to_go,
-                field_position=previous.offense_field_position,
-                period=pre_period,
-                clock=previous.game_clock_seconds,
-                yards=result.yards_gained,
-                incomplete=result.incomplete,
-                turnover=result.turnover,
-                touchdown=touchdown,
-                first_down=first_down,
-                reversed=event.sequence in reversed_sequences,
-                drive=drive,
-            ))
-        if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
-            scheme = DefensiveSchemeAction(event.card_id)
-        if event.defense_reset is not None:
-            scheme = DefensiveSchemeAction(event.defense_reset[0])
-        for activation in event.perk_activations:
-            activations.append((index, half_of(pre_period), max(drive, 0), activation))
+    _, snaps, activations, drive, _ = _records(events)
     current_drive = max(drive, 0)
     if awaited is FootballAwaitedAction.DEFENSIVE_SCHEME:
         # A new drive is about to start: nothing in it has happened yet.
         current_drive = drive + 1
     return FootballPerkHistory(
-        snaps=tuple(snaps),
-        activations=tuple(activations),
+        snaps=snaps,
+        activations=activations,
         current_drive=current_drive,
         current_half=half_of(period),
     )

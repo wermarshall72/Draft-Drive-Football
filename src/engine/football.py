@@ -532,6 +532,12 @@ class FootballMatchResult:
             raise ValueError("Completed must be a boolean.")
 
 
+# Histories that already passed the state checks (id -> the tuple, kept alive so
+# its id stays unique). Histories are immutable and most new states reuse one.
+_CHECKED_HISTORIES: dict[int, tuple] = {}
+_UNCHECKED = object()
+
+
 @dataclass(frozen=True)
 class FootballMatchState:
     """Match snapshot; field position is yards from the offense's own goal line.
@@ -632,9 +638,11 @@ class FootballMatchState:
             self.final_result, FootballMatchResult
         ):
             raise ValueError("Final result must be a FootballMatchResult or None.")
-        if not isinstance(self.match_events, tuple) or any(
-            not isinstance(event, FootballMatchEvent) for event in self.match_events
-        ):
+        events = self.match_events
+        unchecked = _CHECKED_HISTORIES.get(id(events), _UNCHECKED) is not events
+        if unchecked and (not isinstance(events, tuple) or any(
+            not isinstance(event, FootballMatchEvent) for event in events
+        )):
             raise ValueError("Match events must be an immutable tuple of football events.")
         if any(
             deck is not None and not isinstance(deck, FootballDeckState)
@@ -661,8 +669,12 @@ class FootballMatchState:
             raise ValueError(
                 "Match coach upgrades must be unique immutable effect tuples."
             )
-        if any(event.sequence != index for index, event in enumerate(self.match_events, 1)):
-            raise ValueError("Match event sequence numbers must be contiguous.")
+        if unchecked:
+            if any(event.sequence != index for index, event in enumerate(events, 1)):
+                raise ValueError("Match event sequence numbers must be contiguous.")
+            if len(_CHECKED_HISTORIES) >= 64:
+                _CHECKED_HISTORIES.clear()
+            _CHECKED_HISTORIES[id(events)] = events
         if self.status is FootballMatchStatus.COMPLETED:
             if self.final_result is None or not self.final_result.completed:
                 raise ValueError("A completed match must have a completed final result.")
