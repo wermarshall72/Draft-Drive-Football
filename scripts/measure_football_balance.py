@@ -30,6 +30,7 @@ proxy's snaps ran into the rival's call.
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import time
 from collections import Counter
@@ -96,6 +97,7 @@ from src.engine.football_simulator import FootballMatchSimulator
 
 # Team A's Transfers for the full-game samples: position -> tier (set by --transfers).
 TEAM_A_TRANSFERS: dict[FootballPosition, FootballTransferTier] = {}
+_PERKS_DISABLED = False  # set by disable_player_perks, repeated in worker processes
 
 
 def _with_transfers(roster: FootballRoster) -> FootballRoster:
@@ -187,6 +189,25 @@ def _roster(
     )
 
 
+def _init_worker(transfers: dict, perks_off: bool) -> None:
+    """A worker process starts from a fresh import: repeat the command line's switches."""
+    TEAM_A_TRANSFERS.update(transfers)
+    if perks_off:
+        disable_player_perks()
+
+
+def _ordered_map(function, jobs: list, workers: int, chunksize: int = 1):
+    """``map(function, jobs)`` on ``workers`` processes, results in job order."""
+    if workers <= 1 or len(jobs) <= 1:
+        yield from map(function, jobs)
+        return
+    from multiprocessing import Pool
+
+    with Pool(min(workers, len(jobs)), initializer=_init_worker,
+              initargs=(TEAM_A_TRANSFERS, _PERKS_DISABLED)) as pool:
+        yield from pool.imap(function, jobs, chunksize)
+
+
 def _one_play(
     *,
     seed: int,
@@ -262,6 +283,16 @@ def _one_play(
     )
 
 
+def _play_samples(job) -> list:
+    """One row's samples: ``job`` is (scenario index, play, first seed, samples, distance)."""
+    scenario_index, play, first_seed, samples, distance = job
+    return [
+        _one_play(seed=first_seed + index, scenario=SCENARIOS[scenario_index],
+                  play=play, distance=distance)
+        for index in range(samples)
+    ]
+
+
 def _wilson(successes: int, total: int) -> tuple[float, float]:
     if total == 0:
         return 0.0, 0.0
@@ -282,23 +313,30 @@ def _mean_ci(values: list[float]) -> tuple[float, float, float]:
     return mean, mean - margin, mean + margin
 
 
-def measure_plays(samples: int, seed: int) -> None:
+def measure_plays(samples: int, seed: int, workers: int = 1) -> None:
+    coached = SCENARIOS[-1]
+    jobs = [
+        (scenario_index, play, seed + scenario_index * 1_000_000 + play_index * 100_000, samples, 10.0)
+        for scenario_index in range(len(SCENARIOS) - 1)
+        for play_index, play in enumerate(PLAYS)
+    ]
+    jobs.append((len(SCENARIOS) - 1, OffensivePlayAction.RB_RUN, seed + 3_000_000, samples, 10.0))
+    jobs += [
+        (2, play, seed + 2_000_000 + play_index * 1_000_000 + int(distance * 10_000), samples, distance)
+        for play_index, play in enumerate(PLAYS)
+        for distance in (1.0, 3.0, 7.0, 10.0)
+    ]
+    results = _ordered_map(_play_samples, jobs, workers)
     print("SINGLE-PLAY MATCHUP SAMPLES")
     print(
         "scenario | play | n | mean yd (95% CI) | 4+ yd (95% CI) | "
         "negative | distance conversions | pass incompletions | run fumbles lost"
     )
-    for scenario_index, scenario in enumerate(SCENARIOS[:-1]):
-        for play_index, play in enumerate(PLAYS):
+    for scenario in SCENARIOS[:-1]:
+        for play in PLAYS:
             yards: list[float] = []
             useful = negative = converted = incompletions = fumbles = 0
-            for index in range(samples):
-                result = _one_play(
-                    seed=seed + scenario_index * 1_000_000 + play_index * 100_000 + index,
-                    scenario=scenario,
-                    play=play,
-                    distance=10.0,
-                )
+            for result in next(results):
                 yards.append(result[0])
                 useful += result[1]
                 negative += result[2]
@@ -322,15 +360,9 @@ def measure_plays(samples: int, seed: int) -> None:
                 f"[{conversions_low:.3f}, {conversions_high:.3f}] | "
                 f"{incompletions / samples:.3f} | {fumbles / samples:.3f}"
             )
-    coached = SCENARIOS[-1]
     yards: list[float] = []
     useful = fumbles = 0
-    for index in range(samples):
-        result = _one_play(
-            seed=seed + 3_000_000 + index,
-            scenario=coached,
-            play=OffensivePlayAction.RB_RUN,
-        )
+    for result in next(results):
         yards.append(result[0])
         useful += result[1]
         fumbles += result[4]
@@ -346,15 +378,7 @@ def measure_plays(samples: int, seed: int) -> None:
     print("\nCONDITIONAL FIRST-DOWN CONVERSIONS (same card and matchup)")
     for play in PLAYS:
         for distance in (1.0, 3.0, 7.0, 10.0):
-            converted = 0
-            for index in range(samples):
-                converted += _one_play(
-                    seed=seed + 2_000_000 + list(PLAYS).index(play) * 1_000_000
-                    + int(distance * 10_000) + index,
-                    scenario=SCENARIOS[2],
-                    play=play,
-                    distance=distance,
-                )[3]
+            converted = sum(result[3] for result in next(results))
             low, high = _wilson(converted, samples)
             print(
                 f"{play.value} & {distance:g} yd: "
@@ -712,17 +736,11 @@ def _tired_snaps(state: FootballMatchState) -> dict:
 
 
 def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str = "standard") -> None:
-    from multiprocessing import Pool
-
     print(f"\nSEASON SAMPLES: Standard-shopping {proxy} proxy vs {rivals} rivals, "
           f"{runs} runs x 13 weeks per difficulty")
     jobs = [(seed + run, difficulty, rivals, proxy) for difficulty in FootballAIDifficulty
             for run in range(runs)]
-    if workers > 1:
-        with Pool(workers) as pool:
-            results = pool.map(_season_run, jobs, chunksize=2)
-    else:
-        results = [_season_run(job) for job in jobs]
+    results = list(_ordered_map(_season_run, jobs, workers, chunksize=2))
     by_difficulty: dict = {}
     for difficulty, rows in results:
         by_difficulty.setdefault(difficulty, []).extend(rows)
@@ -846,7 +864,50 @@ INTENDED_TIERS = {
 FAR_OUTSIDE = {"frequent": (1.0, 99.0), "moderate": (0.4, 4.0), "rare": (0.0, 2.0)}
 
 
-def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
+def _game_sample(job) -> dict:
+    """One full game's figures (``job`` is (seed, difficulty, perks))."""
+    seed, difficulty, perks = job
+    state, _ = _full_game(seed, difficulty)
+    result = state.final_result
+    if result is None:
+        raise RuntimeError("A sampled game has no final result.")
+    snaps = [event.play_result for event in state.match_events
+             if event.play_result is not None and isinstance(event.action, OffensivePlayAction)]
+    fires: Counter = Counter()
+    carriers: Counter = Counter()
+    if perks:
+        for side in FootballTeamSide:
+            for kind in football_perk_context.team_perks(state, side):
+                carriers[kind] += 1
+        for event in state.match_events:
+            for activation in event.perk_activations:
+                if not activation.applied:
+                    fires[activation.kind] += 1
+    return dict(
+        score_a=result.team_a_score,
+        score_b=result.team_b_score,
+        win_a=result.winner is FootballTeamSide.TEAM_A,
+        plays=float(sum(event.play_result is not None for event in state.match_events)),
+        drives=sum(isinstance(event.action, DefensiveSchemeAction) for event in state.match_events),
+        two_points=sum(
+            event.action is FootballConversionAction.TWO_POINT for event in state.match_events
+        ),
+        overtime=any(event.period >= 3 for event in state.match_events),
+        yards=[snap.yards_gained for snap in snaps],
+        turnovers=sum(snap.turnover for snap in snaps),
+        big20=sum(snap.yards_gained >= 20 for snap in snaps),
+        big40=sum(snap.yards_gained >= 40 for snap in snaps),
+        breakaways=sum(snap.breakaway for snap in snaps),
+        long_tds=sum(
+            snap.points_scored >= 6 and not snap.turnover and snap.yards_gained >= 20
+            for snap in snaps
+        ),
+        fires=fires,
+        carriers=carriers,
+    )
+
+
+def measure_games(games: int, seed: int, *, perks: bool = True, workers: int = 1) -> None:
     print(f"\nSEEDED FULL-GAME AI SAMPLES (player perks {'ON' if perks else 'OFF'})")
     print(
         "Team A is Standard; Team B is the listed difficulty.\n"
@@ -857,6 +918,11 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
     )
     fires: Counter = Counter()
     carriers: Counter = Counter()
+    results = _ordered_map(_game_sample, [
+        (seed + difficulty_index * 1_000_000 + index, difficulty, perks)
+        for difficulty_index, difficulty in enumerate(FootballAIDifficulty)
+        for index in range(games)
+    ], workers)
     for difficulty in FootballAIDifficulty:
         combined_points: list[float] = []
         points_a = points_b = 0
@@ -867,47 +933,24 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
         drive_count = 0
         snap_yards: list[float] = []
         turnovers = big20 = big40 = breakaways = long_tds = 0
-        for index in range(games):
-            state, _ = _full_game(
-                seed + (list(FootballAIDifficulty).index(difficulty) * 1_000_000)
-                + index,
-                difficulty,
-            )
-            result = state.final_result
-            if result is None:
-                raise RuntimeError("A sampled game has no final result.")
-            combined_points.append(float(result.team_a_score + result.team_b_score))
-            points_a += result.team_a_score
-            points_b += result.team_b_score
-            wins_a += result.winner is FootballTeamSide.TEAM_A
-            plays.append(float(sum(event.play_result is not None for event in state.match_events)))
-            drive_count += sum(
-                isinstance(event.action, DefensiveSchemeAction)
-                for event in state.match_events
-            )
-            two_point_attempts += sum(
-                event.action is FootballConversionAction.TWO_POINT
-                for event in state.match_events
-            )
-            overtime_games += any(event.period >= 3 for event in state.match_events)
-            for event in state.match_events:
-                snap = event.play_result
-                if snap is None or not isinstance(event.action, OffensivePlayAction):
-                    continue
-                snap_yards.append(snap.yards_gained)
-                turnovers += snap.turnover
-                big20 += snap.yards_gained >= 20
-                big40 += snap.yards_gained >= 40
-                breakaways += snap.breakaway
-                long_tds += snap.points_scored >= 6 and not snap.turnover and snap.yards_gained >= 20
-            if perks:
-                for side in FootballTeamSide:
-                    for kind in football_perk_context.team_perks(state, side):
-                        carriers[kind] += 1
-                for event in state.match_events:
-                    for activation in event.perk_activations:
-                        if not activation.applied:
-                            fires[activation.kind] += 1
+        for _ in range(games):
+            game = next(results)
+            combined_points.append(float(game["score_a"] + game["score_b"]))
+            points_a += game["score_a"]
+            points_b += game["score_b"]
+            wins_a += game["win_a"]
+            plays.append(game["plays"])
+            drive_count += game["drives"]
+            two_point_attempts += game["two_points"]
+            overtime_games += game["overtime"]
+            snap_yards += game["yards"]
+            turnovers += game["turnovers"]
+            big20 += game["big20"]
+            big40 += game["big40"]
+            breakaways += game["breakaways"]
+            long_tds += game["long_tds"]
+            fires.update(game["fires"])
+            carriers.update(game["carriers"])
         ordered_points = sorted(combined_points)
         median = ordered_points[len(ordered_points) // 2]
         p10 = ordered_points[int((len(ordered_points) - 1) * 0.10)]
@@ -935,6 +978,8 @@ def measure_games(games: int, seed: int, *, perks: bool = True) -> None:
 
 def disable_player_perks() -> None:
     """Every roster reports no perks, so no perk can fire anywhere."""
+    global _PERKS_DISABLED
+    _PERKS_DISABLED = True
     football_perk_context._roster_perks = lambda slots: ()
 
 
@@ -951,7 +996,8 @@ def main() -> None:
     parser.add_argument("--proxy", choices=PROXIES, default="standard",
                         help="How the season proxy calls its plays (see above).")
     parser.add_argument("--runs", type=int, default=100, help="Season runs per difficulty.")
-    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=os.cpu_count() or 1,
+                        help="Processes to play on (default: every core). Results do not depend on it.")
     parser.add_argument(
         "--transfers", default="",
         help="Team A Transfers, e.g. QB,O_LINE:very_rare (Rare unless :very_rare).",
@@ -965,16 +1011,16 @@ def main() -> None:
             )
         except (KeyError, ValueError):
             parser.error(f"Unknown transfer {item!r}; use a position name and rare/very_rare.")
-    if args.samples < 1 or args.games < 1:
-        parser.error("--samples and --games must be positive.")
+    if args.samples < 1 or args.games < 1 or args.workers < 1:
+        parser.error("--samples, --games, and --workers must be positive.")
     if args.perks == "off":
         disable_player_perks()
     if args.season:
         measure_season(args.runs, args.seed, args.rivals, args.workers, args.proxy)
         return
     if not args.skip_plays:
-        measure_plays(args.samples, args.seed)
-    measure_games(args.games, args.seed, perks=args.perks == "on")
+        measure_plays(args.samples, args.seed, args.workers)
+    measure_games(args.games, args.seed, perks=args.perks == "on", workers=args.workers)
 
 
 if __name__ == "__main__":
