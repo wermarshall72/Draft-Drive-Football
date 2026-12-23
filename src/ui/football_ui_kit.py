@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
+from itertools import combinations
 from pathlib import Path
 
 import pygame
@@ -32,6 +33,8 @@ from src.ui.style import (
     MATCH_TEXT,
     YEL_DK,
     CYAN,
+    GOLD_DISC,
+    GOLD_DISC_SHINE,
     ORANGE,
     TEXT_40,
     RARITY_COLORS,
@@ -235,6 +238,36 @@ def _fit_wrapped(
     if len(lines) > max_lines:
         lines = (*lines[: max_lines - 1], fit_text(" ".join(lines[max_lines - 1:]), font, width))
     return font, lines
+
+
+@lru_cache(maxsize=2048)
+def balanced_lines(text: str, font: pygame.font.Font, width: int) -> tuple[str, ...]:
+    """``text`` on as few lines as fit ``width``, broken where the longest line is
+    shortest, so no word is left alone under a full line. Words stay whole."""
+    words = text.split()
+    count = len(wrap_text_lines(text, font, width))
+    if count < 2 or any(font.size(word)[0] > width for word in words):
+        return tuple(wrap_text_lines(text, font, width))
+    best: tuple[int, tuple[str, ...]] | None = None
+    for breaks in combinations(range(1, len(words)), count - 1):
+        edges = (0, *breaks, len(words))
+        lines = tuple(" ".join(words[a:b]) for a, b in zip(edges, edges[1:]))
+        widest = max(font.size(line)[0] for line in lines)
+        if best is None or widest < best[0]:
+            best = widest, lines
+    return best[1]
+
+
+def draw_gold_disc(surface: pygame.Surface, center: tuple[int, int], radius: int, label: str) -> pygame.Rect:
+    """A gold disc with a word: the Sponsor's "+1" badge and the Payday cards' "AP"."""
+    pygame.draw.circle(surface, MATCH_INK, center, radius + 2)
+    pygame.draw.circle(surface, GOLD_DISC, center, radius)
+    if radius > 12:
+        pygame.draw.circle(surface, GOLD_DISC_SHINE, center, radius - 3)
+    disc = pygame.Rect(0, 0, 2 * radius + 4, 2 * radius + 4)
+    disc.center = center
+    blit_text(surface, narrow_font(), label, MATCH_INK, disc, center=(center[0] + 1, center[1]))
+    return disc
 
 
 def blit_wrapped(

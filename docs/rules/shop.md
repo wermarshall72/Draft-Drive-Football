@@ -1,16 +1,23 @@
-# Shop, rarity unlocks, and coach upgrades
+# Shop, rarity unlocks, coaches, Sponsors, and Payday cards
 
 Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 `football_shop_offers.py`, `football_rules.py` (coach-upgrade math),
-`football_coach_effects.py` (plan step 22F's situational upgrades). Screens:
+`football_coach_effects.py` (the situational coaches of plan steps 22F and 22K). Screens:
 `src/ui/football_shop_view.py`, `football_shop_roster.py`, `football_player_popup.py`,
-`football_shop_unlock.py`. Layout spec (layout A):
-[shop-layout-proposal.md](../shop-layout-proposal.md). Transfers:
-[perks.md](perks.md).
+`football_shop_unlock.py`, `coach_upgrade_art.py`. The approved picture:
+[shop-22k.png](../mockups/balatro/shop-22k.png). Transfers: [perks.md](perks.md).
+
+## Sections and slots (plan step 22K)
+
+* Two sections. **TEAM**: player upgrades, coaches, Transfers, Sponsor, and Bye Week.
+  **PLAYBOOK**: plays, defense calls, bonus and energy cards, the services, and the Payday
+  cards.
+* Each has 4 open slots. Slot 5 costs 4 AP, then slot 6 costs 5 AP (`SLOT_UNLOCK_COSTS`);
+  slot 5 must be unlocked first. Unlocks last for the run.
 
 ## A visit
 
-* Each shop adds 12 new AP (`ACTION_POINT_BUDGET`), plus the +AP coach upgrades, to
+* Each shop adds 12 new AP (`ACTION_POINT_BUDGET`), plus 1 per Sponsor, to
   whatever the last shop left: unspent AP carries over, any amount, with no limit and no
   interest (`FootballShop.open_next_visit`). That includes a Bye Week and the playoff
   rounds. AP left after the championship shop (week 13) does nothing.
@@ -19,15 +26,15 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
   never saved: read `FootballShop.next_day_price` or `FootballShopState.next_day_price`,
   never a number of your own. It is refused when the AP on hand is short.
 * Next Day rerolls every unlocked offer. It clears same-day purchase
-  exclusions for player upgrades and plays/schemes; coach upgrades stay run-unique and
+  exclusions for player upgrades and plays/schemes; a coach you own stays out, and
   Remove One Card stays once per visit. It is blocked while a card removal is pending.
-* Plays & Schemes slots are separate offers: the shop buys the clicked slot by index,
+* PLAYBOOK slots are separate offers: the shop buys the clicked slot by index,
   and another slot showing the same card stays buyable. A bought card stays in its slot
   as PURCHASED until Next Day or the next visit, like player upgrades.
 * Remove One Card is a Rare-labelled service, not a deck card. It is once per visit:
   after it is used, Next Day rerolls and slot unlocks do not offer it again until the
   next visit. A purchase opens the Playbook for exact-copy selection or cancellation.
-* Card upgrades (plan step 22G): Power Upgrade (Rare, 3 AP) and No-Tire Upgrade (Very
+* Card upgrades (plan step 22G): Power Upgrade (Rare) and No-Tire Upgrade (Very
   Rare, 4 AP) are services like Remove One Card. Buying one opens the Playbook in
   UPGRADE MODE to pick one owned play or defense call copy (never a bonus or energy
   card, never a copy that already has it) or cancel (Esc or CANCEL SELECTION); AP is
@@ -55,7 +62,7 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 | playoffs | everything | |
 
 * It covers every shop item (player upgrades, plays & schemes with bonus and energy
-  cards, coach upgrades, Transfers) in first offers, Next Day rerolls, and new slot
+  cards, coaches, Transfers, Sponsor, Payday cards, Bye Week) in first offers, Next Day rerolls, and new slot
   unlocks.
 * The card upgrades follow the lock: Power Upgrade once Rare unlocks (week 5), No-Tire
   once Very Rare does (week 7). Remove One Card (labelled Rare) ignores it.
@@ -72,14 +79,17 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
   for each rarity, all 1. An item's chance is its weight over the total weight of all
   eligible items in the section, so Very Rare at 0.5 makes each Very Rare item half as
   likely. One seeded draw per slot (`_draw_card` in `football_shop_offers.py`).
-* Remove One Card, Power Upgrade, and No-Tire Upgrade are ordinary items in the Plays &
-  Schemes pool with their limits above. An item that can't be offered (locked, not
+* Remove One Card, Power Upgrade, and No-Tire Upgrade are ordinary items in the PLAYBOOK
+  pool with their limits above. An item that can't be offered (locked, not
   eligible, already in the offer where repeats aren't allowed) is out of the total.
 * Transfers count as one item per position and rarity; the type is then picked evenly.
   At most one Transfer per position is visible at a time.
-* Plays & Schemes slots may repeat a play, call, or bonus card, never a service.
-* Everything unlocked, Plays & Schemes is about 13% plain cards, 73% special cards, 10%
-  bonus and energy cards, and 3% services.
+* Sponsor is one item, not eight: once drawn, the shop's stream picks evenly among the
+  positions without one.
+* TEAM never shows the same item twice at once. PLAYBOOK may repeat a play, call, or bonus
+  card, never a service or a Payday card.
+* Everything unlocked, TEAM is about 83% player upgrades, 9% coaches (a given one 0.4%), 7%
+  Transfers, and 0.4% each for Sponsor and Bye Week. PLAYBOOK is about 4% Payday cards.
 
 The unlock popup (`football_shop_unlock.py`): when the human opens the shop before week
 3, 5, or 7, "UNCOMMON CARDS UNLOCKED", "RARE CARDS UNLOCKED", or "VERY RARE CARDS
@@ -91,39 +101,63 @@ button; Enter, Esc, or a click outside closes it.
   while Continue or a restart into that visit does.
 * Never in other or playoff shops. There is no other reminder of upcoming unlocks.
 
-## Coach upgrades
+## Coaches
 
-* Available from the shop before week 4 (after week 3), only the 9 Uncommon ones until
-  week 5, when the 13 Rare ones join; Bye Week (Very Rare) from week 7. 23 in all. The
-  two coach slots cost 4 AP and 6 AP to unlock.
+* A team owns at most 5 (`MAX_OWNED_COACHES`); the two head coaches picked at the start
+  don't count. With 5, coach offers still appear but can't be bought: the engine refuses
+  and the button says SELL A COACH FIRST.
+* Offered from week 1, by the rarity weeks. Common and Uncommon cost 3 AP, Rare 4, Very
+  Rare 6. 21 in all (`COACH_UPGRADE_CATALOG`):
 
-  | Rarity | Coach upgrades (AP) |
+  | Rarity | Coaches |
   |---|---|
-  | Uncommon | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning, Iron Lungs, Clean-Pocket Protection (3); Punt Return Lane, Kickoff Return Lane (2); Halftime Adjustments, Go-For-It Coach (3) |
-  | Rare | Rhythm Install, Disguise Package, Tempo Install, Vertical Threat, Ball-Security Clinic (3); Booster Club Drive (4); Facilities Fund (5); Field-Goal Lab (4); Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense (3) |
-  | Very Rare | Bye Week (6) |
+  | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Go-For-It Coach, Special Teams Coach |
+  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook |
+  | Rare | Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense, War Chest, Win Streak |
+  | Very Rare | Coach of the Year |
 
-* Plan step 22F removed Huddle Up (+10% clock, Rare) and Option Fit Clinic (-10% Option
-  yards under an Option call, Rare) and their effect kinds (save format 13 drops them
-  from old saves; an offer slot holding one is empty for that visit). It added seven.
-* Named coach upgrades are unique for the run, distinct from draft coaches and
-  player-upgrade history. Each team's affect only that team's match snapshot
-  (`team_a_coach_upgrades` / `team_b_coach_upgrades`; rivals buy theirs in their
-  simulated shopping). Ordinary coach effects last for the run.
-* The two +1 future-shop AP upgrades stack to +2 AP and apply only to later shops in the
-  same run. They are not offered in the championship shop (week 13), since no later shop
-  remains.
-* Bye Week is Very Rare (so from the shop before week 7) and costs 6 AP, once per run.
-  Buying it locks it in (no refund or undo) and the shop stays open: the rest of the AP,
-  Next Day included, can still be spent. Finish Shop then skips that regular-season week's
-  game without a result or record change (unspent AP carries over, as always; pending
+* Each can be owned once at a time. **Selling** (`FootballShop.sell_coach`) pays half the
+  current price, rounded down (`coach_sale_price`: 1, 2, 3 AP), any time in an open visit
+  except while a card pick is pending. A sold coach may be offered again from the next
+  reroll, slot unlock, or visit; if it was bought that same day its slot is left empty.
+  SELL takes two presses ([screens.md](screens.md#shop-depth-chart-and-playbook)).
+* Each team's coaches affect only that team's match snapshot (`team_a_coach_upgrades` /
+  `team_b_coach_upgrades`; rivals buy theirs in their simulated shopping).
+* Plan step 22K removed Booster Club Drive, Facilities Fund, Rhythm Install, Disguise
+  Package, Clean-Pocket Protection, Punt Return Lane, Kickoff Return Lane, and Field-Goal
+  Lab; step 22F removed Huddle Up and Option Fit Clinic. Old saves:
+  [saves.md](saves.md).
+
+## Sponsor
+
+* Rare, 4 AP. The offer names one player without a Sponsor, picked on the shop's stream and
+  saved with the offer. That player brings +1 AP to every later shop (not this one). One per
+  player and no other limit, so up to +8.
+* Signing a Transfer at the position loses it, and the confirmation says so.
+* Not offered in the championship shop (week 13) or once all 8 players have one.
+
+## Payday cards
+
+* Run, Pass, Run Stop, and Pass Stop Payday: Uncommon, 2 AP. Buying one pays 1 AP at once
+  per 2 matching owned cards, rounded down (`payday_payout`): run plays, pass plays, calls
+  that stop a run family, or calls that stop a pass family. Every owned copy counts, special
+  versions too; bonus and energy cards don't.
+* The full 2 AP must be on hand. The card shows its live payout and may be bought even when
+  it pays less than it costs. Each shows up at most once a visit, bought or not. They never
+  join the deck.
+
+## Bye Week
+
+* A one-time TEAM card, not a coach: Very Rare (from the shop before week 7), 6 AP, once per
+  run. It can't be sold, takes no coach spot, and doesn't count for Coach of the Year.
+* Buying it locks it in (no refund or undo) and the shop stays open: the rest of the AP,
+  Next Day included, can still be spent. The main button then skips that regular-season
+  week's game without a result or record change (unspent AP carries over, as always; pending
   next-match player upgrades stay) and shows the BYE WEEK screen, whose OPEN NEXT WEEK
   SHOP opens the next week's shop. Never offered in a playoff shop. Skipping week 10 ends
   the regular season and seeds the bracket without creating a match.
-* "Bye pending" is not saved: it is derived (Bye Week owned and no week skipped yet), so
-  a run saved mid-shop restores with it pending and older saves load unchanged. The
-  shop's header box, tracker dot, hint, and main button show it
-  ([screens.md](screens.md#shop-depth-chart-and-playbook)).
+* Saved as the shop's `bye_week` (none, "pending", or "used"). The shop's header box, tracker
+  dot, and main button show a pending one ([screens.md](screens.md#shop-depth-chart-and-playbook)).
 
 Effect math:
 
@@ -144,47 +178,56 @@ Effect math:
   teams keep their clock rules.
 * Depth Chart power projections exclude energy and scheme.
 
-Plan step 22F's upgrades (`football_coach_effects.py`; first guesses, step 23 tunes):
+Special Teams Coach (`FootballCoachUpgradeKind.SPECIAL_TEAMS`): [kicks.md](kicks.md#special-teams-coach).
 
-* **Halftime Adjustments** (Uncommon, 3 AP, PROGRAM): if the team trails when the 1st
+The situational coaches (`football_coach_effects.py`; first guesses, step 23 tunes):
+
+* **Halftime Adjustments** (Uncommon): if the team trails when the 1st
   half ends (the score in the first event of period 2), all 8 players get +5 flat power
   (like a perk's, before energy) for the whole 2nd half and every overtime. Set then;
   it stays on after taking the lead. A tie is not trailing.
-* **Go-For-It Coach** (Uncommon, 3 AP): a 4th-down offensive play (not a punt, field
+* **Go-For-It Coach** (Common): a 4th-down offensive play (not a punt, field
   goal, or try) gets +2 yards, and its two players lose no bars that snap
   ([energy.md](energy.md)).
-* **Next Man Up / Deep Rotation** (Rare, 3 AP): the offensive / defensive players never
+* **Next Man Up / Deep Rotation** (Rare): the offensive / defensive players never
   keep less than 75% of their power from tiredness ([energy.md](energy.md)).
-* **Multiple Looks** (Rare, 3 AP): +1 yard per different family the offense has run
+* **Multiple Looks** (Rare): +1 yard per different family the offense has run
   this drive, up to +5 ([plays.md](plays.md)).
-* **Identity Offense** (Rare, 3 AP): 6+ owned run plays (Toss Run, Option, Inside Run
+* **Identity Offense** (Rare): 6+ owned run plays (Toss Run, Option, Inside Run
   copies in the offensive playbook) give run plays +2 yards; 6+ owned pass plays
   (Screen, Play-Action, Deep) give pass plays +2. Every owned copy counts, wherever it
   is; bonus and energy cards don't. Both can be on.
-* **Identity Defense** (Rare, 3 AP): 6+ owned defense calls that stop a run family give
+* **Identity Defense** (Rare): 6+ owned defense calls that stop a run family give
   rival run plays -2 yards; 6+ that stop a pass family give rival pass plays -2. It
   works whatever the current call is, so it reveals nothing about it. Both can be on.
+* **Balanced Attack** (Uncommon): a run right after a pass, or a pass right after a run, on
+  the same drive gains +2 yards. A drive's first play gets nothing.
+* **Keep the Chains** (Uncommon): each first down earned on this drive gives later plays +1
+  yard, up to +3.
+* **Small Playbook** (Uncommon): with 8 or fewer cards in the offensive playbook, plays gain
+  +2 yards. Every owned copy counts, bonus and energy cards too.
+* **War Chest** (Rare): +1 power for all 8 players per 5 AP left when the match starts, up
+  to +5. The AP isn't spent.
+* **Win Streak** (Rare): +1 power for all 8 per win in a row before the match, up to +5
+  (`win_streak` in `football_run_state.py`). A loss resets it, a Bye Week neither adds nor
+  breaks it, playoff wins count.
+* **Coach of the Year** (Very Rare): +2 power for all 8 per other coach owned, up to +8.
+* Those last three are flat power like Halftime Adjustments' (added before energy). The match
+  fixes the total at its start and saves it (`team_a_coach_power` / `team_b_coach_power`).
 * All of them read public facts only (score, down, the drive's snaps, owned decks and
-  upgrades), so they are in the blind estimate (YDS LIVE, every AI offensive choice)
-  and resolution alike: estimate = resolution. Nothing new is saved.
-* Area tags: Halftime Adjustments is PROGRAM (Team Upgrades popup); Next Man Up, Deep
-  Rotation also list in the player popup's coach bonus.
-* Rivals value them in yards a game (`_situational_coach_value`): Halftime by
-  `HALFTIME_TRAIL_CHANCE` × the 2nd half's share of +5 power for all 8; Go-For-It by
-  `FOURTH_DOWN_PLAYS_PER_GAME` × 2; the floors by the power they keep over a
-  `FLOOR_DRIVE_SNAPS` drive (nothing for fresh-legged rosters); Multiple Looks by the
-  expected different families among a drive's earlier snaps from the deck's shares;
-  Identity by its deck counts (0 below 6 of a kind; the rival's run share is taken as
-  half for Identity Defense).
+  coaches), so they are in the blind estimate (YDS LIVE, every AI offensive choice) and
+  resolution alike: estimate = resolution.
+* A hover box shows the current value of War Chest, Win Streak, Coach of the Year, Small
+  Playbook, and the Identity coaches (`coach_upgrade_status`).
+* Rivals' values: [ai.md](ai.md#shopping-footballaishoppolicy).
 
 ## Landing screen
 
-UI only; layout and look in [screens.md](screens.md#shop-depth-chart-and-playbook). A
-roster strip under the header (`football_shop_roster.py`): a tall DEPTH CHART button and
-eight position tiles in draft order, offense then defense.
+UI only; layout, order, and look in [screens.md](screens.md#shop-depth-chart-and-playbook).
+YOUR PLAYERS (`football_shop_roster.py`) has eight position tiles, offense left, defense right.
 
 * Each tile shows the player's head cropped from their sprite (`player_art.player_head`,
-  Transfer gear when signed), the position code, a POWER caption with the power icon, the
+  Transfer gear when signed), the position code, the
   coached power the Depth Chart's MODIFIED view shows (`shop.coached_player_stats` on the
   run roster, fresh) to one decimal (`format_power`; the Depth Chart uses it too), and
   the temporary-upgrade hourglass while one is pending.
@@ -192,12 +235,12 @@ eight position tiles in draft order, offense then defense.
   `POWER_FLASH_MS` (800 ms). A temporary power upgrade (next match only) leaves the
   number and flashes gold "+N NEXT". A coach power upgrade flashes its four tiles.
   Nothing else flashes (`PowerFlashTracker`).
-* Focus order: DEPTH CHART, the tiles, the offers, the footer.
-* Player-upgrade cards show the portrait, duration icon, position, and an effect row
-  (stat icon and nominal value), with no stat or duration words. Coach cards show the
-  portrait, side, name, and short line. Play and defense-call cards show their art, the
-  positions, the standard yards and clock or the STOPS line, and their variants
-  ([match-screen.md](match-screen.md)).
+* A player with a Sponsor has a gold "+1" badge on the tile, the player popup, and the Depth
+  Chart.
+* Player-upgrade cards show the portrait, position, the change, its stat, and WHOLE RUN or
+  NEXT GAME. Coach cards show the coach's picture, name, and short line. Play and
+  defense-call cards show their art, the positions, the standard yards and clock or the
+  STOPS line, and their variants ([match-screen.md](match-screen.md)).
 * Only an offer's price button buys (raised or not). Messages after a decision show in
   the bottom bar's note spot.
 
@@ -208,9 +251,9 @@ a tile:
   when signed), the name, and DRAFTED -> NOW power / volatility / stamina in the Depth
   Chart's colors.
 * Right, scrolling when tall (wheel, Page Up/Down, Home/End): the perk (tags, card line,
-  full rules); the upgrades (the Depth Chart card back's rows); the coach bonus (the
-  side's draft coach and its position modifier, plus owned coach upgrades that change
-  that side's player stats).
+  full rules); the upgrades (the Depth Chart card back's rows, and the Sponsor); the coach bonus (the
+  side's draft coach and its position modifier, plus owned coaches that change that
+  side's player stats, the whole-team ones included).
 * Prev/next arrows and Left/Right step through all eight and wrap. Esc, the close button,
   or a click outside close it and return focus to that player's tile.
 * It blocks the shop like the Transfer confirm (`popup_open`).

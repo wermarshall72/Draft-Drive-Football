@@ -1,6 +1,6 @@
 """The retro shop (plan step 20): the first-visit tip in the bottom bar, the gold
 whistle before every AP amount, gray price buttons on cards you can't afford, and the
-raised, yellow-framed hovered or focused card with its still arrow."""
+raised, yellow-framed hovered or focused card."""
 
 from __future__ import annotations
 
@@ -24,7 +24,8 @@ from src.engine.football_shop_models import (
 from src.ui import pixel
 from src.ui.football_run_screen import SHOP_TIP_RECT
 from src.ui.football_shop_card_paint import RAISE, ShopCardButton, price_rect
-from src.ui.football_shop_view import NOTE_RECT, WALLET_RECT
+from src.ui.football_shop_header import WALLET_RECT
+from src.ui.football_shop_view import NOTE_RECT
 from src.ui.football_tips import TIP_SHOP, TIP_TEXT
 from src.ui.football_ui_kit import ap_audit, rarity_color, text_audit
 from src.ui.style import BUTTON_OFF, BUTTON_ROLES, YELLOW
@@ -41,8 +42,8 @@ from test_football_shop_screens import (
     _shop_desktop,
 )
 
-HINT = "12 AP SAVED FOR NEXT SHOP"
-AMOUNT = re.compile(r"^\+?\d+ AP\b(?! SAVED)")  # the saving hint is a sentence: no whistle
+HINT = "12 AP saved for the next shop."
+AMOUNT = re.compile(r"^\+?\d+ AP\b(?! saved)")  # the saving hint is a sentence: no whistle
 
 
 def _records(desktop):
@@ -63,10 +64,9 @@ def test_the_tip_takes_the_hint_spot_and_the_hint_returns_once_dismissed(tmp_pat
     assert SHOP_TIP_RECT == NOTE_RECT and screen.tips.rect == NOTE_RECT
     shown = " ".join(text for text, _r, _c in texts)
     assert TIP_TEXT[TIP_SHOP].split()[0] in shown
-    # The tip sits in the bottom bar between PLAYBOOK and FINISH SHOP, never the header.
+    # The tip sits in the bottom bar between DEPTH CHART and START MATCH, never the header.
     labels = {button.label: button.rect for button in screen.buttons}
-    assert labels["PLAYBOOK"].right < NOTE_RECT.left and NOTE_RECT.right < labels["FINISH SHOP / START MATCH"].left
-    assert NOTE_RECT.top > labels["DEPTH CHART"].bottom
+    assert labels["DEPTH CHART"].right < NOTE_RECT.left and NOTE_RECT.right < labels["START MATCH"].left
     assert HINT not in [text for text, _r, _c in texts]
 
     if how == "got it":
@@ -105,20 +105,19 @@ def test_the_whistle_comes_before_every_ap_amount(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     shop = _every_kind(desktop, ap=12)
     screen = desktop.run_screen
-    screen.state = replace(screen.state, shop=replace(shop, future_shop_ap_bonus=2))
+    screen.state = replace(screen.state, shop=replace(shop, sponsors=(FootballPosition.QB, FootballPosition.RB)))
     surface, texts, amounts = _records(desktop)
     # Wallet, NEXT DAY, every price button and unlock price, and the next-shop bonus.
     labels = {text for text, _mark, _rect in amounts}
-    assert {"12 AP", "1 AP", "+2 AP NEXT SHOP"} <= labels
+    assert {"12 AP", "1 AP", "+2 NEXT SHOP"} <= labels
     for text, mark, rect in amounts:
-        if text in ("12 AP", "+2 AP NEXT SHOP"):
+        if text in ("12 AP", "+2 NEXT SHOP"):
             assert WALLET_RECT.contains(mark) and WALLET_RECT.contains(rect), text
     prices = [button for button in _cards(desktop) if not button.label == "PURCHASED"]
     for button in prices:
         assert any(price_rect(button.card_rect).contains(rect) and text == button.label
                    for text, _m, rect in amounts), button.label
-    for slot_price in ("4 AP", "6 AP", "5 AP"):  # the locked slots' unlock prices
-        assert slot_price in labels
+    assert "4 AP" in labels  # the next slot's unlock price
     assert _assert_whistles(texts, amounts) >= 10
     # The whistle is gold.
     text, mark, _rect = next(record for record in amounts if record[0] == "12 AP")
@@ -187,16 +186,14 @@ def test_unaffordable_price_buttons_are_gray_and_the_card_stays_whole(tmp_path: 
 def _frame_pixel(surface, card: pygame.Rect, raised: bool) -> tuple[int, int, int]:
     """The frame color on the card's left edge (inside the ink outline)."""
     y = card.centery - (RAISE if raised else 0)
+    if raised:  # the yellow frame goes around the card's own, in its rarity color
+        around = {tuple(surface.get_at((x, y)))[:3] for x in range(card.left - 4, card.left)}
+        return YELLOW[:3] if YELLOW[:3] in around else next(iter(around))
     return tuple(surface.get_at((card.left + pixel.DOT, y)))[:3]
 
 
-def _arrow_pixels(surface, card: pygame.Rect) -> set[tuple[int, int, int]]:
-    top = card.top - RAISE
-    return {tuple(surface.get_at((card.centerx, y)))[:3] for y in range(top - 16, top - 2)}
-
-
 @pytest.mark.usefixtures("tips_seen")
-def test_the_focused_or_hovered_card_is_raised_with_the_yellow_frame_and_arrow(tmp_path: Path) -> None:
+def test_the_focused_or_hovered_card_is_raised_with_the_yellow_frame(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     _every_kind(desktop)
     screen = desktop.run_screen
@@ -211,11 +208,9 @@ def test_the_focused_or_hovered_card_is_raised_with_the_yellow_frame_and_arrow(t
     others = [button for button in screen.buttons if isinstance(button, ShopCardButton)
               and button.card_id is not None and button is not focused and not button.label == "PURCHASED"]
     assert _frame_pixel(surface, focused.card_rect, raised=True) == YELLOW[:3]
-    assert YELLOW[:3] in _arrow_pixels(surface, focused.card_rect)
     for button in others:
         assert _frame_pixel(surface, button.card_rect, raised=False) == rarity_color(
             screen.state.shop.section(button.section).slots[button.slot_number - 1].card.rarity)[:3]
-        assert YELLOW[:3] not in _arrow_pixels(surface, button.card_rect)
     # The pointer area covers the card raised or not, so it never flickers.
     assert focused.rect.top == focused.card_rect.top - RAISE and focused.rect.bottom == focused.card_rect.bottom
 
@@ -225,17 +220,16 @@ def test_the_raised_card_still_buys_by_keyboard_and_by_its_raised_price(tmp_path
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
     screen = desktop.run_screen
-    card = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[0]
+    card = _cards(desktop, FootballShopSection.TEAM)[0]
     _move(desktop, card.card_rect.center)
     surface = _draw(desktop)
     assert _frame_pixel(surface, card.card_rect, raised=True) == YELLOW[:3]
-    assert YELLOW[:3] in _arrow_pixels(surface, card.card_rect)
     raised_price = price_rect(card.card_rect).move(0, -RAISE)
     assert card.hit_rect.contains(raised_price)
     _click(desktop, (raised_price.centerx, raised_price.top + 2))
     assert len(controller.state.shop.purchased_upgrades) == 1
 
-    second = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[1]
+    second = _cards(desktop, FootballShopSection.TEAM)[1]
     _move(desktop, (5, 700))
     target = screen.buttons.index(second)
     while screen.focus_index != target:
@@ -254,8 +248,8 @@ def test_pause_is_top_right_and_the_bottom_bar_matches_the_mockup(tmp_path: Path
     pause = buttons["PAUSE"].rect
     assert pause.top < 40 and pause.right == 1260
     assert pause.left > WALLET_RECT.right
-    bar = [buttons[label].rect for label in ("NEXT DAY · 1 AP", "PLAYBOOK", "FINISH SHOP / START MATCH")]
+    bar = [buttons[label].rect for label in ("NEXT DAY · 1 AP", "PLAYBOOK", "START MATCH")]
     assert len({rect.top for rect in bar}) == 1 and bar[0].left < bar[1].left < bar[2].left
-    assert buttons["FINISH SHOP / START MATCH"].variant == "kit-primary"
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    assert buttons["START MATCH"].variant == "kit-primary"
+    _activate(desktop, "START MATCH")
     assert desktop.football_controller.state.match is not None

@@ -11,8 +11,6 @@ from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballAwaitedAction,
-    FootballCoachUpgradeEffect,
-    FootballCoachUpgradeKind,
     FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
@@ -43,6 +41,7 @@ from src.engine.football_shop_catalog import (
     _player_upgrade_catalog,
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
+    TEAM_CATALOG,
 )
 from src.engine.football_shop_models import (
     FootballShopCard,
@@ -137,7 +136,7 @@ def test_draft_stats_and_appearance_survive_upgrades_and_later_shops(monkeypatch
     card = next(card for card in _player_upgrade_catalog()
                 if card.upgrade.stat is FootballUpgradeStat.POWER
                 and card.upgrade.duration is FootballUpgradeDuration.PERMANENT)
-    controller._shop._offers[FootballShopSection.PLAYER_UPGRADES][0] = card
+    controller._shop._offers[FootballShopSection.TEAM][0] = card
     upgrade = card.upgrade
     controller.buy_upgrade(upgrade)
     assert controller.state.drafted_players == drafted
@@ -167,7 +166,8 @@ def _start_match(controller: FootballGameController) -> None:
     assert controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
     assert controller.state.shop is not None
     assert controller.state.shop.remaining_ap == 12
-    assert len(controller.state.shop.offer) == 3
+    assert all(slot.card is not None for slot in
+               controller.state.shop.section(FootballShopSection.PLAYBOOK).slots[:4])
     controller.finish_shop()
     receive_opening_kickoff(controller)
 
@@ -248,27 +248,25 @@ def test_temporary_upgrades_survive_bye_and_expire_only_after_completed_match(mo
 
     permanent = card(FootballUpgradeDuration.PERMANENT)
     temporary = card(FootballUpgradeDuration.TEMPORARY)
-    bye = next(card for card in COACH_UPGRADE_CATALOG if card.card_id == "bye_week")
+    bye = next(card for card in TEAM_CATALOG if card.card_id == "bye_week")
     controller = FootballGameController(
         "Human Team", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
         shop_catalogs={
-            FootballShopSection.PLAYER_UPGRADES: (permanent, temporary),
-            FootballShopSection.COACH_UPGRADES: (bye,),
+            FootballShopSection.TEAM: (permanent, temporary, bye),
         },
     )
     _draft_to_shop(controller)
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
     for game in range(1, 7):  # Bye Week (Very Rare) is offered from week 7
         if game == 6:
-            controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, permanent.card_id)
+            controller.buy_shop_card(FootballShopSection.TEAM, permanent.card_id)
         controller.finish_shop()
         _complete_forced_match(controller)
         controller.enter_next_shop()
     original = controller.state.shop.roster.players[FootballPosition.QB]
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temporary.card_id)
-    controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
-    controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, temporary.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, bye.card_id)
     assert controller.finish_shop().phase is FootballRunPhase.READY_FOR_NEXT_GAME
     skipped = controller.enter_next_shop()
     assert skipped.game_number == 8 and skipped.skipped_games == (7,)
@@ -295,8 +293,8 @@ def test_temporary_upgrade_survives_interrupted_match_initialization(monkeypatch
     _draft_to_shop(controller)
     card = next(card for card in PLAYER_UPGRADE_CATALOG
                 if card.upgrade.duration is FootballUpgradeDuration.TEMPORARY)
-    controller._shop._offers[FootballShopSection.PLAYER_UPGRADES][0] = card
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
+    controller._shop._offers[FootballShopSection.TEAM][0] = card
+    controller.buy_shop_card(FootballShopSection.TEAM, card.card_id)
     with monkeypatch.context() as patch:
         def interrupt():
             raise RuntimeError("Interrupted")
@@ -318,12 +316,11 @@ def test_stacked_capped_temporary_projections_survive_bye(monkeypatch) -> None:
                 and card.upgrade.stat is FootballUpgradeStat.STAMINA
                 and card.upgrade.duration is FootballUpgradeDuration.TEMPORARY
                 and card.rarity is FootballShopRarity.COMMON)
-    bye = next(card for card in COACH_UPGRADE_CATALOG if card.card_id == "bye_week")
+    bye = next(card for card in TEAM_CATALOG if card.card_id == "bye_week")
     controller = FootballGameController(
         "Human Team", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
-        shop_catalogs={FootballShopSection.PLAYER_UPGRADES: (temp,),
-                       FootballShopSection.COACH_UPGRADES: (bye,)},
+        shop_catalogs={FootballShopSection.TEAM: (temp, bye)},
     )
     controller.choose_coach(0)
     for position in PLAYER_DRAFT_ORDER:
@@ -336,16 +333,14 @@ def test_stacked_capped_temporary_projections_survive_bye(monkeypatch) -> None:
         controller.choose_player(position, 0)
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
     for game in range(1, 8):  # Bye Week (Very Rare) is offered from week 7
-        if game == 7:
-            controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
         controller.finish_shop()
         _complete_forced_match(controller)
         controller.enter_next_shop()
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, temp.card_id)
     controller.move_to_next_day()
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, temp.card_id)
     before = controller.state.shop
-    controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, bye.card_id)
     controller.finish_shop()
     skipped = controller.enter_next_shop()
     assert skipped.game_number == 9 and skipped.skipped_games == (8,)
@@ -368,12 +363,11 @@ def test_coached_pending_projection_survives_bye_until_match_completes(monkeypat
                 and card.rarity is FootballShopRarity.COMMON)
     conditioning = next(card for card in COACH_UPGRADE_CATALOG
                         if card.card_id == "fourth_quarter_conditioning")
-    bye = next(card for card in COACH_UPGRADE_CATALOG if card.card_id == "bye_week")
+    bye = next(card for card in TEAM_CATALOG if card.card_id == "bye_week")
     controller = FootballGameController(
         "Human Team", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
-        shop_catalogs={FootballShopSection.PLAYER_UPGRADES: (temp,),
-                       FootballShopSection.COACH_UPGRADES: (conditioning, bye)},
+        shop_catalogs={FootballShopSection.TEAM: (temp, conditioning, bye)},
     )
     controller.choose_coach(0)
     for position in PLAYER_DRAFT_ORDER:
@@ -387,21 +381,20 @@ def test_coached_pending_projection_survives_bye_until_match_completes(monkeypat
     _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
     for game in range(1, 5):
         if game == 4:
-            controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
-            controller._shop._offers[FootballShopSection.COACH_UPGRADES][0] = conditioning
-            controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, conditioning.card_id)
+            controller._shop._offers[FootballShopSection.TEAM][0] = conditioning
+            controller.buy_shop_card(FootballShopSection.TEAM, conditioning.card_id)
         controller.finish_shop()
         _complete_forced_match(controller)
         controller.enter_next_shop()
     initial = controller.state.shop.project_player_upgrade(temp.upgrade)
     assert initial.next_match.change == pytest.approx(0.10)
     assert initial.effective_next_match.change == pytest.approx(0.05)
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, temp.card_id)
     controller.move_to_next_day()
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, temp.card_id)
     before = controller.state.shop
-    controller._shop._offers[FootballShopSection.COACH_UPGRADES][0] = bye
-    controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
+    controller._shop._offers[FootballShopSection.TEAM][0] = bye
+    controller.buy_shop_card(FootballShopSection.TEAM, bye.card_id)
     controller.finish_shop()
     skipped = controller.enter_next_shop()
     assert skipped.shop.pending_player_upgrades == (temp.upgrade, temp.upgrade)
@@ -430,7 +423,7 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
         == selected_pair.assignment
     )
     assert state.shop.remaining_ap == 12
-    assert len(state.shop.offer) == 3
+    assert len(state.shop.offer) >= 2
 
     first_upgrade, second_upgrade = state.shop.offer[:2]
     controller.buy_upgrade(first_upgrade)
@@ -479,7 +472,7 @@ def test_controller_carries_bought_special_play_and_scheme_into_match_decks() ->
             card_id=f"play:{play.card_id}",
             name=play.name,
             description=play.description,
-            section=FootballShopSection.PLAYS_SCHEMES,
+            section=FootballShopSection.PLAYBOOK,
             rarity=FootballShopRarity.COMMON,
             cost=2,
             eligible=lambda _roster: True,
@@ -490,7 +483,7 @@ def test_controller_carries_bought_special_play_and_scheme_into_match_decks() ->
             card_id=f"scheme:{scheme.card_id}",
             name=scheme.name,
             description=scheme.description,
-            section=FootballShopSection.PLAYS_SCHEMES,
+            section=FootballShopSection.PLAYBOOK,
             rarity=FootballShopRarity.COMMON,
             cost=2,
             eligible=lambda _roster: True,
@@ -505,12 +498,12 @@ def test_controller_carries_bought_special_play_and_scheme_into_match_decks() ->
         shop_seed=29,
         ai_seed=41,
         match_seed=53,
-        shop_catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
+        shop_catalogs={FootballShopSection.PLAYBOOK: cards},
     )
     _draft_to_shop(controller)
 
     for card in cards:
-        controller.buy_shop_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+        controller.buy_shop_card(FootballShopSection.PLAYBOOK, card.card_id)
     shop = controller.state.shop
     assert shop is not None
     purchased_play = next(card for card in shop.offensive_deck if card.card_id == play.card_id)
@@ -926,11 +919,11 @@ def test_next_shop_adds_ap_and_preserves_upgrades_roster_and_slot_unlocks(
     card = next(card for card in _player_upgrade_catalog()
                 if card.upgrade.stat is FootballUpgradeStat.POWER
                 and card.upgrade.duration is FootballUpgradeDuration.PERMANENT)
-    controller._shop._offers[FootballShopSection.PLAYER_UPGRADES][0] = card
+    controller._shop._offers[FootballShopSection.TEAM][0] = card
     upgrade = card.upgrade
     original_player = first_shop.roster.players[upgrade.position]
     controller.buy_upgrade(upgrade)
-    controller.unlock_shop_slot(FootballShopSection.PLAYER_UPGRADES, 4)
+    controller.unlock_shop_slot(FootballShopSection.TEAM, 5)
     remaining_ap = controller.state.shop.remaining_ap
     assert remaining_ap > 0
 
@@ -954,61 +947,10 @@ def test_next_shop_adds_ap_and_preserves_upgrades_roster_and_slot_unlocks(
         result.match.team_a.players[upgrade.position]
     )
     assert next_shop.shop.section(
-        FootballShopSection.PLAYER_UPGRADES
-    ).slots[3].unlocked
+        FootballShopSection.TEAM
+    ).slots[4].unlocked
     assert next_shop.selected_coach_pair == result.selected_coach_pair
     assert next_shop.team_builder.selected_players == result.team_builder.selected_players
-
-
-def test_coach_slot_unlock_becomes_optional_after_game_three(monkeypatch) -> None:
-    coach_cards = tuple(
-        FootballShopCard(
-            card_id=f"coach-test-{index}",
-            name=f"Test coach upgrade {index}",
-            description="An injected test-only coach catalog card.",
-            section=FootballShopSection.COACH_UPGRADES,
-            rarity=FootballShopRarity.UNCOMMON,  # only Uncommon coach upgrades at week 4
-            cost=1,
-            eligible=lambda _roster: True,
-            effect=lambda roster: roster,
-            coach_upgrade_effect=FootballCoachUpgradeEffect(
-                f"coach-test-{index}",
-                FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
-                0.05,
-            ),
-        )
-        for index in range(2)
-    )
-    controller = FootballGameController(
-        "Human Team",
-        difficulty=FootballAIDifficulty.EASY,
-        builder_seed=17,
-        shop_seed=29,
-        ai_seed=41,
-        match_seed=53,
-        shop_catalogs={FootballShopSection.COACH_UPGRADES: coach_cards},
-    )
-    _start_match(controller)
-
-    for game_number in range(1, 4):
-        _force_match_result(monkeypatch, controller, FootballTeamSide.TEAM_A)
-        _complete_forced_match(controller)
-        if game_number < 3:
-            _enter_next_match(controller)
-
-    assert controller.state.phase is FootballRunPhase.READY_FOR_NEXT_GAME
-    game_four = controller.enter_next_shop()
-    assert game_four.game_number == 4
-    assert game_four.shop is not None
-    coach = game_four.shop.section(FootballShopSection.COACH_UPGRADES)
-    assert coach.slots[0].can_unlock and coach.slots[0].unlock_cost == 4
-    assert not coach.slots[1].can_unlock
-
-    unlocked = controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
-    coach = unlocked.shop.section(FootballShopSection.COACH_UPGRADES)
-    assert unlocked.shop.remaining_ap == game_four.shop.remaining_ap - 4
-    assert coach.slots[0].card is not None
-    assert coach.slots[1].can_unlock and coach.slots[1].unlock_cost == 6
 
 
 def test_public_state_is_immutable_and_contains_ui_rendering_data() -> None:
@@ -1038,19 +980,18 @@ def test_public_state_is_immutable_and_contains_ui_rendering_data() -> None:
 
 
 def _bye_controller() -> tuple[FootballGameController, FootballShopCard]:
-    bye = next(card for card in COACH_UPGRADE_CATALOG if card.card_id == "bye_week")
+    bye = next(card for card in TEAM_CATALOG if card.card_id == "bye_week")
     controller = FootballGameController(
         "Human Team", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
-        shop_catalogs={FootballShopSection.COACH_UPGRADES: (bye,)},
+        shop_catalogs={FootballShopSection.TEAM: (bye,)},
     )
     return controller, bye
 
 
 def _buy_bye(controller: FootballGameController, bye: FootballShopCard):
     """Buy Bye Week, then Finish Shop, which skips the week."""
-    controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
-    controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, bye.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, bye.card_id)
     return controller.finish_shop()
 
 

@@ -564,6 +564,10 @@ class FootballMatchState:
     conversion_team: FootballTeamSide | None = None
     team_a_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = ()
     team_b_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = ()
+    # Flat power for all 8 players from War Chest, Win Streak, and Coach of the Year,
+    # fixed when the match is created (``football_coach_effects.match_start_power``).
+    team_a_coach_power: float = 0.0
+    team_b_coach_power: float = 0.0
     # The team that received the opening kickoff (it kicks to start period 2).
     # ``None`` means the current possession when the match is created.
     opening_possession: FootballTeamSide | None = None
@@ -661,6 +665,10 @@ class FootballMatchState:
             raise ValueError(
                 "Match coach upgrades must be unique immutable effect tuples."
             )
+        for power in (self.team_a_coach_power, self.team_b_coach_power):
+            _validate_finite_number(power, "Coach power")
+            if power < 0:
+                raise ValueError("Coach power cannot be negative.")
         if any(event.sequence != index for index, event in enumerate(self.match_events, 1)):
             raise ValueError("Match event sequence numbers must be contiguous.")
         if self.status is FootballMatchStatus.COMPLETED:

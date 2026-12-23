@@ -115,7 +115,7 @@ def _champion_desktop(tmp_path: Path, monkeypatch) -> DesktopApplication:
     for shop_label in ("OPEN QUARTERFINAL SHOP", "OPEN SEMIFINAL SHOP", "OPEN CHAMPIONSHIP SHOP"):
         _activate(desktop, "VIEW PLAYOFF BRACKET")
         _activate(desktop, shop_label)
-        _activate(desktop, "FINISH SHOP / START MATCH")
+        _activate(desktop, "START MATCH")
         _play_first_match_card(desktop)
     assert desktop.football_controller.state.phase is FootballRunPhase.CHAMPION
     return desktop

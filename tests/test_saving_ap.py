@@ -25,12 +25,13 @@ from src.engine.football_ai_shop import (
 )
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
 from src.engine.football_controller import FootballGameController
+from src.engine.football_enums import FootballPosition
 from src.engine.football_playoffs import FINAL_GAME_NUMBER
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_shop import FootballShop
-from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+from src.engine.football_shop_catalog import BYE_WEEK_CARD
 from src.engine.football_shop_models import FootballShopSection, next_day_price
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION
+from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.persistence.playtest_log import PlaytestLogFile
 from src.playtest_recorder import SHOP, PlaytestRecorder
 from src.ui.football_shop_roster import POWER_FLASH_MS
@@ -39,8 +40,8 @@ from src.ui.football_shop_view import (
     NEXT_DAY_RECT,
     NOTE_RECT,
     SAVED_NOTE_MS,
-    WALLET_RECT,
 )
+from src.ui.football_shop_header import WALLET_RECT
 from src.ui.football_tips import TIP_SHOP
 from src.ui.football_ui_kit import ap_audit
 
@@ -74,9 +75,9 @@ def test_unspent_ap_carries_over_every_shop_without_limit_or_interest() -> None:
     assert expected == 12 * 13 and shop.state.is_last_shop
 
 
-def test_the_ap_upgrades_add_to_the_new_ap_beside_the_saved_ap() -> None:
+def test_sponsors_add_to_the_new_ap_beside_the_saved_ap() -> None:
     shop = _shop(5, ap=20)
-    shop._future_shop_ap_bonus = 2
+    shop._sponsors = [FootballPosition.QB, FootballPosition.RB]
     shop.finish()
     assert shop.open_next_visit(6).remaining_ap == 20 + 12 + 2
 
@@ -101,9 +102,8 @@ def test_next_day_costs_one_more_each_day_and_starts_over_each_shop() -> None:
 def test_ap_left_when_a_bye_week_is_skipped_carries_over() -> None:
     controller = _controller_in_shop(5)
     shop = controller._shop
-    section = FootballShopSection.COACH_UPGRADES
-    shop._unlocked_slots[section] = 1
-    shop._offers[section] = [next(c for c in COACH_UPGRADE_CATALOG if c.card_id == "bye_week")]
+    section = FootballShopSection.TEAM
+    shop._offers[section][0] = BYE_WEEK_CARD
     controller.buy_shop_card(section, "bye_week")
     controller.finish_shop()
     assert controller.state.skipped_games == (1,)
@@ -125,7 +125,8 @@ def _restored(controller: FootballGameController) -> FootballGameController:
 
 def _pre_22i(name: str) -> dict:
     """A real version 15 ``run`` payload, written by the build before plan step 22I."""
-    return json.loads(gzip.decompress((FIXTURES / f"pre_22i_{name}_payload.json.gz").read_bytes()))["run"]
+    return migrate_payload(json.loads(gzip.decompress(
+        (FIXTURES / f"pre_22i_{name}_payload.json.gz").read_bytes())), 15)["run"]
 
 
 def test_carried_ap_and_the_price_survive_a_save() -> None:
@@ -142,7 +143,7 @@ def test_carried_ap_and_the_price_survive_a_save() -> None:
 
 
 def test_an_older_mid_shop_save_pays_its_days_price() -> None:
-    assert CURRENT_SCHEMA_VERSION == 15  # nothing new is saved, so no new format
+    assert CURRENT_SCHEMA_VERSION == 16
     controller = FootballGameController.from_save_data(_pre_22i("shop"))
     assert (controller.state.shop.day, controller.state.shop.remaining_ap) == (3, 10)
     assert controller.state.shop.next_day_price == 3
@@ -165,7 +166,7 @@ def test_an_older_mid_match_save_carries_its_finished_shops_ap() -> None:
 @pytest.mark.slow
 @pytest.mark.parametrize("difficulty", list(D))
 def test_a_rivals_books_balance_under_the_human_rules(difficulty, monkeypatch) -> None:
-    """Every shop starts with what the last one left plus 12 and the +AP upgrades."""
+    """Every shop starts with what the last one left plus 12 and the Sponsors' AP."""
     opened: list[int] = []
     real = FootballAIShopPolicy.shop_visit
 
@@ -299,12 +300,12 @@ def test_a_higher_price_flashes_briefly_and_a_new_shop_does_not(tmp_path: Path) 
 def test_the_hint_says_what_is_saved_nothing_at_zero_and_cannot_in_week_13(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     _set_shop(desktop, ap=5)
-    assert "5 AP SAVED FOR NEXT SHOP" in _words(desktop)
+    assert "5 AP saved for the next shop." in _words(desktop)
     _set_shop(desktop, ap=0)
-    assert not any("SAVED" in text for text in _words(desktop))
+    assert not any("saved" in text for text in _words(desktop))
     _set_shop(desktop, week=FINAL_GAME_NUMBER, ap=5)
     words = _words(desktop)
-    assert LAST_SHOP_HINT in words and not any("SAVED FOR" in text for text in words)
+    assert LAST_SHOP_HINT in words and not any("saved for" in text for text in words)
     _set_shop(desktop, ap=0)
     assert LAST_SHOP_HINT not in _words(desktop)
 
@@ -326,19 +327,19 @@ def test_a_shop_opened_with_saved_ap_says_where_it_came_from_for_a_moment(tmp_pa
         screen._open_next_shop()
 
     open_with(5)
-    assert "12 NEW + 5 SAVED" in _words(desktop)
+    assert "12 new AP + 5 saved." in _words(desktop)
     clock[0] += SAVED_NOTE_MS - 1
-    assert "12 NEW + 5 SAVED" in _words(desktop)
+    assert "12 new AP + 5 saved." in _words(desktop)
     clock[0] += 1
-    assert "17 AP SAVED FOR NEXT SHOP" in _words(desktop)
+    assert "17 AP saved for the next shop." in _words(desktop)
 
     open_with(5)
-    assert "12 NEW + 5 SAVED" in _words(desktop)
+    assert "12 new AP + 5 saved." in _words(desktop)
     _activate(desktop, "NEXT DAY · 1 AP")  # the total changed: back to the hint
-    assert "16 AP SAVED FOR NEXT SHOP" in _words(desktop)
+    assert "16 AP saved for the next shop." in _words(desktop)
 
     open_with(0)
-    assert "12 AP SAVED FOR NEXT SHOP" in _words(desktop)
+    assert "12 AP saved for the next shop." in _words(desktop)
 
     open_with(5, week=3)  # the rarity unlock popup covers it: its time starts afterwards
     _draw(desktop)
@@ -346,12 +347,12 @@ def test_a_shop_opened_with_saved_ap_says_where_it_came_from_for_a_moment(tmp_pa
     clock[0] += SAVED_NOTE_MS * 2
     _draw(desktop)
     _key(desktop, pygame.K_RETURN)
-    assert "12 NEW + 5 SAVED" in _words(desktop)
+    assert "12 new AP + 5 saved." in _words(desktop)
 
     open_with(5)
     screen.last_error = "No."  # an error comes first
     words = _words(desktop)
-    assert any("CHECK" in text for text in words) and "12 NEW + 5 SAVED" not in words
+    assert any("CHECK" in text for text in words) and "12 new AP + 5 saved." not in words
 
 
 @pytest.mark.slow
@@ -383,7 +384,7 @@ def test_the_first_visit_tip_comes_before_the_saved_ap_note(tmp_path: Path) -> N
     _draw(desktop)
     assert desktop.run_screen.tips.current == TIP_SHOP
     desktop.run_screen._shop_view().opened_with_saved_ap(desktop.football_controller.state.shop, 5)
-    assert not any("SAVED" in text and "NEW" in text for text in _words(desktop))
+    assert not any("saved" in text and "new" in text for text in _words(desktop))
 
 
 @pytest.mark.usefixtures("tips_seen")
@@ -394,18 +395,18 @@ def test_large_ap_totals_and_prices_are_whole(tmp_path: Path, ap: int) -> None:
     desktop.football_controller._shop._day = 12
     desktop.run_screen.state = desktop.football_controller.state
     state = desktop.run_screen.state
-    desktop.run_screen.state = replace(state, shop=replace(state.shop, future_shop_ap_bonus=2))
+    desktop.run_screen.state = replace(state, shop=replace(state.shop, sponsors=(FootballPosition.QB, FootballPosition.RB)))
     _draw(desktop)
     records = _texts(desktop)
     _assert_text_fits(records)
-    assert f"{ap} AP SAVED FOR NEXT SHOP" in [text for text, _r, _c in records]
+    assert f"{ap} AP saved for the next shop." in [text for text, _r, _c in records]
     with ap_audit() as amounts:
         _draw(desktop)
-    for text, box in ((f"{ap} AP", WALLET_RECT), ("+2 AP NEXT SHOP", WALLET_RECT), ("12 AP", NEXT_DAY_RECT)):
+    for text, box in ((f"{ap} AP", WALLET_RECT), ("+2 NEXT SHOP", WALLET_RECT), ("12 AP", NEXT_DAY_RECT)):
         clear = box if text.startswith("+") else box.inflate(-12, 0)  # clear of the frame
         assert any(text == other and clear.contains(mark) and clear.contains(rect)
                    for other, mark, rect in amounts), text
-    hint = next(rect for text, rect, _c in records if "SAVED" in text)
+    hint = next(rect for text, rect, _c in records if "saved" in text)
     assert NOTE_RECT.contains(hint)
 
 

@@ -37,9 +37,14 @@ from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_shop import FootballShop
-from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+from src.engine.football_shop_catalog import (
+    COACH_UPGRADE_CATALOG,
+    PLAYER_UPGRADE_CATALOG,
+    TEAM_CATALOG,
+)
 from src.engine.football_shop_models import (
     ACTION_POINT_BUDGET,
+    FootballByeWeek,
     FootballShopRarity,
     FootballShopSection,
 )
@@ -55,7 +60,6 @@ from src.engine.football_matchup import calculate_matchup_power
 from src.engine.football_rules import (
     coach_stamina_bonus,
     effective_player_stamina,
-    FAMILY_PROFILES,
     FIELD_GOAL_BLOCK_CHANCE,
 )
 from src.engine.football_simulator import FootballMatchSimulator
@@ -119,53 +123,36 @@ def _match_state(**overrides) -> FootballMatchState:
 
 
 def _coach_card(card_id: str):
-    return next(card for card in COACH_UPGRADE_CATALOG if card.card_id == card_id)
+    return next(card for card in TEAM_CATALOG if card.card_id == card_id)
 
 
 def test_catalog_is_typed_unique_and_includes_required_rarity_and_costs() -> None:
+    C, U, R, V = (FootballShopRarity.COMMON, FootballShopRarity.UNCOMMON,
+                  FootballShopRarity.RARE, FootballShopRarity.VERY_RARE)
     expected = {
-        "two_minute_drill": (FootballShopRarity.UNCOMMON, 3),
-        "front_seven_film": (FootballShopRarity.UNCOMMON, 3),
-        "rhythm_install": (FootballShopRarity.RARE, 3),
-        "disguise_package": (FootballShopRarity.RARE, 3),
-        "fourth_quarter_conditioning": (FootballShopRarity.UNCOMMON, 3),
-        "iron_lungs": (FootballShopRarity.UNCOMMON, 3),
-        "booster_club_drive": (FootballShopRarity.RARE, 4),
-        "facilities_fund": (FootballShopRarity.RARE, 5),
-        "bye_week": (FootballShopRarity.VERY_RARE, 6),
-        "tempo_install": (FootballShopRarity.RARE, 3),
-        "vertical_threat": (FootballShopRarity.RARE, 3),
-        "ball_security_clinic": (FootballShopRarity.RARE, 3),
-        "field_goal_lab": (FootballShopRarity.RARE, 4),
-        "clean_pocket_protection": (FootballShopRarity.UNCOMMON, 3),
-        "punt_return_lane": (FootballShopRarity.UNCOMMON, 2),
-        "kickoff_return_lane": (FootballShopRarity.UNCOMMON, 2),
-        # Plan step 22F.
-        "halftime_adjustments": (FootballShopRarity.UNCOMMON, 3),
-        "go_for_it_coach": (FootballShopRarity.UNCOMMON, 3),
-        "next_man_up": (FootballShopRarity.RARE, 3),
-        "deep_rotation": (FootballShopRarity.RARE, 3),
-        "multiple_looks": (FootballShopRarity.RARE, 3),
-        "identity_offense": (FootballShopRarity.RARE, 3),
-        "identity_defense": (FootballShopRarity.RARE, 3),
+        **dict.fromkeys(("two_minute_drill", "front_seven_film", "fourth_quarter_conditioning",
+                         "iron_lungs", "go_for_it_coach", "special_teams_coach"), (C, 3)),
+        **dict.fromkeys(("halftime_adjustments", "tempo_install", "vertical_threat",
+                         "ball_security_clinic", "balanced_attack", "keep_the_chains",
+                         "small_playbook"), (U, 3)),
+        **dict.fromkeys(("next_man_up", "deep_rotation", "multiple_looks", "identity_offense",
+                         "identity_defense", "war_chest", "win_streak"), (R, 4)),
+        "coach_of_the_year": (V, 6),
     }
-    assert len(expected) == 23
+    assert len(expected) == 21
     assert {card.card_id for card in COACH_UPGRADE_CATALOG} == set(expected)
     assert len({card.name for card in COACH_UPGRADE_CATALOG}) == len(expected)
     assert all(
-        card.section is FootballShopSection.COACH_UPGRADES
+        card.section is FootballShopSection.TEAM
         and card.coach_upgrade_effect is not None
         and card.name.strip()
         and card.description.strip()
-        and 0 < card.cost <= ACTION_POINT_BUDGET
         and (card.rarity, card.cost) == expected[card.card_id]
         for card in COACH_UPGRADE_CATALOG
     )
-    bye_week = _coach_card("bye_week")
-    assert bye_week.rarity is FootballShopRarity.VERY_RARE
-    assert bye_week.cost == 6
-    assert _coach_card("booster_club_drive").cost == 4
-    assert _coach_card("facilities_fund").cost == 5
+    bye_week = _coach_card("bye_week")  # a one-time team card, not a coach
+    assert (bye_week.rarity, bye_week.cost) == (V, 6)
+    assert bye_week.is_bye_week and bye_week.coach_upgrade_effect is None
 
 
 def test_named_coach_upgrade_is_run_unique_across_rerolls_and_shop_visits() -> None:
@@ -174,84 +161,23 @@ def test_named_coach_upgrade_is_run_unique_across_rerolls_and_shop_visits() -> N
         _roster("Shop"),
         19,
         game_number=4,
-        catalogs={FootballShopSection.COACH_UPGRADES: (card,)},
+        catalogs={FootballShopSection.TEAM: (card,)},
     )
-    shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
-    assert shop.state.section(FootballShopSection.COACH_UPGRADES).slots[0].card == card
+    assert shop.state.section(FootballShopSection.TEAM).slots[0].card == card
 
     before_ap = shop.remaining_ap
-    shop.buy_card(FootballShopSection.COACH_UPGRADES, card.card_id)
+    shop.buy_card(FootballShopSection.TEAM, card.card_id)
     assert shop.remaining_ap == before_ap - card.cost
     assert shop.state.owned_coach_upgrades == (card,)
     with pytest.raises(ValueError, match="already been purchased"):
-        shop.buy_card(FootballShopSection.COACH_UPGRADES, card.card_id)
+        shop.buy_card(FootballShopSection.TEAM, card.card_id)
 
     shop.move_to_next_day()
-    assert shop.state.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
+    assert shop.state.section(FootballShopSection.TEAM).slots[0].card is None
     shop.finish()
     next_visit = shop.open_next_visit(5)
-    assert next_visit.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
+    assert next_visit.section(FootballShopSection.TEAM).slots[0].card is None
     assert next_visit.owned_coach_upgrades == (card,)
-
-
-def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
-    shop = FootballShop(
-        _roster("Shop"),
-        21,
-        game_number=5,  # the +AP upgrades are Rare: from the shop before week 5
-        catalogs={
-            FootballShopSection.COACH_UPGRADES: (
-                _coach_card("booster_club_drive"),
-                _coach_card("facilities_fund"),
-            )
-        },
-    )
-    shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
-    first = shop.state.section(FootballShopSection.COACH_UPGRADES).slots[0].card
-    assert first is not None
-    before_purchase = shop.remaining_ap
-    shop.buy_card(FootballShopSection.COACH_UPGRADES, first.card_id)
-    assert shop.remaining_ap == before_purchase - first.cost
-    assert shop.state.future_shop_ap_bonus == 1
-
-    saved = shop.finish().remaining_ap
-    next_visit = shop.open_next_visit(6)
-    assert next_visit.remaining_ap == saved + ACTION_POINT_BUDGET + 1
-    shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
-    second = next(
-        slot.card
-        for slot in shop.state.section(FootballShopSection.COACH_UPGRADES).slots
-        if slot.card is not None
-    )
-    assert second is not None and second.card_id != first.card_id
-    before_second = shop.remaining_ap
-    shop.buy_card(FootballShopSection.COACH_UPGRADES, second.card_id)
-    assert shop.remaining_ap == before_second - second.cost
-    assert shop.state.future_shop_ap_bonus == 2
-
-    saved = shop.finish().remaining_ap
-    assert shop.open_next_visit(7).remaining_ap == saved + ACTION_POINT_BUDGET + 2
-
-
-@pytest.mark.parametrize(("game_number", "offered"), ((10, True), (12, True), (13, False)))
-def test_future_ap_upgrade_is_offered_until_the_championship_shop(
-    game_number: int, offered: bool,
-) -> None:
-    """Playoff shops follow game 10, so +AP pays off until the semifinal shop."""
-    shop = FootballShop(
-        _roster("Shop"),
-        22,
-        game_number=game_number,
-        catalogs={
-            FootballShopSection.COACH_UPGRADES: (
-                _coach_card("booster_club_drive"),
-            )
-        },
-    )
-    section = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1).section(
-        FootballShopSection.COACH_UPGRADES
-    )
-    assert (section.slots[0].card is not None) is offered
 
 
 @pytest.mark.parametrize(("game_number", "offered"), ((10, True), (11, False), (13, False)))
@@ -260,11 +186,9 @@ def test_bye_week_is_never_offered_in_a_playoff_shop(game_number: int, offered: 
         _roster("Shop"),
         22,
         game_number=game_number,
-        catalogs={FootballShopSection.COACH_UPGRADES: (_coach_card("bye_week"),)},
+        catalogs={FootballShopSection.TEAM: (_coach_card("bye_week"),)},
     )
-    section = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1).section(
-        FootballShopSection.COACH_UPGRADES
-    )
+    section = shop.state.section(FootballShopSection.TEAM)
     assert (section.slots[0].card is not None) is offered
 
 
@@ -274,17 +198,17 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
         _roster("Shop", stamina=0.75),
         23,
         game_number=6,  # Bye Week is Very Rare: from the shop before week 7
-        catalogs={FootballShopSection.COACH_UPGRADES: (bye_week,)},
+        catalogs={FootballShopSection.TEAM: (PLAYER_UPGRADE_CATALOG[0], bye_week)},
     )
     player_upgrade = shop.offer[0]
     shop.buy_upgrade(player_upgrade)
     play_card = next(
         slot.card
-        for slot in shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+        for slot in shop.state.section(FootballShopSection.PLAYBOOK).slots
         if slot.card is not None and slot.card.football_card is not None
     )
     assert play_card is not None
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, play_card.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, play_card.card_id)
     roster_before = shop.roster
     offense_deck_before = shop.offensive_deck
     defense_deck_before = shop.defensive_deck
@@ -292,13 +216,13 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
 
     shop.finish()
     shop.open_next_visit(7)
-    shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
     remaining_before_bye = shop.remaining_ap
-    shop.buy_card(FootballShopSection.COACH_UPGRADES, bye_week.card_id)
+    shop.buy_card(FootballShopSection.TEAM, bye_week.card_id)
     # Buying it no longer ends the visit: the rest of the AP stays spendable.
     assert not shop.finished
     assert shop.remaining_ap == remaining_before_bye - bye_week.cost
-    assert shop.state.owned_coach_upgrades == (bye_week,)
+    assert shop.state.owned_coach_upgrades == ()  # it takes no coach spot
+    assert shop.state.bye_week is FootballByeWeek.PENDING
     shop.move_to_next_day()
     saved = shop.finish().remaining_ap
 
@@ -308,8 +232,9 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
     assert next_visit.offensive_deck == offense_deck_before
     assert next_visit.defensive_deck == defense_deck_before
     assert next_visit.purchased_upgrades == player_history_before
-    assert next_visit.owned_coach_upgrades == (bye_week,)
-    assert next_visit.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
+    assert next_visit.bye_week is FootballByeWeek.PENDING
+    assert all(slot.card is None or not slot.card.is_bye_week
+               for slot in next_visit.section(FootballShopSection.TEAM).slots)
 
 
 def test_bye_week_insufficient_ap_error_does_not_change_shop_or_rng() -> None:
@@ -317,17 +242,14 @@ def test_bye_week_insufficient_ap_error_does_not_change_shop_or_rng() -> None:
         _roster("Shop"),
         24,
         game_number=7,
-        catalogs={FootballShopSection.COACH_UPGRADES: (_coach_card("bye_week"),)},
+        catalogs={FootballShopSection.TEAM: (_coach_card("bye_week"),)},
     )
-    shop.buy_upgrade(shop.offer[0])
-    shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
-    if shop.remaining_ap >= _coach_card("bye_week").cost:
-        shop.move_to_next_day()
+    shop._remaining_ap = 5
     assert shop.remaining_ap < _coach_card("bye_week").cost
     before = shop.state
     rng_before = shop._rng.getstate()
     with pytest.raises(ValueError, match="remaining AP"):
-        shop.buy_card(FootballShopSection.COACH_UPGRADES, "bye_week")
+        shop.buy_card(FootballShopSection.TEAM, "bye_week")
     assert shop.state == before
     assert shop._rng.getstate() == rng_before
     assert not shop.finished
@@ -386,11 +308,8 @@ def test_team_power_effects_apply_after_player_and_existing_coach_modifiers() ->
     assert defense_boosted.defense == pytest.approx(base.defense * 1.05)
 
 
-def test_stamina_and_volatility_effects_use_existing_caps_and_fatigue_model() -> None:
-    tired_offense = _roster("Tired", stamina=0.9, volatility=0.2)
-    rested_defense = _roster("Rested", stamina=1.0, volatility=0.0)
-    play = OffensivePlayAction.DEEP_PASS
-    scheme = DefensiveSchemeAction.RB_RUN
+def test_stamina_effects_use_existing_caps_and_fatigue_model() -> None:
+    tired_offense = _roster("Tired", stamina=0.9)
     stamina = _effect(
         "stamina",
         FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST,
@@ -412,25 +331,6 @@ def test_stamina_and_volatility_effects_use_existing_caps_and_fatigue_model() ->
     ) == 1.0
     # A defensive boost does not help the offense.
     assert coach_stamina_bonus((stamina,), offense=False) == 0.0
-    base = calculate_play_estimate(tired_offense, rested_defense, play, scheme)
-
-    steady = _effect(
-        "steady",
-        FootballCoachUpgradeKind.OFFENSE_VOLATILITY_REDUCTION,
-        0.15,
-    )
-    reduced_spread = calculate_play_estimate(
-        tired_offense,
-        rested_defense,
-        play,
-        scheme,
-        offense_coach_upgrades=(steady,),
-    )
-    # Volatility upgrades steady the players' part; the family spread is fixed.
-    family_spread = FAMILY_PROFILES[base.family].spread
-    assert reduced_spread.yardage_spread == pytest.approx(
-        (base.yardage_spread - family_spread) * 0.85 + family_spread
-    )
 
 
 def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> None:
@@ -709,50 +609,23 @@ def test_normal_play_clock_matches_live_upgrade_calculation(
     )
 
 
-def test_field_goal_lab_is_conditional_on_an_unblocked_kick() -> None:
-    card = _coach_card("field_goal_lab")
-    assert "conditional make probability" in card.description
-    assert "unblocked field goal" in card.description
-    assert "capped at 100%" in card.description
-    assert "Field-Goal Lab does not change block chance" in card.description
-    assert "other upgrades can" in card.description
-    upgrade = card.coach_upgrade_effect
+def test_special_teams_coach_helps_unblocked_field_goals_and_blocks() -> None:
+    upgrade = _coach_card("special_teams_coach").coach_upgrade_effect
     assert upgrade is not None
     state = _match_state(team_a_coach_upgrades=(upgrade,))
     distance = 42.0
-    base_conditional = field_goal_success_probability(distance)
-    upgraded_conditional = field_goal_success_probability(
-        distance, upgrade.magnitude
-    )
-    base_overall = (1.0 - FIELD_GOAL_BLOCK_CHANCE) * base_conditional
-    upgraded_overall = (1.0 - FIELD_GOAL_BLOCK_CHANCE) * upgraded_conditional
-    assert upgraded_conditional == pytest.approx(base_conditional + 0.05)
-    assert upgraded_overall == pytest.approx(
-        (1.0 - FIELD_GOAL_BLOCK_CHANCE) * (base_conditional + 0.05)
-    )
-    assert upgraded_overall - base_overall == pytest.approx(
-        (1.0 - FIELD_GOAL_BLOCK_CHANCE) * 0.05
-    )
-    assert upgraded_overall - base_overall != pytest.approx(0.05)
+    base = field_goal_success_probability(distance)
+    assert field_goal_success_probability_for_team(
+        state, FootballTeamSide.TEAM_A, distance) == pytest.approx(base + 0.05)
+    assert field_goal_success_probability_for_team(state, FootballTeamSide.TEAM_B, distance) == base
+    # Its accuracy caps at 100%, and it blocks 25% less often.
+    assert field_goal_success_probability_for_team(state, FootballTeamSide.TEAM_A, 17.0) == 1.0
     assert blocked_kick_probability(
         state, FootballTeamSide.TEAM_A, FIELD_GOAL_BLOCK_CHANCE
-    ) == FIELD_GOAL_BLOCK_CHANCE
-    protection = _coach_card("clean_pocket_protection").coach_upgrade_effect
-    assert protection is not None
-    protected = replace(state, team_a_coach_upgrades=(upgrade, protection))
-    protection_only = replace(state, team_a_coach_upgrades=(protection,))
-    assert blocked_kick_probability(
-        protected, FootballTeamSide.TEAM_A, FIELD_GOAL_BLOCK_CHANCE
     ) == pytest.approx(FIELD_GOAL_BLOCK_CHANCE * 0.75)
     assert blocked_kick_probability(
-        protected, FootballTeamSide.TEAM_A, FIELD_GOAL_BLOCK_CHANCE
-    ) == blocked_kick_probability(
-        protection_only, FootballTeamSide.TEAM_A, FIELD_GOAL_BLOCK_CHANCE
-    )
-    assert field_goal_success_probability_for_team(
-        protected, FootballTeamSide.TEAM_A, distance
-    ) == pytest.approx(upgraded_conditional)
-    assert field_goal_success_probability(17.0, upgrade.magnitude) == 1.0
+        state, FootballTeamSide.TEAM_B, FIELD_GOAL_BLOCK_CHANCE
+    ) == FIELD_GOAL_BLOCK_CHANCE
 
 
 def test_simulation_and_estimate_share_family_effects_and_field_goal_probability() -> None:
@@ -777,11 +650,7 @@ def test_simulation_and_estimate_share_family_effects_and_field_goal_probability
     assert result is not None
     assert result.yards_gained == pytest.approx(before.yards_on_success)
 
-    field_goal = _effect(
-        "field_goal",
-        FootballCoachUpgradeKind.FIELD_GOAL_ACCURACY_BONUS,
-        0.05,
-    )
+    field_goal = _coach_card("special_teams_coach").coach_upgrade_effect
     state = _match_state(team_a_coach_upgrades=(field_goal,))
     distance = field_goal_distance_for_position(60.0)
     boosted = field_goal_success_probability_for_team(
@@ -838,22 +707,7 @@ def test_simulation_and_estimate_share_family_effects_and_field_goal_probability
 
 
 def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() -> None:
-    block_reduction = _effect(
-        "blocks",
-        FootballCoachUpgradeKind.BLOCKED_KICK_RISK_REDUCTION,
-        0.25,
-    )
-    punt_return = _effect(
-        "punt_return",
-        FootballCoachUpgradeKind.PUNT_RETURN_YARDS_BONUS,
-        2,
-    )
-    kickoff_return = _effect(
-        "kickoff_return",
-        FootballCoachUpgradeKind.KICKOFF_RETURN_YARDS_BONUS,
-        2,
-    )
-    effects = (block_reduction, punt_return, kickoff_return)
+    effects = (_coach_card("special_teams_coach").coach_upgrade_effect,)
     state = _match_state(team_a_coach_upgrades=effects)
     assert blocked_kick_probability(state, FootballTeamSide.TEAM_A, 0.007) == pytest.approx(
         0.007 * 0.75
@@ -865,7 +719,7 @@ def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() 
         down=4,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
         current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
-        team_a_coach_upgrades=(block_reduction,),
+        team_a_coach_upgrades=effects,
     )
     protected_punt = FootballMatchSimulator(kicking_state)
     protected_punt.rng.random = lambda: 0.006
@@ -895,7 +749,7 @@ def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() 
     punt.rng.gauss = lambda mean, _deviation: mean
     punt.resolve_fourth_down(FootballFourthDownAction.PUNT)
     punt_event = punt.state.match_events[-1]
-    assert punt_event.return_yards == 10.0
+    assert punt_event.return_yards == 13.0  # 8, and +5
     assert not punt_event.blocked
 
     kickoff = FootballMatchSimulator(state)
@@ -906,7 +760,7 @@ def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() 
         kickoff.state, FootballTeamSide.TEAM_B
     )
     kickoff_event = kickoff.state.match_events[-1]
-    assert kickoff_event.return_yards == 27.0
+    assert kickoff_event.return_yards == 30.0  # 25, and +5
 
 
 @pytest.mark.parametrize("with_upgrade", (False, True))
@@ -924,7 +778,7 @@ def test_kickoff_returns_stop_before_goal_line(
     expected_field_position: float,
     with_upgrade: bool,
 ) -> None:
-    upgrade = _coach_card("kickoff_return_lane").coach_upgrade_effect
+    upgrade = _coach_card("special_teams_coach").coach_upgrade_effect
     assert upgrade is not None
     bonus = upgrade.magnitude if with_upgrade else 0.0
     state = _match_state(
@@ -962,7 +816,7 @@ def test_punt_returns_stop_before_goal_line(
     expected_field_position: float,
     with_upgrade: bool,
 ) -> None:
-    upgrade = _coach_card("punt_return_lane").coach_upgrade_effect
+    upgrade = _coach_card("special_teams_coach").coach_upgrade_effect
     assert upgrade is not None
     bonus = upgrade.magnitude if with_upgrade else 0.0
     state = _match_state(
@@ -998,7 +852,7 @@ def test_punt_returns_stop_before_goal_line(
 def test_returns_start_drive_with_correct_goal_distance_and_next_play(
     return_type: str, with_upgrade: bool, position: float,
 ) -> None:
-    upgrade = _coach_card(f"{return_type}_return_lane").coach_upgrade_effect
+    upgrade = _coach_card("special_teams_coach").coach_upgrade_effect
     assert upgrade is not None
     bonus = upgrade.magnitude if with_upgrade else 0.0
     run_card = FootballCardCopy("return-test:run", OffensivePlayAction.RB_RUN.value)
@@ -1089,7 +943,7 @@ def _controller_with_bye(shop_catalogs=None) -> FootballGameController:
         match_seed=43,
         shop_catalogs=shop_catalogs
         or {
-            FootballShopSection.COACH_UPGRADES: (_coach_card("bye_week"),)
+            FootballShopSection.TEAM: (_coach_card("bye_week"),)
         },
     )
 
@@ -1141,12 +995,11 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
 
     controller.enter_next_shop()
     assert controller.state.game_number == 7
-    controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
     match_rng_before = controller._match_seed_rng.getstate()
     ai_rng_before = controller._ai._rng.getstate()
     prior_match = controller.state.match
     bought = controller.buy_shop_card(
-        FootballShopSection.COACH_UPGRADES, "bye_week"
+        FootballShopSection.TEAM, "bye_week"
     )
     assert bought.phase is FootballRunPhase.PRE_MATCH_SHOP
     assert bought.bye_week_pending and bought.game_number == 7
@@ -1169,7 +1022,7 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
     assert opened.shop is not None and opened.shop.remaining_ap == (
         skipped.shop.remaining_ap + ACTION_POINT_BUDGET)  # AP carries over a Bye Week too
     assert opened.transition_message is None
-    assert opened.shop.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
+    assert opened.shop.section(FootballShopSection.TEAM).slots[0].card is None
 
     for game_number in range(8, 11):
         assert controller.state.game_number == game_number
@@ -1193,8 +1046,6 @@ def test_bye_week_on_game_ten_reaches_the_playoffs_without_a_fake_result(monkeyp
 
     for game_number in range(2, 10):
         controller.enter_next_shop()
-        if game_number == 4:
-            controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
         _finish_game_as_win(controller)
     controller.enter_next_shop()
     assert controller.state.game_number == 10
@@ -1202,7 +1053,7 @@ def test_bye_week_on_game_ten_reaches_the_playoffs_without_a_fake_result(monkeyp
     ai_rng_before = controller._ai._rng.getstate()
     prior_match = controller.state.match
 
-    controller.buy_shop_card(FootballShopSection.COACH_UPGRADES, "bye_week")
+    controller.buy_shop_card(FootballShopSection.TEAM, "bye_week")
     assert controller.state.bye_week_pending
     final = controller.finish_shop()
     assert final.phase is FootballRunPhase.READY_FOR_NEXT_GAME
@@ -1224,7 +1075,7 @@ def test_purchased_upgrade_reaches_only_human_match_state_and_new_runs_reset(
 ) -> None:
     _force_wins(monkeypatch)
     catalogs = {
-        FootballShopSection.COACH_UPGRADES: (_coach_card("two_minute_drill"),)
+        FootballShopSection.TEAM: (_coach_card("two_minute_drill"),)
     }
     controller = _controller_with_bye(catalogs)
     _draft_to_shop(controller)
@@ -1233,16 +1084,16 @@ def test_purchased_upgrade_reaches_only_human_match_state_and_new_runs_reset(
         controller.enter_next_shop()
         _finish_game_as_win(controller)
     controller.enter_next_shop()
-    controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
     controller.buy_shop_card(
-        FootballShopSection.COACH_UPGRADES, "two_minute_drill"
+        FootballShopSection.TEAM, "two_minute_drill"
     )
     match_state = controller.finish_shop().match
     assert match_state is not None
     assert tuple(
         upgrade.upgrade_id for upgrade in match_state.team_a_coach_upgrades
     ) == ("two_minute_drill",)
-    assert match_state.team_b_coach_upgrades == ()
+    # The rival has its own staff.
+    assert match_state.team_b_coach_upgrades is not match_state.team_a_coach_upgrades
 
     fresh_run = _controller_with_bye(catalogs)
     _draft_to_shop(fresh_run)

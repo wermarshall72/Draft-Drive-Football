@@ -19,6 +19,13 @@ but nothing makes a kick past 77 yards.
 * A blocked early kick the kicking team recovers follows the same rule whatever the
   down: the opponent takes over at the mirrored recovery spot.
 
+## Special Teams Coach
+
+The one kicking coach (plan step 22K): +5 yards on its team's punt and kickoff returns (one
+that doesn't score stops a yard short of the goal line), +5 percentage points on field goals
+(up to 100%; extra points unchanged), and its punts and field goals are blocked 25% less
+often.
+
 ## Early kicks (downs 1-3)
 
 * While the human chooses an offensive play, a small KICK button on the outcome strip
@@ -28,7 +35,7 @@ but nothing makes a kick past 77 yards.
   you want to Kick FG?". NO, Esc, or a click outside spends nothing.
 * Fourth down keeps its one-click GO FOR IT / PUNT / FIELD GOAL buttons.
 * `FootballMatchSimulator.resolve_early_kick` (controller `choose_early_kick`) runs the
-  fourth-down kick code, so distance, odds, blocks (Kick Rush, Field-Goal Lab),
+  fourth-down kick code, so distance, odds, blocks (Kick Rush, Special Teams Coach),
   returns, clocks (punt 10 s, field goal 5 s), scoring, and the kickoff after a made
   field goal are identical. Field goals may be tried from any distance.
 * The kick ends the drive: the normal end-of-drive hand reset, and no card is played.

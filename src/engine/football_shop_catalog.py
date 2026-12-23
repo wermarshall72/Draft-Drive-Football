@@ -1,5 +1,5 @@
-"""The shop catalogs (plays and schemes, player upgrades, Transfers, coach upgrades) and applying
-player upgrades."""
+"""The shop catalogs: TEAM (player upgrades, Transfers, coaches, Sponsors, Bye Week) and
+PLAYBOOK (plays, defense calls, bonus cards, services, Payday cards)."""
 
 from __future__ import annotations
 
@@ -32,8 +32,14 @@ from src.engine.football_player_catalog import (
 from src.engine.football_roster import FootballRoster
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES, CARD_UPGRADE_POWER
 from src.engine.football_shop_models import (
+    BYE_WEEK_COST,
     CARD_REMOVAL_COST,
     CARD_UPGRADE_COSTS,
+    PAYDAY_CARDS_PER_AP,
+    PAYDAY_COST,
+    SPONSOR_AP,
+    SPONSOR_COST,
+    FootballPayday,
     FootballShopCard,
     FootballShopRarity,
     FootballShopSection,
@@ -76,7 +82,7 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
                     card_id=f"{kind}:{definition.card_id}",
                     name=definition.name,
                     description=definition.description,
-                    section=FootballShopSection.PLAYS_SCHEMES,
+                    section=FootballShopSection.PLAYBOOK,
                     rarity=CARD_EFFECT_RARITIES.get(definition.effect, FootballShopRarity.COMMON),
                     cost=2,
                     eligible=lambda _roster: True,
@@ -101,7 +107,7 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
                 card_id=f"bonus:{definition.card_id}",
                 name=definition.name,
                 description=definition.description,
-                section=FootballShopSection.PLAYS_SCHEMES,
+                section=FootballShopSection.PLAYBOOK,
                 rarity=rarity_by_action[definition.action],
                 cost=2,
                 eligible=lambda _roster: True,
@@ -117,7 +123,7 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
                 "Rare shop-only service: choose one owned card to remove "
                 "permanently. Costs 2 AP."
             ),
-            section=FootballShopSection.PLAYS_SCHEMES,
+            section=FootballShopSection.PLAYBOOK,
             rarity=FootballShopRarity.RARE,
             cost=CARD_REMOVAL_COST,
             eligible=lambda _roster: True,
@@ -142,12 +148,35 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
                 card_id=card_id,
                 name=CARD_UPGRADE_NAMES[upgrade],
                 description=description,
-                section=FootballShopSection.PLAYS_SCHEMES,
+                section=FootballShopSection.PLAYBOOK,
                 rarity=rarity,
                 cost=CARD_UPGRADE_COSTS[upgrade],
                 eligible=lambda _roster: True,
                 effect=lambda roster: roster,
                 card_upgrade=upgrade,
+            )
+        )
+    for payday, name, matching in (
+        (FootballPayday.RUN, "Run Payday", "run plays"),
+        (FootballPayday.PASS, "Pass Payday", "pass plays"),
+        (FootballPayday.RUN_STOP, "Run Stop Payday", "defense calls that stop a run"),
+        (FootballPayday.PASS_STOP, "Pass Stop Payday", "defense calls that stop a pass"),
+    ):
+        cards.append(
+            FootballShopCard(
+                card_id=f"payday:{payday.value}",
+                name=name,
+                description=(
+                    f"Pays 1 AP right away for every {PAYDAY_CARDS_PER_AP} {matching} you own, "
+                    "rounded down. Every copy counts, special versions too; bonus and "
+                    "energy cards don't. It never joins your playbook."
+                ),
+                section=FootballShopSection.PLAYBOOK,
+                rarity=FootballShopRarity.UNCOMMON,
+                cost=PAYDAY_COST,
+                eligible=lambda _roster: True,
+                effect=lambda roster: roster,
+                payday=payday,
             )
         )
     return tuple(cards)
@@ -247,7 +276,7 @@ def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
             f"Volatility, {stamina}% Stamina). The current {position_name} leaves with every "
             f"upgrade bought for that player. One Transfer per position. {transfer.cost} AP."
         ),
-        section=FootballShopSection.PLAYER_UPGRADES,
+        section=FootballShopSection.TEAM,
         rarity=(
             FootballShopRarity.RARE if transfer.tier is FootballTransferTier.RARE
             else FootballShopRarity.VERY_RARE
@@ -307,7 +336,7 @@ def _player_upgrade_card(
         card_id=upgrade.upgrade_id,
         name=upgrade.name,
         description=upgrade.description,
-        section=FootballShopSection.PLAYER_UPGRADES,
+        section=FootballShopSection.TEAM,
         rarity=upgrade.rarity,
         cost=upgrade.cost,
         eligible=lambda _roster: True,
@@ -337,7 +366,7 @@ def _coach_upgrade_card(
         card_id=upgrade_id,
         name=name,
         description=description,
-        section=FootballShopSection.COACH_UPGRADES,
+        section=FootballShopSection.TEAM,
         rarity=rarity,
         cost=cost,
         eligible=lambda _roster: True,
@@ -347,6 +376,7 @@ def _coach_upgrade_card(
 
 
 def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
+    common = FootballShopRarity.COMMON
     uncommon = FootballShopRarity.UNCOMMON
     rare = FootballShopRarity.RARE
     return (
@@ -357,7 +387,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "Relative bonuses stack additively, up to +20%.",
             FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
             0.05,
-            uncommon,
+            common,
             3,
         ),
         _coach_upgrade_card(
@@ -367,27 +397,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "when they contribute. Relative bonuses stack additively, up to +20%.",
             FootballCoachUpgradeKind.DEFENSE_POWER_BOOST,
             0.05,
-            uncommon,
-            3,
-        ),
-        _coach_upgrade_card(
-            "rhythm_install",
-            "Rhythm Install",
-            "Reduce volatility of your offensive contributors by 15%, narrowing "
-            "play-result spread. Reductions stack additively, capped at 30%.",
-            FootballCoachUpgradeKind.OFFENSE_VOLATILITY_REDUCTION,
-            0.15,
-            rare,
-            3,
-        ),
-        _coach_upgrade_card(
-            "disguise_package",
-            "Disguise Package",
-            "Reduce volatility of your defensive contributors by 15%, narrowing "
-            "play-result spread. Reductions stack additively, capped at 30%.",
-            FootballCoachUpgradeKind.DEFENSE_VOLATILITY_REDUCTION,
-            0.15,
-            rare,
+            common,
             3,
         ),
         _coach_upgrade_card(
@@ -398,7 +408,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "capped at 1.00.",
             FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST,
             0.10,
-            uncommon,
+            common,
             3,
         ),
         _coach_upgrade_card(
@@ -409,39 +419,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "capped at 1.00.",
             FootballCoachUpgradeKind.DEFENSE_STAMINA_BOOST,
             0.10,
-            uncommon,
+            common,
             3,
-        ),
-        _coach_upgrade_card(
-            "booster_club_drive",
-            "Booster Club Drive",
-            "Add 1 AP to every later shop in this run. Does not change this "
-            "shop; future-shop bonuses stack to +2 AP.",
-            FootballCoachUpgradeKind.FUTURE_SHOP_AP,
-            1,
-            rare,
-            4,
-        ),
-        _coach_upgrade_card(
-            "facilities_fund",
-            "Facilities Fund",
-            "Add 1 AP to every later shop in this run. Does not change this "
-            "shop; future-shop bonuses stack to +2 AP.",
-            FootballCoachUpgradeKind.FUTURE_SHOP_AP,
-            1,
-            rare,
-            5,
-        ),
-        _coach_upgrade_card(
-            "bye_week",
-            "Bye Week",
-            "Skip this week's game after you finish shopping, with no win or "
-            "loss. Keep shopping until then; unspent AP is saved for the next shop. "
-            "Available once per run.",
-            FootballCoachUpgradeKind.BYE_WEEK,
-            0,
-            FootballShopRarity.VERY_RARE,
-            6,
         ),
         _coach_upgrade_card(
             "tempo_install",
@@ -452,7 +431,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "5 seconds; conversions and special teams keep their timing.",
             FootballCoachUpgradeKind.OFFENSIVE_PLAY_CLOCK_DELTA,
             -0.10,
-            rare,
+            uncommon,
             3,
         ),
         _coach_upgrade_card(
@@ -465,7 +444,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "passes and interceptions remain zero; play risks and breakaway gains are unchanged.",
             FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
             0.10,
-            rare,
+            uncommon,
             3,
             family=FootballCardFamily.DEEP_PASS,
         ),
@@ -477,52 +456,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "unchanged.",
             FootballCoachUpgradeKind.INTERCEPTION_RISK_REDUCTION,
             0.20,
-            rare,
-            3,
-        ),
-        _coach_upgrade_card(
-            "field_goal_lab",
-            "Field-Goal Lab",
-            "Add 5 percentage points to conditional make probability given an "
-            "unblocked field goal, at every distance, capped at 100%. "
-            "Field-Goal Lab does not change block chance; other upgrades can. "
-            "Overall make chance still accounts for the possibility of a block.",
-            FootballCoachUpgradeKind.FIELD_GOAL_ACCURACY_BONUS,
-            0.05,
-            rare,
-            4,
-        ),
-        _coach_upgrade_card(
-            "clean_pocket_protection",
-            "Clean-Pocket Protection",
-            "Reduce your punt and field-goal block chance by 25% relative. "
-            "Reductions stack to a 75% cap. Extra-point block chance is unchanged.",
-            FootballCoachUpgradeKind.BLOCKED_KICK_RISK_REDUCTION,
-            0.25,
             uncommon,
             3,
-        ),
-        _coach_upgrade_card(
-            "punt_return_lane",
-            "Punt Return Lane",
-            "Add 2 yards to each punt return your team makes. Non-scoring "
-            "returns stop one yard short of the goal line; return chance is "
-            "unchanged.",
-            FootballCoachUpgradeKind.PUNT_RETURN_YARDS_BONUS,
-            2,
-            uncommon,
-            2,
-        ),
-        _coach_upgrade_card(
-            "kickoff_return_lane",
-            "Kickoff Return Lane",
-            "Add 2 yards to each kickoff return your team makes. Non-scoring "
-            "returns stop one yard short of the goal line; touchback and "
-            "touchdown chances are unchanged.",
-            FootballCoachUpgradeKind.KICKOFF_RETURN_YARDS_BONUS,
-            2,
-            uncommon,
-            2,
         ),
         # Plan step 22F.
         _coach_upgrade_card(
@@ -545,7 +480,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "no energy bars that snap. Punts, field goals, and tries are not plays.",
             FootballCoachUpgradeKind.FOURTH_DOWN_PLAY,
             2,
-            uncommon,
+            common,
             3,
         ),
         _coach_upgrade_card(
@@ -557,7 +492,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballCoachUpgradeKind.OFFENSE_POWER_FLOOR,
             0.75,
             rare,
-            3,
+            4,
         ),
         _coach_upgrade_card(
             "deep_rotation",
@@ -568,7 +503,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballCoachUpgradeKind.DEFENSE_POWER_FLOOR,
             0.75,
             rare,
-            3,
+            4,
         ),
         _coach_upgrade_card(
             "multiple_looks",
@@ -580,7 +515,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballCoachUpgradeKind.FAMILY_VARIETY_YARDS,
             1,
             rare,
-            3,
+            4,
         ),
         _coach_upgrade_card(
             "identity_offense",
@@ -592,7 +527,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballCoachUpgradeKind.OFFENSIVE_IDENTITY_YARDS,
             2,
             rare,
-            3,
+            4,
         ),
         _coach_upgrade_card(
             "identity_defense",
@@ -604,11 +539,138 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballCoachUpgradeKind.DEFENSIVE_IDENTITY_YARDS,
             2,
             rare,
+            4,
+        ),
+        # Plan step 22K.
+        _coach_upgrade_card(
+            "special_teams_coach",
+            "Special Teams Coach",
+            "Your punt and kickoff returns gain +5 yards (one that doesn't score stops "
+            "a yard short of the goal line), your field goals are 5 percentage points "
+            "more likely to be good, up to 100%, and your punts and field goals are "
+            "blocked 25% less often. Extra points are unchanged.",
+            FootballCoachUpgradeKind.SPECIAL_TEAMS,
+            5,
+            common,
             3,
         ),
+        _coach_upgrade_card(
+            "balanced_attack",
+            "Balanced Attack",
+            "A run play right after a pass play, or a pass play right after a run play, "
+            "on the same drive gains +2 yards (added with the perks' yards, before the "
+            "-5 to 25 yard cap). The first play of a drive gets nothing. Tries and "
+            "snaps a Challenge overturned do not count.",
+            FootballCoachUpgradeKind.FAMILY_SWITCH_YARDS,
+            2,
+            uncommon,
+            3,
+        ),
+        _coach_upgrade_card(
+            "keep_the_chains",
+            "Keep the Chains",
+            "Each first down your offense earns on a drive gives the drive's later "
+            "plays +1 yard, up to +3 (added with the perks' yards, before the -5 to 25 "
+            "yard cap). It starts over every drive. Tries and snaps a Challenge "
+            "overturned do not count.",
+            FootballCoachUpgradeKind.DRIVE_FIRST_DOWN_YARDS,
+            1,
+            uncommon,
+            3,
+        ),
+        _coach_upgrade_card(
+            "small_playbook",
+            "Small Playbook",
+            "While your offensive playbook holds 8 or fewer cards, your plays gain +2 "
+            "yards (added with the perks' yards, before the -5 to 25 yard cap). Every "
+            "owned copy counts, bonus and energy cards too.",
+            FootballCoachUpgradeKind.SMALL_PLAYBOOK_YARDS,
+            2,
+            uncommon,
+            3,
+        ),
+        _coach_upgrade_card(
+            "war_chest",
+            "War Chest",
+            "All 8 of your players get +1 power for every 5 AP you have left when the "
+            "match starts, up to +5. It is a flat bonus like a perk's, added before "
+            "energy, and stays the same all match. The AP is not spent.",
+            FootballCoachUpgradeKind.SAVED_AP_POWER,
+            1,
+            rare,
+            4,
+        ),
+        _coach_upgrade_card(
+            "win_streak",
+            "Win Streak",
+            "All 8 of your players get +1 power for each win in a row before this "
+            "match, up to +5. It is a flat bonus like a perk's, added before energy. A "
+            "loss starts it over; a Bye Week neither adds to it nor breaks it. Playoff "
+            "wins count.",
+            FootballCoachUpgradeKind.WIN_STREAK_POWER,
+            1,
+            rare,
+            4,
+        ),
+        _coach_upgrade_card(
+            "coach_of_the_year",
+            "Coach of the Year",
+            "All 8 of your players get +2 power for each other coach in your 5 coach "
+            "spots when the match starts, up to +8. It is a flat bonus like a perk's, "
+            "added before energy.",
+            FootballCoachUpgradeKind.OTHER_COACHES_POWER,
+            2,
+            FootballShopRarity.VERY_RARE,
+            6,
+        ),
     )
+
+
+def _sponsor_catalog() -> tuple[FootballShopCard, ...]:
+    """One card per position; together they are one shop item (``shop_item_key``), and
+    the shop's stream picks which position it is offered for."""
+    return tuple(
+        FootballShopCard(
+            card_id=f"sponsor_{position.value.lower()}",
+            name=f"{_TRANSFER_POSITION_NAMES[position]} Sponsor",
+            description=(
+                f"Your {_TRANSFER_POSITION_NAMES[position]} brings +{SPONSOR_AP} AP to every "
+                "later shop. One Sponsor per player. Signing a Transfer at the position "
+                f"loses it. {SPONSOR_COST} AP."
+            ),
+            section=FootballShopSection.TEAM,
+            rarity=FootballShopRarity.RARE,
+            cost=SPONSOR_COST,
+            eligible=lambda _roster: True,
+            effect=lambda roster: roster,
+            sponsor=position,
+        )
+        for position in FootballPosition
+    )
+
+
+BYE_WEEK_CARD = FootballShopCard(
+    card_id="bye_week",
+    name="Bye Week",
+    description=(
+        "Skip this week's game after you finish shopping, with no win or "
+        "loss. Keep shopping until then; unspent AP is saved for the next shop. "
+        "Available once per run."
+    ),
+    section=FootballShopSection.TEAM,
+    rarity=FootballShopRarity.VERY_RARE,
+    cost=BYE_WEEK_COST,
+    eligible=lambda _roster: True,
+    effect=lambda roster: roster,
+    is_bye_week=True,
+)
 
 
 PLAYER_UPGRADE_CATALOG = _player_upgrade_catalog()
 TRANSFER_CATALOG = _transfer_catalog()
 COACH_UPGRADE_CATALOG = _coach_upgrade_catalog()
+SPONSOR_CATALOG = _sponsor_catalog()
+TEAM_CATALOG = (
+    PLAYER_UPGRADE_CATALOG + TRANSFER_CATALOG + COACH_UPGRADE_CATALOG + SPONSOR_CATALOG
+    + (BYE_WEEK_CARD,)
+)

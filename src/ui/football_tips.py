@@ -36,8 +36,8 @@ TIP_FOURTH_DOWN = "fourth_down"
 TIP_TWO_POINT = "two_point"
 
 TIP_TEXT = {
-    TIP_SHOP: "Spend AP on upgrades and cards. Unspent AP is saved. "
-              "Hover any card for details.",
+    TIP_SHOP: "Spend AP on your team and playbook. Unspent AP is saved. "
+              "Hover for details.",
     TIP_OFFENSE: "Play a card. Their scheme is hidden; learn what works from your yards.",
     TIP_DEFENSE: "Pick one defense for the whole drive. It stops one kind of play.",
     TIP_FOURTH_DOWN: "Go for it, punt, or kick a field goal.",

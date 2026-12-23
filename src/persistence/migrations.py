@@ -23,7 +23,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 15
+CURRENT_SCHEMA_VERSION = 16
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -862,13 +862,153 @@ def _migrate_14_to_15(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+# Version 16 (plan step 22K): the TEAM and PLAYBOOK shop. Every coach upgrade's price
+# before it, for refunds; literal so this step never changes.
+_V16_OLD_PRICES = {
+    "two_minute_drill": 3, "front_seven_film": 3, "rhythm_install": 3, "disguise_package": 3,
+    "fourth_quarter_conditioning": 3, "iron_lungs": 3, "booster_club_drive": 4,
+    "facilities_fund": 5, "tempo_install": 3, "vertical_threat": 3, "ball_security_clinic": 3,
+    "field_goal_lab": 4, "clean_pocket_protection": 3, "punt_return_lane": 2,
+    "kickoff_return_lane": 2, "halftime_adjustments": 3, "go_for_it_coach": 3,
+    "next_man_up": 3, "deep_rotation": 3, "multiple_looks": 3, "identity_offense": 3,
+    "identity_defense": 3,
+}
+_V16_REFUNDED = frozenset(("booster_club_drive", "facilities_fund", "rhythm_install", "disguise_package"))
+_V16_KICKING = frozenset(("clean_pocket_protection", "punt_return_lane", "kickoff_return_lane",
+                          "field_goal_lab"))
+_V16_SPECIAL_TEAMS, _V16_SPECIAL_TEAMS_PRICE = "special_teams_coach", 3
+_V16_MAX_COACHES = 5
+_V16_SECTIONS = {"player_upgrades": "team", "coach_upgrades": "team", "plays_schemes": "playbook"}
+_V16_MIN_SLOTS, _V16_MAX_SLOTS = 4, 6
+
+
+def _v16_list(container: dict[str, Any], key: str) -> list[Any]:
+    value = container.get(key)
+    return value if isinstance(value, list) else []
+
+
+def _v16_count(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _v16_staff(owned: list[Any]) -> tuple[list[Any], int]:
+    """(the coaches kept, AP refunded) for the owned coach upgrades, in the order bought
+    (Bye Week already taken out)."""
+    paid: dict[Any, int] = {}  # coach -> what its place cost; dicts keep the order
+    refund = kicking = 0
+    for card_id in owned:
+        price = _V16_OLD_PRICES.get(card_id, 0)
+        if card_id in _V16_REFUNDED:
+            refund += price
+        elif card_id in _V16_KICKING:
+            kicking += price
+            paid[_V16_SPECIAL_TEAMS] = min(kicking, _V16_SPECIAL_TEAMS_PRICE)
+        else:
+            paid[card_id] = price
+    refund += max(0, kicking - _V16_SPECIAL_TEAMS_PRICE)
+    kept = list(paid)[:_V16_MAX_COACHES]
+    return kept, refund + sum(price for coach, price in paid.items() if coach not in kept)
+
+
+def _v16_shop(shop: dict[str, Any], bye_used: bool) -> None:
+    owned = _v16_list(shop, "owned_coach_upgrades")
+    has_bye = "bye_week" in owned
+    kept, refund = _v16_staff([card_id for card_id in owned if card_id != "bye_week"])
+    shop["owned_coach_upgrades"] = kept
+    shop["remaining_ap"] = _v16_count(shop.get("remaining_ap")) + refund
+    shop["bye_week"] = "used" if bye_used else "pending" if has_bye else None
+    shop["sponsors"] = []
+    shop["paydays_offered"] = []
+    shop.pop("future_shop_ap_bonus", None)
+
+    def survives(card_id: Any) -> bool:
+        return card_id not in _V16_REFUNDED and card_id not in _V16_KICKING
+
+    offers = shop.get("offers") if isinstance(shop.get("offers"), dict) else {}
+    slots = shop.get("unlocked_slots") if isinstance(shop.get("unlocked_slots"), dict) else {}
+    player, coach = _v16_list(offers, "player_upgrades"), _v16_list(offers, "coach_upgrades")
+    plays = _v16_list(offers, "plays_schemes")
+    # An offer that is gone, or whose coach was bought today and refunded, empties.
+    coach = [
+        card_id if survives(card_id) and (card_id not in owned or card_id in (*kept, "bye_week"))
+        else None
+        for card_id in coach
+    ]
+    # Every slot paid for stays: the 4th player slot and both coach slots go on top of
+    # TEAM's 4, up to 6.
+    unlocked = {
+        "team": (_V16_MIN_SLOTS + max(0, _v16_count(slots.get("player_upgrades")) - 3)
+                 + _v16_count(slots.get("coach_upgrades"))),
+        "playbook": _v16_count(slots.get("plays_schemes")),
+    }
+    unlocked = {
+        section: max(_V16_MIN_SLOTS, min(_V16_MAX_SLOTS, count)) for section, count in unlocked.items()
+    }
+    shop["unlocked_slots"] = unlocked
+    shop["offers"] = {
+        section: (cards + [None] * _V16_MAX_SLOTS)[: unlocked[section]]
+        for section, cards in (("team", player + coach), ("playbook", plays))
+    }
+    shop["team_offer_purchased"] = sorted({
+        *(card for card in _v16_list(shop, "player_offer_purchased") if isinstance(card, str)),
+        *(card for card in coach if card is not None and card in owned),
+    })
+    shop.pop("player_offer_purchased", None)
+    shop["purchased"] = [
+        [_V16_SECTIONS.get(entry[0], entry[0]), entry[1]]
+        for entry in _v16_list(shop, "purchased")
+        if isinstance(entry, list) and len(entry) == 2 and survives(entry[1])
+    ]
+
+
+def _v16_match_staff(match: dict[str, Any], key: str) -> None:
+    staff: list[Any] = []
+    for card_id in _v16_list(match, key):
+        if card_id in _V16_REFUNDED or card_id == "bye_week":
+            continue
+        card_id = _V16_SPECIAL_TEAMS if card_id in _V16_KICKING else card_id
+        if card_id not in staff:
+            staff.append(card_id)
+    match[key] = staff
+
+
+def _migrate_15_to_16(payload: dict[str, Any]) -> dict[str, Any]:
+    """The TEAM and PLAYBOOK shop, five coaches, Sponsors, Payday cards (version 16,
+    plan step 22K).
+
+    Player and coach offers share the TEAM section; Plays & Schemes is PLAYBOOK. Paid
+    slot unlocks are kept, within 4 to 6 slots each. Of the coaches owned, the four
+    removed ones that weren't about kicking are refunded in full; the four kicking
+    ones become one Special Teams Coach, with what they cost above its price back; past
+    five coaches, the last ones bought are refunded in full. Bye Week moves to its own
+    record (pending or used) and the old future-shop AP bonus ends. A match in
+    progress keeps its teams, the rival's staff changed the same way (without
+    refunds or the limit), and has no fixed coach power.
+    """
+    run = payload.get("run")
+    if not isinstance(run, dict):
+        return payload
+    shop = run.get("shop")
+    if isinstance(shop, dict):
+        _v16_shop(shop, bye_used=bool(run.get("skipped_games")))
+    simulator = run.get("simulator")
+    if isinstance(simulator, dict):
+        for part in ("state", "challenge_snapshot"):
+            match = simulator.get(part)
+            if isinstance(match, dict):
+                for team in ("team_a", "team_b"):
+                    _v16_match_staff(match, f"{team}_coach_upgrades")
+                    match[f"{team}_coach_power"] = 0.0
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
     5: _migrate_5_to_6, 6: _migrate_6_to_7, 7: _migrate_7_to_8,
     8: _migrate_8_to_9, 9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
     12: _migrate_12_to_13, 13: _migrate_13_to_14,
-    14: _migrate_14_to_15,
+    14: _migrate_14_to_15, 15: _migrate_15_to_16,
 }
 
 

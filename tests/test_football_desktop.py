@@ -123,7 +123,7 @@ def _new_desktop_with_removal_offer(tmp_path: Path) -> DesktopApplication:
         card_id="test-removal",
         name="Remove One Card",
         description="Remove one owned play or scheme.",
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.COMMON,
         cost=2,
         eligible=lambda _roster: True,
@@ -138,7 +138,7 @@ def _new_desktop_with_removal_offer(tmp_path: Path) -> DesktopApplication:
         ai_seed=4,
         match_seed=1,
         shop_catalogs={
-            FootballShopSection.PLAYS_SCHEMES: (removal,),
+            FootballShopSection.PLAYBOOK: (removal,),
         },
     )
     desktop.football_controller = controller
@@ -215,7 +215,7 @@ def _draft_to_shop(desktop: DesktopApplication) -> None:
 def _start_match(desktop: DesktopApplication) -> None:
     _start_run(desktop)
     _draft_to_shop(desktop)
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     settle_desktop_toss(desktop)
 
 
@@ -813,7 +813,7 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     card = next(card for card in _player_upgrade_catalog()
                 if card.upgrade.stat is FootballUpgradeStat.POWER
                 and card.upgrade.duration is FootballUpgradeDuration.PERMANENT)
-    controller._shop._offers[FootballShopSection.PLAYER_UPGRADES][0] = card
+    controller._shop._offers[FootballShopSection.TEAM][0] = card
     offered = card.upgrade
     controller.buy_upgrade(offered)
     after = controller.state
@@ -828,7 +828,7 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
         coach = state.selected_coach_pair.offense if offense else state.selected_coach_pair.defense
         power, volatility, stamina = football_depth_module.modified_player_stats(state, position)
         assert power == pytest.approx(player.power * (1 + coach.position_modifiers[position]) * 1.05)
-        assert volatility == pytest.approx(player.volatility * 0.85)
+        assert volatility == pytest.approx(player.volatility)
         assert stamina == pytest.approx(min(1, player.stamina + 0.1))
     nonstat = tuple(card for card in effects if card.coach_upgrade_effect.kind in (
         FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
@@ -840,7 +840,6 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
         assert football_depth_module.modified_player_stats(without, position) == football_depth_module.modified_player_stats(with_nonstat, position)
     capped_cards = []
     for kind in (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
-                 FootballCoachUpgradeKind.OFFENSE_VOLATILITY_REDUCTION,
                  FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST):
         card = next(card for card in effects if card.coach_upgrade_effect.kind is kind)
         capped_cards.append(replace(card, coach_upgrade_effect=replace(card.coach_upgrade_effect, magnitude=0.9)))
@@ -849,7 +848,7 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     coach = capped.selected_coach_pair.offense
     power, volatility, stamina = football_depth_module.modified_player_stats(capped, FootballPosition.QB)
     assert power == pytest.approx(qb.power * (1 + coach.position_modifiers[FootballPosition.QB]) * 1.2)
-    assert volatility == pytest.approx(qb.volatility * 0.7)
+    assert volatility == pytest.approx(qb.volatility)
     assert stamina == pytest.approx(min(1, qb.stamina + 0.3))
     assert controller.state == after
 
@@ -999,7 +998,7 @@ def test_result_routes_fired_and_game_ten_to_the_playoffs(
             _activate(desktop, "OPEN NEXT WEEK SHOP")
             assert controller.state.game_number == game_number + 1
             assert controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
-            _activate(desktop, "FINISH SHOP / START MATCH")
+            _activate(desktop, "START MATCH")
 
     final = controller.state
     assert final.phase is expected_phase
@@ -1017,7 +1016,7 @@ def _win_to_the_playoffs(desktop: DesktopApplication, monkeypatch) -> None:
         _play_first_match_card(desktop)
         if game_number < 10:
             _activate(desktop, "OPEN NEXT WEEK SHOP")
-            _activate(desktop, "FINISH SHOP / START MATCH")
+            _activate(desktop, "START MATCH")
 
 
 @pytest.mark.slow
@@ -1044,7 +1043,7 @@ def test_playoff_bracket_leads_each_round_to_its_shop_and_the_title_returns_to_m
         state = controller.state
         assert state.phase is FootballRunPhase.PRE_MATCH_SHOP
         assert state.game_number == game_number
-        _activate(desktop, "FINISH SHOP / START MATCH")
+        _activate(desktop, "START MATCH")
         _play_first_match_card(desktop)
 
     assert controller.state.phase is FootballRunPhase.CHAMPION
@@ -1080,7 +1079,7 @@ def test_a_playoff_loss_ends_the_run_as_eliminated(tmp_path: Path, monkeypatch) 
     _win_to_the_playoffs(desktop, monkeypatch)
     _activate(desktop, "VIEW PLAYOFF BRACKET")
     _activate(desktop, "OPEN QUARTERFINAL SHOP")
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     _force_result(monkeypatch, FootballTeamSide.TEAM_B)
     _play_first_match_card(desktop)
     controller = desktop.football_controller
@@ -1107,7 +1106,7 @@ def test_ready_for_next_game_button_opens_shop_before_the_next_match(
     assert controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
     assert controller.state.shop is not None
     assert controller.state.shop.remaining_ap == 12 + 12  # the first shop's AP was saved
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     assert controller.state.phase is FootballRunPhase.MATCH
     assert controller.state.game_number == 2
     assert controller.state.human_decision is FootballHumanDecision.COIN_TOSS
@@ -1156,7 +1155,7 @@ def test_result_return_then_new_run_uses_updated_profile(
         _play_first_match_card(desktop)
         if game_number < 3:
             _activate(desktop, "OPEN NEXT WEEK SHOP")
-            _activate(desktop, "FINISH SHOP / START MATCH")
+            _activate(desktop, "START MATCH")
     assert first_controller.state.phase is FootballRunPhase.FIRED
     _activate(desktop, "RETURN TO MAIN MENU")
     assert desktop.router.current_id == "main_menu"
@@ -1251,8 +1250,8 @@ def test_repeated_draws_do_not_change_state_or_consume_gameplay_rng(
         first.router.draw(_surface())
     assert first_controller.state == before
 
-    _activate(first, "FINISH SHOP / START MATCH")
-    _activate(replay, "FINISH SHOP / START MATCH")
+    _activate(first, "START MATCH")
+    _activate(replay, "START MATCH")
     for _ in range(30):
         first.router.draw(_surface())
     assert replace(first_controller.state, player_appearances={}) == replace(

@@ -147,7 +147,7 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
     playbook_texts = _texts(_draw(desktop))
     assert any(text.startswith("STOPS ") for text in playbook_texts)
     desktop.run_screen._leave_shop_review()
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     match_texts = _texts(_draw(desktop))
     assert "STOPS" in match_texts
@@ -419,7 +419,7 @@ def test_got_it_and_escape_dismiss_without_pausing(tmp_path: Path) -> None:
     desktop.router.draw(_surface())
     assert tips.current is None and not desktop.run_screen.pause.is_open
 
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     assert tips.current == TIP_OFFENSE
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))

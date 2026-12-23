@@ -46,7 +46,7 @@ from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
 from src.engine.football_shop_models import (
     FootballShopSection,
-    MAX_FUTURE_SHOP_AP_BONUS,
+    MAX_OWNED_COACHES,
     MIN_PLAYBOOK_DECK_SIZE,
 )
 from src.engine.football_estimates import (
@@ -134,10 +134,11 @@ def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> 
             team = AI_TEAM_CATALOG[seed % len(AI_TEAM_CATALOG)].team_id
             rival = week13_rival(seed, team, difficulty)
             kinds = _owned_kinds(rival)
-            assert FootballCoachUpgradeKind.BYE_WEEK not in kinds
+            assert not any(card_id == "bye_week" for _w, card_id in rival.purchases)
+            assert FootballCoachUpgradeKind.WIN_STREAK_POWER not in kinds
             ids = [effect.upgrade_id for effect in rival.coach_upgrades]
             assert len(ids) == len(set(ids))  # unique for the run
-            assert kinds.count(FootballCoachUpgradeKind.FUTURE_SHOP_AP) <= MAX_FUTURE_SHOP_AP_BONUS
+            assert len(ids) <= MAX_OWNED_COACHES
             assert not any(c.card_id in challenge for c in rival.offensive_deck)
             assert len(rival.offensive_deck) >= MIN_PLAYBOOK_DECK_SIZE
             assert len(rival.defensive_deck) >= MIN_PLAYBOOK_DECK_SIZE
@@ -149,7 +150,7 @@ def test_rivals_follow_every_shop_rule_and_never_buy_bye_week_or_challenge() -> 
             assert len(positions) <= len(bought)  # one per position (a later one can't replace it)
             transfers += bool(positions)
             if difficulty is D.EASY:
-                assert rival.coach_upgrades == () and rival.unlocks == 0  # never opens a slot
+                assert rival.unlocks == 0  # never opens a slot
                 assert rival.removals == 0  # never removes a card (§8 #5)
                 assert all(card_id != "remove-one-card" for _w, card_id in rival.purchases)
             coach += len(rival.coach_upgrades)
@@ -228,11 +229,11 @@ def test_shop_deck_owner_prefixes_copy_ids_and_survives_a_save() -> None:
 def test_rivals_can_buy_both_copies_of_a_duplicate_offer(monkeypatch, difficulty) -> None:
     roster_ = draft_roster(random.Random(2), "Herons")
     shop = FootballShop(roster_, seed=2, deck_owner="ai:herons")
-    card = next(c for c in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+    card = next(c for c in shop._catalogs[FootballShopSection.PLAYBOOK]
                 if c.card_id == "bonus:offensive_draw")
-    shop._offers[FootballShopSection.PLAYER_UPGRADES] = [None] * len(
-        shop._offers[FootballShopSection.PLAYER_UPGRADES])
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, None, card, None]
+    shop._offers[FootballShopSection.TEAM] = [None] * len(
+        shop._offers[FootballShopSection.TEAM])
+    shop._offers[FootballShopSection.PLAYBOOK] = [card, None, card, None]
     monkeypatch.setattr(football_ai_shop._TeamValues, "card_value",
                         lambda self, offered: 50.0 if offered is card else None)
     policy = FootballAIShopPolicy(difficulty, random.Random(3))
@@ -398,8 +399,7 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     rival = next(rival for rival in (build_rival(seed, TEAM, 13, D.HARD) for seed in range(2, 12))
                  if not any(player.player_type_id == "transfer_lb_film_room_backer"
                             for player in rival.roster.players.values()))
-    every_upgrade = tuple(c.coach_upgrade_effect for c in COACH_UPGRADE_CATALOG
-                          if c.coach_upgrade_effect.kind is not FootballCoachUpgradeKind.BYE_WEEK)
+    every_upgrade = tuple(c.coach_upgrade_effect for c in COACH_UPGRADE_CATALOG)
     desktop, controller, sim = _scenario(
         tmp_path,
         team_a=roster("Test Owls"),
@@ -443,7 +443,7 @@ def test_the_run_records_its_rival_builder_and_rejects_unknown_ones() -> None:
 
 
 def test_version_8_runs_migrate_to_the_shopping_builder() -> None:
-    assert CURRENT_SCHEMA_VERSION == 15
+    assert CURRENT_SCHEMA_VERSION == 16
     controller = new_controller(5)
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = json.loads(json.dumps(current))

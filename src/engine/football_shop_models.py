@@ -10,11 +10,15 @@ from types import MappingProxyType
 
 from src.engine.football import FootballCardCopy
 from src.engine.football_decks import (
+    DEFENSIVE_SCHEME_CATALOG,
+    OFFENSIVE_PLAY_CATALOG,
     FootballBonusCardDefinition,
     FootballPlayDefinition,
     FootballSchemeDefinition,
 )
 from src.engine.football_enums import (
+    PASS_FAMILIES,
+    RUN_FAMILIES,
     FootballCardUpgrade,
     FootballCoachUpgradeEffect,
     FootballPosition,
@@ -26,12 +30,16 @@ from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import coached_player_baseline_stats
 
 ACTION_POINT_BUDGET = 12  # new AP each shop; what the last shop left is added to it
-PLAY_SCHEME_SLOT_COUNT = 4
-PLAYER_UPGRADE_SLOT_COUNT = 3
-MAX_PLAYER_UPGRADE_SLOTS = 4
-MAX_PLAY_SCHEME_SLOTS = 6
-MAX_COACH_UPGRADE_SLOTS = 2
-MAX_FUTURE_SHOP_AP_BONUS = 2
+# Each section opens with 4 slots; slots 5 and 6 are unlocked for the run, in order.
+SHOP_SLOT_COUNT = 4
+MAX_SHOP_SLOTS = 6
+SLOT_UNLOCK_COSTS = MappingProxyType({5: 4, 6: 5})
+MAX_OWNED_COACHES = 5  # the two head coaches picked at the start don't count
+SPONSOR_COST = 4
+SPONSOR_AP = 1  # each Sponsor's AP in every later shop
+PAYDAY_COST = 2
+PAYDAY_CARDS_PER_AP = 2  # a Payday card pays 1 AP per this many matching owned cards
+BYE_WEEK_COST = 6
 CARD_REMOVAL_COST = 2
 # Card upgrades (plan step 22G): shop-only services like Remove One Card.
 CARD_UPGRADE_COSTS = MappingProxyType({
@@ -43,10 +51,48 @@ TRANSFER_COSTS = MappingProxyType({
     FootballTransferTier.RARE: 4,
     FootballTransferTier.VERY_RARE: 6,
 })
+
+
 class FootballShopSection(str, Enum):
-    PLAYER_UPGRADES = "player_upgrades"
-    PLAYS_SCHEMES = "plays_schemes"
-    COACH_UPGRADES = "coach_upgrades"
+    TEAM = "team"  # player upgrades, coaches, Transfers, Sponsor, and Bye Week
+    PLAYBOOK = "playbook"  # plays, calls, bonus cards, services, and Payday cards
+
+
+class FootballPayday(str, Enum):
+    """Which owned cards a Payday card pays for."""
+
+    RUN = "run"
+    PASS = "pass"
+    RUN_STOP = "run_stop"
+    PASS_STOP = "pass_stop"
+
+
+class FootballByeWeek(str, Enum):
+    """The run's one Bye Week once bought: waiting for Finish Shop, then used."""
+
+    PENDING = "pending"
+    USED = "used"
+
+
+def coach_sale_price(cost: int) -> int:
+    """AP back for selling a coach: half its price, rounded down."""
+    return cost // 2
+
+
+def payday_payout(
+    payday: FootballPayday,
+    offensive_deck: tuple[FootballCardCopy, ...],
+    defensive_deck: tuple[FootballCardCopy, ...],
+) -> int:
+    """AP a Payday card pays for the decks as they are: 1 per 2 matching owned cards,
+    rounded down. Every copy counts, special versions included; bonus cards don't."""
+    offense = payday in (FootballPayday.RUN, FootballPayday.PASS)
+    families = RUN_FAMILIES if payday in (FootballPayday.RUN, FootballPayday.RUN_STOP) else PASS_FAMILIES
+    catalog = OFFENSIVE_PLAY_CATALOG if offense else DEFENSIVE_SCHEME_CATALOG
+    definitions = (catalog.get(card.card_id) for card in (offensive_deck if offense else defensive_deck))
+    matching = sum(1 for definition in definitions
+                   if definition is not None and definition.family in families)
+    return matching // PAYDAY_CARDS_PER_AP
 
 
 class FootballShopRarity(str, Enum):
@@ -163,6 +209,7 @@ class FootballTransferLoss:
     player: FootballPlayer
     permanent_upgrades: tuple["FootballUpgrade", ...]
     pending_upgrades: tuple["FootballUpgrade", ...]
+    sponsor: bool = False  # their Sponsor (+1 AP every shop) leaves too
 
     @property
     def upgrade_count(self) -> int:
@@ -210,6 +257,10 @@ class FootballShopCard:
     transfer: FootballTransfer | None = None
     # A card-upgrade service (plan step 22G): bought, then one owned copy is picked.
     card_upgrade: FootballCardUpgrade | None = None
+    # A Sponsor for this position's player (plan step 22K).
+    sponsor: FootballPosition | None = None
+    payday: FootballPayday | None = None
+    is_bye_week: bool = False
 
     @property
     def is_card_pick(self) -> bool:
@@ -234,7 +285,7 @@ class FootballShopCard:
         if not isinstance(self.is_removal, bool):
             raise ValueError("Removal status must be a boolean.")
         if self.upgrade is not None and (
-            self.section is not FootballShopSection.PLAYER_UPGRADES
+            self.section is not FootballShopSection.TEAM
             or not isinstance(self.upgrade, FootballUpgrade)
         ):
             raise ValueError("Player upgrade data is only valid for player cards.")
@@ -247,7 +298,7 @@ class FootballShopCard:
         ):
             raise ValueError("Player card metadata must match its upgrade.")
         if self.football_card is not None and (
-            self.section is not FootballShopSection.PLAYS_SCHEMES
+            self.section is not FootballShopSection.PLAYBOOK
             or not isinstance(
                 self.football_card,
                 (FootballPlayDefinition, FootballSchemeDefinition),
@@ -255,7 +306,7 @@ class FootballShopCard:
         ):
             raise ValueError("Football playbook data is only valid for play/scheme cards.")
         if self.bonus_card is not None and (
-            self.section is not FootballShopSection.PLAYS_SCHEMES
+            self.section is not FootballShopSection.PLAYBOOK
             or not isinstance(self.bonus_card, FootballBonusCardDefinition)
             or self.card_id != f"bonus:{self.bonus_card.card_id}"
             or self.name != self.bonus_card.name
@@ -263,28 +314,30 @@ class FootballShopCard:
             raise ValueError("Bonus-card data is only valid for matching playbook cards.")
         if self.football_card is not None and self.bonus_card is not None:
             raise ValueError("A shop card cannot be both a play and a bonus card.")
-        if self.is_removal and self.section is not FootballShopSection.PLAYS_SCHEMES:
+        if self.is_removal and self.section is not FootballShopSection.PLAYBOOK:
             raise ValueError("Removal offers are only valid in the play/scheme section.")
         if self.card_upgrade is not None and (
             not isinstance(self.card_upgrade, FootballCardUpgrade)
-            or self.section is not FootballShopSection.PLAYS_SCHEMES
+            or self.section is not FootballShopSection.PLAYBOOK
             or self.is_removal
             or self.football_card is not None
             or self.bonus_card is not None
         ):
             raise ValueError("A card upgrade is a play/scheme service of its own.")
-        if self.section is FootballShopSection.COACH_UPGRADES:
-            if (
-                not isinstance(
-                    self.coach_upgrade_effect, FootballCoachUpgradeEffect
-                )
-                or self.card_id != self.coach_upgrade_effect.upgrade_id
-            ):
-                raise ValueError("Coach cards require a matching typed effect.")
-        elif self.coach_upgrade_effect is not None:
-            raise ValueError("Coach upgrade effects are only valid on coach cards.")
+        if self.coach_upgrade_effect is not None and (
+            self.section is not FootballShopSection.TEAM
+            or not isinstance(self.coach_upgrade_effect, FootballCoachUpgradeEffect)
+            or self.card_id != self.coach_upgrade_effect.upgrade_id
+        ):
+            raise ValueError("Coach data is only valid on matching team cards.")
+        if (self.sponsor is not None or self.is_bye_week) and (
+            self.section is not FootballShopSection.TEAM
+        ):
+            raise ValueError("Sponsors and the Bye Week are only valid as team cards.")
+        if self.payday is not None and self.section is not FootballShopSection.PLAYBOOK:
+            raise ValueError("Payday cards are only valid as playbook cards.")
         if self.transfer is not None and (
-            self.section is not FootballShopSection.PLAYER_UPGRADES
+            self.section is not FootballShopSection.TEAM
             or not isinstance(self.transfer, FootballTransfer)
             or self.upgrade is not None
             or self.card_id != self.transfer.card_id
@@ -335,7 +388,9 @@ class FootballShopState:
     # which), bought and waiting for an owned copy or a cancel.
     pending_removal: FootballShopCard | None
     owned_coach_upgrades: tuple[FootballShopCard, ...] = ()
-    future_shop_ap_bonus: int = 0
+    # Positions whose player has a Sponsor, in the order they were bought.
+    sponsors: tuple[FootballPosition, ...] = ()
+    bye_week: FootballByeWeek | None = None
     pending_player_upgrades: tuple[FootballUpgrade, ...] = ()
     # Each visible Transfer offer's rolled stats (power, volatility %, stamina %).
     transfer_offer_stats: Mapping[str, tuple[int, int, int]] = field(
@@ -350,6 +405,20 @@ class FootballShopState:
     def is_last_shop(self) -> bool:
         """The shop before the championship: no later shop, so AP can't be saved."""
         return self.game_number >= FINAL_GAME_NUMBER
+
+    @property
+    def future_shop_ap_bonus(self) -> int:
+        """Extra AP the Sponsors bring to every later shop."""
+        return SPONSOR_AP * len(self.sponsors)
+
+    @property
+    def coaches_full(self) -> bool:
+        return len(self.owned_coach_upgrades) >= MAX_OWNED_COACHES
+
+    def payday_payout(self, card: FootballShopCard) -> int:
+        """What a Payday card pays right now."""
+        assert card.payday is not None
+        return payday_payout(card.payday, self.offensive_deck, self.defensive_deck)
 
     @property
     def next_match_roster(self) -> FootballRoster:
@@ -394,7 +463,7 @@ class FootballShopState:
 
     @property
     def offer(self) -> tuple[FootballUpgrade, ...]:
-        section = self.section(FootballShopSection.PLAYER_UPGRADES)
+        section = self.section(FootballShopSection.TEAM)
         return tuple(
             slot.card.upgrade
             for slot in section.slots
@@ -420,7 +489,7 @@ class FootballShopState:
     def transfer_loss(self, position: FootballPosition) -> FootballTransferLoss:
         """The current player at ``position`` and every upgrade that leaves with them."""
         return transfer_loss(self.roster, position, self.run_purchased_upgrades,
-                             self.pending_player_upgrades)
+                             self.pending_player_upgrades, self.sponsors)
 
     def section(self, section: FootballShopSection) -> FootballShopSectionState:
         for state in self.sections:
@@ -434,8 +503,10 @@ def transfer_loss(
     position: FootballPosition,
     run_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
     pending_upgrades: tuple[FootballUpgrade, ...] | list[FootballUpgrade],
+    sponsors: tuple[FootballPosition, ...] | list[FootballPosition] = (),
 ) -> FootballTransferLoss:
-    """The player at ``position`` plus their permanent and still-pending upgrades."""
+    """The player at ``position`` plus their permanent and still-pending upgrades and
+    their Sponsor."""
     return FootballTransferLoss(
         player=roster.players[position],
         permanent_upgrades=tuple(
@@ -446,6 +517,7 @@ def transfer_loss(
         pending_upgrades=tuple(
             upgrade for upgrade in pending_upgrades if upgrade.position is position
         ),
+        sponsor=position in sponsors,
     )
 
 

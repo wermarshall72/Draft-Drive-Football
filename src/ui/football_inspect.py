@@ -32,7 +32,6 @@ from src.ui.style import (
     TEXT_12,
 )
 from src.ui import frame_clock
-from src.engine.football_enums import FootballCoachUpgradeKind
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_decks import (
     FootballBonusCardDefinition,
@@ -40,6 +39,7 @@ from src.engine.football_decks import (
     FootballSchemeDefinition,
 )
 from src.engine.football_shop_models import (
+    SPONSOR_AP,
     FootballShopCard,
     FootballShopState,
     FootballUpgrade,
@@ -51,7 +51,8 @@ from src.ui.football_coach_perks import (
     coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
 )
 from src.ui.football_card_boxes import draw_card_boxes
-from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
+from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.football_coach_upgrade_details import coach_upgrade_rows
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_ui_kit import (
@@ -63,7 +64,7 @@ from src.ui.football_ui_kit import (
     rarity_color,
     rarity_label,
 )
-from src.ui.text import wrap_text_lines
+from src.ui.text import wrap_without_orphan
 from src.ui.stat_text import format_power, format_power_change
 
 PANEL_WIDTH = 340
@@ -189,14 +190,14 @@ def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple[p
             if heading:
                 rows.append((head_font, heading.upper(), MATCH_MUTED, gap))
                 gap = 1
-            for line in wrap_text_lines(text, strong, width):
+            for line in wrap_without_orphan(text, strong, width):
                 rows.append((strong, line, MATCH_FOCUS, gap))
                 gap = 0
             continue
         if heading:
             rows.append((head_font, heading.upper(), MATCH_MUTED, gap))
             gap = 1
-        for line in wrap_text_lines(text, body_font, width):
+        for line in wrap_without_orphan(text, body_font, width):
             rows.append((body_font, line, MATCH_TEXT, gap))
             gap = 0
     return rows
@@ -365,15 +366,38 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     return InspectContent(title, card.rarity, card.cost, tuple(sections), art, tag="Transfer")
 
 
-def coach_upgrade_inspect(card: FootballShopCard, art: ArtPainter | None = None) -> InspectContent:
-    sections = coach_upgrade_detail_sections(card)
-    rows = []
-    for text in sections[1:-1]:
-        heading, _, body = text.partition(": ")
-        rows.append((heading, body) if body else ("", text))
-    effect = card.coach_upgrade_effect
-    tag = "One-time event" if effect is not None and effect.kind is FootballCoachUpgradeKind.BYE_WEEK else "Coach upgrade"
-    return InspectContent(sections[0], card.rarity, card.cost, tuple(rows), art, tag=tag)
+def _picture(card_id: str) -> ArtPainter:
+    def paint(surface: pygame.Surface, rect: pygame.Rect) -> None:
+        picture = upgrade_picture(card_id, _ART)
+        surface.blit(picture, picture.get_rect(center=rect.center))
+    return paint
+
+
+def coach_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | None = None,
+                          win_streak: int = 0, *, owned: bool = False) -> InspectContent:
+    """A coach's whole rule and, for those whose value moves, what it is worth now."""
+    return InspectContent(card.name, card.rarity, None if owned else card.cost,
+                          coach_upgrade_rows(card, shop, win_streak, owned=owned),
+                          _picture(card.card_id), tag="Your coach" if owned else "Coach")
+
+
+def bye_week_inspect(card: FootballShopCard) -> InspectContent:
+    return InspectContent(card.name, card.rarity, card.cost, (
+        ("Rule", card.description),
+        ("", "It takes no coach spot and can't be sold."),
+    ), _picture(card.card_id), tag="One-time card")
+
+
+def sponsor_inspect(card: FootballShopCard, art: ArtPainter | None = None, *,
+                    bought: bool = False) -> InspectContent:
+    assert card.sponsor is not None
+    position = position_name(card.sponsor)
+    return InspectContent(f"{position} Sponsor", card.rarity, card.cost, (
+        ("Rule", f"Your {position} {'brings' if not position.endswith('s') else 'bring'} +{SPONSOR_AP} AP "
+                 "to every later shop this run."),
+        ("Limit", "One Sponsor per player. Signing a Transfer at this position loses it."),
+        *((("Signed", "Starts with the next shop.", True),) if bought else ()),
+    ), art, tag="Sponsor")
 
 
 def position_name(position) -> str:

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from src.engine.football_enums import FootballCoachUpgradeKind
 from src.engine.football_player_catalog import roll_transfer_stats
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_shop_models import (
+    MAX_OWNED_COACHES,
+    MAX_SHOP_SLOTS,
+    SLOT_UNLOCK_COSTS,
     FootballShopCard,
     FootballShopSection,
     FootballShopSectionState,
@@ -13,6 +15,16 @@ from src.engine.football_shop_models import (
     rarity_unlocked,
     shop_item_weight,
 )
+
+
+def shop_item_key(card: FootballShopCard) -> object:
+    """Which shop item a card belongs to: most cards are their own item; one
+    position's Transfers of one rarity are one, and so are all the Sponsors."""
+    if card.transfer is not None:
+        return card.transfer.position, card.rarity
+    if card.sponsor is not None:
+        return "sponsor"
+    return card.card_id
 
 
 class ShopOffersMixin:
@@ -24,7 +36,7 @@ class ShopOffersMixin:
         unlocked = self._unlocked_slots[section]
         offers = self._offers[section]
         slots: list[FootballShopSlotState] = []
-        for slot_number in range(1, self._MAX_SLOTS[section] + 1):
+        for slot_number in range(1, MAX_SHOP_SLOTS + 1):
             if slot_number <= unlocked:
                 card = offers[slot_number - 1]
                 slots.append(
@@ -33,25 +45,13 @@ class ShopOffersMixin:
                         slot_number=slot_number,
                         unlocked=True,
                         card=card,
-                        purchased=(
-                            card is not None
-                            and (
-                                card.card_id in self._player_offer_purchased
-                                if section is FootballShopSection.PLAYER_UPGRADES
-                                else (
-                                    (section, card.card_id) in self._purchased
-                                    if card.is_card_pick
-                                    or section is FootballShopSection.COACH_UPGRADES
-                                    else slot_number - 1 in self._play_slots_purchased
-                                )
-                            )
-                        ),
+                        purchased=self._slot_purchased(section, slot_number - 1),
                         unlock_cost=None,
                         can_unlock=False,
                         disabled_reason=(
                             self._card_disabled_reason(card)
                             if card is not None
-                            else self._empty_slot_reason(section)
+                            else "No offer in this slot."
                         ),
                     )
                 )
@@ -64,7 +64,7 @@ class ShopOffersMixin:
                     unlocked=False,
                     card=None,
                     purchased=False,
-                    unlock_cost=self._UNLOCK_COSTS.get((section, slot_number)),
+                    unlock_cost=SLOT_UNLOCK_COSTS.get(slot_number),
                     can_unlock=can_unlock,
                     disabled_reason=reason,
                 )
@@ -76,7 +76,22 @@ class ShopOffersMixin:
             catalog_available=bool(self._catalogs[section]),
         )
 
+    def _slot_purchased(self, section: FootballShopSection, slot_index: int) -> bool:
+        card = self._offers[section][slot_index]
+        if card is None:
+            return False
+        if section is FootballShopSection.TEAM:  # a TEAM item shows only once at a time
+            return card.card_id in self._team_offer_purchased
+        if card.is_card_pick:
+            return (section, card.card_id) in self._purchased
+        return slot_index in self._play_slots_purchased
+
     def _card_disabled_reason(self, card: FootballShopCard) -> str | None:
+        if (
+            card.coach_upgrade_effect is not None
+            and len(self._owned_coach_upgrades) >= MAX_OWNED_COACHES
+        ):
+            return "Sell a coach first."
         if card.is_removal and not self._removable_cards():
             return "Both decks are at the 4-card minimum."
         if card.card_upgrade is not None and not self._upgradable_cards(card.card_upgrade):
@@ -90,7 +105,7 @@ class ShopOffersMixin:
         return self._unlock_availability(section, slot_number)
 
     def unlock_cost(self, section: FootballShopSection, slot_number: int) -> int | None:
-        return self._UNLOCK_COSTS.get((section, slot_number))
+        return SLOT_UNLOCK_COSTS.get(slot_number)
 
     def _unlock_availability(
         self,
@@ -98,33 +113,16 @@ class ShopOffersMixin:
         slot_number: int,
     ) -> tuple[bool, str | None]:
         current = self._unlocked_slots[section]
-        if slot_number > self._MAX_SLOTS[section]:
+        if slot_number > MAX_SHOP_SLOTS:
             return False, "All slots in this section are already unlocked."
         if slot_number <= current:
             return False, "This slot is already unlocked."
         if slot_number != current + 1:
             return False, f"Unlock slot {current + 1} first."
-        if section is FootballShopSection.COACH_UPGRADES and slot_number == 1:
-            if self._game_number < 4:
-                return False, "Available after week 3."
-            if not self._catalogs[section]:
-                return False, "Coach upgrades are not available yet."
-        elif section is not FootballShopSection.PLAYER_UPGRADES and not self._catalogs[section]:
-            return False, "This catalog is not available yet."
-        cost = self._UNLOCK_COSTS.get((section, slot_number))
-        if cost is None:
-            return False, "There is no unlock for this slot."
+        cost = SLOT_UNLOCK_COSTS[slot_number]
         if self._remaining_ap < cost:
             return False, f"Need {cost} AP to unlock this slot."
         return True, None
-
-    def _empty_slot_reason(self, section: FootballShopSection) -> str:
-        if not self._catalogs[section]:
-            if section is FootballShopSection.PLAYS_SCHEMES:
-                return "Play and scheme cards are not available yet."
-            if section is FootballShopSection.COACH_UPGRADES:
-                return "Coach upgrade cards are not available yet."
-        return "No eligible cards are available for this slot."
 
     def _reset_offers(self) -> None:
         self._offers = {
@@ -137,10 +135,13 @@ class ShopOffersMixin:
                 self._offers[section][slot_index] = self._draw_card(
                     section, self._offers[section]
                 )
-                self._roll_transfer_stats(self._offers[section][slot_index])
+                self._note_new_offer(self._offers[section][slot_index])
 
-    def _roll_transfer_stats(self, card: FootballShopCard | None) -> None:
-        """A drawn Transfer offer rolls its stats right away, on the shop RNG."""
+    def _note_new_offer(self, card: FootballShopCard | None) -> None:
+        """A drawn Transfer offer rolls its stats right away, on the shop RNG; a drawn
+        Payday card has had its one offer this visit."""
+        if card is not None and card.payday is not None:
+            self._paydays_offered.add(card.card_id)
         if card is not None and card.transfer is not None:
             self._transfer_offer_stats[card.card_id] = roll_transfer_stats(
                 card.transfer.position, card.transfer.tier, self._rng
@@ -166,12 +167,14 @@ class ShopOffersMixin:
         """One offer: a weighted draw over every item this slot could show.
 
         Each eligible item's chance is its rarity's ``SHOP_ITEM_WEIGHTS`` weight over
-        the items' total (all 1: every item is equally likely). An item is a card,
-        or one position's Transfers of one rarity (its type is then picked evenly).
+        the items' total (all 1: every item is equally likely). An item is what
+        ``shop_item_key`` says; one with several cards (a position's Transfers, the
+        Sponsors) then picks one of them evenly.
         """
         current_ids = {
             card.card_id for card in current_offer if card is not None
         }
+        sponsor_shown = any(card is not None and card.sponsor is not None for card in current_offer)
         transfer_positions = {
             card.transfer.position for card in current_offer
             if card is not None and card.transfer is not None
@@ -183,17 +186,18 @@ class ShopOffersMixin:
             # Remove One Card alone ignores the weekly rarity unlocks.
             if not card.is_removal and not rarity_unlocked(card.rarity, self._game_number):
                 return False
-            if section is FootballShopSection.PLAYS_SCHEMES:
-                # A play, call, or bonus card may fill two slots; a service only one.
+            if section is FootballShopSection.PLAYBOOK:
+                # A play, call, or bonus card may fill two slots; a service only one,
+                # and a Payday card is offered once per visit.
+                if card.payday is not None and card.card_id in self._paydays_offered:
+                    return False
                 if card.is_card_pick and card.card_id in current_ids:
                     return False
                 if card.card_id in self._purchased_play_schemes_today:
                     return False
             elif card.card_id in current_ids:
                 return False
-            if section is FootballShopSection.COACH_UPGRADES and (
-                (section, card.card_id) in self._purchased
-            ):
+            if card.sponsor is not None and sponsor_shown:
                 return False
             # At most one visible Transfer offer per position.
             if card.transfer is not None and card.transfer.position in transfer_positions:
@@ -203,11 +207,7 @@ class ShopOffersMixin:
         items: dict[object, list[FootballShopCard]] = {}
         for card in self._catalogs[section]:
             if can_show(card):
-                key = (
-                    card.card_id if card.transfer is None
-                    else (card.transfer.position, card.rarity)
-                )
-                items.setdefault(key, []).append(card)
+                items.setdefault(shop_item_key(card), []).append(card)
         choices = list(items.values())
         weights = [shop_item_weight(cards[0].rarity) for cards in choices]
         if sum(weights) <= 0:
@@ -229,23 +229,19 @@ class ShopOffersMixin:
             or (card.section, card.card_id) in self._purchased
         ):
             return False
-        effect = card.coach_upgrade_effect
-        if effect is not None:
-            if any(
-                owned.card_id == effect.upgrade_id
-                for owned in self._owned_coach_upgrades
-            ):
-                return False
-            # +AP needs a later shop: the last one is before the championship.
-            if (
-                effect.kind is FootballCoachUpgradeKind.FUTURE_SHOP_AP
-                and self._game_number >= FINAL_GAME_NUMBER
-            ):
-                return False
-            # Bye Week skips a scheduled regular-season game, never a playoff game.
-            if (
-                effect.kind is FootballCoachUpgradeKind.BYE_WEEK
-                and self._game_number > REGULAR_SEASON_GAMES
-            ):
-                return False
+        if card.coach_upgrade_effect is not None and any(
+            owned.card_id == card.card_id for owned in self._owned_coach_upgrades
+        ):
+            return False
+        # A Sponsor needs a later shop: the last one is before the championship.
+        if card.sponsor is not None and (
+            card.sponsor in self._sponsors or self._game_number >= FINAL_GAME_NUMBER
+        ):
+            return False
+        # Bye Week skips a scheduled regular-season game, never a playoff game, and
+        # is sold once per run.
+        if card.is_bye_week and (
+            self._bye_week is not None or self._game_number > REGULAR_SEASON_GAMES
+        ):
+            return False
         return card.eligible(self._roster)

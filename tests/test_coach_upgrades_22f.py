@@ -1,6 +1,5 @@
-"""Plan step 22F's coach upgrades: Halftime Adjustments, Go-For-It Coach, Next Man Up,
-Deep Rotation, Multiple Looks, Identity Offense and Identity Defense (and the two
-removed ones)."""
+"""Plan step 22F's coaches: Halftime Adjustments, Go-For-It Coach, Next Man Up, Deep
+Rotation, Multiple Looks, Identity Offense, and Identity Defense."""
 
 from __future__ import annotations
 
@@ -42,7 +41,6 @@ from src.engine.football_fatigue import (
 from src.engine.football_matchup import calculate_matchup_power
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
-from src.engine.football_shop_models import FootballShopRarity, FootballShopSection
 
 CARDS = {card.card_id: card for card in COACH_UPGRADE_CATALOG}
 NEW = ("halftime_adjustments", "go_for_it_coach", "next_man_up", "deep_rotation",
@@ -65,35 +63,11 @@ def _yards(state, play, side=None, **kwargs) -> float:
 # -- the catalog -------------------------------------------------------------------------
 
 
-def test_the_catalog_has_23_upgrades_without_the_two_removed() -> None:
-    assert len(COACH_UPGRADE_CATALOG) == 23
-    assert "huddle_up" not in CARDS and "pattern_match" not in CARDS
+def test_no_coach_text_shows_a_code_word() -> None:
     assert all(i in CARDS for i in NEW)
-    rarities = [card.rarity for card in COACH_UPGRADE_CATALOG]
-    assert rarities.count(FootballShopRarity.UNCOMMON) == 9
-    assert rarities.count(FootballShopRarity.RARE) == 13
-    assert rarities.count(FootballShopRarity.VERY_RARE) == 1
     for card in COACH_UPGRADE_CATALOG:
         text = card.description.lower()
         assert "counter" not in text and "scheme" not in text
-
-
-def test_the_shop_never_offers_the_removed_upgrades() -> None:
-    from tests.test_football_coach_upgrades import _roster
-
-    seen = set()
-    for seed in range(6):
-        shop = FootballShop(_roster("Shop"), seed, game_number=12)
-        shop._remaining_ap = 99
-        shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
-        shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
-        for _day in range(8):
-            for slot in shop.state.section(FootballShopSection.COACH_UPGRADES).slots:
-                if slot.card is not None:
-                    seen.add(slot.card.card_id)
-            shop.move_to_next_day()
-    assert not seen & {"huddle_up", "pattern_match"}
-    assert seen & set(NEW)
 
 
 # -- Halftime Adjustments ----------------------------------------------------------------

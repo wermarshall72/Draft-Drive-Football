@@ -56,7 +56,7 @@ from perk_helpers import A, B, K, fired, interception_roll, last_play, simulator
 
 P = FootballPosition
 RARE, VERY_RARE = FootballTransferTier.RARE, FootballTransferTier.VERY_RARE
-PLAYERS = FootballShopSection.PLAYER_UPGRADES
+PLAYERS = FootballShopSection.TEAM
 VERY_RARE_PERKS = (
     K.SHORT_MEMORY, K.SECOND_GEAR, K.SPECTACULAR_GRAB, K.PUSH_THE_PILE,
     K.WRECKING_BALL, K.FILM_STUDY, K.HOUSE_CALL, K.ANGLE_TACKLE,
@@ -265,7 +265,7 @@ def test_every_position_filled_leaves_only_stat_cards() -> None:
 
 def test_next_day_rerolls_stats_and_a_pending_removal_blocks_the_buy() -> None:
     shop, card = _transfer_shop()
-    shop._pending_removal = next(c for c in shop._catalogs[FootballShopSection.PLAYS_SCHEMES] if c.is_removal)
+    shop._pending_removal = next(c for c in shop._catalogs[FootballShopSection.PLAYBOOK] if c.is_removal)
     with pytest.raises(ValueError):
         shop.buy_card(PLAYERS, card.card_id)
     shop._pending_removal = None
@@ -294,15 +294,15 @@ def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
         FootballShop.from_save_data(missing)
     old = copy.deepcopy(data)
     old.pop("transfer_offer_stats")
-    old["offers"][PLAYERS.value] = [c.card_id for c in PLAYER_UPGRADE_CATALOG[:3]]
+    old["offers"][PLAYERS.value] = [c.card_id for c in PLAYER_UPGRADE_CATALOG[:4]]
     assert FootballShop.from_save_data(old).state.transfer_offer_stats == {}
 
 
 def test_version_seven_payload_migrates_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 15
+    assert CURRENT_SCHEMA_VERSION == 16
     payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
     # 7 -> 8 changes nothing; 8 -> 9 only adds the rival builder tag.
-    assert migrate_payload(copy.deepcopy(payload), 7) == {
+    assert migrate_payload(copy.deepcopy(payload), 7, to_version=15) == {
         "run": {**payload["run"], "rival_builder": 1}
     }
 
@@ -557,7 +557,7 @@ def test_shop_popup_yes_buys_and_no_esc_or_outside_spend_nothing(tmp_path) -> No
             _draw(desktop)
         _assert_text_fits(records)
         texts = [text for text, *_ in records]
-        assert any(text.startswith("Are you sure you want to replace your QB - ") for text in texts)
+        assert "Are you sure you want to replace your QB - " in " ".join(texts)  # over two lines
         labels = [button.label for button in desktop.run_screen.buttons]
         assert labels == ["YES", "NO"] and desktop.run_screen.focus_index == 0
         if close == "no":

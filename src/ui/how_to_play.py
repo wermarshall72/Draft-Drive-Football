@@ -51,8 +51,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Survive week 10 to reach an eight-team playoff. Win three games for the title.",
     )),
     ("The shop", (
-        "Before each week you shop. Spend AP on player upgrades, coach upgrades, "
-        "and play cards. Unspent AP is saved.",
+        "Before each week, spend AP on your TEAM (players, up to 5 coaches) and your "
+        "PLAYBOOK. A sold coach pays back half its price. Unspent AP is saved.",
         "NEXT DAY brings new offers for 1 AP, then 2, then 3 (1 again next shop). Special versions of a play "
         "or call carry a round variant symbol, ringed in gold when it applies.",
         "Bonus cards (draws, discards, energy, Challenge) are a once-a-half boost: each card "

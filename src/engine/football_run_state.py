@@ -13,7 +13,11 @@ from src.engine.football_ai_teams import FootballAITeam
 from src.engine.football_appearance import FootballPlayerAppearance
 from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_enums import FootballPosition
-from src.engine.football_playoffs import FootballPlayoffBracketState, FootballPlayoffRound
+from src.engine.football_playoffs import (
+    REGULAR_SEASON_GAMES,
+    FootballPlayoffBracketState,
+    FootballPlayoffRound,
+)
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_shop_models import FootballShopState
 from src.engine.football_team_builder import FootballTeamBuilderState
@@ -64,6 +68,19 @@ class FootballSeasonGame:
     overtime: bool = False
 
 
+def win_streak(history: tuple[FootballSeasonGame, ...], game_number: int) -> int:
+    """Wins in a row before week ``game_number``'s match (the Win Streak coach): back to
+    the last loss, passing over a Bye Week. In the playoffs every earlier round was
+    a win, since a loss ends the run."""
+    wins = max(0, game_number - REGULAR_SEASON_GAMES - 1)
+    for game in reversed(history):
+        if game.outcome is FootballSeasonOutcome.LOSS:
+            break
+        if game.outcome is FootballSeasonOutcome.WIN and game.game_number < game_number:
+            wins += 1
+    return wins
+
+
 @dataclass(frozen=True)
 class FootballGameControllerState:
     """Immutable view of run progress and the data needed by a future UI."""
@@ -101,3 +118,8 @@ class FootballGameControllerState:
     # is scheduled game n, including a game later skipped by Bye Week).
     opponent_team: FootballAITeam | None = None
     regular_season_teams: tuple[FootballAITeam, ...] = ()
+
+    @property
+    def win_streak(self) -> int:
+        """Wins in a row before the current week's match."""
+        return win_streak(self.season_history, self.game_number)

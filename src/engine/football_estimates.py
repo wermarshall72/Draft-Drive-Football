@@ -23,7 +23,7 @@ from src.engine.football_card_effects import (
     snap_situation,
 )
 from src.engine.football_card_upgrades import active_call_copy, copy_power_bonus
-from src.engine.football_coach_effects import coach_play_yards, halftime_power
+from src.engine.football_coach_effects import coach_play_yards, coach_flat_power
 from src.engine.football_coaches import FootballCoachPerkKind, coaches_for_assignment
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
@@ -78,7 +78,6 @@ from src.engine.football_rules import (
     _clamp,
     _opponent,
     coach_upgrade_magnitude,
-    coach_volatility_multiplier,
 )
 from src.engine.football_setups import NO_SETUP, setup_effect
 
@@ -402,17 +401,13 @@ def calculate_play_estimate(
         defense_roster.players[position]
         for position in DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
     ]
-    offense_volatility_multiplier = coach_volatility_multiplier(offense_coach_upgrades, offense=True)
-    defense_volatility_multiplier = coach_volatility_multiplier(defense_coach_upgrades, offense=False)
     spread = max(
         MIN_PLAY_YARDAGE_SPREAD,
         (
             sum([player.volatility for player in offense_players])
-            * offense_volatility_multiplier
             * offense_volatility_scale
             / len(offense_players)
             + sum([player.volatility for player in defense_players])
-            * defense_volatility_multiplier
             / len(defense_players)
         )
         * VOLATILITY_SPREAD_MULTIPLIER,
@@ -593,7 +588,7 @@ def calculate_match_play_estimate(
         None if rested_defense or not card_effects
         else scheme_reading(active_scheme, situation, play)
     )
-    # Plan step 22F's coach upgrades read only public facts (score, down, this
+    # The coaches' yards and power read only public facts (score, down, this
     # drive, owned decks), never the call, so the blind estimate has them too.
     coach_yards = coach_play_yards(state, play, side, is_conversion=is_conversion)
     # Card upgrades: the played copy's always; the call's only when not blind.
@@ -634,13 +629,13 @@ def calculate_match_play_estimate(
             offense_effect.yards + (defense_effect.yards if defense_effect is not None else 0.0)
             + coach_yards
         ),
-        # Halftime Adjustments' flat power rides with the cards' (before energy).
+        # The coaches' flat power (Halftime Adjustments, War Chest, ...) rides with the cards' (before energy).
         offense_card_power=(
-            offense_effect.power + halftime_power(state, side) + copy_power_bonus(offense_copy)
+            offense_effect.power + coach_flat_power(state, side) + copy_power_bonus(offense_copy)
         ),
         defense_card_power=(
             (defense_effect.power if defense_effect is not None else 0.0)
-            + halftime_power(state, defending)
+            + coach_flat_power(state, defending)
             + copy_power_bonus(defense_copy)
         ),
         offense_volatility_scale=offense_effect.volatility_scale,

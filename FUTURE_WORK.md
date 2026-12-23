@@ -259,21 +259,29 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     card art, variant symbols, and hover boxes. Rules:
     [screens.md](docs/rules/screens.md), [match-screen.md](docs/rules/match-screen.md);
     details in [plan-history.md](docs/plan-history.md).
-22K. [ ] TEAM and PLAYBOOK shop (large; after 22H-22J). Two sections of 4
-    slots, a 5th and 6th to unlock. TEAM mixes player upgrades, coach
-    upgrades, and Transfers, every item equally likely (the user chose this
-    knowing a coach is about 1 offer in 13). Layout: mockup B, three
-    columns (picked 2026-12-22).
-    - Coach upgrades change how the whole team plays. Own at most 5, always
-      shown in the shop, each sellable for half its price; from week 1, so
-      some become Common. Rework the list for this.
-    - Remove Booster Club Drive and Facilities Fund. Add four one-time AP
-      cards (run plays, pass plays, run-stopping calls, pass-stopping calls)
-      that pay 1 AP per 2 matching owned cards at once, and a player upgrade
-      (the shop picks the player) worth +1 AP every shop: a gold icon on that
-      player, lost if a Transfer replaces them.
-    - Fix the AP box: its "+2 AP NEXT SHOP" line runs over the gold frame (older
-      than 22I). Any next-shop AP line must fit inside the frame, icon included.
+22K. [x] TEAM and PLAYBOOK shop (large; done 2026-12-22). Decided 2026-12-22;
+    mockups in [docs/mockups/balatro/](docs/mockups/balatro/): `shop-22k.png`
+    (layout), `coach-pictures.png` (art, drawn by `coach_art.py`).
+    - Two sections of 4 slots; slot 5 costs 4 AP, slot 6 costs 5 AP. TEAM mixes
+      player upgrades, coaches, Transfers, Sponsor, and Bye Week; every item is
+      equally likely.
+    - 21 coaches that work for the whole team, each with its own picture, from
+      week 1. Own at most 5; sell for half (rounded down) with two clicks.
+      Common and Uncommon 3 AP, Rare 4, Very Rare 6. New: Special Teams Coach,
+      Balanced Attack, Keep the Chains, Small Playbook, War Chest, Win Streak,
+      Coach of the Year. Gone: Booster Club Drive, Facilities Fund, Rhythm
+      Install, Disguise Package, and the four kicking ones (merged).
+    - PLAYBOOK gets four Payday cards (Uncommon, 2 AP): 1 AP per 2 matching owned
+      cards, at once.
+    - Sponsor (Rare, 4 AP): the shop picks a player, who earns +1 AP every
+      later shop. One per player, no total limit; lost to a Transfer.
+    - Bye Week is a one-time TEAM card and takes no coach spot.
+    - Fix the AP box: its next-shop AP line runs over the gold frame.
+    - Rules in [docs/rules/shop.md](docs/rules/shop.md#coaches); save format 16; measurements
+      in [docs/plan-history.md](docs/plan-history.md#plan-step-22k-2026-12-22).
+    - Left over for step 23: player upgrades are 83% of TEAM offers, so coaches (9%) and
+      Sponsors (0.4%) are rare; Coach of the Year, War Chest, and Win Streak at their
+      caps are the strongest coaches, and Small Playbook is on from the first match.
 22L. [ ] Movement (medium; after 22K). Title letters bob in a wave and cards
     drift slightly on every screen, with no off switch; the turf stays still.
     SHOP is spelled in scoreboard bulbs. Each shop opens with the last result
@@ -294,6 +302,12 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     The second playtest won the title on Standard, so Standard likely needs
     to be harder.
     Open items it covers:
+    - Shop odds for every item (decided 2026-12-23): the user first reviews a full
+      list of what each section can offer (rarity, price, current chance), then sets
+      how likely each appears; until then every item stays equally likely.
+      Suggested start: each coach about 3 times as likely, Sponsors about 4% of
+      TEAM offers. Set odds before retuning the rival offsets, and re-measure the
+      strongest coaches with them.
     - Run length: revisit the 15-30 minute goal rather than cutting weeks,
       replays, or shops (decided 2026-12-06); the Hard log projects about
       70 active minutes for a 10-week run.

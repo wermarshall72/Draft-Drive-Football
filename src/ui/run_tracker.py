@@ -21,16 +21,14 @@ from src.ui import pixel
 from src.ui.football_ui_kit import blit_text, plain_font
 from src.ui.style import (
     BG1,
+    BUTTON_ROLES,
     DIM,
     GREEN,
     INK,
     MUTED,
+    PANEL_EDGE,
     RED,
     TEXT_12,
-    TEXT_16,
-    TRACKER_BIG_DOT,
-    TRACKER_BIG_GROUP_GAP,
-    TRACKER_BIG_STEP,
     TRACKER_DOT,
     TRACKER_GROUP_GAP,
     TRACKER_STEP,
@@ -72,9 +70,9 @@ def run_stops(state: FootballGameControllerState) -> tuple[Stop, ...]:
     return tuple(stops)
 
 
-def _centers(big: bool = False) -> list[int]:
+def _centers() -> list[int]:
     """Each dot's center, from the tracker's left edge; a gap splits its three parts."""
-    step, gap = (TRACKER_BIG_STEP, TRACKER_BIG_GROUP_GAP) if big else (TRACKER_STEP, TRACKER_GROUP_GAP)
+    step, gap = TRACKER_STEP, TRACKER_GROUP_GAP
     centers, x = [], step // 2
     for index in range(1 + WEEKS + len(FootballPlayoffRound)):
         if index in (1, 1 + WEEKS):
@@ -85,17 +83,15 @@ def _centers(big: bool = False) -> list[int]:
 
 
 TRACKER_SIZE = (_centers()[-1] + TRACKER_STEP // 2, 42)
-# The shop's bigger tracker: larger dots, wider steps, and the label in the 5x7 font.
-TRACKER_BIG_SIZE = (_centers(True)[-1] + TRACKER_BIG_STEP // 2, 50)
 
 
 def draw_run_tracker(surface: pygame.Surface, state: FootballGameControllerState,
-                     topleft: tuple[int, int], *, big: bool = False) -> pygame.Rect:
+                     topleft: tuple[int, int]) -> pygame.Rect:
     """Draw the dots and the current stop's label under its dot; returns the area."""
-    area = pygame.Rect(topleft, TRACKER_BIG_SIZE if big else TRACKER_SIZE)
-    middle = area.top + (14 if big else 12)
-    centers = [area.left + x for x in _centers(big)]
-    dot = TRACKER_BIG_DOT if big else TRACKER_DOT
+    area = pygame.Rect(topleft, TRACKER_SIZE)
+    middle = area.top + 12
+    centers = [area.left + x for x in _centers()]
+    dot = TRACKER_DOT
     pygame.draw.rect(surface, DIM, (centers[0], middle - 1, centers[-1] - centers[0], 2))
     for stop, x in zip(run_stops(state), centers):
         title = stop.label == TITLE_LABEL
@@ -117,11 +113,38 @@ def draw_run_tracker(surface: pygame.Surface, state: FootballGameControllerState
             color = {WIN: GREEN, LOSS: RED}.get(stop.status, MUTED)
             pygame.draw.rect(surface, color, box)
         if stop.current:
-            font = plain_font(TEXT_16 if big else TEXT_12)
+            font = plain_font(TEXT_12)
             width = font.size(stop.label)[0]
             left = max(area.left, min(x - width // 2, area.right - width))
-            blit_text(surface, font, stop.label, YELLOW, area, topleft=(left, middle + (16 if big else 12)))
+            blit_text(surface, font, stop.label, YELLOW, area, topleft=(left, middle + 12))
     return area
 
 
-__all__ = ["Stop", "TRACKER_BIG_SIZE", "TRACKER_SIZE", "draw_run_tracker", "run_stops"]
+SEASON_STEP = 35  # between two dots of the shop's season box
+
+
+def draw_season_dots(surface: pygame.Surface, state: FootballGameControllerState,
+                     left: int, middle: int) -> tuple[pygame.Rect, ...]:
+    """The shop's row: the ten weeks and three playoff rounds from ``left``. This week is
+    the big yellow one (gray with a Bye Week pending), the one before it is ringed in
+    white, and stops still to come are dark."""
+    stops = run_stops(state)[1:]
+    here = next((index for index, stop in enumerate(stops) if stop.current), 0)
+    xs = [left + index * SEASON_STEP + (10 if index >= WEEKS else 0) for index in range(len(stops))]
+    for first, second in zip(xs, xs[1:]):
+        surface.fill(PANEL_EDGE, (first + 5, middle - 1, second - first - 10, 2))
+    rects = []
+    for index, (stop, x) in enumerate(zip(stops, xs)):
+        box = pygame.Rect(0, 0, *((22, 22) if index == here else (14, 14)))
+        box.center = (x, middle)
+        color = {WIN: BUTTON_ROLES["go"], LOSS: RED, BYE: MUTED}.get(stop.status, BG1)
+        if index == here and stop.status != BYE:
+            color = YELLOW
+        if index == here - 1:
+            pygame.draw.rect(surface, WHITE, box.inflate(6, 6), 2)
+        pygame.draw.rect(surface, color, box)
+        rects.append(box)
+    return tuple(rects)
+
+
+__all__ = ["Stop", "TRACKER_SIZE", "draw_run_tracker", "draw_season_dots", "run_stops"]

@@ -123,9 +123,9 @@ def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_
     draw()
     run = desktop.run_screen
     changed = _changed(desktop, draw)
-    # Only the roster strip and the player upgrade cards' portraits.
+    # Only the player tiles and the TEAM cards' portraits.
     players = [button.rect for button in run.buttons if button.variant == "shop-tile"
-               or getattr(button, "section", None) is not None and "PLAYER" in button.section.name]
+               or getattr(button, "section", None) is not None and button.section.name == "TEAM"]
     assert players and changed.count() > 0
     assert sum(_count(changed, rect) for rect in players) == changed.count()
     _activate(desktop, "PLAYBOOK")

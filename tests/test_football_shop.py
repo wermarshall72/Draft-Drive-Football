@@ -150,12 +150,12 @@ def test_repeat_after_reroll_stacks_and_clamps(duration, stat) -> None:
                 and card.upgrade.rarity is FootballShopRarity.VERY_RARE
                 and card.upgrade.duration is duration)
     original = _roster(stamina=0.75)
-    shop = FootballShop(original, 11, catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)},
+    shop = FootballShop(original, 11, catalogs={FootballShopSection.TEAM: (card,)},
                         game_number=ALL_RARITIES_WEEK)
     for purchase in range(3):
-        slots = shop.state.section(FootballShopSection.PLAYER_UPGRADES).slots
+        slots = shop.state.section(FootballShopSection.TEAM).slots
         assert [slot.card for slot in slots[:3]] == [card, None, None]
-        shop.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
+        shop.buy_card(FootballShopSection.TEAM, card.card_id)
         if purchase < 2:
             shop.move_to_next_day()
     assert len(shop.purchased_upgrades) == 3
@@ -183,9 +183,9 @@ def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
                   if card.upgrade.position is FootballPosition.QB
                   and card.upgrade.rarity is FootballShopRarity.COMMON
                   and card.upgrade.duration is FootballUpgradeDuration.TEMPORARY)
-    shop = FootballShop(original, 11, catalogs={FootballShopSection.PLAYER_UPGRADES: cards})
+    shop = FootballShop(original, 11, catalogs={FootballShopSection.TEAM: cards})
     for card in cards:
-        shop.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
+        shop.buy_card(FootballShopSection.TEAM, card.card_id)
     effective = shop.match_roster()
     qb = effective.players[FootballPosition.QB]
     assert (qb.power, qb.stamina, qb.volatility) == pytest.approx((12.0, 0.85, 0.08))
@@ -211,9 +211,9 @@ def test_permanent_and_temporary_upgrades_combine_at_bounds() -> None:
                   if card.upgrade.position is FootballPosition.QB
                   and card.upgrade.rarity is FootballShopRarity.COMMON
                   and card.upgrade.stat in (FootballUpgradeStat.STAMINA, FootballUpgradeStat.VOLATILITY))
-    shop = FootballShop(original, 11, catalogs={FootballShopSection.PLAYER_UPGRADES: cards})
-    for card in shop.state.section(FootballShopSection.PLAYER_UPGRADES).slots[:3]:
-        shop.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card.card_id)
+    shop = FootballShop(original, 11, catalogs={FootballShopSection.TEAM: cards})
+    for card in shop.state.section(FootballShopSection.TEAM).slots[:3]:
+        shop.buy_card(FootballShopSection.TEAM, card.card.card_id)
     qb = shop.match_roster().players[FootballPosition.QB]
     assert qb.stamina == 1.0 and qb.volatility == 0.0
     power = next(card for card in PLAYER_UPGRADE_CATALOG
@@ -248,18 +248,18 @@ def test_projection_tracks_partial_and_zero_changes_across_scopes(
         for duration in FootballUpgradeDuration
     }
     shop = FootballShop(roster, 1, catalogs={
-        FootballShopSection.PLAYER_UPGRADES: tuple(cards.values()),
+        FootballShopSection.TEAM: tuple(cards.values()),
     })
     perm = cards[FootballUpgradeDuration.PERMANENT]
     temp = cards[FootballUpgradeDuration.TEMPORARY]
-    shop.buy_card(FootballShopSection.PLAYER_UPGRADES, perm.card_id)
+    shop.buy_card(FootballShopSection.TEAM, perm.card_id)
     before = shop.state
     preview = before.project_player_upgrade(temp.upgrade)
     assert preview.run.change == 0
     assert preview.next_match.change == pytest.approx(partial)
     assert preview.next_match.after == pytest.approx(cap)
     assert shop.state == before
-    shop.buy_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
+    shop.buy_card(FootballShopSection.TEAM, temp.card_id)
     assert getattr(shop.match_roster().players[position], stat.value) == pytest.approx(cap)
     shop.move_to_next_day()
     next_preview = shop.state.project_player_upgrade(temp.upgrade)
@@ -268,8 +268,8 @@ def test_projection_tracks_partial_and_zero_changes_across_scopes(
     assert run_preview.run.change == pytest.approx(permanent)
     assert run_preview.next_match.change == pytest.approx(0)
     assert temp.eligible(shop.roster) and perm.eligible(shop.roster)
-    shop.buy_card(FootballShopSection.PLAYER_UPGRADES, temp.card_id)
-    shop.buy_card(FootballShopSection.PLAYER_UPGRADES, perm.card_id)
+    shop.buy_card(FootballShopSection.TEAM, temp.card_id)
+    shop.buy_card(FootballShopSection.TEAM, perm.card_id)
     assert getattr(shop.roster.players[position], stat.value) == pytest.approx(
         min(1.0, max(0.0, initial + 2 * permanent))
         if stat is FootballUpgradeStat.VOLATILITY else cap
@@ -287,11 +287,9 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
     roster = replace(_roster(stamina=0.82), coach_assignment=COACH_PAIR_OFFERS[0].assignment)
     other = _roster("Opponent")
     kinds = (
-        (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST,
-         FootballCoachUpgradeKind.OFFENSE_VOLATILITY_REDUCTION)
+        (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST)
         if offense else
-        (FootballCoachUpgradeKind.DEFENSE_POWER_BOOST, FootballCoachUpgradeKind.DEFENSE_STAMINA_BOOST,
-         FootballCoachUpgradeKind.DEFENSE_VOLATILITY_REDUCTION)
+        (FootballCoachUpgradeKind.DEFENSE_POWER_BOOST, FootballCoachUpgradeKind.DEFENSE_STAMINA_BOOST)
     )
     coaches = tuple(next(card for card in COACH_UPGRADE_CATALOG
                          if card.coach_upgrade_effect.kind is kind) for kind in kinds)
@@ -364,8 +362,8 @@ def test_coached_stamina_preview_distinguishes_raw_and_capped_match(
 
 
 @pytest.mark.parametrize("position,ids", [
-    (FootballPosition.QB, ("two_minute_drill", "fourth_quarter_conditioning", "rhythm_install")),
-    (FootballPosition.D_LINE, ("front_seven_film", "iron_lungs", "disguise_package")),
+    (FootballPosition.QB, ("two_minute_drill", "fourth_quarter_conditioning")),
+    (FootballPosition.D_LINE, ("front_seven_film", "iron_lungs")),
 ])
 def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) -> None:
     roster = _roster(stamina=0.6)
@@ -376,7 +374,7 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
                     owned_coach_upgrades=tuple(card for card in cards for _ in range(5)))
     power, volatility, stamina = state.coached_player_stats(roster, position)
     assert power == pytest.approx(12)
-    assert volatility == pytest.approx(0.14)
+    assert volatility == pytest.approx(0.2)
     assert stamina == pytest.approx(0.9)
     offense = position is FootballPosition.QB
     result = calculate_play_estimate(
@@ -387,7 +385,7 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     matchup = result.matchup.offense if offense else result.matchup.defense
     assert matchup == pytest.approx(2 * power)  # fresh players: stamina only slows tiring
     # Players' volatility spread plus Deep Pass's fixed family spread.
-    assert result.yardage_spread == pytest.approx((0.14 + 0.2) * 6 + 5.0)
+    assert result.yardage_spread == pytest.approx((0.2 + 0.2) * 6 + 5.0)
 
 
 def _shop_with_both_upgrade_stats(
@@ -399,16 +397,16 @@ def _shop_with_both_upgrade_stats(
                   and card.upgrade.rarity is FootballShopRarity.COMMON
                   and card.upgrade.duration is FootballUpgradeDuration.PERMANENT
                   and card.upgrade.stat in (FootballUpgradeStat.POWER, FootballUpgradeStat.STAMINA))
-    return FootballShop(roster, seed, catalogs={FootballShopSection.PLAYER_UPGRADES: cards})
+    return FootballShop(roster, seed, catalogs={FootballShopSection.TEAM: cards})
 
 
-def test_shop_offer_is_three_distinct_affordable_upgrades_and_seeded() -> None:
+def test_first_team_offer_is_distinct_affordable_and_seeded() -> None:
     first = FootballShop(_roster(), 12)
     replay = FootballShop(_roster(), 12)
 
-    assert len(first.offer) == 3
-    assert len({upgrade.upgrade_id for upgrade in first.offer}) == 3
-    assert all(0 < upgrade.cost <= ACTION_POINT_BUDGET for upgrade in first.offer)
+    cards = [slot.card for slot in first.state.section(FootballShopSection.TEAM).slots[:4]]
+    assert len({card.card_id for card in cards}) == 4
+    assert all(0 < card.cost <= ACTION_POINT_BUDGET for card in cards)
     assert first.remaining_ap == ACTION_POINT_BUDGET
     assert all(upgrade.rarity in FootballShopRarity for upgrade in first.offer)
     assert first.offer == replay.offer
@@ -458,7 +456,7 @@ def test_multiple_purchases_compose_and_overspending_is_atomic() -> None:
         card_id="expensive-play",
         name="Test play",
         description="A test-only catalog card.",
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.COMMON,
         cost=ACTION_POINT_BUDGET + 1,
         eligible=lambda _roster: True,
@@ -467,12 +465,12 @@ def test_multiple_purchases_compose_and_overspending_is_atomic() -> None:
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.1),
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (expensive_card,)},
+        catalogs={FootballShopSection.PLAYBOOK: (expensive_card,)},
     )
     before = shop.state
     rng_before = shop._rng.getstate()
     with pytest.raises(ValueError, match="exceeds the remaining"):
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, expensive_card.card_id)
+        shop.buy_card(FootballShopSection.PLAYBOOK, expensive_card.card_id)
     assert shop.state == before
     assert shop._rng.getstate() == rng_before
 
@@ -488,7 +486,7 @@ def test_unoffered_duplicate_invalid_and_finished_actions_fail_atomically() -> N
     with pytest.raises(ValueError, match="valid index"):
         shop.buy_upgrade(True)
     with pytest.raises(ValueError, match="out of range"):
-        shop.buy_upgrade(3)
+        shop.buy_upgrade(9)
     assert shop.state == state
 
     shop.buy_upgrade(offered)
@@ -548,7 +546,7 @@ def test_shop_upgrade_preserves_specialist_identity_and_perk() -> None:
                 if card.upgrade.position is FootballPosition.QB
                 and card.upgrade.stat is FootballUpgradeStat.POWER
                 and card.upgrade.duration is FootballUpgradeDuration.PERMANENT)
-    shop = FootballShop(original_roster, 19, catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)})
+    shop = FootballShop(original_roster, 19, catalogs={FootballShopSection.TEAM: (card,)})
     upgrade = shop.offer[0]
     original_player = original_roster.players[upgrade.position]
     assert original_player.player_type_id is not None
@@ -656,65 +654,35 @@ def _future_catalog_card(
                 FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
                 0.05,
             )
-            if section is FootballShopSection.COACH_UPGRADES
+            if section is FootballShopSection.TEAM
             else None
         ),
     )
 
 
-def test_three_sections_start_with_requested_slots_and_playbook_cards() -> None:
+def test_two_sections_start_with_four_open_slots_each() -> None:
     shop = FootballShop(_roster(), 4)
     state = shop.state
 
-    player = state.section(FootballShopSection.PLAYER_UPGRADES)
-    plays = state.section(FootballShopSection.PLAYS_SCHEMES)
-    coaches = state.section(FootballShopSection.COACH_UPGRADES)
     assert state.remaining_ap == 12 and state.game_number == 1 and state.day == 1
-    assert [slot.unlocked for slot in player.slots] == [True, True, True, False]
-    assert player.slots[3].unlock_cost == 4 and player.slots[3].can_unlock
-    assert len([slot for slot in player.slots if slot.unlocked and slot.card]) == 3
-    assert [slot.unlocked for slot in plays.slots] == [True] * 4 + [False] * 2
-    assert plays.catalog_available
-    assert all(slot.card is not None for slot in plays.slots[:4])
-    assert all(
-        card.eligible(shop.roster)
-        for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
-    )
-    assert plays.slots[4].unlock_cost == 4 and plays.slots[4].can_unlock
-    assert plays.slots[5].unlock_cost == 5 and not plays.slots[5].can_unlock
-    assert [slot.unlocked for slot in coaches.slots] == [False, False]
-    assert coaches.slots[0].unlock_cost == 4
-    assert not coaches.slots[0].can_unlock
-    assert "after week 3" in coaches.slots[0].disabled_reason
-    assert coaches.slots[1].unlock_cost == 6 and not coaches.slots[1].can_unlock
+    assert [section.section for section in state.sections] == list(FootballShopSection)
+    for section in state.sections:
+        assert section.catalog_available
+        assert [slot.unlocked for slot in section.slots] == [True] * 4 + [False] * 2
+        assert all(slot.card is not None for slot in section.slots[:4])
+        assert section.slots[4].unlock_cost == 4 and section.slots[4].can_unlock
+        assert section.slots[5].unlock_cost == 5 and not section.slots[5].can_unlock
 
-    unlocked = shop.unlock_slot(FootballShopSection.PLAYS_SCHEMES, 5)
+    unlocked = shop.unlock_slot(FootballShopSection.PLAYBOOK, 5)
     assert unlocked.remaining_ap == 8
-    assert unlocked.section(FootballShopSection.PLAYS_SCHEMES).slots[4].card is not None
-    assert unlocked.section(FootballShopSection.PLAYS_SCHEMES).slots[5].can_unlock
+    assert unlocked.section(FootballShopSection.PLAYBOOK).slots[4].card is not None
+    assert unlocked.section(FootballShopSection.PLAYBOOK).slots[5].can_unlock
     before = shop.state
     rng_before = shop._rng.getstate()
-    with pytest.raises(ValueError, match="after week 3"):
-        shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
+    with pytest.raises(ValueError, match="Unlock slot 5 first"):
+        shop.unlock_slot(FootballShopSection.TEAM, 6)
     assert shop.state == before
     assert shop._rng.getstate() == rng_before
-
-    after_game_three = FootballShop(_roster(), 5, game_number=4)
-    coach_slot = after_game_three.state.section(
-        FootballShopSection.COACH_UPGRADES
-    ).slots[0]
-    assert coach_slot.can_unlock
-    assert coach_slot.disabled_reason is None
-    assert after_game_three.state.section(
-        FootballShopSection.COACH_UPGRADES
-    ).catalog_available
-    unlocked_coach = after_game_three.unlock_slot(
-        FootballShopSection.COACH_UPGRADES, 1
-    )
-    assert (
-        unlocked_coach.section(FootballShopSection.COACH_UPGRADES).slots[0].card
-        is not None
-    )
 
 
 @pytest.mark.parametrize(
@@ -731,7 +699,7 @@ def test_buying_a_play_or_scheme_adds_one_owned_copy(
         card_id=f"{kind}:{definition.card_id}",
         name=definition.name,
         description=definition.description,
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.RARE,
         cost=2,
         eligible=lambda _roster: True,
@@ -741,12 +709,12 @@ def test_buying_a_play_or_scheme_adds_one_owned_copy(
     shop = FootballShop(
         _roster(),
         41,
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (card,)},
+        catalogs={FootballShopSection.PLAYBOOK: (card,)},
         game_number=ALL_RARITIES_WEEK,
     )
 
     before_ap = shop.remaining_ap
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
     deck = shop.offensive_deck if kind == "play" else shop.defensive_deck
     assert len(deck) == starting_size + 1
     assert deck[-1].card_id == definition.card_id
@@ -759,7 +727,7 @@ def test_play_ownership_persists_across_shop_visits_and_upgrade_history_is_run_w
         card_id=f"play:{definition.card_id}",
         name=definition.name,
         description=definition.description,
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.COMMON,
         cost=2,
         eligible=lambda _roster: True,
@@ -769,15 +737,15 @@ def test_play_ownership_persists_across_shop_visits_and_upgrade_history_is_run_w
     shop = FootballShop(
         _roster(),
         43,
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (card,)},
+        catalogs={FootballShopSection.PLAYBOOK: (card,)},
     )
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
     first_copy = shop.offensive_deck[-1]
     upgrade = shop.offer[0]
     shop.buy_upgrade(upgrade)
     shop.finish()
     shop.open_next_visit(2)
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
 
     copies = [
         owned for owned in shop.offensive_deck
@@ -793,7 +761,7 @@ def test_removal_is_transactional_cancelable_and_charges_only_on_confirmation() 
         card_id="remove-one-card",
         name="Remove One Card",
         description="Remove one owned play or scheme.",
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.RARE,
         cost=CARD_REMOVAL_COST,
         eligible=lambda _roster: True,
@@ -802,38 +770,38 @@ def test_removal_is_transactional_cancelable_and_charges_only_on_confirmation() 
     )
     replacement = _future_catalog_card(
         "very-rare-replacement",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.VERY_RARE,
     )
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.99),
         catalogs={
-            FootballShopSection.PLAYS_SCHEMES: (removal, replacement),
+            FootballShopSection.PLAYBOOK: (removal, replacement),
         },
     )
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [removal, None, None, None]
+    shop._offers[FootballShopSection.PLAYBOOK] = [removal, None, None, None]
     initial = shop.state
     copy_to_remove = initial.offensive_deck[-1]
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, removal.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, removal.card_id)
     pending = shop.state
     assert pending.pending_removal is removal
     assert pending.remaining_ap == initial.remaining_ap
     assert pending.offensive_deck == initial.offensive_deck
-    assert not pending.section(FootballShopSection.PLAYS_SCHEMES).slots[0].purchased
+    assert not pending.section(FootballShopSection.PLAYBOOK).slots[0].purchased
 
     shop.cancel_card_removal()
     assert shop.state == initial
 
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, removal.card_id)
+    shop.buy_card(FootballShopSection.PLAYBOOK, removal.card_id)
     removed = shop.remove_owned_card(copy_to_remove.copy_id)
     assert removed.remaining_ap == initial.remaining_ap - CARD_REMOVAL_COST
     assert copy_to_remove not in removed.offensive_deck
     assert len(removed.offensive_deck) == 5
     assert removed.pending_removal is None
-    slot = removed.section(FootballShopSection.PLAYS_SCHEMES).slots[0]
+    slot = removed.section(FootballShopSection.PLAYBOOK).slots[0]
     assert slot.card is removal and slot.purchased
-    assert replacement not in (s.card for s in removed.section(FootballShopSection.PLAYS_SCHEMES).slots)
+    assert replacement not in (s.card for s in removed.section(FootballShopSection.PLAYBOOK).slots)
 
 
 def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None:
@@ -841,7 +809,7 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
         card_id="remove-one-card",
         name="Remove One Card",
         description="Remove one owned play or scheme.",
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.RARE,
         cost=CARD_REMOVAL_COST,
         eligible=lambda _roster: True,
@@ -849,15 +817,15 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
         is_removal=True,
     )
     other_card = _future_catalog_card(
-        "other-common", FootballShopSection.PLAYS_SCHEMES, FootballShopRarity.COMMON
+        "other-common", FootballShopSection.PLAYBOOK, FootballShopRarity.COMMON
     )
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.01),
         # A 0.01 roll takes the first eligible item: Remove One Card whenever it can show.
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (removal, other_card)},
+        catalogs={FootballShopSection.PLAYBOOK: (removal, other_card)},
     )
-    section = FootballShopSection.PLAYS_SCHEMES
+    section = FootballShopSection.PLAYBOOK
     shop._offers[section] = [removal, None, None, None]
     shop.buy_card(section, removal.card_id)
     state = shop.remove_owned_card(shop.state.offensive_deck[-1].copy_id)
@@ -885,7 +853,7 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
 def test_bonus_purchase_stays_in_its_slot_until_next_day() -> None:
     shop = FootballShop(_roster(), rng=_FixedShopRng(0.99),
                         game_number=ALL_RARITIES_WEEK)
-    section = FootballShopSection.PLAYS_SCHEMES
+    section = FootballShopSection.PLAYBOOK
     catalog = shop._catalogs[section]
     bonus = next(card for card in catalog if card.card_id == "bonus:offensive_draw")
     shop._offers[section] = [bonus, None, None, None]
@@ -905,7 +873,7 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
         card_id="remove-one-card",
         name="Remove One Card",
         description="Remove one owned play or scheme.",
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.RARE,
         cost=CARD_REMOVAL_COST,
         eligible=lambda _roster: True,
@@ -915,7 +883,7 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.01),  # wins Remove One Card's 4% pre-roll
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (removal,)},
+        catalogs={FootballShopSection.PLAYBOOK: (removal,)},
     )
     for visit in range(4):
         state = shop.state
@@ -924,7 +892,7 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
             if len(state.offensive_deck) > MIN_PLAYBOOK_DECK_SIZE
             else state.defensive_deck[-1]
         )
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, removal.card_id)
+        shop.buy_card(FootballShopSection.PLAYBOOK, removal.card_id)
         shop.remove_owned_card(target.copy_id)
         if visit < 3:
             shop.finish()
@@ -935,27 +903,27 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
     state = shop.state
     assert len(state.offensive_deck) == MIN_PLAYBOOK_DECK_SIZE
     assert len(state.defensive_deck) == MIN_PLAYBOOK_DECK_SIZE
-    removal_slot = state.section(FootballShopSection.PLAYS_SCHEMES).slots[0]
+    removal_slot = state.section(FootballShopSection.PLAYBOOK).slots[0]
     assert removal_slot.card is None
     before = shop.state
     with pytest.raises(ValueError, match="not in the current offer"):
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, removal.card_id)
+        shop.buy_card(FootballShopSection.PLAYBOOK, removal.card_id)
     assert shop.state == before
 
 
-def test_player_slot_unlock_is_affordable_and_immediately_offered() -> None:
+def test_team_slot_unlock_is_affordable_and_immediately_offered() -> None:
     shop = FootballShop(_roster(), 12)
     before_ap = shop.remaining_ap
 
-    state = shop.unlock_slot(FootballShopSection.PLAYER_UPGRADES, 4)
-    section = state.section(FootballShopSection.PLAYER_UPGRADES)
+    state = shop.unlock_slot(FootballShopSection.TEAM, 5)
+    section = state.section(FootballShopSection.TEAM)
 
     assert state.remaining_ap == before_ap - 4
-    assert section.slots[3].unlocked
-    assert section.slots[3].card is not None
-    assert len({slot.card.card_id for slot in section.slots if slot.card}) == 4
+    assert section.slots[4].unlocked
+    assert section.slots[4].card is not None
+    assert len({slot.card.card_id for slot in section.slots if slot.card}) == 5
     with pytest.raises(ValueError, match="already unlocked"):
-        shop.unlock_slot(FootballShopSection.PLAYER_UPGRADES, 4)
+        shop.unlock_slot(FootballShopSection.TEAM, 5)
 
 
 def test_targeted_power_upgrades_have_distinct_position_identities() -> None:
@@ -977,7 +945,7 @@ def test_targeted_power_upgrades_have_distinct_position_identities() -> None:
             card_id=upgrade.upgrade_id,
             name=upgrade.name,
             description=upgrade.description,
-            section=FootballShopSection.PLAYER_UPGRADES,
+            section=FootballShopSection.TEAM,
             rarity=upgrade.rarity,
             cost=upgrade.cost,
             eligible=lambda _roster: True,
@@ -989,7 +957,7 @@ def test_targeted_power_upgrades_have_distinct_position_identities() -> None:
     shop = FootballShop(
         _roster(),
         13,
-        catalogs={FootballShopSection.PLAYER_UPGRADES: cards},
+        catalogs={FootballShopSection.TEAM: cards},
         game_number=ALL_RARITIES_WEEK,
     )
 
@@ -1008,7 +976,7 @@ def test_play_slot_unlock_costs_and_catalog_cards_fill_each_new_slot() -> None:
     cards = tuple(
         _future_catalog_card(
             f"play-{index}",
-            FootballShopSection.PLAYS_SCHEMES,
+            FootballShopSection.PLAYBOOK,
             FootballShopRarity.UNCOMMON,
         )
         for index in range(6)
@@ -1016,15 +984,15 @@ def test_play_slot_unlock_costs_and_catalog_cards_fill_each_new_slot() -> None:
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.6),
-        catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
+        catalogs={FootballShopSection.PLAYBOOK: cards},
         game_number=ALL_RARITIES_WEEK,
     )
 
-    first = shop.unlock_slot(FootballShopSection.PLAYS_SCHEMES, 5)
+    first = shop.unlock_slot(FootballShopSection.PLAYBOOK, 5)
     assert first.remaining_ap == 8
-    assert first.section(FootballShopSection.PLAYS_SCHEMES).slots[4].card is not None
-    second = shop.unlock_slot(FootballShopSection.PLAYS_SCHEMES, 6)
-    section = second.section(FootballShopSection.PLAYS_SCHEMES)
+    assert first.section(FootballShopSection.PLAYBOOK).slots[4].card is not None
+    second = shop.unlock_slot(FootballShopSection.PLAYBOOK, 6)
+    section = second.section(FootballShopSection.PLAYBOOK)
     assert second.remaining_ap == 3
     assert section.slots[5].unlocked and section.slots[5].card is not None
     assert all(
@@ -1033,50 +1001,12 @@ def test_play_slot_unlock_costs_and_catalog_cards_fill_each_new_slot() -> None:
     )
 
 
-def test_coach_slot_unlock_is_available_after_game_three_and_can_be_deferred() -> None:
-    cards = tuple(
-        _future_catalog_card(
-            f"coach-{index}",
-            FootballShopSection.COACH_UPGRADES,
-            FootballShopRarity.RARE,
-        )
-        for index in range(2)
-    )
-    shop = FootballShop(
-        _roster(),
-        20,
-        game_number=3,
-        catalogs={FootballShopSection.COACH_UPGRADES: cards},
-    )
-    shop.finish()
-    game_four = shop.open_next_visit(4)
-    coach_section = game_four.section(FootballShopSection.COACH_UPGRADES)
-    assert coach_section.slots[0].can_unlock
-    assert coach_section.slots[0].unlock_cost == 4
-
-    shop.finish()
-    game_five = shop.open_next_visit(5)
-    assert game_five.section(FootballShopSection.COACH_UPGRADES).slots[0].can_unlock
-    unlocked = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
-    section = unlocked.section(FootballShopSection.COACH_UPGRADES)
-    assert unlocked.remaining_ap == game_five.remaining_ap - 4
-    assert section.slots[0].unlocked and section.slots[0].card is not None
-    assert section.slots[1].can_unlock and section.slots[1].unlock_cost == 6
-
-    second = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
-    section = second.section(FootballShopSection.COACH_UPGRADES)
-    assert second.remaining_ap == game_five.remaining_ap - 4 - 6
-    assert section.slots[1].unlocked and section.slots[1].card is not None
-    with pytest.raises(ValueError, match="already unlocked"):
-        shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
-
-
 @pytest.mark.slow
 def test_play_scheme_offer_pools_are_respected() -> None:
     all_rarities = tuple(
         _future_catalog_card(
             f"rarity-{rarity.value}",
-            FootballShopSection.PLAYS_SCHEMES,
+            FootballShopSection.PLAYBOOK,
             rarity,
         )
         for rarity in FootballShopRarity
@@ -1086,10 +1016,10 @@ def test_play_scheme_offer_pools_are_respected() -> None:
         shop = FootballShop(
             _roster(),
             seed,
-            catalogs={FootballShopSection.PLAYS_SCHEMES: all_rarities},
+            catalogs={FootballShopSection.PLAYBOOK: all_rarities},
             game_number=ALL_RARITIES_WEEK,
         )
-        offer = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+        offer = shop.state.section(FootballShopSection.PLAYBOOK).slots
         assert offer[0].card is not None
         assert all(
             slot.card is None or slot.card in all_rarities
@@ -1098,12 +1028,12 @@ def test_play_scheme_offer_pools_are_respected() -> None:
 
     only_rare = _future_catalog_card(
         "only-rare",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.RARE,
     )
     ineligible_common = _future_catalog_card(
         "ineligible-common",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.COMMON,
         eligible=lambda _roster: False,
     )
@@ -1111,11 +1041,11 @@ def test_play_scheme_offer_pools_are_respected() -> None:
         _roster(),
         rng=_FixedShopRng(0.9),
         catalogs={
-            FootballShopSection.PLAYS_SCHEMES: (only_rare, ineligible_common)
+            FootballShopSection.PLAYBOOK: (only_rare, ineligible_common)
         },
         game_number=ALL_RARITIES_WEEK,
     )
-    slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    slots = shop.state.section(FootballShopSection.PLAYBOOK).slots
     assert slots[0].card is only_rare
     assert all(slot.card is only_rare for slot in slots[1:4])
 
@@ -1124,7 +1054,7 @@ def test_each_play_scheme_offer_slot_is_its_own_draw() -> None:
     cards = tuple(
         _future_catalog_card(
             f"slot-{rarity.value}-{index}",
-            FootballShopSection.PLAYS_SCHEMES,
+            FootballShopSection.PLAYBOOK,
             rarity,
         )
         for rarity in FootballShopRarity
@@ -1133,14 +1063,14 @@ def test_each_play_scheme_offer_slot_is_its_own_draw() -> None:
     shop = FootballShop(
         _roster(),
         seed=27,
-        catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
+        catalogs={FootballShopSection.PLAYBOOK: cards},
         game_number=ALL_RARITIES_WEEK,
     )
     # 16 equally likely cards, four of each rarity in order.
     shop._rng = _SequenceShopRng((0.1, 0.3, 0.6, 0.9))
     offer = []
     for _ in range(4):
-        card = shop._draw_card(FootballShopSection.PLAYS_SCHEMES, offer)
+        card = shop._draw_card(FootballShopSection.PLAYBOOK, offer)
         assert card is not None
         offer.append(card)
 
@@ -1151,38 +1081,38 @@ def test_each_play_scheme_offer_slot_is_its_own_draw() -> None:
 def test_play_scheme_offer_repeats_eligible_cards_after_rarity_pool_exhaustion() -> None:
     common = _future_catalog_card(
         "single-common",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.COMMON,
     )
     ineligible_common = _future_catalog_card(
         "ineligible-common",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.COMMON,
         eligible=lambda _roster: False,
     )
     rare = _future_catalog_card(
         "single-rare",
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.PLAYBOOK,
         FootballShopRarity.RARE,
     )
     shop = FootballShop(
         _roster(),
         seed=28,
         catalogs={
-            FootballShopSection.PLAYER_UPGRADES: (),
-            FootballShopSection.PLAYS_SCHEMES: (
+            FootballShopSection.TEAM: (),
+            FootballShopSection.PLAYBOOK: (
                 common,
                 ineligible_common,
                 rare,
             ),
-            FootballShopSection.COACH_UPGRADES: (),
+            FootballShopSection.TEAM: (),
         },
         game_number=ALL_RARITIES_WEEK,
     )
     shop._rng = _SequenceShopRng((0.25, 0.25, 0.88, 0.88))
     shop._reset_offers()
 
-    slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    slots = shop.state.section(FootballShopSection.PLAYBOOK).slots
     offers = tuple(slot.card for slot in slots[:4])
     assert offers == (common, common, rare, rare)
     assert all(slot.card is not None for slot in slots[:4])
@@ -1196,7 +1126,7 @@ def test_each_duplicate_play_slot_is_its_own_offer_until_next_day() -> None:
     source_shop = FootballShop(_roster(), 28)
     play_catalog = tuple(
         card
-        for card in source_shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+        for card in source_shop._catalogs[FootballShopSection.PLAYBOOK]
         if card.football_card is not None
     )[:2]
     assert len(play_catalog) == 2
@@ -1204,15 +1134,15 @@ def test_each_duplicate_play_slot_is_its_own_offer_until_next_day() -> None:
         _roster(),
         seed=29,
         catalogs={
-            FootballShopSection.PLAYER_UPGRADES: (),
-            FootballShopSection.PLAYS_SCHEMES: play_catalog,
-            FootballShopSection.COACH_UPGRADES: (),
+            FootballShopSection.TEAM: (),
+            FootballShopSection.PLAYBOOK: play_catalog,
+            FootballShopSection.TEAM: (),
         },
     )
     shop._rng = _SequenceShopRng((0.0,) * 20)
     shop._reset_offers()
 
-    before = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    before = shop.state.section(FootballShopSection.PLAYBOOK).slots
     purchased_card = before[0].card
     assert purchased_card is not None
     assert all(slot.card is purchased_card for slot in before[:4])
@@ -1220,46 +1150,46 @@ def test_each_duplicate_play_slot_is_its_own_offer_until_next_day() -> None:
     ap_before = shop.remaining_ap
 
     # Buying by card id takes the first unbought matching slot; only that slot is spent.
-    purchased = shop.buy_card(FootballShopSection.PLAYS_SCHEMES, purchased_card.card_id)
-    refreshed = purchased.section(FootballShopSection.PLAYS_SCHEMES).slots
+    purchased = shop.buy_card(FootballShopSection.PLAYBOOK, purchased_card.card_id)
+    refreshed = purchased.section(FootballShopSection.PLAYBOOK).slots
     assert [slot.purchased for slot in refreshed[:4]] == [True, False, False, False]
     assert shop.remaining_ap == ap_before - purchased_card.cost
     # A specific slot can be bought by index, and a bought slot cannot be bought again.
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 2)
-    refreshed = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    shop.buy_card(FootballShopSection.PLAYBOOK, 2)
+    refreshed = shop.state.section(FootballShopSection.PLAYBOOK).slots
     assert [slot.purchased for slot in refreshed[:4]] == [True, False, True, False]
     with pytest.raises(ValueError, match="already been purchased"):
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+        shop.buy_card(FootballShopSection.PLAYBOOK, 0)
     assert shop.remaining_ap == ap_before - 2 * purchased_card.cost
     owned = shop.offensive_deck + shop.defensive_deck
     assert len(owned) == deck_before + 2
     assert len({copy.copy_id for copy in owned}) == len(owned)
 
     next_day = shop.move_to_next_day()
-    assert not any(slot.purchased for slot in next_day.section(FootballShopSection.PLAYS_SCHEMES).slots)
+    assert not any(slot.purchased for slot in next_day.section(FootballShopSection.PLAYBOOK).slots)
     assert any(
         slot.card is not None and slot.card.card_id == purchased_card.card_id
-        for slot in next_day.section(FootballShopSection.PLAYS_SCHEMES).slots[:4]
+        for slot in next_day.section(FootballShopSection.PLAYBOOK).slots[:4]
     )
 
 
 def test_two_identical_bonus_offers_can_both_be_bought_across_a_save() -> None:
     shop = FootballShop(_roster(), seed=105)
     card = next(
-        card for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+        card for card in shop._catalogs[FootballShopSection.PLAYBOOK]
         if card.card_id == "bonus:offensive_draw"
     )
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, None, card, None]
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 2)
-    slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    shop._offers[FootballShopSection.PLAYBOOK] = [card, None, card, None]
+    shop.buy_card(FootballShopSection.PLAYBOOK, 2)
+    slots = shop.state.section(FootballShopSection.PLAYBOOK).slots
     assert not slots[0].purchased and slots[2].purchased
 
     restored = FootballShop.from_save_data(shop.to_save_data())
     assert restored.to_save_data() == shop.to_save_data()
-    slots = restored.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    slots = restored.state.section(FootballShopSection.PLAYBOOK).slots
     assert not slots[0].purchased and slots[2].purchased
-    restored.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+    restored.buy_card(FootballShopSection.PLAYBOOK, 0)
+    shop.buy_card(FootballShopSection.PLAYBOOK, 0)
     assert restored.to_save_data() == shop.to_save_data()
     copies = [copy for copy in restored.offensive_deck if copy.card_id == "offensive_draw"]
     assert len(copies) == 2 and len({copy.copy_id for copy in copies}) == 2
@@ -1294,7 +1224,7 @@ def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> Non
         card_id=upgrade.upgrade_id,
         name=upgrade.name,
         description=upgrade.description,
-        section=FootballShopSection.PLAYER_UPGRADES,
+        section=FootballShopSection.TEAM,
         rarity=upgrade.rarity,
         cost=upgrade.cost,
         eligible=lambda _roster: True,
@@ -1304,26 +1234,26 @@ def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> Non
     shop = FootballShop(
         _roster(),
         22,
-        catalogs={FootballShopSection.PLAYER_UPGRADES: (card,)},
+        catalogs={FootballShopSection.TEAM: (card,)},
         game_number=ALL_RARITIES_WEEK,
     )
     initial_power = shop.roster.players[FootballPosition.QB].power
-    purchased = shop.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
-    player_slots = purchased.section(FootballShopSection.PLAYER_UPGRADES).slots
+    purchased = shop.buy_card(FootballShopSection.TEAM, card.card_id)
+    player_slots = purchased.section(FootballShopSection.TEAM).slots
     assert player_slots[0].card is card and player_slots[0].purchased
     assert purchased.roster.players[FootballPosition.QB].power == initial_power + 1
 
     next_day = shop.move_to_next_day()
     assert next_day.day == 2 and next_day.remaining_ap == 8
-    assert next_day.section(FootballShopSection.PLAYER_UPGRADES).slots[0].card is card
-    assert not next_day.section(FootballShopSection.PLAYER_UPGRADES).slots[0].purchased
+    assert next_day.section(FootballShopSection.TEAM).slots[0].card is card
+    assert not next_day.section(FootballShopSection.TEAM).slots[0].purchased
     assert next_day.purchased_cards == (card,)
 
     shop.finish()
     later_visit = shop.open_next_visit(ALL_RARITIES_WEEK + 1)
     assert later_visit.remaining_ap == 8 + 12 and later_visit.day == 1
     assert later_visit.purchased_cards == ()
-    assert later_visit.section(FootballShopSection.PLAYER_UPGRADES).slots[0].card is card
+    assert later_visit.section(FootballShopSection.TEAM).slots[0].card is card
 
 
 def test_reroll_and_unlock_rejections_preserve_ap_state_and_shop_rng() -> None:
@@ -1335,7 +1265,7 @@ def test_reroll_and_unlock_rejections_preserve_ap_state_and_shop_rng() -> None:
     before = shop.state
     rng_before = shop._rng.getstate()
     with pytest.raises(ValueError, match="Need 4 AP"):
-        shop.unlock_slot(FootballShopSection.PLAYER_UPGRADES, 4)
+        shop.unlock_slot(FootballShopSection.TEAM, 5)
     assert shop.state == before
     assert shop._rng.getstate() == rng_before
 
@@ -1350,12 +1280,12 @@ def test_reroll_refreshes_all_active_sections_deterministically() -> None:
     play_cards = tuple(
         _future_catalog_card(
             f"play-reroll-{index}",
-            FootballShopSection.PLAYS_SCHEMES,
+            FootballShopSection.PLAYBOOK,
             FootballShopRarity.UNCOMMON,
         )
         for index in range(6)
     )
-    catalogs = {FootballShopSection.PLAYS_SCHEMES: play_cards}
+    catalogs = {FootballShopSection.PLAYBOOK: play_cards}
     first = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs,
                          game_number=ALL_RARITIES_WEEK)
     replay = FootballShop(_roster(), rng=_FixedShopRng(0.6), catalogs=catalogs,
@@ -1369,15 +1299,15 @@ def test_reroll_refreshes_all_active_sections_deterministically() -> None:
     assert first._rng.getstate() != first_rng
     assert first_state.day == 2 and first_state.remaining_ap == 11
     for section_id in (
-        FootballShopSection.PLAYER_UPGRADES,
-        FootballShopSection.PLAYS_SCHEMES,
+        FootballShopSection.TEAM,
+        FootballShopSection.PLAYBOOK,
     ):
         section = first_state.section(section_id)
         cards = [slot.card for slot in section.slots if slot.unlocked]
         assert all(card is not None for card in cards)
         ids = [card.card_id for card in cards if card is not None]
-        if section_id is FootballShopSection.PLAYER_UPGRADES:
+        if section_id is FootballShopSection.TEAM:
             assert len(ids) == len(set(ids))
         else:
             assert all(card.card_id.startswith("play-reroll-") for card in cards if card)
-    assert not first_state.section(FootballShopSection.COACH_UPGRADES).slots[0].unlocked
+    assert not first_state.section(FootballShopSection.TEAM).slots[4].unlocked

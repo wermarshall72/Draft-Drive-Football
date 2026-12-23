@@ -44,6 +44,7 @@ from src.engine.football_ai_draft import draft_roster, with_power_bonus
 from src.engine.football_ai_settings import AI_REAL_FIELD_GOAL_CHANCE, FootballAIDifficulty
 from src.engine.football_ai_shop import FootballAIShopPolicy, build_rival, stable_seed
 from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
+from src.engine.football_coach_effects import match_start_power
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -525,7 +526,8 @@ def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> Footba
     return simulator.state
 
 
-def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_upgrades=()):
+def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_upgrades=(),
+               a_coach_power=0.0, b_coach_power=0.0):
     return FootballMatchState(
         team_a=team_a,
         team_b=team_b,
@@ -545,6 +547,8 @@ def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_
         team_b_defense_deck=FootballDeckState(b_decks[1]),
         team_a_coach_upgrades=a_upgrades,
         team_b_coach_upgrades=b_upgrades,
+        team_a_coach_power=a_coach_power,
+        team_b_coach_power=b_coach_power,
     )
 
 
@@ -572,7 +576,8 @@ WEEK_BUCKETS = (("1-3", range(1, 4)), ("4-6", range(4, 7)), ("7-10", range(7, 11
 
 
 def _proxy_weeks(seed: int):
-    """The human proxy after each of its 13 shops: (roster, decks, coach upgrades)."""
+    """The human proxy after each of its 13 shops: (roster, decks, coaches, their
+    flat power). It has no schedule, so it never buys Win Streak."""
     roster = draft_roster(random.Random(stable_seed(seed, "proxy", "draft")), "Proxy")
     shop = FootballShop(roster, rng=random.Random(stable_seed(seed, "proxy", "shop")))
     policy = FootballAIShopPolicy(
@@ -586,7 +591,8 @@ def _proxy_weeks(seed: int):
         policy.shop_visit(shop)
         weeks[week] = (
             shop.match_roster(), (shop.offensive_deck, shop.defensive_deck),
-            tuple(card.coach_upgrade_effect for card in shop.state.owned_coach_upgrades),
+            coaches := tuple(card.coach_upgrade_effect for card in shop.owned_coach_upgrades),
+            match_start_power(coaches, saved_ap=shop.remaining_ap),
         )
     return weeks
 
@@ -601,14 +607,15 @@ def _season_rival(seed: int, week: int, difficulty: FootballAIDifficulty, rivals
     playoff = playoff_round_for_game(week)
     if rivals == "shopping":
         rival = build_rival(ai_seed, team_id, week, difficulty)
-        return rival.roster, (rival.offensive_deck, rival.defensive_deck), rival.coach_upgrades
+        return (rival.roster, (rival.offensive_deck, rival.defensive_deck), rival.coach_upgrades,
+                rival.coach_power)
     ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, ai_seed)
     roster = with_power_bonus(
         draft_roster(ai._rng, ai_team(team_id).name),
         LEGACY_POWER_OFFSETS[difficulty] + (PLAYOFF_POWER_STEP * playoff.value if playoff else 0.0),
     )
     decks = legacy_opponent_decks(ai, week, roster, bonus_cards=playoff.value if playoff else 0)
-    return roster, decks, ()
+    return roster, decks, (), 0.0
 
 
 def _season_run(args):
@@ -616,8 +623,8 @@ def _season_run(args):
     proxy = _proxy_weeks(seed)
     rows = []
     for week in range(1, FINAL_GAME_NUMBER + 1):
-        team_b, b_decks, b_upgrades = _season_rival(seed, week, difficulty, rivals)
-        team_a, a_decks, a_upgrades = proxy[week]
+        team_b, b_decks, b_upgrades, b_power = _season_rival(seed, week, difficulty, rivals)
+        team_a, a_decks, a_upgrades, a_power = proxy[week]
         match_seed = stable_seed(seed, "match", week) & 0xFFFFFFFF
         ais = (
             FootballAI(FootballTeamSide.TEAM_A, FootballAIDifficulty.STANDARD, match_seed + 1),
@@ -626,6 +633,7 @@ def _season_run(args):
         state = _play_out(_new_match(
             team_a, team_b, match_seed, a_decks=a_decks, b_decks=b_decks,
             a_upgrades=a_upgrades, b_upgrades=b_upgrades,
+            a_coach_power=a_power, b_coach_power=b_power,
         ), ais, proxy_kind)
         result = state.final_result
         snaps = {side: [event.play_result.yards_gained for event in state.match_events

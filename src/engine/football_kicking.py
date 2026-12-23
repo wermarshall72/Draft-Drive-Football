@@ -13,6 +13,7 @@ from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballAwaitedAction,
+    FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
     FootballFourthDownAction,
     FootballMatchStatus,
@@ -46,7 +47,6 @@ from src.engine.football_rules import (
     KICKOFF_RETURN_STANDARD_DEVIATION,
     KICKOFF_RETURN_TOUCHDOWN_CHANCE,
     KICKOFF_TOUCHBACK_CHANCE,
-    MAX_COACH_RISK_REDUCTION,
     MAX_NONSCORING_RETURN_FIELD_POSITION,
     PUNT_BLOCK_CHANCE,
     PUNT_CLOCK_SECONDS,
@@ -55,6 +55,8 @@ from src.engine.football_rules import (
     PUNT_RETURN_CHANCE,
     PUNT_RETURN_MEAN_YARDS,
     PUNT_RETURN_STANDARD_DEVIATION,
+    SPECIAL_TEAMS_BLOCK_REDUCTION,
+    SPECIAL_TEAMS_FIELD_GOAL_BONUS,
     TOUCHBACK_START_YARDS,
     TOUCHDOWN_POINTS,
     _clamp,
@@ -135,6 +137,10 @@ def field_goal_success_probability(
     )
 
 
+def has_special_teams_coach(upgrades: tuple[FootballCoachUpgradeEffect, ...]) -> bool:
+    return coach_upgrade_magnitude(upgrades, FootballCoachUpgradeKind.SPECIAL_TEAMS) > 0
+
+
 def field_goal_success_probability_for_team(
     state: FootballMatchState,
     team: FootballTeamSide,
@@ -147,9 +153,7 @@ def field_goal_success_probability_for_team(
         if team is FootballTeamSide.TEAM_A
         else state.team_b_coach_upgrades
     )
-    bonus = coach_upgrade_magnitude(
-        upgrades, FootballCoachUpgradeKind.FIELD_GOAL_ACCURACY_BONUS
-    )
+    bonus = SPECIAL_TEAMS_FIELD_GOAL_BONUS if has_special_teams_coach(upgrades) else 0.0
     return field_goal_success_probability(distance + range_denial_yards(state, team), bonus)
 
 
@@ -178,12 +182,7 @@ def blocked_kick_probability(
         if kicking_team is FootballTeamSide.TEAM_A
         else state.team_b_coach_upgrades
     )
-    reduction = min(
-        MAX_COACH_RISK_REDUCTION,
-        coach_upgrade_magnitude(
-            upgrades, FootballCoachUpgradeKind.BLOCKED_KICK_RISK_REDUCTION
-        ),
-    )
+    reduction = SPECIAL_TEAMS_BLOCK_REDUCTION if has_special_teams_coach(upgrades) else 0.0
     return _clamp(base_probability * (1.0 - reduction), 0.0, 1.0)
 
 
@@ -221,7 +220,7 @@ class KickingMixin:
             )
             return_bonus = coach_upgrade_magnitude(
                 receiving_upgrades,
-                FootballCoachUpgradeKind.KICKOFF_RETURN_YARDS_BONUS,
+                FootballCoachUpgradeKind.SPECIAL_TEAMS,
             )
             return_yards = _clamp(
                 self.rng.gauss(
@@ -442,7 +441,7 @@ class KickingMixin:
                                 is FootballTeamSide.TEAM_A
                                 else state.team_b_coach_upgrades
                             ),
-                            FootballCoachUpgradeKind.PUNT_RETURN_YARDS_BONUS,
+                            FootballCoachUpgradeKind.SPECIAL_TEAMS,
                         ),
                         0.0,
                         40.0,

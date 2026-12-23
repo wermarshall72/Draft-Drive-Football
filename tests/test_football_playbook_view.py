@@ -309,7 +309,7 @@ def test_removal_mode_targets_exact_copies_and_respects_the_deck_minimum() -> No
         defensive_deck=base.defensive_deck[:4],
         pending_removal=FootballShopCard(
             card_id="remove", name="Remove One Card", description="Remove one card.",
-            section=FootballShopSection.PLAYS_SCHEMES, rarity=FootballShopRarity.RARE, cost=2,
+            section=FootballShopSection.PLAYBOOK, rarity=FootballShopRarity.RARE, cost=2,
             eligible=lambda _r: True, effect=lambda r: r, is_removal=True,
         ),
     )

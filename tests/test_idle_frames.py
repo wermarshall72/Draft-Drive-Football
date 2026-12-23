@@ -196,7 +196,7 @@ def test_a_coin_spin_that_ends_under_a_popup_gets_its_final_frame(
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     lands = 100 + SPIN_MS // TICK_MS
     loop = _run(desktop, {
         100: _click(desktop, "HEADS"), 110: _key(pygame.K_ESCAPE),
@@ -230,7 +230,7 @@ def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Pa
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     canvas = pygame.Surface(LOGICAL_SIZE)
     screen = desktop.run_screen.match_screen
     start = [1_000_000]

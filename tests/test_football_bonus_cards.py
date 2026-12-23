@@ -124,7 +124,7 @@ class _TurnoverRng(random.Random):
 
 def test_bonus_catalog_rarities_costs_and_shop_only_removal() -> None:
     shop = FootballShop(_roster("Shop"), seed=104)
-    catalog = shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+    catalog = shop._catalogs[FootballShopSection.PLAYBOOK]
     cards = {card.card_id: card for card in catalog}
 
     assert len(BONUS_CARD_CATALOG) == 9
@@ -225,13 +225,13 @@ def test_bonus_shop_purchase_stays_purchased_and_adds_offensive_copy() -> None:
     shop = FootballShop(_roster("Shop"), seed=105)
     card = next(
         card
-        for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+        for card in shop._catalogs[FootballShopSection.PLAYBOOK]
         if card.card_id == f"bonus:{FootballBonusCardAction.OFFENSIVE_DRAW.value}"
     )
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, None, None, None]
+    shop._offers[FootballShopSection.PLAYBOOK] = [card, None, None, None]
 
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
-    slot = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots[0]
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
+    slot = shop.state.section(FootballShopSection.PLAYBOOK).slots[0]
     copies = tuple(
         owned
         for owned in shop.offensive_deck

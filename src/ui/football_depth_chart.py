@@ -12,14 +12,18 @@ from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_player_catalog import grows_each_game, player_growth, player_type_for_id
 from src.engine.football_shop_models import (
     player_upgrade_stat_value,
+    SPONSOR_AP,
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
+from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import (
-    coach_upgrade_area, coach_upgrade_detail_sections, coach_upgrade_short_line,
+    coach_upgrade_area,
+    coach_upgrade_short_line,
+    coach_upgrade_status,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
@@ -44,6 +48,7 @@ from src.ui.football_ui_kit import (
     fitted,
     asset_icon,
     blit_text,
+    draw_gold_disc,
     draw_popup_button,
     draw_popup_panel,
     draw_stat_value,
@@ -388,6 +393,8 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
     _draw_pending_chips(surface, tile, _pending_badges(shop, position))
+    if position in shop.sponsors:  # at the right, under the flip arrow
+        draw_gold_disc(surface, (tile.right - 17, tile.top + 45), 9, f"+{SPONSOR_AP}")
     if in_match and state.match is not None:
         # Your player's energy this match (the rival's is never shown).
         draw_energy_row(surface, pygame.Rect(tile.left + 4, tile.bottom - 22, tile.width - 8, 18),
@@ -577,7 +584,12 @@ BACK_GUTTER = 8
 BACK_HINT = 20
 
 
+BACK_PICTURE = 38  # a coach's picture on a card back
+
+
 def _line_height(line: tuple) -> int:
+    if line[0] == "coach":
+        return max(BACK_PICTURE, sum(font.get_height() for font, _text, _color in line[2]))
     return 19 if line[0] == "stat" else line[1].get_height()
 
 
@@ -589,6 +601,13 @@ def _back_lines(rows: list[tuple], width: int) -> list[tuple]:
             lines.append(("text", plain_font(TEXT_10), row[1], MATCH_MUTED, 6))
         elif kind == "stat":
             lines.append(row + (2,))
+        elif kind == "coach":  # the picture, with the name and short line beside it
+            _kind, card_id, name, color, short = row
+            room = width - BACK_PICTURE - 8
+            texts = [(plain_font(TEXT_12), text, color) for text in _wrapped(name, plain_font(TEXT_12), room)]
+            small = plain_font(TEXT_10, False)
+            texts += [(small, text, MATCH_TEXT) for text in _wrapped(short, small, room)]
+            lines.append(("coach", card_id, tuple(texts), 4))
         else:
             font = {"name": plain_font(TEXT_12), "small": plain_font(TEXT_10, False),
                     "text": match_font(TEXT_11, False)}[kind]
@@ -623,6 +642,12 @@ def _flow(surface: pygame.Surface, box: pygame.Rect, rows: list[tuple], scroll: 
                 row = pygame.Rect(box.left, y, width, 19)
                 draw_stat_value(surface, stat, value, row, size=TEXT_14, midleft=row.midleft)
                 blit_text(surface, plain_font(TEXT_10), label, color, row, midright=row.midright)
+            elif line[0] == "coach":
+                surface.blit(upgrade_picture(line[1], BACK_PICTURE), (box.left, y))
+                text_y = y
+                for font, text, color in line[2]:
+                    blit_text(surface, font, text, color, box, topleft=(box.left + BACK_PICTURE + 8, text_y))
+                    text_y += font.get_height()
             else:
                 _, font, text, color, _gap = line
                 blit_text(surface, font, text, color, box, topleft=(box.left, y))
@@ -707,7 +732,9 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
         rows.append(("small", f"Run {stat_value(stat, before)} -> {stat_value(stat, after)} · coached "
                               f"{stat_value(stat, coached_before)} -> {stat_value(stat, coached_after)}"
                               f"{_CAPS.get(stat, '')}"))
-    if not permanent and not pending:
+    if position in shop.sponsors:
+        rows.append(("small", f"Sponsor: +{SPONSOR_AP} AP every shop.", MATCH_GOLD))
+    elif not permanent and not pending:
         rows.append(("small", "No upgrades yet."))
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     perk = player_type.perk if player_type is not None else None
@@ -736,15 +763,15 @@ def _roster_back(surface: pygame.Surface, card: pygame.Rect, position: FootballP
 
 def coach_back_rows(side: str, coach, shop) -> list[tuple]:
     rows: list[tuple] = [("head", "COACH PERK"), ("text", coach_perk_short(coach))]
-    rows.append(("head", f"{side} UPGRADES"))
+    rows.append(("head", f"{side} COACHES YOU BOUGHT"))
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
              and coach_upgrade_area(card.coach_upgrade_effect.kind) == side]
     for card in owned:
-        rows.append(("name", card.name.upper(), rarity_color(card.rarity)))
-        rows.append(("small", coach_upgrade_short_line(card), MATCH_TEXT))
+        rows.append(("coach", card.card_id, card.name.upper(), rarity_color(card.rarity),
+                     coach_upgrade_short_line(card)))
     if not owned:
-        rows.append(("small", "No coach upgrades yet."))
+        rows.append(("small", "None yet."))
     return rows
 
 
@@ -754,12 +781,15 @@ def _staff_back(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, sh
     _scrolled_back(surface, box, coach_back_rows(side, coach, shop), rect, ("coach", side), interaction)
 
 
-# -- team upgrades popup --------------------------------------------------------------
+# -- team coaches popup ---------------------------------------------------------------
 
-TEAM_AREAS = ("SPECIAL TEAMS", "PROGRAM")
+TEAM_AREAS = ("SPECIAL TEAMS", "WHOLE TEAM")
+TEAM_COACHES = "TEAM COACHES"
+TEAM_PICTURE = 46
 
 
 def team_upgrades(shop) -> list:
+    """The owned coaches that belong to neither coordinator's card."""
     return [card for card in shop.owned_coach_upgrades
             if card.coach_upgrade_effect is not None
             and coach_upgrade_area(card.coach_upgrade_effect.kind) in TEAM_AREAS]
@@ -773,7 +803,7 @@ def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteracti
         icon = smooth_icon("info_badge.png", target.height - 8)
         surface.blit(icon, icon.get_rect(midleft=(target.left + 5, target.centery)))
         font = plain_font(TEXT_12)
-        label = blit_text(surface, font, "TEAM UPGRADES", MATCH_TEXT, target,
+        label = blit_text(surface, font, TEAM_COACHES, MATCH_TEXT, target,
                           midleft=(target.left + 10 + icon.get_width(), target.centery))
         chip_font = plain_font(TEXT_11)
         chip = pygame.Rect(0, 0, chip_font.size(str(count))[0] + 12, 16)
@@ -781,53 +811,56 @@ def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteracti
         pixel.rect(surface, MATCH_GOLD if count else MATCH_DIM, chip, border_radius=RADIUS_8)
         blit_text(surface, chip_font, str(count), MATCH_INK, chip.inflate(2, 2), center=chip.center)
 
-    return DepthChartButton("TEAM UPGRADES", interaction.open_team_upgrades, rect, variant="depth-info",
+    return DepthChartButton(TEAM_COACHES, interaction.open_team_upgrades, rect, variant="depth-info",
                             painter=paint, role="open")
 
 
-def _team_rows(cards: list, width: int, size: int) -> list[tuple[pygame.font.Font, str, pygame.Color, int]]:
-    rows = []
+def _team_rows(cards: list, width: int, size: int, shop, win_streak: int) -> list[tuple]:
+    """(font, text, color, gap above, coach) lines; a coach's name line also draws its
+    picture, area, and rarity."""
+    rows: list[tuple] = []
     body = match_font(size, False)
     for index, card in enumerate(cards):
-        gap = 0 if index == 0 else 14
-        area = coach_upgrade_area(card.coach_upgrade_effect.kind)
-        rows.append((plain_font(TEXT_16), card.name.upper(), MATCH_TEXT, gap))
-        rows.append((plain_font(TEXT_11), f"{area}  ·  {rarity_label(card.rarity)}", rarity_color(card.rarity), 1))
-        rows.append((plain_font(TEXT_14), coach_upgrade_short_line(card), MATCH_GOLD, 3))
-        sections = coach_upgrade_detail_sections(card)
-        for text in sections[1:3]:
-            for line_index, line in enumerate(wrap_text_lines(text, body, width)):
-                rows.append((body, line, MATCH_MUTED, 3 if line_index == 0 else 0))
+        rows.append((plain_font(TEXT_16), card.name.upper(), MATCH_TEXT, 14 if index else 0, card))
+        status = coach_upgrade_status(card, shop, win_streak)
+        for text, color in ((card.description, MATCH_MUTED), (status, MATCH_GOLD)):
+            for line_index, line in enumerate(wrap_text_lines(text, body, width) if text else ()):
+                rows.append((body, line, color, 3 if line_index == 0 else 0, None))
     if not cards:
-        rows.append((plain_font(TEXT_16), "NO TEAM UPGRADES YET", MATCH_TEXT, 0))
-        for line in wrap_text_lines("Special-teams, future-shop AP, Bye Week, and Halftime Adjustments coach upgrades appear here.",
-                                    body, width):
-            rows.append((body, line, MATCH_MUTED, 4))
+        rows.append((plain_font(TEXT_16), "NONE YET", MATCH_TEXT, 0, None))
+        for line in wrap_text_lines("Coaches you buy for special teams or the whole team appear here.", body, width):
+            rows.append((body, line, MATCH_MUTED, 4, None))
     return rows
 
 
 def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
-                     interaction: ShopReviewInteraction) -> list[Button]:
+                     interaction: ShopReviewInteraction, win_streak: int = 0) -> list[Button]:
     draw_veil(surface)
     cards = team_upgrades(shop)
     width = min(760, content.width - 40)
     max_height = content.height - 20
+    indent = TEAM_PICTURE + 12 if cards else 0
     for size in (TEXT_13, TEXT_12, TEXT_11):
-        rows = _team_rows(cards, width - 40, size)
-        body = sum(font.get_height() + gap for font, _t, _c, gap in rows)
+        rows = _team_rows(cards, width - 40 - indent, size, shop, win_streak)
+        body = sum(font.get_height() + gap for font, _t, _c, gap, _p in rows)
         height = 86 + body + 72
         if height <= max_height:
             break
     rect = pygame.Rect(0, 0, width, min(height, max_height))
     rect.center = content.center
-    draw_popup_panel(surface, rect, "TEAM UPGRADES", "Special teams and program upgrades for this run")
+    draw_popup_panel(surface, rect, TEAM_COACHES, "Special-teams and whole-team coaches you bought")
     viewport = pygame.Rect(rect.left + 20, rect.top + 86, rect.width - 40, rect.height - 86 - 64)
     y = viewport.top
-    for font, text, color, gap in rows:
+    for font, text, color, gap, picture in rows:
         y += gap
         if y + font.get_height() > viewport.bottom:
             break
-        blit_text(surface, font, text, color, viewport, topleft=(viewport.left, y))
+        if picture is not None:
+            surface.blit(upgrade_picture(picture.card_id, TEAM_PICTURE), (viewport.left, y))
+            area = coach_upgrade_area(picture.coach_upgrade_effect.kind)
+            blit_text(surface, plain_font(TEXT_11), f"{area}  ·  {rarity_label(picture.rarity)}",
+                      rarity_color(picture.rarity), viewport, topright=(viewport.right, y))
+        blit_text(surface, font, text, color, viewport, topleft=(viewport.left + indent, y))
         y += font.get_height()
     close_rect = pygame.Rect(rect.right - 20 - 170, rect.bottom - 16 - 40, 170, 40)
     close = DepthChartButton(
@@ -917,5 +950,5 @@ def draw_depth_chart(
     blit_text(surface, *fitted(hint_font, hint, hint_box.width),
               MATCH_DANGER if error else TURF_BACK_TEXT, hint_box, center=hint_box.center)
     if interaction.team_popup:
-        return _draw_team_popup(surface, content, shop, interaction)
+        return _draw_team_popup(surface, content, shop, interaction, state.win_streak)
     return buttons

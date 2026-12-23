@@ -85,6 +85,20 @@ class RunSummary:
         self.byes = _merge_segments(events, "bye")
         self.resumes = sum(e["event"] == "resumed" for e in events)
 
+    def shop_notes(self, week) -> list[str]:
+        """The week's coach sales, Payday payouts, and new Sponsors (plan step 22K)."""
+        notes = []
+        for event in self.events:
+            if event.get("week") != week:
+                continue
+            if event.get("event") == "coach_sold":
+                notes.append(f"sold {event.get('card_id')} (+{event.get('ap')} AP)")
+            elif event.get("event") == "payday":
+                notes.append(f"{event.get('card_id')} (+{event.get('ap')} AP)")
+            elif event.get("event") == "sponsor":
+                notes.append(f"{event.get('position')} sponsor")
+        return notes
+
     @property
     def segments(self) -> list[dict]:
         return ([self.draft] if self.draft else []) + self.shops + self.matches + self.byes
@@ -247,7 +261,7 @@ def summarize(run: RunSummary) -> list[str]:
         out.append("")
         out.append("SHOPS")
         out.append(f"{'Wk':<3} {'AP':>3} {'Spent':>5} {'Saved':>5} {'Wasted':>6} {'Buys':>4} {'NextDay':>7}"
-                   f" {'Unlock':>6} {'Remove':>6}  {'Min':>4}  Transfers / coach upgrades")
+                   f" {'Unlock':>6} {'Remove':>6}  {'Min':>4}  Transfers / coaches / sales / Paydays / Sponsors")
         wasted_total = 0.0
         wasted_visits = 0
         transfers, coach = [], []
@@ -259,6 +273,7 @@ def summarize(run: RunSummary) -> list[str]:
                 wasted_visits += 1
             names = [f"{t.get('position')} {t.get('tier')}" for t in shop.get("transfers", [])]
             names += list(shop.get("coach_upgrades", []))
+            names += run.shop_notes(shop.get("week"))
             transfers += [f"wk{shop.get('week')} {t.get('position')} {t.get('tier')} "
                           f"({t.get('type_id')})" for t in shop.get("transfers", [])]
             coach += [f"wk{shop.get('week')} {card}" for card in shop.get("coach_upgrades", [])]

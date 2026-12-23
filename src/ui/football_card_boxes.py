@@ -17,6 +17,7 @@ from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES
 from src.engine.football_decks import FootballBonusCardDefinition, FootballPlayDefinition
 from src.engine.football_enums import FootballCardUpgrade
 from src.engine.football_estimates import calculate_standardized_play_estimate
+from src.engine.football_shop_models import FootballPayday, FootballShopCard, FootballShopState
 from src.ui import pixel
 from src.ui.football_card_faces import CardDefinition, position_code
 from src.ui.football_card_variants import BIG_SIDE, Variant, big_symbol
@@ -31,7 +32,7 @@ from src.ui.style import (
     TEXT_13,
     TEXT_16,
 )
-from src.ui.text import wrap_text_lines
+from src.ui.text import wrap_without_orphan
 
 BOX_WIDTH = 280
 BOX_PAD = 8
@@ -104,6 +105,22 @@ def service_boxes(name: str, description: str, upgrade: FootballCardUpgrade | No
     return (CardBox(name.upper(), tuple(lines), rarity=rarity),)
 
 
+PAYDAY_WORDS = {
+    FootballPayday.RUN: "run plays", FootballPayday.PASS: "pass plays",
+    FootballPayday.RUN_STOP: "calls that stop a run", FootballPayday.PASS_STOP: "calls that stop a pass",
+}
+
+
+def payday_boxes(card: FootballShopCard, shop: FootballShopState, *, bought: bool = False) -> tuple[CardBox, ...]:
+    """A Payday card: its rule and what it pays for the decks as they are."""
+    assert card.payday is not None
+    lines = [(card.description, TEXT)]
+    if not bought:
+        lines.append((f"Pays {shop.payday_payout(card)} AP now, for your {PAYDAY_WORDS[card.payday]}.", GOLD))
+    lines.append((f"You need {card.cost} AP on hand. Each Payday shows up once per shop.", QUIET))
+    return (CardBox(card.name.upper(), tuple(lines), rarity=card.rarity),)
+
+
 # -- drawing --------------------------------------------------------------------------
 
 
@@ -113,7 +130,7 @@ def _layout(box: CardBox) -> tuple[pygame.font.Font, tuple[str, ...], tuple[tupl
     width = BOX_WIDTH - 2 * BOX_PAD - (BIG_SIDE + 8 if box.symbol else 0)
     title_font, title = fit_wrapped(box.title, width, (TEXT_16, TEXT_13), 2)
     font = plain_font(TEXT_13, False)
-    rows = tuple((line, tone) for text, tone in box.lines for line in wrap_text_lines(text, font, width))
+    rows = tuple((line, tone) for text, tone in box.lines for line in wrap_without_orphan(text, font, width))
     height = (len(title) * TITLE_STEP + (LINE_STEP if box.rarity is not None else 0)
               + len(rows) * LINE_STEP + 4)
     return title_font, tuple(title), rows, max(height, BIG_SIDE if box.symbol else 0) + 2 * BOX_PAD
@@ -188,4 +205,4 @@ def draw_card_boxes(
     return rects
 
 
-__all__ = ["CardBox", "card_boxes", "draw_card_boxes", "place_boxes", "service_boxes", "variant_boxes"]
+__all__ = ["CardBox", "card_boxes", "draw_card_boxes", "payday_boxes", "place_boxes", "service_boxes", "variant_boxes"]

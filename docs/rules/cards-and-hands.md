@@ -106,7 +106,7 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 * Ids `breather`, `water_break`, `second_wind`: +1 / +2 / +3 bars on top for all 8
   players of the team that played it (that team +2 / +3 / +4, the other +1, capped at
   4).
-* Uncommon / Rare / Very Rare, 2 AP like every bonus card, in the Plays & Schemes
+* Uncommon / Rare / Very Rare, 2 AP like every bonus card, in the PLAYBOOK
   section.
 * Like the other bonus cards they cost 10 s, are played before a snap, replace
   themselves, and never draw their own copy back. The human may play one with a full

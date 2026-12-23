@@ -26,13 +26,11 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_card_variants import SIDE
 from src.ui.football_coin_toss import COIN_RADIUS, SPIN_MS, SPIN_STEPS, coin_sprite, draw_coin
-from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_match_field import END_ZONE_NAME_MARGIN, _end_zone, end_zone_name, field_geometry
 from src.ui.football_match_hand import MIN_CARD_WIDTH, MAX_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
 from src.ui.football_match_piles import pile_cards
 from src.ui.football_match_popups import PopupState, draw_pile_popup
-from src.ui.football_shop_card_paint import position_name_font
 from src.ui.football_ui_kit import plain_font, text_audit
 from src.ui.style import STROKE_2
 
@@ -248,14 +246,6 @@ def test_hand_card_rows_show_the_position_beside_its_pips() -> None:
 
 
 # -- shop position names --------------------------------------------------------------------
-
-@pytest.mark.parametrize("width", [150, 172, 184])
-def test_shop_position_names_share_one_size_and_stay_whole(width: int) -> None:
-    font = position_name_font(width)
-    for label in _POSITION_LABELS.values():
-        assert font.size(label.upper())[0] <= width, (label, width)
-    assert position_name_font(width).get_height() == font.get_height()
-
 
 # -- the coin -------------------------------------------------------------------------------
 

@@ -37,6 +37,7 @@ from src.engine.football_enums import (
     RUN_FAMILIES,
 )
 from src.engine.football_roster import FootballRoster
+from src.engine.football_coach_effects import match_start_power, start_power
 from src.engine.football_ai_draft import draft_roster, with_power_bonus
 from src.engine.football_ai_settings import (
     AI_BEHIND_MARGIN,
@@ -47,6 +48,7 @@ from src.engine.football_ai_settings import (
     AI_RED_ZONE_SHARE,
     AI_TWO_MINUTE_SHARE,
     AI_GROWS_RUNS,
+    AI_FIRST_DOWN_SHARE,
     AI_REPEAT_SHARE,
     FootballAIDifficulty,
     difficulty_power_offset,
@@ -97,6 +99,8 @@ from src.engine.football_shop_models import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
     MIN_PLAYBOOK_DECK_SIZE,
+    coach_sale_price,
+    payday_payout,
 )
 from src.engine.football_fatigue import (
     AVERAGE_DRIVE_SNAPS,
@@ -109,7 +113,15 @@ from src.engine.football_fatigue import (
 from src.engine.football_estimates import calculate_play_estimate
 from src.engine.football_rules import (
     IDENTITY_MIN_COPIES,
+    KICKOFF_TOUCHBACK_CHANCE,
+    MAX_COACH_OF_THE_YEAR_POWER,
     MAX_FAMILY_VARIETY_YARDS,
+    MAX_FIRST_DOWN_YARDS,
+    MAX_WAR_CHEST_POWER,
+    PUNT_RETURN_CHANCE,
+    SMALL_PLAYBOOK_MAX_CARDS,
+    SPECIAL_TEAMS_FIELD_GOAL_BONUS,
+    WAR_CHEST_AP_STEP,
     coach_power_floor,
     coach_power_multiplier,
     coach_stamina_bonus,
@@ -155,7 +167,18 @@ PERK_POWER = MappingProxyType({
     FootballPlayerPerkKind.HOT_HAND: 1.5,
     FootballPlayerPerkKind.GROWS_EACH_WEEK: 0.0,
 })
+# A Sponsor's +1 AP, for each later rival shop.
 FUTURE_AP_VALUE_PER_SHOP = 10.0
+# Special Teams Coach (plan step 22K): kicks a team receives and field goals it tries
+# in a game, a field goal's points in yards, and a flat yard for the fewer blocks.
+KICKOFFS_RECEIVED_PER_GAME = 4.0
+PUNTS_RECEIVED_PER_GAME = 3.0
+FIELD_GOALS_PER_GAME = 1.5
+FIELD_GOAL_YARDS = 21.0
+FEWER_BLOCKS_YARDS = 1.0
+# A full five-coach staff (Standard and Hard): a new coach replaces the weakest one only
+# when it is worth at least this many times as much.
+COACH_SWAP_MARGIN = 1.25
 # Plan step 22F's coach upgrades, in yards a game (first guesses; step 23 tunes).
 # Halftime Adjustments: the chance a team trails as the 1st half ends, times the
 # 2nd half's share of the game (overtime ignored).
@@ -229,11 +252,10 @@ DISCARD_BONUS_ACTIONS = frozenset((
 ))
 # Value per later shop of one more offer slot (section, slot number).
 UNLOCK_VALUE_PER_SHOP = {
-    (FootballShopSection.COACH_UPGRADES, 1): 25.0,
-    (FootballShopSection.COACH_UPGRADES, 2): 15.0,
-    (FootballShopSection.PLAYER_UPGRADES, 4): 6.0,
-    (FootballShopSection.PLAYS_SCHEMES, 5): 3.0,
-    (FootballShopSection.PLAYS_SCHEMES, 6): 2.0,
+    (FootballShopSection.TEAM, 5): 10.0,
+    (FootballShopSection.TEAM, 6): 8.0,
+    (FootballShopSection.PLAYBOOK, 5): 3.0,
+    (FootballShopSection.PLAYBOOK, 6): 2.0,
 }
 UNLOCK_SHOP_CAP = 6
 # AP a Next Day must leave to spend on its new offers, after its (rising) price.
@@ -242,14 +264,16 @@ NEXT_DAY_AP_LEFT = 3
 # in yards per AP, by the shop's own week (never by which week's rival is being built).
 # It passes on offers worth less and carries the AP over, up to HARD_SAVE_LIMIT; above
 # that it buys whatever helps, so it never hoards. Weeks 1-2 don't save: early buys
-# help the most games. Week 3 saves for the coach slots (open from week 4), and later
-# weeks for the next unlock or a better offer, tailing off as fewer shops remain.
+# help the most games. Later weeks save for the next unlock or a better offer, tailing
+# off as fewer shops remain. With War Chest its saved AP is also worth power in every
+# match, up to WAR_CHEST_FULL_AP (``_TeamValues.war_chest_ap_value``).
 # Tuned head to head against a Hard that only carries leftovers
 # (docs/plan-history.md, step 22I).
 HARD_SAVE_VALUE = MappingProxyType({
     **{week: 10.0 for week in range(3, 10)}, 10: 8.0, 11: 6.0,
 })
 HARD_SAVE_LIMIT = 12
+WAR_CHEST_FULL_AP = int(MAX_WAR_CHEST_POWER) * WAR_CHEST_AP_STEP
 # A rival's last shop is before week 12 (it is met in week 13 at the latest): nothing to
 # save for from here on.
 LAST_RIVAL_SHOP_WEEK = FINAL_GAME_NUMBER - 1
@@ -264,6 +288,12 @@ EASY_NOISE = (0.5, 1.5)
 STANDARD_NOISE = (0.85, 1.15)
 
 _K = FootballCoachUpgradeKind
+# The coaches a play estimate itself reads; the others never change a family's value.
+_ESTIMATE_COACH_KINDS = frozenset((
+    _K.OFFENSE_POWER_BOOST, _K.DEFENSE_POWER_BOOST, _K.OFFENSE_STAMINA_BOOST,
+    _K.DEFENSE_STAMINA_BOOST, _K.OFFENSE_POWER_FLOOR, _K.DEFENSE_POWER_FLOOR,
+    _K.OFFENSIVE_FAMILY_YARDAGE_DELTA, _K.INTERCEPTION_RISK_REDUCTION,
+))
 _FAMILIES = tuple(FootballCardFamily)
 # Each family's plain card, first in its catalog.
 _REPRESENTATIVE_PLAY = {}
@@ -306,6 +336,9 @@ class FootballRivalTeam:
     next_days: int = 0
     unlocks: int = 0
     removals: int = 0
+    coaches_sold: int = 0
+    # Flat power from War Chest (its real leftover AP) and Coach of the Year.
+    coach_power: float = 0.0
 
 
 class RivalBuild:
@@ -390,15 +423,18 @@ def _build_steps(
     bonus = difficulty_power_offset(difficulty, game_number) + (
         PLAYOFF_POWER_STEP * playoff_round.value if playoff_round is not None else 0.0
     )
+    coach_upgrades = tuple(
+        card.coach_upgrade_effect for card in shop.owned_coach_upgrades
+        if card.coach_upgrade_effect is not None
+    )
     return FootballRivalTeam(
         team_id=team_id,
         roster=with_power_bonus(shop.roster, bonus),
         offensive_deck=shop.offensive_deck,
         defensive_deck=shop.defensive_deck,
-        coach_upgrades=tuple(
-            card.coach_upgrade_effect for card in shop.state.owned_coach_upgrades
-            if card.coach_upgrade_effect is not None
-        ),
+        coach_upgrades=coach_upgrades,
+        coach_power=match_start_power(coach_upgrades, saved_ap=shop.remaining_ap),
+        coaches_sold=policy.coaches_sold,
         purchases=tuple(policy.purchases),
         shops=shops,
         saved_ap=tuple(policy.saved_ap),
@@ -585,9 +621,13 @@ def _tires_yards(gain) -> float:
 class _TeamValues:
     """The linear value model for one shop's team (yards per game)."""
 
-    def __init__(self, shop: FootballShop, difficulty: FootballAIDifficulty) -> None:
+    def __init__(
+        self, shop: FootballShop, difficulty: FootballAIDifficulty, last_saved_ap: int = 0,
+    ) -> None:
         self.shop = shop
         self.difficulty = difficulty
+        self.last_saved_ap = last_saved_ap  # what its last shop left (War Chest's guess)
+        self._ignored_coach: str | None = None
         self.rescore()
 
     # Card values come from play estimates; they are refreshed at the start of
@@ -595,7 +635,8 @@ class _TeamValues:
     def rescore(self) -> None:
         self.roster = self.shop.match_roster()
         offense, scheme_value, play_effects, scheme_effects = _family_values(
-            self.roster, self.coach_effects(),
+            self.roster,
+            tuple(e for e in self.coach_effects() if e.kind in _ESTIMATE_COACH_KINDS),
         )
 
         # Per card: its family's plain card plus its effect's extra (plan steps 22D, 22H).
@@ -622,8 +663,30 @@ class _TeamValues:
     def coach_effects(self) -> tuple[FootballCoachUpgradeEffect, ...]:
         return tuple(
             card.coach_upgrade_effect for card in self.shop.owned_coach_upgrades
-            if card.coach_upgrade_effect is not None
+            if card.coach_upgrade_effect is not None and card.card_id != self._ignored_coach
         )
+
+    def owns_coach(self, kind: FootballCoachUpgradeKind) -> bool:
+        return any(effect.kind is kind for effect in self.coach_effects())
+
+    def team_power_yards(self, power: float) -> float:
+        """Yards a game from ``power`` more for all 8 players."""
+        return sum(self.yards_per_game(position, power) for position in FootballPosition)
+
+    def war_chest_ap_value(self) -> float:
+        """Yards one saved AP is worth in the next match with War Chest, else 0."""
+        if not self.owns_coach(_K.SAVED_AP_POWER):
+            return 0.0
+        return self.team_power_yards(1.0) / WAR_CHEST_AP_STEP
+
+    def later_shops(self) -> int:
+        return max(0, LAST_RIVAL_SHOP_WEEK - self.shop.game_number)
+
+    def small_playbook_change(self, before: int, after: int) -> float:
+        """Yards a game Small Playbook gains or loses as the offensive deck changes size."""
+        magnitude = sum(e.magnitude for e in self.coach_effects() if e.kind is _K.SMALL_PLAYBOOK_YARDS)
+        limit = SMALL_PLAYBOOK_MAX_CARDS
+        return SNAPS_PER_GAME * magnitude * ((after <= limit) - (before <= limit)) if magnitude else 0.0
 
     def power_floor(self, offense: bool) -> float | None:
         return coach_power_floor(self.coach_effects(), offense=offense)
@@ -741,21 +804,30 @@ class _TeamValues:
             return self._transfer_value(card, horizon)
         if card.coach_upgrade_effect is not None:
             value = self.coach_value(card.coach_upgrade_effect)
-            if value is None:
-                return None
-            if card.coach_upgrade_effect.kind is _K.FUTURE_SHOP_AP:
-                return value
-            return value * horizon
+            return None if value is None else value * horizon
+        if card.sponsor is not None:
+            return self.later_shops() * FUTURE_AP_VALUE_PER_SHOP
+        if card.payday is not None:
+            profit = self.payday_profit(card)
+            return profit * FUTURE_AP_VALUE_PER_SHOP if profit > 0 else None
+        if card.is_bye_week:
+            return None  # a rival has no schedule to skip
+        size = len(self.shop.offensive_deck)
         if card.football_card is not None:
             base = self.deck_value()
             if isinstance(card.football_card, FootballPlayDefinition):
                 offense = self.offense_values() + [self.play_value[card.football_card.card_id]]
-                return (self.deck_value(offense=offense) - base) * horizon
+                return (
+                    self.deck_value(offense=offense) - base
+                    + self.small_playbook_change(size, size + 1)
+                ) * horizon
             defense = self.defense_values() + [self.scheme_value[card.football_card.card_id]]
             return (self.deck_value(defense=defense) - base) * horizon
         if card.bonus_card is not None:
             value = self.bonus_value(card.bonus_card.action)
-            return None if value is None else value * horizon
+            if value is None:
+                return None
+            return (value + self.small_playbook_change(size, size + 1)) * horizon
         if card.is_removal:
             best = self.best_removal()
             return None if best is None else best[1] * horizon
@@ -763,6 +835,13 @@ class _TeamValues:
             best = self.best_card_upgrade(card.card_upgrade)
             return None if best is None else best[1] * horizon
         return None
+
+    def payday_profit(self, card: FootballShopCard) -> int:
+        """AP a Payday card brings beyond its price, with the decks as they are."""
+        assert card.payday is not None
+        return payday_payout(
+            card.payday, self.shop.offensive_deck, self.shop.defensive_deck,
+        ) - card.cost
 
     def _transfer_value(self, card: FootballShopCard, horizon: int) -> float | None:
         transfer = card.transfer
@@ -792,6 +871,8 @@ class _TeamValues:
             for upgrade in self.shop.state.pending_player_upgrades
             if upgrade.position is transfer.position
         )
+        if transfer.position in self.shop.sponsors:
+            lost += self.later_shops() * FUTURE_AP_VALUE_PER_SHOP
         return self.yards_per_game(transfer.position, equivalent) * horizon - lost
 
     def energy_play_value(self, bars_lost: float, bars: float) -> float:
@@ -900,14 +981,43 @@ class _TeamValues:
                     continue
                 rest = deck[:index] + deck[index + 1:]
                 value = (
-                    self.deck_value(offense=self.offense_values(rest)) if offense
+                    self.deck_value(offense=self.offense_values(rest))
+                    + self.small_playbook_change(len(deck), len(rest)) if offense
                     else self.deck_value(defense=self.defense_values(rest))
                 ) - base
                 if best is None or value > best[1]:
                     best = (card.copy_id, value)
         return best
 
+    def weakest_coach(self) -> tuple[FootballShopCard, float] | None:
+        """The owned coach worth least to this team, and its yards a game."""
+        worst: tuple[FootballShopCard, float] | None = None
+        for card in self.shop.owned_coach_upgrades:
+            self._ignored_coach = card.card_id  # its value over not having it
+            value = self.coach_value(card.coach_upgrade_effect) or 0.0
+            self._ignored_coach = None
+            if worst is None or value < worst[1]:
+                worst = (card, value)
+        return worst
+
     def coach_value(self, effect: FootballCoachUpgradeEffect) -> float | None:
+        """Yards a game this coach adds to the ones already owned (None: never buy)."""
+        if effect.kind is _K.WIN_STREAK_POWER:
+            return None  # a rival plays no schedule, so it has no wins in a row
+        value = self._own_coach_value(effect)
+        if effect.kind is not _K.OTHER_COACHES_POWER:
+            # One more coach for a Coach of the Year already on the staff.
+            others = len(self.coach_effects()) - 1
+            value += sum(
+                self.team_power_yards(
+                    min(MAX_COACH_OF_THE_YEAR_POWER, owned.magnitude * (others + 1))
+                    - min(MAX_COACH_OF_THE_YEAR_POWER, owned.magnitude * others)
+                )
+                for owned in self.coach_effects() if owned.kind is _K.OTHER_COACHES_POWER
+            )
+        return value
+
+    def _own_coach_value(self, effect: FootballCoachUpgradeEffect) -> float:
         kind = effect.kind
         roster = self.roster
         offense = [p for p in FootballPosition if p in OFFENSIVE_POSITIONS]
@@ -918,13 +1028,6 @@ class _TeamValues:
                 self.yards_per_game(p, effect.magnitude * roster.players[p].power)
                 for p in positions
             )
-        if kind in (_K.OFFENSE_VOLATILITY_REDUCTION, _K.DEFENSE_VOLATILITY_REDUCTION):
-            positions = offense if kind is _K.OFFENSE_VOLATILITY_REDUCTION else defense
-            return sum(
-                self.yards_per_game(p, self.power_equivalent(
-                    p, 0.0, 0.0, effect.magnitude * roster.players[p].volatility))
-                for p in positions
-            )
         if kind in (_K.OFFENSE_STAMINA_BOOST, _K.DEFENSE_STAMINA_BOOST):
             positions = offense if kind is _K.OFFENSE_STAMINA_BOOST else defense
             return sum(
@@ -932,12 +1035,11 @@ class _TeamValues:
                     p, 0.0, min(effect.magnitude, 1.0 - roster.players[p].stamina), 0.0))
                 for p in positions
             )
-        if kind is _K.FUTURE_SHOP_AP:
-            if self.shop.state.future_shop_ap_bonus >= 2:
-                return 0.0
-            return (FINAL_GAME_NUMBER - self.shop.game_number) * FUTURE_AP_VALUE_PER_SHOP
-        if kind is _K.BYE_WEEK:
-            return None  # a rival has no schedule to skip
+        if kind in (_K.SAVED_AP_POWER, _K.OTHER_COACHES_POWER):
+            return self.team_power_yards(start_power(
+                effect, saved_ap=self.last_saved_ap, win_streak=0,
+                coaches=len(self.coach_effects()) + 1,
+            ))
         if kind is _K.OFFENSIVE_FAMILY_YARDAGE_DELTA:
             plays = [OFFENSIVE_PLAY_CATALOG[c.card_id] for c in self.shop.offensive_deck
                      if c.card_id in OFFENSIVE_PLAY_CATALOG]
@@ -945,20 +1047,17 @@ class _TeamValues:
             return SNAPS_PER_GAME * share * 1.5 * effect.magnitude * 7.0
         if kind is _K.INTERCEPTION_RISK_REDUCTION:
             return SNAPS_PER_GAME * 0.5 * 0.03 * effect.magnitude * TURNOVER_YARDS
-        if kind is _K.FIELD_GOAL_ACCURACY_BONUS:
-            return 1.5 * effect.magnitude * 3 * 7.0
-        if kind is _K.BLOCKED_KICK_RISK_REDUCTION:
-            return 1.0
-        if kind is _K.PUNT_RETURN_YARDS_BONUS:
-            return 2 * effect.magnitude
-        if kind is _K.KICKOFF_RETURN_YARDS_BONUS:
-            return 3 * effect.magnitude
+        if kind is _K.SPECIAL_TEAMS:
+            returns = (KICKOFFS_RECEIVED_PER_GAME * (1.0 - KICKOFF_TOUCHBACK_CHANCE)
+                       + PUNTS_RECEIVED_PER_GAME * PUNT_RETURN_CHANCE)
+            return (returns * effect.magnitude + FEWER_BLOCKS_YARDS
+                    + FIELD_GOALS_PER_GAME * SPECIAL_TEAMS_FIELD_GOAL_BONUS * FIELD_GOAL_YARDS)
         if kind is _K.OFFENSIVE_PLAY_CLOCK_DELTA:
             return 0.5 if effect.magnitude < 0 else 0.0
         return self._situational_coach_value(effect)
 
     def _situational_coach_value(self, effect: FootballCoachUpgradeEffect) -> float:
-        """Plan step 22F's coach upgrades, in yards a game for this team's roster
+        """The situational coaches (plan steps 22F and 22K), in yards a game for this team's roster
         and decks (``football_coach_effects`` has the rules)."""
         kind = effect.kind
         roster = self.roster
@@ -999,6 +1098,19 @@ class _TeamValues:
                 for earlier in range(AVERAGE_DRIVE_SNAPS)
             ) / AVERAGE_DRIVE_SNAPS
             return SNAPS_PER_GAME * per_snap
+        if kind is _K.FAMILY_SWITCH_YARDS:
+            # A snap after the drive's first follows the other kind this often.
+            run_share = sum(p.family in RUN_FAMILIES for p in plays) / max(1, len(plays))
+            later = (AVERAGE_DRIVE_SNAPS - 1) / AVERAGE_DRIVE_SNAPS
+            return SNAPS_PER_GAME * effect.magnitude * 2 * run_share * (1.0 - run_share) * later
+        if kind is _K.DRIVE_FIRST_DOWN_YARDS:
+            return SNAPS_PER_GAME * sum(
+                min(MAX_FIRST_DOWN_YARDS, effect.magnitude * AI_FIRST_DOWN_SHARE * earlier)
+                for earlier in range(AVERAGE_DRIVE_SNAPS)
+            ) / AVERAGE_DRIVE_SNAPS
+        if kind is _K.SMALL_PLAYBOOK_YARDS:
+            small = len(self.shop.offensive_deck) <= SMALL_PLAYBOOK_MAX_CARDS
+            return SNAPS_PER_GAME * effect.magnitude if small else 0.0
         if kind is _K.OFFENSIVE_IDENTITY_YARDS:
             runs = sum(p.family in RUN_FAMILIES for p in plays)
             passes = sum(p.family in PASS_FAMILIES for p in plays)
@@ -1051,6 +1163,48 @@ class FootballAIShopPolicy:
         self.next_days = 0
         self.unlocks = 0
         self.removals = 0
+        self.coaches_sold = 0
+
+    def _coach_swaps(self, shop: FootballShop, values: _TeamValues) -> list[tuple[float, int, tuple]]:
+        """With a full staff, offers that replace the weakest coach: worth the gain, for
+        the price less what the sale brings back. Easy never sells."""
+        if self.difficulty is _D.EASY or not shop.state.coaches_full:
+            return []
+        offers = [
+            (index, slot.card) for index, slot in enumerate(shop.state.section(FootballShopSection.TEAM).slots)
+            if slot.card is not None and slot.card.coach_upgrade_effect is not None and not slot.purchased
+        ]
+        weakest = values.weakest_coach() if offers else None
+        if weakest is None:
+            return []
+        sold, kept_value = weakest
+        swaps = []
+        values._ignored_coach = sold.card_id  # what the offer adds to the other four
+        for index, card in offers:
+            back = coach_sale_price(sold.cost)
+            if card.cost > shop.remaining_ap + back:
+                continue
+            value = values.coach_value(card.coach_upgrade_effect)
+            if value is not None and value > 0 and value >= COACH_SWAP_MARGIN * kept_value:
+                swaps.append((
+                    (value - kept_value) * values.horizon(), max(1, card.cost - back),
+                    ("swap", FootballShopSection.TEAM, index, card, sold.card_id),
+                ))
+        values._ignored_coach = None
+        return swaps
+
+    def _buy_profitable_paydays(self, shop: FootballShop, values: _TeamValues) -> None:
+        """Standard and Hard take a Payday card that pays more than it costs at once."""
+        if self.difficulty is _D.EASY:
+            return
+        slots = shop.state.section(FootballShopSection.PLAYBOOK).slots
+        for index, slot in enumerate(slots):
+            card = slot.card
+            if (card is None or card.payday is None or slot.purchased
+                    or card.cost > shop.remaining_ap or values.payday_profit(card) <= 0):
+                continue
+            shop.buy_card(FootballShopSection.PLAYBOOK, index)
+            self.purchases.append((shop.game_number, card.card_id))
 
     def _options(self, shop: FootballShop, values: _TeamValues) -> list[tuple[float, int, tuple]]:
         ap = shop.remaining_ap
@@ -1080,13 +1234,13 @@ class FootballAIShopPolicy:
                         per_shop * min(later, UNLOCK_SHOP_CAP), cost,
                         ("unlock", section, slot_number, None),
                     ))
-        return options
+        return options + self._coach_swaps(shop, values)
 
     def _next_day_worth_it(self, shop: FootballShop, days_left: int) -> bool:
         """Whether its rising price still leaves enough AP to use the new offers."""
         return days_left > 0 and shop.remaining_ap - shop.next_day_price >= NEXT_DAY_AP_LEFT
 
-    def _choose(self, options, ap: int, next_day: bool, week: int):
+    def _choose(self, options, ap: int, next_day: bool, week: int, war_chest: float = 0.0):
         threshold = BUY_THRESHOLD[self.difficulty]
         if not options:
             return None
@@ -1100,17 +1254,20 @@ class FootballAIShopPolicy:
             # Hard plans the visit: the best set within its AP, Transfers first.
             # Each offer counts for what it adds over keeping its AP (``HARD_SAVE_VALUE``).
             saving = HARD_SAVE_VALUE.get(week, 0.0) if week < LAST_RIVAL_SHOP_WEEK else 0.0
+            limit = HARD_SAVE_LIMIT
+            if war_chest and ap <= WAR_CHEST_FULL_AP:  # more saved AP adds no more power
+                saving, limit = saving + war_chest, WAR_CHEST_FULL_AP
             chosen = _knapsack([
                 (value - saving * cost, cost, action) for value, cost, action in options
                 if value / cost >= threshold and value > saving * cost
             ], ap)
-            if not chosen and not next_day and (not saving or ap > HARD_SAVE_LIMIT):
+            if not chosen and not next_day and (not saving or ap > limit):
                 # Nothing to reroll or save for: anything that helps at all.
                 chosen = _knapsack([o for o in options if o[0] > 0], ap)
             if not chosen:
                 return None
             return max(chosen, key=lambda o: (
-                o[2][0] == "buy" and o[2][3].transfer is not None, o[0],
+                o[2][3] is not None and o[2][3].transfer is not None, o[0],
             ))
         scored = [(value * self.rng.uniform(low, high) / cost, (value, cost, action))
                   for value, cost, action in options]
@@ -1120,12 +1277,14 @@ class FootballAIShopPolicy:
         return best if best_score >= threshold else None
 
     def shop_visit(self, shop: FootballShop) -> None:
-        values = _TeamValues(shop, self.difficulty)
+        values = _TeamValues(shop, self.difficulty, self.saved_ap[-1] if self.saved_ap else 0)
         days_left = NEXT_DAYS_PER_VISIT[self.difficulty]
         while not shop.finished:
+            self._buy_profitable_paydays(shop, values)
             next_day = self._next_day_worth_it(shop, days_left)
             choice = self._choose(
                 self._options(shop, values), shop.remaining_ap, next_day, shop.game_number,
+                values.war_chest_ap_value() if self.difficulty is _D.HARD else 0.0,
             )
             if choice is None:
                 if next_day:
@@ -1140,8 +1299,12 @@ class FootballAIShopPolicy:
                 shop.unlock_slot(action[1], action[2])
                 self.unlocks += 1
                 continue
-            _kind, section, index, card = action
-            if card.is_removal:
+            section, index, card = action[1:4]
+            if action[0] == "swap":
+                shop.sell_coach(action[4])
+                self.coaches_sold += 1
+                shop.buy_card(section, index)
+            elif card.is_removal:
                 target = values.best_removal()
                 if target is None:
                     break

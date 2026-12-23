@@ -448,7 +448,7 @@ def test_a_match_holding_the_new_cards_round_trips_and_continues_identically() -
     from src.persistence.migrations import CURRENT_SCHEMA_VERSION
     from tests.football_run_driver import new_controller, step
 
-    assert CURRENT_SCHEMA_VERSION == 15
+    assert CURRENT_SCHEMA_VERSION == 16
     controller = new_controller(3)
     rng = random.Random(3)
     while controller.state.match is None:

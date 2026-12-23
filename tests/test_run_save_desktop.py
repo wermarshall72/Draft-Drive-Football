@@ -133,7 +133,7 @@ def test_continue_run_reopens_a_pending_removal_in_the_playbook(tmp_path: Path) 
     while controller.state.phase is not FootballRunPhase.PRE_MATCH_SHOP:
         assert step(controller, rng)
     shop = controller._shop
-    section = FootballShopSection.PLAYS_SCHEMES
+    section = FootballShopSection.PLAYBOOK
     removal = next(card for card in shop._catalogs[section] if card.is_removal)
     shop._offers[section][0] = removal
     shop._play_slots_purchased.discard(0)

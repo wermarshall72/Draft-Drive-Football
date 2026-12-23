@@ -21,6 +21,7 @@ from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
 from src.ui.football_review_view import FootballReviewView
+from src.ui.football_shop_header import PAUSE_RECT as SHOP_PAUSE_RECT, paint_pause
 from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
 from src.ui.football_coach_view import FootballCoachView
@@ -34,7 +35,7 @@ from src.ui.football_pause_menu import (
 from src.ui.football_tips import (
     TIP_SHOP, TipState,
 )
-from src.ui.football_ui_kit import draw_message_banner, turf_field
+from src.ui.football_ui_kit import PaintedButton, draw_message_banner, turf_field
 from src.ui.layout import Layout
 from src.ui.run_tracker import TRACKER_SIZE, draw_run_tracker
 from src.ui.screens import Navigate, Quit, Screen
@@ -214,6 +215,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     self._keep_playing()
                 return
             super().handle_event(event)
+            return
+        if escape and self._shop_view_instance is not None and self._shop_view_instance.sale_open:
+            self._shop_view_instance.cancel_sale()  # Esc only cancels the sale: no pause menu
             return
         if not self.match_screen.popup.open and self.tips.handle_event(event):
             return  # GOT IT or Esc dismissed a tip; every other event passes through
@@ -471,7 +475,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
             if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT)
             else pygame.Rect(content.right - 120, content.top, 120, 36)
             if depth_review or playbook_review
-            else pygame.Rect(1140, 20, 120, 36)
+            else pygame.Rect(SHOP_PAUSE_RECT)
             if state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None
             else pygame.Rect(layout.content.right - 118, layout.content.top, 118, 30)
         )
@@ -483,9 +487,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
             and self._shop_view_instance.popup_open
         )
         if not (depth_review and self.shop_review.team_popup) and not shop_popup:
-            self.buttons.append(
-                Button(PAUSE_LABEL, self._open_pause, pause_rect, variant=RUN_PAUSE_VARIANT)
-            )
+            self.buttons.append(PaintedButton(
+                PAUSE_LABEL, self._open_pause, pause_rect, variant=RUN_PAUSE_VARIANT, painter=paint_pause,
+            ) if shop_landing else Button(PAUSE_LABEL, self._open_pause, pause_rect, variant=RUN_PAUSE_VARIANT))
         self._set_buttons(self.buttons)
         self._draw_buttons(surface)
         self._draw_shop_tip(surface, state, shop_landing and not shop_popup)
@@ -561,7 +565,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
 
     def _draw_buttons(self, surface: pygame.Surface) -> None:
         for index, button in enumerate(self.buttons):
-            if button.variant == RUN_PAUSE_VARIANT:
+            if button.variant == RUN_PAUSE_VARIANT and not isinstance(button, PaintedButton):
                 draw_pause_button(
                     surface, button, focused=button.focused,
                     hovered=self.hover_index == index, pressed=self.pressed_index == index,
@@ -646,6 +650,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     )
                 ),
                 self._purchase_shop_card,
+                lambda card_id: self._submit(lambda: self._require_controller().sell_coach(card_id)),
             )
         return self._shop_view_instance
 

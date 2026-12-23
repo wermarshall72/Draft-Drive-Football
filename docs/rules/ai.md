@@ -63,7 +63,8 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
 ## Shopping (`FootballAIShopPolicy`)
 
 Offers are valued in yards per game × games, and follow the rarity unlocks, so early
-rivals buy no Uncommon, Rare, or Very Rare cards.
+rivals buy no Uncommon, Rare, or Very Rare cards. Rivals use the human's shop: the same
+prices, slots, five-coach limit, and selling.
 
 * Easy picks 40% at random, may stop early (the AP carries over), never unlocks or uses Next Day,
   and never sees the Remove One Card offer.
@@ -76,12 +77,24 @@ rivals buy no Uncommon, Rare, or Very Rare cards.
   just carry over. Hard has a price for its AP by the shop's own week (`HARD_SAVE_VALUE`,
   yards per AP: 10 before weeks 3-9, 8 before week 10, 6 before week 11; none in weeks 1-2,
   since early buys help the most games). It passes on offers worth less, rerolls first, and
-  carries up to `HARD_SAVE_LIMIT` (12) AP; above that it buys whatever helps. Week 3 saves
-  for the coach slots, later weeks for the next unlock or a better offer. From
+  carries up to `HARD_SAVE_LIMIT` (12) AP; above that it buys whatever helps. Later weeks
+  save for the next unlock or a better offer. From
   `LAST_RIVAL_SHOP_WEEK` (12, a rival's last shop) and in week 13 it never saves. The table
   is keyed by the shop's week only, so rebuilds still share their first k shops.
+* **Coaches** (plan step 22K) are valued in yards a game for the team's own roster and decks
+  (`coach_value`, `_situational_coach_value`), with what one more adds to an owned Coach of
+  the Year. With 5, Standard and Hard may sell the weakest (`_coach_swaps`) when the offer is
+  worth at least `COACH_SWAP_MARGIN` (1.25) times it to the other four, paying the price less
+  the sale. Easy never sells.
+* War Chest is valued from what the last shop left, and its match power uses the rival's real
+  leftover AP (`FootballRivalTeam.coach_power`). Hard with a War Chest adds its worth per AP
+  to the saving price, up to 25 AP.
+* A Sponsor is worth `FUTURE_AP_VALUE_PER_SHOP` per later shop. Standard and Hard buy a Payday
+  card that pays more than its 2 AP at once; Easy only by chance.
+* A bigger offensive deck loses Small Playbook's yards (`small_playbook_change`).
+* Rivals have no schedule: Bye Week and Win Streak are worth nothing and never bought.
 * `FootballRivalTeam.saved_ap` lists the AP left at the end of each shop.
-* Rivals never buy Bye Week or Challenge, and never remove a family's last card or a bonus
+* Rivals never buy Bye Week, Win Streak, or Challenge, and never remove a family's last card or a bonus
   card.
 * Each bonus copy is valued for up to two plays a game. Each card already owned with the
   same effect (offensive draw, defensive draw, discard, energy) divides the next one's

@@ -221,19 +221,11 @@ PASS_FAMILIES = frozenset(
 class FootballCoachUpgradeKind(str, Enum):
     OFFENSE_POWER_BOOST = "offense_power_boost"
     DEFENSE_POWER_BOOST = "defense_power_boost"
-    OFFENSE_VOLATILITY_REDUCTION = "offense_volatility_reduction"
-    DEFENSE_VOLATILITY_REDUCTION = "defense_volatility_reduction"
     OFFENSE_STAMINA_BOOST = "offense_stamina_boost"
     DEFENSE_STAMINA_BOOST = "defense_stamina_boost"
-    FUTURE_SHOP_AP = "future_shop_ap"
     OFFENSIVE_PLAY_CLOCK_DELTA = "offensive_play_clock_delta"
     OFFENSIVE_FAMILY_YARDAGE_DELTA = "offensive_family_yardage_delta"
     INTERCEPTION_RISK_REDUCTION = "interception_risk_reduction"
-    FIELD_GOAL_ACCURACY_BONUS = "field_goal_accuracy_bonus"
-    BLOCKED_KICK_RISK_REDUCTION = "blocked_kick_risk_reduction"
-    PUNT_RETURN_YARDS_BONUS = "punt_return_yards_bonus"
-    KICKOFF_RETURN_YARDS_BONUS = "kickoff_return_yards_bonus"
-    BYE_WEEK = "bye_week"
     # Plan step 22F.
     HALFTIME_TRAILING_POWER = "halftime_trailing_power"
     FOURTH_DOWN_PLAY = "fourth_down_play"
@@ -242,6 +234,15 @@ class FootballCoachUpgradeKind(str, Enum):
     FAMILY_VARIETY_YARDS = "family_variety_yards"
     OFFENSIVE_IDENTITY_YARDS = "offensive_identity_yards"
     DEFENSIVE_IDENTITY_YARDS = "defensive_identity_yards"
+    # Plan step 22K. SPECIAL_TEAMS is one coach with three kicking effects: its
+    # magnitude is the return yards, the rest are constants in football_rules.py.
+    SPECIAL_TEAMS = "special_teams"
+    FAMILY_SWITCH_YARDS = "family_switch_yards"
+    DRIVE_FIRST_DOWN_YARDS = "drive_first_down_yards"
+    SMALL_PLAYBOOK_YARDS = "small_playbook_yards"
+    SAVED_AP_POWER = "saved_ap_power"
+    WIN_STREAK_POWER = "win_streak_power"
+    OTHER_COACHES_POWER = "other_coaches_power"
 
 
 @dataclass(frozen=True)
@@ -260,10 +261,7 @@ class FootballCoachUpgradeEffect:
         if isinstance(self.magnitude, bool):
             raise ValueError("Coach upgrade magnitude must be numeric.")
         _validate_finite_number(self.magnitude, "Coach upgrade magnitude")
-        if self.kind is FootballCoachUpgradeKind.BYE_WEEK:
-            if self.magnitude != 0:
-                raise ValueError("Bye Week must not have a numeric match effect.")
-        elif self.kind in (
+        if self.kind in (
             FootballCoachUpgradeKind.OFFENSIVE_PLAY_CLOCK_DELTA,
             FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
         ):
@@ -271,10 +269,6 @@ class FootballCoachUpgradeEffect:
                 raise ValueError("Coach upgrade magnitude must not be zero.")
         elif self.magnitude <= 0:
             raise ValueError("Coach upgrade magnitude must be positive.")
-        if self.kind is FootballCoachUpgradeKind.FUTURE_SHOP_AP and (
-            self.magnitude <= 0 or int(self.magnitude) != self.magnitude
-        ):
-            raise ValueError("Future-shop AP bonuses must be positive whole numbers.")
         if self.kind in (
             FootballCoachUpgradeKind.OFFENSE_POWER_FLOOR,
             FootballCoachUpgradeKind.DEFENSE_POWER_FLOOR,

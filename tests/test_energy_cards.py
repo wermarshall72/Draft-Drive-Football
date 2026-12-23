@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import random
 from dataclasses import replace
-from pathlib import Path
 
 import pygame
 import pytest
@@ -180,7 +179,7 @@ def test_energy_cards_are_in_the_plays_and_schemes_shop_at_their_rarity_for_2_ap
     from perk_helpers import roster
 
     shop = FootballShop(roster("Shop"), seed=7)
-    cards = {card.card_id: card for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]}
+    cards = {card.card_id: card for card in shop._catalogs[FootballShopSection.PLAYBOOK]}
     for action, rarity in ((BA.BREATHER, FootballShopRarity.UNCOMMON),
                            (BA.WATER_BREAK, FootballShopRarity.RARE),
                            (BA.SECOND_WIND, FootballShopRarity.VERY_RARE)):
@@ -353,7 +352,7 @@ def test_the_flash_tints_only_the_refilled_part_of_the_bar() -> None:
 
 
 @pytest.mark.slow
-def test_bonus_card_text_fits_every_hand_size_and_the_shop(tmp_path: Path) -> None:
+def test_bonus_card_text_fits_every_hand_size() -> None:  # the shop's: test_whole_text.py
     from tests.test_whole_text import _assert_face_whole, _drawn
 
     widths = set()
@@ -367,22 +366,3 @@ def test_bonus_card_text_fits_every_hand_size_and_the_shop(tmp_path: Path) -> No
             face = bonus_face(definition)
             _assert_face_whole(face, *_drawn(face, pygame.Rect(10, 10, width, rect.height)))
     assert min(widths) == 72
-    # The shop's Plays & Schemes slot (the real shop screen's card size).
-    from tests.test_football_desktop import _draft_to_shop, _new_desktop, _start_run, _surface
-
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    _draft_to_shop(desktop)
-    desktop.router.draw(_surface())
-    from src.engine.football_shop_models import FootballShopSection
-    from src.ui.football_shop_card_paint import PLAY_BOTTOM_GAP
-
-    slots = [b.card_rect for b in desktop.run_screen.buttons
-             if b.variant == "shop-card" and b.section is FootballShopSection.PLAYS_SCHEMES]
-    assert slots
-    for size in {(r.width, r.height) for r in slots}:
-        for definition in BONUS_CARD_CATALOG.values():
-            for selected in (False, True):
-                face = bonus_face(definition)
-                _assert_face_whole(face, *_drawn(face, pygame.Rect((10, 10), size), selected=selected,
-                                                 bottom_gap=PLAY_BOTTOM_GAP))

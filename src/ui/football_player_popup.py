@@ -17,11 +17,13 @@ from src.engine.football_enums import FootballCoachUpgradeKind as K, FootballPos
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_player_catalog import player_type_for_id
+from src.engine.football_shop_models import SPONSOR_AP
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_perks import modifier_text
-from src.ui.football_coach_upgrade_details import coach_upgrade_short_line
+from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.football_coach_upgrade_details import coach_upgrade_short_line, coach_upgrade_status
 from src.ui.football_depth_chart import _comparison, growth_line, player_back_rows
 from src.ui.football_player_draft_view import _draft_percentage
 from src.ui.football_player_perks import POSITION_SHORT, limit_label, perk_card_line, perk_rules
@@ -31,6 +33,7 @@ from src.ui.football_ui_kit import (
     fitted,
     blit_text,
     draw_focus_ring,
+    draw_gold_disc,
     draw_stat_value,
     draw_veil,
     match_font,
@@ -84,11 +87,13 @@ _PLAYER_WORDS = {
     FootballPosition.SAFETIES: "safeties",
 }
 STAT_UPGRADE_KINDS = {
-    True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_VOLATILITY_REDUCTION, K.OFFENSE_STAMINA_BOOST,
-                     K.OFFENSE_POWER_FLOOR}),
-    False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_VOLATILITY_REDUCTION, K.DEFENSE_STAMINA_BOOST,
-                      K.DEFENSE_POWER_FLOOR}),
+    True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_STAMINA_BOOST, K.OFFENSE_POWER_FLOOR}),
+    False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_STAMINA_BOOST, K.DEFENSE_POWER_FLOOR}),
 }
+# Power for all 8 players.
+WHOLE_TEAM_KINDS = frozenset({K.HALFTIME_TRAILING_POWER, K.SAVED_AP_POWER, K.WIN_STREAK_POWER,
+                              K.OTHER_COACHES_POWER})
+COACH_PICTURE = 40
 OFFENSE_POSITIONS = frozenset(PLAYER_DRAFT_ORDER[:4])
 
 
@@ -104,7 +109,7 @@ def step_position(position: FootballPosition, direction: int) -> FootballPositio
 
 
 def coach_lines(state: FootballGameControllerState, position: FootballPosition) -> tuple:
-    """(coach or None, modifier, line, owned stat upgrades on that side)."""
+    """(coach or None, modifier, line, owned coaches that change this player)."""
     shop = state.shop
     offense = position in OFFENSE_POSITIONS
     coach = coaches_for_assignment(shop.roster.coach_assignment)[0 if offense else 1]
@@ -113,7 +118,7 @@ def coach_lines(state: FootballGameControllerState, position: FootballPosition) 
     line = f"{side} coach · {modifier_text(modifier)} power for your {_PLAYER_WORDS[position]}"
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
-             and card.coach_upgrade_effect.kind in STAT_UPGRADE_KINDS[offense]]
+             and card.coach_upgrade_effect.kind in STAT_UPGRADE_KINDS[offense] | WHOLE_TEAM_KINDS]
     return coach, modifier, line, owned
 
 
@@ -238,10 +243,15 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     side = "offense" if position in OFFENSE_POSITIONS else "defense"
     if owned:
         for card in owned:
-            y = _paragraph(surface, x, y, width, f"{card.name}: {coach_upgrade_short_line(card)}",
-                           match_font(TEXT_13, False), MODIFIER_POSITIVE)
+            surface.blit(upgrade_picture(card.card_id, COACH_PICTURE), (x, y + 2))
+            row = pygame.Rect(tx, y, width - (tx - x), COACH_PICTURE + 4)
+            blit_text(surface, plain_font(TEXT_13), card.name, MATCH_TEXT, row, topleft=(tx, y + 3))
+            status = coach_upgrade_status(card, shop, state.win_streak)
+            blit_text(surface, line_font, status or coach_upgrade_short_line(card), MODIFIER_POSITIVE, row,
+                      topleft=(tx, y + 22))
+            y += COACH_PICTURE + 8
     else:
-        y = _paragraph(surface, x, y, width, f"No {side} coach upgrades change this player yet.",
+        y = _paragraph(surface, x, y, width, f"No coach you bought helps this {side} player yet.",
                        match_font(TEXT_12, False), MATCH_MUTED)
     return y
 
@@ -300,6 +310,8 @@ def draw_player_popup(
         draw_draft_player(surface, tile.inflate(-20, -20), appearance, transfer=player.transfer is not None)
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
+    if position in shop.sponsors:
+        draw_gold_disc(surface, (tile.right - 24, tile.top + 24), 14, f"+{SPONSOR_AP}")
     y = tile.bottom + 10
     name_font = plain_font(TEXT_20)
     blit_text(surface, *fitted(name_font, player.name.upper(), left.width), MATCH_TEXT, left,

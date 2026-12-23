@@ -14,7 +14,6 @@ import pygame
 import pytest
 
 from src.engine.football_enums import (
-    FootballCoachUpgradeKind,
     FootballTeamSide,
     FootballTransferTier,
 )
@@ -24,7 +23,7 @@ from src.engine.football_ai_shop import build_rival
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_shop import FootballShop
-from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG, TRANSFER_CATALOG
+from src.engine.football_shop_catalog import TRANSFER_CATALOG
 from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopSection,
@@ -36,8 +35,8 @@ from tests.rival_cache import shares_week13_rivals, week13_rival
 
 R = FootballShopRarity
 S = FootballShopSection
-PLAYERS, PLAYS, COACH = S.PLAYER_UPGRADES, S.PLAYS_SCHEMES, S.COACH_UPGRADES
-ALL_SLOTS = {PLAYERS: 4, PLAYS: 6, COACH: 2}
+PLAYERS, PLAYS = S.TEAM, S.PLAYBOOK
+ALL_SLOTS = {PLAYERS: 6, PLAYS: 6}
 EXPECTED = {
     1: {R.COMMON}, 2: {R.COMMON},
     3: {R.COMMON, R.UNCOMMON}, 4: {R.COMMON, R.UNCOMMON},
@@ -103,7 +102,7 @@ def test_new_slot_unlocks_follow_the_schedule() -> None:
         shop = FootballShop(_roster(), seed, game_number=2)
         shop._remaining_ap = 100
         shop.unlock_slot(PLAYS, 5)
-        shop.unlock_slot(PLAYERS, 4)
+        shop.unlock_slot(PLAYERS, 5)
         for card in _visible(shop):
             assert card.is_removal or card.rarity is R.COMMON
 
@@ -139,26 +138,22 @@ def test_remove_one_card_is_still_once_per_visit() -> None:
 
 
 @pytest.mark.slow
-def test_coach_upgrades_are_uncommon_only_at_week_four_and_bye_week_from_week_seven() -> None:
-    assert sum(card.rarity is R.UNCOMMON for card in COACH_UPGRADE_CATALOG) == 9  # plan step 22F
-    rarities: dict[int, set[R]] = {4: set(), 5: set(), 6: set(), 7: set()}
-    bye = {week: False for week in range(4, 14)}
-    for week in range(4, 14):
+def test_coaches_follow_the_schedule_and_bye_week_ends_with_the_regular_season() -> None:
+    bye = {week: False for week in range(1, 14)}
+    rarities: dict[int, set[R]] = {week: set() for week in bye}
+    for week in bye:
         for seed in range(50):
             shop = _shop(seed, week)
             for _ in range(3):
-                for card in _visible(shop, COACH):
-                    rarities.setdefault(week, set()).add(card.rarity)
-                    if card.coach_upgrade_effect.kind is FootballCoachUpgradeKind.BYE_WEEK:
-                        bye[week] = True
+                for card in _visible(shop, PLAYERS):
+                    if card.coach_upgrade_effect is not None:
+                        rarities[week].add(card.rarity)
+                    bye[week] |= card.is_bye_week
                 shop._remaining_ap = 12
                 shop.move_to_next_day()
-    assert rarities[4] == {R.UNCOMMON}
-    assert rarities[5] == rarities[6] == {R.UNCOMMON, R.RARE}
-    assert rarities[7] == {R.UNCOMMON, R.RARE, R.VERY_RARE}
-    assert not any(bye[week] for week in (4, 5, 6))
-    assert any(bye[week] for week in range(7, 11))
-    assert not any(bye[week] for week in (11, 12, 13))  # never in a playoff shop
+    # Coaches from week 1, each rarity from its own week on.
+    assert all(rarities[week] == EXPECTED[week] for week in rarities)
+    assert [week for week in bye if bye[week]] == [7, 8, 9, 10]  # never in a playoff shop
 
 
 @pytest.mark.slow

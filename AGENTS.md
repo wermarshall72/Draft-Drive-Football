@@ -25,7 +25,7 @@ The short core: rules that apply to every change. Detailed rules live in
 | Decks, hands, bonus cards, energy cards | [docs/rules/cards-and-hands.md](docs/rules/cards-and-hands.md) |
 | Punts, field goals, early kicks, AI kicking, Challenge | [docs/rules/kicks.md](docs/rules/kicks.md) |
 | Roster, draft, player perks, Transfers | [docs/rules/perks.md](docs/rules/perks.md) |
-| Shop, rarity unlocks, coach upgrades, Bye Week | [docs/rules/shop.md](docs/rules/shop.md) |
+| Shop, rarity unlocks, coaches, Sponsors, Payday cards, Bye Week | [docs/rules/shop.md](docs/rules/shop.md) |
 | AI difficulty, rival building and shopping | [docs/rules/ai.md](docs/rules/ai.md) |
 | Schedule, playoffs, rival teams, the champion screen | [docs/rules/run.md](docs/rules/run.md) |
 | Card faces, rival drive box, replays, perk tray | [docs/rules/match-screen.md](docs/rules/match-screen.md) |

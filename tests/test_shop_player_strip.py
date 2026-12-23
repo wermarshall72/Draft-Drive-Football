@@ -1,4 +1,4 @@
-"""The shop's roster strip (DEPTH CHART + eight position tiles) and the player popup."""
+"""The shop's eight player tiles (YOUR PLAYERS) and the player popup."""
 
 import os
 from pathlib import Path
@@ -27,18 +27,17 @@ from src.engine.football_shop_models import (
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import football_depth_chart as depth_module, football_player_popup as popup_module
-from src.ui.football_shop_roster import POWER_FLASH_MS, PositionTileButton
+from src.ui.football_shop_roster import POWER_FLASH_MS, SQUAD_PANEL, PositionTileButton
 from src.ui.stat_text import format_power
 from src.ui.football_shop_card_paint import ShopCardButton
-from src.ui.football_shop_view import BODY_TOP, FOOTER_TOP
+from src.ui.football_shop_view import FIRST_TILE, FOOTER_TOP, PANELS
 from src.ui.football_ui_kit import text_audit
 
 from test_football_desktop import _assert_text_fits, _new_desktop, _start_run, _draft_to_shop, _surface
 
 pytestmark = pytest.mark.usefixtures("tips_seen")
 
-P, C, S = (FootballShopSection.PLAYER_UPGRADES, FootballShopSection.COACH_UPGRADES,
-           FootballShopSection.PLAYS_SCHEMES)
+T = FootballShopSection.TEAM
 
 
 def _shop_desktop(tmp_path: Path):
@@ -89,13 +88,9 @@ def _buy(desktop, section, card):
     controller = desktop.football_controller
     shop = controller._require_shop()
     shop._remaining_ap = max(shop._remaining_ap, card.cost)
-    if section is C:
-        shop._unlocked_slots[C] = max(1, shop._unlocked_slots[C])
-        shop._offers[C] = [card] + list(shop._offers[C][1:]) if shop._offers[C] else [card]
-    else:
-        shop._offers[section][0] = card
-    shop._roll_transfer_stats(card)
-    shop._player_offer_purchased.discard(card.card_id)
+    shop._offers[section] = [card] + [None if other is card else other for other in shop._offers[section][1:]]
+    shop._note_new_offer(card)
+    shop._team_offer_purchased.discard(card.card_id)
     controller.buy_shop_card(section, 0)
     desktop.run_screen.state = controller.state
 
@@ -104,43 +99,42 @@ def _popup(desktop):
     return desktop.run_screen._shop_view().player_popup
 
 
-# -- the strip ---------------------------------------------------------------------
+# -- the tiles ---------------------------------------------------------------------
 
 
-def test_strip_sits_under_the_title_in_focus_order(tmp_path: Path) -> None:
+def test_the_shop_is_walked_offers_then_players_then_the_footer(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     _draw(desktop)
-    buttons = desktop.run_screen.buttons
-    assert buttons[0].label == "DEPTH CHART" and buttons[0].rect.bottom <= BODY_TOP
-    assert buttons[0].rect.height > 60 and buttons[0].rect.width < 150  # tall and narrow
-    tiles = buttons[1:9]
+    screen = desktop.run_screen
+    buttons = screen.buttons
+    offers, tiles, rest = buttons[:FIRST_TILE], buttons[FIRST_TILE:FIRST_TILE + 8], buttons[FIRST_TILE + 8:]
+    assert all(isinstance(b, ShopCardButton) for b in offers)
+    assert [b.section for b in offers] == [T] * 6 + [FootballShopSection.PLAYBOOK] * 6
+    assert all(PANELS[b.section].contains(b.card_rect) for b in offers)
     assert [b.position for b in tiles] == list(PLAYER_DRAFT_ORDER)
-    assert all(isinstance(b, PositionTileButton) and b.rect.bottom <= BODY_TOP for b in tiles)
-    assert tiles[4].rect.left - tiles[3].rect.right > tiles[1].rect.left - tiles[0].rect.right  # offense | defense
-    offers = [b for b in buttons if isinstance(b, ShopCardButton)]
-    assert offers and buttons.index(offers[0]) == 9
-    assert all(b.rect.top >= BODY_TOP and b.rect.bottom <= FOOTER_TOP for b in offers)
-    footer = [b.label for b in buttons if b.rect.top >= FOOTER_TOP]
-    assert "DEPTH CHART" not in footer and {"NEXT DAY · 1 AP", "PLAYBOOK", "FINISH SHOP / START MATCH"} <= set(footer)
+    assert all(SQUAD_PANEL.contains(b.rect) for b in tiles)
+    assert [b.label for b in rest] == ["NEXT DAY · 1 AP", "PLAYBOOK", "DEPTH CHART", "START MATCH", "PAUSE"]
+    assert all(b.rect.top >= FOOTER_TOP for b in rest[:4])
     rects = [b.rect for b in buttons]
     assert all(pygame.Rect(0, 0, 1280, 720).contains(rect) for rect in rects)
     assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[i + 1:])
-    # Tab walks DEPTH CHART, the eight tiles, then the offers.
-    screen = desktop.run_screen
+    # Tab walks them in that order (skipping the locked slot 6, which can't open yet).
     screen._focus(0)
-    seen = []
-    for _ in range(9):
+    seen = [screen.focus_index]
+    while True:
         _key(desktop, pygame.K_TAB)
         _draw(desktop)
-        seen.append(screen.buttons[screen.focus_index])
-    assert [getattr(b, "position", None) for b in seen[:8]] == list(PLAYER_DRAFT_ORDER)
-    assert isinstance(seen[8], ShopCardButton)
+        if screen.focus_index == 0:
+            break
+        seen.append(screen.focus_index)
+    assert seen == [i for i, b in enumerate(buttons) if b.enabled]
+    assert set(range(FIRST_TILE, len(buttons))) <= set(seen)
 
 
 def test_depth_chart_button_opens_the_depth_chart(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     _draw(desktop)
-    _click(desktop, desktop.run_screen.buttons[0].rect.center)
+    _click(desktop, next(b for b in desktop.run_screen.buttons if b.label == "DEPTH CHART").rect.center)
     assert desktop.run_screen.shop_review.mode == "depth"
 
 
@@ -162,16 +156,16 @@ def test_tile_power_matches_the_depth_chart(tmp_path: Path) -> None:
             assert format_power(power) in numbers[position], (position, numbers[position])
 
     check()
-    _buy(desktop, P, _upgrade(FootballPosition.QB))
+    _buy(desktop, T, _upgrade(FootballPosition.QB))
     check()
     transfer = next(card for card in TRANSFER_CATALOG
                     if card.transfer.position is FootballPosition.CORNERBACKS
                     and card.transfer.tier is FootballTransferTier.RARE)
-    _buy(desktop, P, transfer)
+    _buy(desktop, T, transfer)
     check()
     coach = next(card for card in COACH_UPGRADE_CATALOG
                  if card.coach_upgrade_effect.kind is FootballCoachUpgradeKind.DEFENSE_POWER_BOOST)
-    _buy(desktop, C, coach)
+    _buy(desktop, T, coach)
     check()
 
 
@@ -196,7 +190,7 @@ def test_a_power_buy_flashes_only_its_tile_and_fades(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     now = _clock(desktop)
     assert _flashing(desktop) == {}
-    _buy(desktop, P, _upgrade(FootballPosition.LINEBACKERS))
+    _buy(desktop, T, _upgrade(FootballPosition.LINEBACKERS))
     flashes = _flashing(desktop)
     assert set(flashes) == {FootballPosition.LINEBACKERS} and not flashes[FootballPosition.LINEBACKERS].pending
     assert flashes[FootballPosition.LINEBACKERS].label.startswith("+")
@@ -212,7 +206,7 @@ def test_a_coach_power_upgrade_flashes_four_tiles(tmp_path: Path) -> None:
     _draw(desktop)
     coach = next(card for card in COACH_UPGRADE_CATALOG
                  if card.coach_upgrade_effect.kind is FootballCoachUpgradeKind.OFFENSE_POWER_BOOST)
-    _buy(desktop, C, coach)
+    _buy(desktop, T, coach)
     assert set(_flashing(desktop)) == set(PLAYER_DRAFT_ORDER[:4])
 
 
@@ -220,12 +214,12 @@ def test_temporary_power_flashes_gold_and_other_actions_flash_nothing(tmp_path: 
     desktop = _shop_desktop(tmp_path)
     now = _clock(desktop)
     _draw(desktop)
-    _buy(desktop, P, _upgrade(FootballPosition.RB, duration=FootballUpgradeDuration.TEMPORARY))
+    _buy(desktop, T, _upgrade(FootballPosition.RB, duration=FootballUpgradeDuration.TEMPORARY))
     flashes = _flashing(desktop)
     assert set(flashes) == {FootballPosition.RB}
     assert flashes[FootballPosition.RB].pending and flashes[FootballPosition.RB].label.endswith("NEXT")
     now[0] += POWER_FLASH_MS
-    _buy(desktop, P, _upgrade(FootballPosition.WR, stat=FootballUpgradeStat.STAMINA))
+    _buy(desktop, T, _upgrade(FootballPosition.WR, stat=FootballUpgradeStat.STAMINA))
     assert _flashing(desktop) == {}
     desktop.football_controller.move_to_next_day()
     desktop.run_screen.state = desktop.football_controller.state
@@ -324,10 +318,10 @@ def test_scaled_click_on_a_tile_opens_the_popup(tmp_path: Path, window_size) -> 
 @pytest.mark.slow
 def test_shop_and_popup_text_fits_for_every_player(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
-    _buy(desktop, P, _upgrade(FootballPosition.QB))
-    _buy(desktop, P, _upgrade(FootballPosition.QB, stat=FootballUpgradeStat.STAMINA,
+    _buy(desktop, T, _upgrade(FootballPosition.QB))
+    _buy(desktop, T, _upgrade(FootballPosition.QB, stat=FootballUpgradeStat.STAMINA,
                               duration=FootballUpgradeDuration.TEMPORARY))
-    _buy(desktop, P, next(card for card in TRANSFER_CATALOG
+    _buy(desktop, T, next(card for card in TRANSFER_CATALOG
                           if card.transfer.position is FootballPosition.WR
                           and card.transfer.tier is FootballTransferTier.VERY_RARE))
     with text_audit() as records:
@@ -369,7 +363,7 @@ def _popup_texts(desktop, position):
 
 def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
-    _buy(desktop, P, _upgrade(FootballPosition.QB, stat=FootballUpgradeStat.STAMINA,
+    _buy(desktop, T, _upgrade(FootballPosition.QB, stat=FootballUpgradeStat.STAMINA,
                               duration=FootballUpgradeDuration.TEMPORARY))
     _tiles(desktop)
     state = desktop.run_screen.state
@@ -386,7 +380,7 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
         if position is FootballPosition.QB:
             assert "NEXT MATCH" in texts
     # A signed Transfer shows the ribbon and its tier.
-    _buy(desktop, P, next(card for card in TRANSFER_CATALOG
+    _buy(desktop, T, next(card for card in TRANSFER_CATALOG
                           if card.transfer.position is FootballPosition.CORNERBACKS
                           and card.transfer.tier is FootballTransferTier.RARE))
     texts = _popup_texts(desktop, FootballPosition.CORNERBACKS)

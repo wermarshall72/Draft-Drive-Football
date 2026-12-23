@@ -130,12 +130,12 @@ Mesh Read and Green Dog are gone:
 
 In the shop:
 
-* Rare (4 AP) and Very Rare (6 AP) player-upgrade cards, offered through the
-  championship shop at the normal `RARITY_WEIGHTS` once their rarity unlocks: Rare from
+* Rare (4 AP) and Very Rare (6 AP) TEAM cards, offered through the championship shop once
+  their rarity unlocks: Rare from
   the shop before week 5, Very Rare from week 7 ([shop.md](shop.md)).
-* Inside a Rare or Very Rare roll, each position that can still take a Transfer is one
-  entry beside the stat cards (`FootballShop._choose_entry`). A Rare entry then picks
-  one of that position's six specialist types on the shop RNG. At most one Transfer
+* Each position that can still take a Transfer is one item per rarity
+  ([shop.md](shop.md#odds-plan-step-22h)); a Rare one then picks one of that position's six
+  specialist types on the shop RNG. At most one Transfer
   offer per position is visible.
 * Each offer rolls the draft spread around its base on the shop RNG and saves the roll
   (`transfer_offer_stats`). The base (`TRANSFER_BASE_STATS`) is the position's best
@@ -148,7 +148,8 @@ Signing:
   Esc, or a click outside spends nothing).
 * It replaces that position's player for the rest of the run, drops every upgrade
   bought for the old player (permanent and pending), and makes the signed player that
-  slot's starting player (`drafted_players`).
+  slot's starting player (`drafted_players`). The old player's Sponsor is lost too, and the
+  question says so.
 * One Transfer per position per run, read from the roster's `FootballPlayer.transfer`
   flag.
 * Transfers wear the position's sprite with a visor and gold helmet stripe and rim

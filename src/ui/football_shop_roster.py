@@ -1,7 +1,8 @@
-"""The shop's roster strip: a tall DEPTH CHART button and eight position tiles.
+"""The shop's right column: eight player tiles and five coach spots.
 
-Each tile shows the player's head (Transfer gear when signed), the position, and
-the coached power the Depth Chart's MODIFIED view shows (fresh, no energy loss).
+Each player tile shows the head (Transfer gear when signed), the position, the
+coached power the Depth Chart's MODIFIED view shows (fresh, no energy loss), and the
+gold "+1" of a Sponsor. A coach tile shows its picture, name, short line, and SELL.
 A purchase that raises a tile's power flashes it green; a temporary power
 upgrade (pending next match) flashes it gold. Clicking a tile, or Enter/Space on
 a focused tile, opens the player popup (``football_player_popup``).
@@ -17,47 +18,58 @@ import pygame
 from src.ui import pixel
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.ui.style import (
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
     CYAN,
-    ORANGE,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
-    ROSTER_GROUP_GAP,
-    ROSTER_TILE_GAP,
-    RADIUS_2,
-    RADIUS_6,
-    TEXT_9,
-    TEXT_11,
-    TEXT_16,
-    TEXT_22,
-    ROSTER_TILE_CAPTION,
     MATCH_GOLD,
     MATCH_GOOD,
     MATCH_INK,
-    MATCH_TEXT,
-    STROKE_2,
+    MATCH_MUTED,
     MATCH_PANEL,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_PANEL_HIGH,
+    MATCH_TEXT,
+    ORANGE,
+    RADIUS_6,
+    SHOP_TILE_GAP,
+    STROKE_2,
+    TEXT_11,
+    TEXT_16,
+    YELLOW,
 )
 from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
-from src.engine.football_shop_models import FootballShopState
+from src.engine.football_shop_models import (
+    MAX_OWNED_COACHES,
+    SPONSOR_AP,
+    FootballShopCard,
+    FootballShopState,
+    coach_sale_price,
+)
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
+from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
     asset_icon,
     blit_text,
     draw_focus_ring,
+    draw_gold_disc,
     mix,
     PaintedButton,
     plain_font,
+    rarity_color,
 )
 from src.ui.player_art import player_head
-from src.ui.stat_icons import stat_icon
 from src.ui.stat_text import format_power
 
-# Geometry on the 1280x720 logical surface (shop content starts at x=20).
-STRIP_TOP = 84
-STRIP_HEIGHT = 68
-DEPTH_BUTTON_WIDTH = 108
+# Geometry on the 1280x720 canvas (docs/mockups/balatro/shop-22k.png).
+SQUAD_PANEL = pygame.Rect(860, 98, 400, 552)
+PLAYERS_AREA = pygame.Rect(870, 130, 380, 199)
+COACHES_TITLE_TOP = 338
+COACHES_AREA = pygame.Rect(870, 361, 380, 280)
+SPONSOR_BADGE = f"+{SPONSOR_AP}"
 POWER_FLASH_MS = 800
 
 
@@ -82,19 +94,25 @@ def tile_powers(shop: FootballShopState) -> dict[FootballPosition, tuple[float, 
     }
 
 
-def strip_rects(content: pygame.Rect) -> tuple[pygame.Rect, list[pygame.Rect]]:
-    """The DEPTH CHART button and the eight tiles (offense, gap, defense)."""
-    depth = pygame.Rect(content.left, STRIP_TOP, DEPTH_BUTTON_WIDTH, STRIP_HEIGHT)
-    left = depth.right + 8
-    width = (content.right - left - ROSTER_GROUP_GAP - ROSTER_TILE_GAP * 6) // 8
-    tiles: list[pygame.Rect] = []
-    x = left
-    for index in range(8):
-        if index == 4:
-            x += ROSTER_GROUP_GAP - ROSTER_TILE_GAP
-        tiles.append(pygame.Rect(x, STRIP_TOP, width, STRIP_HEIGHT))
-        x += width + ROSTER_TILE_GAP
-    return depth, tiles
+def tile_rects() -> list[pygame.Rect]:
+    """The eight player tiles in draft order: offense down the left, defense the right."""
+    width = (PLAYERS_AREA.width - SHOP_TILE_GAP - 1) // 2
+    height = (PLAYERS_AREA.height - 3 * SHOP_TILE_GAP) // 4
+    return [pygame.Rect(PLAYERS_AREA.left + (index // 4) * (width + SHOP_TILE_GAP + 1),
+                        PLAYERS_AREA.top + (index % 4) * (height + SHOP_TILE_GAP), width, height)
+            for index in range(8)]
+
+
+def coach_rects() -> list[pygame.Rect]:
+    """The five coach spots."""
+    height = (COACHES_AREA.height - (MAX_OWNED_COACHES - 1) * SHOP_TILE_GAP) // MAX_OWNED_COACHES
+    return [pygame.Rect(COACHES_AREA.left, COACHES_AREA.top + index * (height + SHOP_TILE_GAP),
+                        COACHES_AREA.width, height) for index in range(MAX_OWNED_COACHES)]
+
+
+def sell_rect(tile: pygame.Rect) -> pygame.Rect:
+    """The SELL button on a coach's tile."""
+    return pygame.Rect(tile.right - 82, tile.top + 12, 74, 28)
 
 
 @dataclass(frozen=True)
@@ -183,45 +201,44 @@ def draw_position_tile(
     *,
     transfer: bool = False,
     pending: bool = False,
+    sponsor: bool = False,
     flash: tuple[PowerFlash, float] | None = None,
     highlighted: bool = False,
     focused: bool = False,
 ) -> None:
+    """The player's head, the position in its side's color, and the coached power; the
+    Sponsor badge and the temporary-upgrade hourglass at the top left."""
     if focused:
         draw_focus_ring(surface, rect)
     side = ORANGE if position in OFFENSIVE_POSITIONS else CYAN
     strength = flash[1] if flash is not None else 0.0
     tint = MATCH_GOLD if flash is not None and flash[0].pending else MATCH_GOOD
     fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
-    inner = rect.inflate(-4, -4)
+    inner = rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT)
     pixel.bevel(surface, rect, mix(fill, tint, 0.3 * strength), MATCH_PANEL_EDGE, edge=pixel.DOT)
-    # The head sits on the side's rail: orange for offense, cyan for defense.
-    head_width = min(56, rect.height - 16)
-    head = player_head(appearance, head_width, transfer)
-    surface.set_clip(inner.clip(surface.get_clip()))
-    surface.blit(head, head.get_rect(midbottom=(rect.left + 6 + head_width // 2, inner.bottom - 4)))
-    surface.set_clip(None)
-    pixel.rect(surface, side, (inner.left + 4, inner.bottom - 4, inner.width - 8, 4))
+    head = player_head(appearance, rect.height - 4, transfer)
+    clip = surface.get_clip()
+    surface.set_clip(inner.clip(clip))
+    surface.blit(head, head.get_rect(midleft=(rect.left + 5, rect.centery)))
+    surface.set_clip(clip)
     if flash is not None:
         pixel.rect(surface, mix(fill, tint, strength), inner, STROKE_2)
 
-    # Position, power, and caption right-aligned beside the head.
-    text = pygame.Rect(rect.left + 6 + head_width, rect.top + 6, rect.width - 6 - head_width - 8,
-                       rect.height - 14)
-    blit_text(surface, plain_font(TEXT_16), POSITION_SHORT[position], side, text, topright=text.topright)
+    text = pygame.Rect(rect.left + rect.height, rect.top + 2, rect.width - rect.height - 8, rect.height - 4)
+    blit_text(surface, plain_font(TEXT_16), POSITION_SHORT[position], side, text,
+              topright=(text.right, rect.top + 6))
     color = mix(MATCH_TEXT, tint, strength) if flash is not None else MATCH_TEXT
-    number = blit_text(surface, plain_font(TEXT_22), format_power(power), color, text,
-                       midright=(text.right, text.centery))
-    caption = blit_text(surface, plain_font(TEXT_9), "POWER", ROSTER_TILE_CAPTION, text,
-                        topright=(text.right, number.bottom + 2))
-    # The power icon on the caption's line, so the number reads as the player's power.
-    icon = stat_icon("power", 12)
-    surface.blit(icon, icon.get_rect(midright=(caption.left - 2, caption.centery)))
+    blit_text(surface, plain_font(TEXT_16), format_power(power), color, text,
+              bottomright=(text.right, rect.bottom - 4))
+    left = rect.left + 3
+    if sponsor:
+        badge = draw_gold_disc(surface, (left + 12, rect.top + 14), 10, SPONSOR_BADGE)
+        left = badge.right + 2
     if flash is not None:
         chip_font = plain_font(TEXT_11)
         label = flash[0].label
         chip = pygame.Rect(0, 0, chip_font.size(label)[0] + 10, 18)
-        chip.topleft = (rect.left + 5, rect.top + 5)
+        chip.midleft = (rect.left + rect.height + 6, rect.centery)
         chip_layer = pygame.Surface(chip.size, pygame.SRCALPHA)
         pixel.rect(chip_layer, (*tint[:3], round(255 * strength)), chip_layer.get_rect(), border_radius=RADIUS_6)
         surface.blit(chip_layer, chip.topleft)
@@ -229,27 +246,41 @@ def draw_position_tile(
             blit_text(surface, chip_font, label, MATCH_INK, chip, center=chip.center)
     elif pending:
         icon = asset_icon("upgrade_temporary.png", 14)
-        surface.blit(icon, icon.get_rect(topleft=(rect.left + 7, rect.top + 7)))
+        surface.blit(icon, icon.get_rect(midleft=(rect.left + rect.height + 8, rect.centery)))
 
 
-def draw_depth_chart_button(surface: pygame.Surface, rect: pygame.Rect, *, highlighted: bool,
-                            focused: bool, pressed: bool) -> None:
-    """The tall DEPTH CHART button: a small 4x2 roster glyph over a two-line label."""
+SELL_ASK = "SURE?"  # the SELL button after its first click
+
+
+@dataclass
+class CoachTileButton(PaintedButton):
+    """One owned coach: focusable as a whole, sold by its SELL button (or Enter)."""
+
+    card_id: str | None = None
+    inspect_key: tuple | None = None
+
+
+def draw_coach_tile(surface: pygame.Surface, rect: pygame.Rect, card: FootballShopCard, *,
+                    asking: bool, highlighted: bool, focused: bool, pressed: bool, enabled: bool = True) -> None:
+    """An owned coach: picture, name, short line, and SELL with the AP it pays back
+    ("SURE?" after the first click)."""
+    pixel.bevel(surface, rect, MATCH_PANEL_DEEP, YELLOW if highlighted else rarity_color(card.rarity),
+                edge=pixel.DOT)
+    art = upgrade_picture(card.card_id, rect.height - 6)
+    surface.blit(art, (rect.left + 3, rect.top + 3))
+    sell = sell_rect(rect)
+    text = pygame.Rect(rect.left + 60, rect.top, sell.left - 6 - rect.left - 60, rect.height)
+    font = plain_font(TEXT_11)
+    blit_text(surface, font, coach_card_name(card), MATCH_TEXT, text, topleft=(text.left, rect.top + 7))
+    blit_text(surface, font, coach_upgrade_short_line(card), MATCH_MUTED, text, topleft=(text.left, rect.top + 27))
     if focused:
-        draw_focus_ring(surface, rect)
-    draw = pixel.button_face(surface, rect, "open", lit=highlighted, pressed=pressed)
-    font = plain_font(TEXT_16)
-    lines = ("DEPTH", "CHART")
-    cell_w, cell_h, gap = 8, 6, 3
-    glyph_h = cell_h * 2 + 3
-    block = glyph_h + 7 + len(lines) * font.get_height()
-    y = draw.centery - block // 2
-    x0 = draw.centerx - (4 * cell_w + 3 * gap) // 2
-    for row in range(2):
-        for col in range(4):
-            pixel.rect(surface, MATCH_TEXT,
-                             (x0 + col * (cell_w + gap), y + row * (cell_h + 3), cell_w, cell_h), border_radius=RADIUS_2)
-    y += glyph_h + 7
-    for line in lines:
-        blit_text(surface, font, line, MATCH_TEXT, draw, midtop=(draw.centerx, y))
-        y += font.get_height()
+        pixel.focus_ring(surface, sell, 0)
+    face = pixel.button_face(surface, sell, "danger" if asking else "back", enabled=enabled,
+                             lit=highlighted and enabled, pressed=pressed and enabled)
+    label = SELL_ASK if asking else f"SELL {coach_sale_price(card.cost)}"
+    blit_text(surface, font, label, BUTTON_TEXT if enabled else BUTTON_OFF_TEXT, face, center=face.center)
+
+
+def draw_open_spot(surface: pygame.Surface, rect: pygame.Rect) -> None:
+    pixel.inset(surface, rect)
+    blit_text(surface, plain_font(TEXT_11), "OPEN SPOT", MATCH_MUTED, rect, center=rect.center)

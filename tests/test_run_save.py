@@ -138,7 +138,7 @@ def _give_challenge(controller: FootballGameController) -> None:
     shop = controller._shop
     if any(card.card_id == "challenge" for card in shop.offensive_deck):
         return
-    section = FootballShopSection.PLAYS_SCHEMES
+    section = FootballShopSection.PLAYBOOK
     card = next(c for c in shop._catalogs[section]
                 if c.bonus_card is not None and c.bonus_card.card_id == "challenge")
     shop._offers[section][0] = card
@@ -155,13 +155,12 @@ def _give_bye_week(controller: FootballGameController) -> None:
             and not state.skipped_games and state.shop.pending_removal is None):
         return
     shop = controller._shop
-    section = FootballShopSection.COACH_UPGRADES
+    section = FootballShopSection.TEAM
     card = next((c for c in shop._catalogs[section] if c.card_id == "bye_week"), None)
-    if card is None or any(owned.card_id == "bye_week" for owned in state.shop.owned_coach_upgrades):
+    if card is None or state.shop.bye_week is not None:
         return
     shop._remaining_ap += 20
-    if not state.shop.section(section).slots[0].unlocked:
-        controller.unlock_shop_slot(section, 1)
+    shop._team_offer_purchased.discard(card.card_id)
     shop._offers[section][0] = card
     controller.buy_shop_card(section, card.card_id)
 
@@ -329,18 +328,17 @@ def test_restored_run_through_the_file_store_continues_identically(tmp_path: Pat
 
 @pytest.mark.slow
 def test_a_shop_with_bye_week_pending_restores_pending_and_continues_identically() -> None:
-    """Saved mid-shop after buying Bye Week (derived from the owned card and no
-    skipped week, so no format change): still pending, the rest of the visit and
+    """Saved mid-shop after buying Bye Week (its own record): still pending, the rest of the visit and
     the skip continue alike."""
     controller = new_controller(0, FootballAIDifficulty.EASY)  # very weak here: no third loss
     rng = random.Random(0)
-    while not (_shop(controller) and controller.state.game_number == 4):  # coach slots open
+    while not (_shop(controller) and controller.state.game_number == 4):
         assert step(controller, rng)
     shop = controller._shop
-    section = FootballShopSection.COACH_UPGRADES
+    section = FootballShopSection.TEAM
     card = next(c for c in shop._catalogs[section] if c.card_id == "bye_week")
     shop._remaining_ap += 10  # placed directly: Bye Week is Very Rare (week 7 on)
-    controller.unlock_shop_slot(section, 1)
+    shop._team_offer_purchased.discard(card.card_id)
     shop._offers[section][0] = card
     controller.buy_shop_card(section, card.card_id)
     controller.move_to_next_day()
@@ -559,6 +557,9 @@ def test_migration_template(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     # A pretend "version 0" payload that called the run "season".
     old_payload = {"season": expected}
 
+    # The payload is already in today's shop shape: skip the step that builds it.
+    monkeypatch.setitem(MIGRATIONS, 15, lambda payload: payload)
+
     def zero_to_one(payload: dict) -> dict:
         return {"run": payload.pop("season")}
 
@@ -666,9 +667,11 @@ def _deep_run_snapshots() -> dict[str, dict]:
 @pytest.mark.slow
 @deep_run_group
 def test_version_2_save_at_the_old_playoffs_marker_migrates_into_the_playoffs(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A v2 run that ended at the playoffs marker resumes at game 10 with its bracket."""
+    # The shop is already in today's shape: skip the step that builds it.
+    monkeypatch.setitem(MIGRATIONS, 15, lambda payload: payload)
     expected = _deep_run_snapshots()["bracket"]
     old = copy.deepcopy(expected)
     del old["playoffs"], old["ai_teams"]
@@ -780,7 +783,7 @@ def test_unknown_card_id_is_an_unsupported_save(tmp_path: Path) -> None:
     [
         (("builder", "selected_coach_pair"), ["no_such_coach", "run_stop"], "coach pair"),
         (("phase",), "season_ten", "run phase"),
-        (("shop", "owned_coach_upgrades"), ["retired-upgrade"], "coach_upgrades card"),
+        (("shop", "owned_coach_upgrades"), ["retired-upgrade"], "team card"),
         (("builder", "rng"), [3, [1, 2], None], "draft RNG"),
     ],
 )
@@ -797,7 +800,7 @@ def test_unknown_ids_and_bad_shapes_raise_unsupported_save(path, value, fragment
 def test_canonical_checksum_ignores_formatting() -> None:
     payload = {"b": [1, 2], "a": {"z": 1.5, "y": "é"}}
     assert canonical_json(payload) == '{"a":{"y":"é","z":1.5},"b":[1,2]}'.encode()
-    assert migrations.CURRENT_SCHEMA_VERSION == 15
+    assert migrations.CURRENT_SCHEMA_VERSION == 16
 
 
 def test_persistence_package_does_not_import_pygame() -> None:
@@ -1016,7 +1019,7 @@ def test_version_11_match_events_drop_the_removed_perk_kinds() -> None:
         events[0].setdefault("perk_activations", []).append(["hot_route", "team_a"])
     with pytest.raises(UnsupportedSave):
         FootballGameController.from_save_data(copy.deepcopy(old))
-    migrated = migrate_payload({"run": old}, 11)["run"]
+    migrated = migrate_payload({"run": old}, 11, to_version=15)["run"]
     assert migrated == current
     restored = FootballGameController.from_save_data(migrated)
     original_choices, restored_choices = random.Random(3), random.Random(3)
@@ -1071,8 +1074,10 @@ def test_version_12_saves_drop_the_two_removed_coach_upgrades(name: str, tmp_pat
     assert controller.to_save_data() == migrate_payload({"run": copy.deepcopy(data)}, 13)["run"]
     expected = FootballRunPhase.MATCH if name.endswith("match") else FootballRunPhase.PRE_MATCH_SHOP
     assert controller.state.phase is expected
-    slots = controller.state.shop.section(FootballShopSection.COACH_UPGRADES).slots
-    assert slots[0].card is None and slots[1].card is None
+    # Their two slots, after the player offers, are empty for the visit.
+    first = len(old["shop"]["offers"]["player_upgrades"])
+    slots = controller.state.shop.section(FootballShopSection.TEAM).slots
+    assert slots[first].card is None and slots[first + 1].card is None
     before = controller.to_save_data()
     rng = random.Random(4)
     for _ in range(80):
@@ -1219,7 +1224,7 @@ def test_version_14_saves_turn_removed_cards_into_plain_ones(name: str, tmp_path
         assert old["simulator"]["challenge_snapshot"]
         assert old["simulator"]["state"]["current_drive_defensive_scheme"] in _V15_CALLS
     frozen = copy.deepcopy(old)
-    data = migrate_payload({"run": old}, 14)["run"]
+    data = migrate_payload({"run": old}, 14, to_version=15)["run"]
     assert old == frozen  # the input is never modified
 
     # Only the card id changes: copy ids, upgrades, special cards, and order stay.
@@ -1242,7 +1247,7 @@ def test_version_14_saves_turn_removed_cards_into_plain_ones(name: str, tmp_path
     result = _store(tmp_path).load()
     assert result.status is LoadStatus.OK
     controller = result.controller
-    assert controller.to_save_data() == data
+    assert controller.to_save_data() == migrate_payload({"run": copy.deepcopy(data)}, 15)["run"]
     if name == "shop":
         shop = controller.state.shop
         copy_id = next(card.copy_id for card in shop.offensive_deck if card.upgrades == ())
@@ -1270,10 +1275,116 @@ def test_cards_that_became_the_same_plain_card_are_one_purchase() -> None:
         "purchased_play_schemes_today": ["play:jet_sweep", "play:power_toss", "scheme:bear_front"],
         "pending_removal": None,
     }, "simulator": None}
-    shop = migrate_payload({"run": run}, 14)["run"]["shop"]
+    shop = migrate_payload({"run": run}, 14, to_version=15)["run"]["shop"]
     assert shop["offensive_deck"] == [["a", "toss_run"], ["b", "toss_run", ["power"]], ["c", "staple_toss"]]
     assert shop["defensive_deck"] == [["d", "rb_run", ["no_tire"]]]
     assert shop["offers"] == {"plays_schemes": ["play:toss_run", "play:toss_run", "scheme:short_pass", None],
                               "player_upgrades": ["x"]}
     assert shop["purchased"] == [["plays_schemes", "play:toss_run"], ["coach_upgrades", "y"]]
     assert shop["purchased_play_schemes_today"] == ["play:toss_run", "scheme:rb_run"]
+
+
+def _pre_22k(name: str) -> dict:
+    """A real version 15 ``run`` payload, written by the build before plan step 22K."""
+    import gzip
+
+    path = Path(__file__).parent / "fixtures" / f"pre_22k_{name}_payload.json.gz"
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+_REMOVED_COACHES = ("booster_club_drive", "facilities_fund", "rhythm_install", "disguise_package",
+                    "clean_pocket_protection", "punt_return_lane", "kickoff_return_lane",
+                    "field_goal_lab")
+
+
+@pytest.mark.parametrize("name", ("shop", "match"))
+def test_version_15_saves_move_to_the_team_shop(name: str, tmp_path: Path) -> None:
+    """Plan step 22K, 15 -> 16, on real saves. The shop one owns 13 coach upgrades (the
+    four kicking ones and a pending Bye Week among them); the match one was saved mid-game
+    after a used Bye Week."""
+    old = _pre_22k(name)
+    with pytest.raises(UnsupportedSave):
+        FootballGameController.from_save_data(copy.deepcopy(old))
+    frozen = copy.deepcopy(old)
+    data = migrate_payload({"run": old}, 15)["run"]
+    assert old == frozen  # the input is never modified
+    owned, kept = old["shop"]["owned_coach_upgrades"], data["shop"]["owned_coach_upgrades"]
+    assert not set(kept) & {*_REMOVED_COACHES, "bye_week"} and len(kept) <= 5
+    if name == "shop":
+        assert len(owned) == 13
+        # The first five bought; one Special Teams Coach where the first kicking one was.
+        assert kept == ["two_minute_drill", "special_teams_coach", "iron_lungs", "tempo_install",
+                        "vertical_threat"]
+        # Booster Club Drive 4 + Facilities Fund 5, the kicking four's 11 less 3, and Next
+        # Man Up 3 + Multiple Looks 3, which don't fit.
+        assert data["shop"]["remaining_ap"] == old["shop"]["remaining_ap"] + 4 + 5 + 8 + 3 + 3
+        assert data["shop"]["bye_week"] == "pending"
+        assert data["shop"]["unlocked_slots"] == {"team": 6, "playbook": 6}
+        offers = data["shop"]["offers"]
+        assert offers["team"][:4] == old["shop"]["offers"]["player_upgrades"]
+        assert offers["team"][4:] == [None, None]  # Rhythm Install is gone, Multiple Looks refunded
+        assert offers["playbook"] == old["shop"]["offers"]["plays_schemes"]
+    else:
+        assert data["shop"]["bye_week"] == "used"
+        for part in ("state", "challenge_snapshot"):
+            before, after = old["simulator"][part], data["simulator"][part]
+            assert after["team_a_coach_power"] == after["team_b_coach_power"] == 0.0
+            assert before["team_b"] == after["team_b"]  # the same rival
+            assert not set(_REMOVED_COACHES) & set(after["team_a_coach_upgrades"])
+
+    _write_envelope(tmp_path / RUN_FILE_NAME, {"run": old}, 15)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK
+    controller = result.controller
+    assert controller.to_save_data() == data
+    shop = controller.state.shop
+    assert shop.future_shop_ap_bonus == 0 and shop.sponsors == ()
+    if name == "shop":
+        assert controller.state.bye_week_pending
+        controller.sell_coach("iron_lungs")
+        assert controller.finish_shop().skipped_games[-1] == controller.state.game_number
+    _round_trip(controller)
+    rng = random.Random(4)
+    for _ in range(400):  # through the match and into later shops
+        if not step(controller, rng):
+            break
+    assert controller.state.game_number > old["game_number"] or controller.state.human_decision is None
+    _round_trip(controller)
+
+
+def _v15_shop(**changes) -> dict:
+    """The smallest version 15 shop payload the 15 -> 16 step reads."""
+    shop = {"owned_coach_upgrades": [], "remaining_ap": 0, "future_shop_ap_bonus": 1, "purchased": [],
+            "player_offer_purchased": [],
+            "unlocked_slots": {"player_upgrades": 3, "coach_upgrades": 0, "plays_schemes": 4},
+            "offers": {"player_upgrades": ["a", "b", "c"], "coach_upgrades": [],
+                       "plays_schemes": ["p", "q", None, "r"]}}
+    return migrate_payload({"run": {"shop": {**shop, **changes}, "simulator": None}}, 15,
+                           to_version=16)["run"]["shop"]
+
+
+@pytest.mark.parametrize(("player", "coach", "plays", "expected"), (
+    (3, 0, 4, (4, 4)), (4, 0, 5, (5, 5)), (3, 1, 6, (5, 6)), (3, 2, 4, (6, 4)), (4, 2, 6, (6, 6)),
+))
+def test_version_15_slots_are_never_lost(player, coach, plays, expected) -> None:
+    shop = _v15_shop(
+        unlocked_slots={"player_upgrades": player, "coach_upgrades": coach, "plays_schemes": plays},
+        offers={"player_upgrades": ["a"] * player, "coach_upgrades": ["iron_lungs", "field_goal_lab"][:coach],
+                "plays_schemes": ["p"] * plays})
+    assert (shop["unlocked_slots"]["team"], shop["unlocked_slots"]["playbook"]) == expected
+    assert (len(shop["offers"]["team"]), len(shop["offers"]["playbook"])) == expected
+    assert "field_goal_lab" not in shop["offers"]["team"]
+    assert "future_shop_ap_bonus" not in shop
+
+
+@pytest.mark.parametrize(("owned", "kept", "refund"), (
+    (["punt_return_lane"], ["special_teams_coach"], 0),  # 2 AP paid: nothing above 3
+    (["punt_return_lane", "kickoff_return_lane"], ["special_teams_coach"], 1),
+    (["field_goal_lab"], ["special_teams_coach"], 1),
+    (["rhythm_install", "disguise_package"], [], 6),
+    (["next_man_up", "deep_rotation"], ["next_man_up", "deep_rotation"], 0),
+))
+def test_version_15_coaches_are_refunded_at_what_they_cost(owned, kept, refund) -> None:
+    shop = _v15_shop(owned_coach_upgrades=owned, remaining_ap=7)
+    assert (shop["owned_coach_upgrades"], shop["remaining_ap"]) == (kept, 7 + refund)

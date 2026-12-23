@@ -245,14 +245,14 @@ def _mid_match_controller() -> FootballGameController:
 
 @pytest.mark.slow
 def test_version_6_saves_convert_retired_plays_and_keep_playing() -> None:
-    assert CURRENT_SCHEMA_VERSION == 15  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder; 10 -> 11 keeps a saved toss_rng; 11 -> 12, 12 -> 13, 13 -> 14 and 14 -> 15 change nothing here
+    assert CURRENT_SCHEMA_VERSION == 16  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder; 10 -> 11 keeps a saved toss_rng; 11 -> 12, 12 -> 13, 13 -> 14 and 14 -> 15 change nothing here
     controller = _mid_match_controller()
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = copy.deepcopy(current)
     assert _as_version_6(old) > 0
     assert old != current
     frozen = copy.deepcopy(old)
-    migrated = migrate_payload(old, 6)
+    migrated = migrate_payload(old, 6, to_version=15)  # 15 -> 16 rebuilds the shop
     assert old == frozen  # the input is never modified
     assert migrated == current  # copy ids, scheme ids, hands, and piles unchanged
     restored = FootballGameController.from_save_data(migrated["run"])
@@ -276,7 +276,7 @@ def test_version_6_shop_purchases_and_offers_convert() -> None:
         },
         "simulator": None,
     }}
-    shop = migrate_payload(payload, 6)["run"]["shop"]
+    shop = migrate_payload(payload, 6, to_version=15)["run"]["shop"]
     assert shop["offensive_deck"] == [
         ["human:purchased:1", "read_option"], ["human:offense:short_pass:1", "toss_run"],
     ]

@@ -53,12 +53,14 @@ The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mo
   changes use `format_power_change` ("+0.5").
 * **AP** always has the gold whistle icon (`pixel` icon `whistle`, style's yellow) just
   before its amount: the shop wallet, every price button, NEXT DAY, slot unlock prices,
-  coach upgrades, the "+N AP NEXT SHOP" line, and inspect panels. Never a coin; sentences
+  coaches, the "+N NEXT SHOP" line, and inspect panels. Never a coin, with two approved
+  exceptions (plan step 22K, `draw_gold_disc`): the gold "AP" disc on Payday cards and the
+  gold "+1" Sponsor badge. Sentences
   ("NEED 2 MORE AP", the saving hint, the removal banner) have no whistle.
 * **Run tracker** (`run_tracker.py`): coach pick, draft, shop, results, and bracket, never
   the match. Draft, 10 weeks, 3 playoff rounds; only the current stop is labeled; wins
   green, losses red, a skipped Bye Week neutral (also the current week while a bought
-  Bye Week waits for Finish Shop), future dim. Read from run state only.
+  Bye Week waits for the main button), future dim. Read from run state only.
 
 ## Coach pick and player draft
 
@@ -101,35 +103,43 @@ sample text, RISK/STAM, or pair style tags.
 ## Shop, Depth Chart, and Playbook
 
 Code: `football_shop_view.py`, `football_shop_card_paint.py`, `football_depth_chart.py`,
-`football_review_view.py`. The shop follows its mockup at the grid doubled, with the
-README's differences (rarity colors on cards, full words, no sample data). Cards use
-the shared faces ([match-screen.md](match-screen.md)).
+`football_review_view.py`, `football_shop_header.py`, `football_shop_roster.py`,
+`coach_upgrade_art.py`. The shop follows [shop-22k.png](../mockups/balatro/shop-22k.png);
+screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared faces
+([match-screen.md](match-screen.md)).
 
-* **Header:** SHOP and "<TEAM> · WEEK N · DAY N" left; the big run tracker (`big=True`)
-  centered; the rival box (helmet, "NEXT UP · WEEK 01" over "VS <RIVAL>"); the
-  yellow AP wallet; PAUSE [ESC] top right. While a Bye Week is pending the rival box is
-  has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK 08" ("NEXT: PLAYOFFS"
-  in week 10).
-* **Bottom bar:** NEXT DAY with its whistle price, PLAYBOOK, the note spot, and the green
-  FINISH SHOP / START MATCH with the play arrow. NEXT DAY shows only its current price
-  ("NEXT DAY 2 AP") and is disabled when that is more than the AP on hand; its label
-  (keyboard focus, tests) is "NEXT DAY · 2 AP". A price that just rose flashes in a gold
-  box for `POWER_FLASH_MS`, fading like a roster tile's (`PriceFlashTracker`,
-  `flash_strength`); the drop back to 1 in a new shop doesn't flash.
+* **Header:** SHOP in scoreboard bulbs (still) over "WEEK N · DAY N"; the last result, the
+  week, and the big run tracker; NEXT OPPONENT with a helmet; the AP box; PAUSE. While a Bye
+  Week is pending the opponent box has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK
+  08" ("NEXT: PLAYOFFS" in week 10).
+* **AP box** (`draw_ap_box`): the AP on hand and, with Sponsors, "+N NEXT SHOP". Icon and
+  text stay inside its frame at 0 to +8 and 3-digit totals.
+* **Columns:** TEAM, PLAYBOOK, then YOUR PLAYERS (8 tiles) over YOUR COACHES (5 spots, "3 /
+  5", empty ones OPEN SPOT). A coach row has the picture, name, short line, and SELL.
+* **Selling:** SELL shows the AP it pays; the first press turns it to SURE?, the second
+  sells. A click elsewhere, moving focus, or Esc cancels, and that Esc doesn't pause.
+* **Coach pictures** (`upgrade_picture`, cached, colors in `style.py`) are smooth, not pixel
+  art, and show everywhere a coach does.
+* **Bottom bar:** NEXT DAY (orange) with its whistle price, PLAYBOOK and DEPTH CHART (blue),
+  the note spot, and the green START MATCH with the play arrow. NEXT DAY shows only its
+  current price and is disabled when that is more than the AP on hand; its label (keyboard
+  focus, tests) is "NEXT DAY · 2 AP". A price that just rose flashes in a gold box for
+  `POWER_FLASH_MS` (`PriceFlashTracker`, `flash_strength`); the drop back to 1 doesn't.
 * **Note spot**, first that applies: a transition or error message; the first-visit shop
-  tip; "12 NEW + 5 SAVED" when a shop opens with saved AP (new AP includes the +AP
-  upgrades), for `SAVED_NOTE_MS` (5 s, counted once any unlock popup is closed) or until
-  the AP changes, and not when a saved run is continued; the calm (plain text color)
-  hint "5 AP SAVED FOR NEXT SHOP". Nothing at 0 AP. The week 13 shop says "LAST SHOP: AP
-  CAN'T BE SAVED" instead. A pending Bye Week uses the same hint.
-* While a Bye Week is pending the main button reads "FINISH SHOP / SKIP TO WEEK 8" ("SKIP
-  TO PLAYOFFS" in week 10), whole in the pixel font.
-* The wallet, NEXT DAY, and the hint fit 3-digit AP totals.
+  tip; else "Next Day costs 1 AP more each time." over "12 new AP + 5 saved." when a shop
+  opens with saved AP (`SAVED_NOTE_MS`, 5 s, or until the AP changes; not when a saved run is
+  continued), then "5 AP saved for the next shop." The week 13 shop says AP can't be saved.
+* While a Bye Week is pending the main button reads "SKIP TO WEEK 8" ("SKIP TO PLAYOFFS" in
+  week 10).
+* **Focus order:** TEAM's slots, PLAYBOOK's, the players, the coaches' SELL buttons, NEXT
+  DAY, PLAYBOOK, DEPTH CHART, START MATCH, PAUSE.
 * **Cards:** the hovered or keyboard-focused shop or Playbook card is raised 6 game pixels
-  with a yellow frame and the still arrow; its pointer area covers both heights. Other
-  cards keep their rarity frame. A price button is orange when you can buy, dim (like a
-  locked slot's) when you can't; the card keeps its art and text and its hover details.
-  Locked slots are dashed with a lock and their unlock price.
+  with a yellow frame (a shop card has no arrow above it); its pointer area covers both
+  heights. Other cards keep their rarity frame. A price button is orange when you can buy,
+  dim when you can't; the card keeps its art and text and its hover details. Locked slots
+  have a lock and a gray unlock price, slot 6 UNLOCK SLOT 5 FIRST until then.
+* **Hover boxes** give a coach's full rule and, where it changes, its value RIGHT NOW.
+* The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
   on it; a card's back keeps it top right), the POWER / VOLATILITY / STAMINA box with
   bars, and perk. All eight share one name size; the perk text is never cut, the

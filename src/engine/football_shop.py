@@ -13,7 +13,7 @@ from src.engine.football import (
     card_copies_from_save_data,
     card_copies_to_save_data,
 )
-from src.engine.football_enums import FootballCoachUpgradeKind
+from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballRoster
 from src.engine.football_card_upgrades import upgradable
 from src.engine.football_player_catalog import (
@@ -39,26 +39,26 @@ from src.engine.save_data import (
 from src.engine.football_shop_catalog import (
     _play_scheme_catalog,
     _transfer_stats_from_save_data,
-    COACH_UPGRADE_CATALOG,
-    PLAYER_UPGRADE_CATALOG,
-    TRANSFER_CATALOG,
+    TEAM_CATALOG,
 )
 from src.engine.football_shop_models import (
     apply_player_upgrades,
     ACTION_POINT_BUDGET,
+    FootballByeWeek,
     FootballShopCard,
     FootballShopSection,
     FootballShopState,
     FootballUpgrade,
     FootballUpgradeDuration,
-    MAX_COACH_UPGRADE_SLOTS,
-    MAX_FUTURE_SHOP_AP_BONUS,
-    MAX_PLAY_SCHEME_SLOTS,
-    MAX_PLAYER_UPGRADE_SLOTS,
+    MAX_OWNED_COACHES,
+    MAX_SHOP_SLOTS,
     MIN_PLAYBOOK_DECK_SIZE,
     next_day_price,
-    PLAY_SCHEME_SLOT_COUNT,
-    PLAYER_UPGRADE_SLOT_COUNT,
+    SHOP_SLOT_COUNT,
+    SLOT_UNLOCK_COSTS,
+    SPONSOR_AP,
+    coach_sale_price,
+    payday_payout,
 )
 from src.engine.football_shop_offers import ShopOffersMixin
 
@@ -67,26 +67,8 @@ class FootballShop(ShopOffersMixin):
     """Manage a recurring AP shop while keeping upgrades and unlocks for the run."""
 
     _SECTION_TITLES = {
-        FootballShopSection.PLAYER_UPGRADES: "PLAYER UPGRADES",
-        FootballShopSection.PLAYS_SCHEMES: "PLAYS / SCHEMES",
-        FootballShopSection.COACH_UPGRADES: "COACH UPGRADES",
-    }
-    _MAX_SLOTS = {
-        FootballShopSection.PLAYER_UPGRADES: MAX_PLAYER_UPGRADE_SLOTS,
-        FootballShopSection.PLAYS_SCHEMES: MAX_PLAY_SCHEME_SLOTS,
-        FootballShopSection.COACH_UPGRADES: MAX_COACH_UPGRADE_SLOTS,
-    }
-    _UNLOCK_COSTS = {
-        (FootballShopSection.PLAYER_UPGRADES, 4): 4,
-        (FootballShopSection.PLAYS_SCHEMES, 5): 4,
-        (FootballShopSection.PLAYS_SCHEMES, 6): 5,
-        (FootballShopSection.COACH_UPGRADES, 1): 4,
-        (FootballShopSection.COACH_UPGRADES, 2): 6,
-    }
-    _DEFAULT_UNLOCKED = {
-        FootballShopSection.PLAYER_UPGRADES: PLAYER_UPGRADE_SLOT_COUNT,
-        FootballShopSection.PLAYS_SCHEMES: PLAY_SCHEME_SLOT_COUNT,
-        FootballShopSection.COACH_UPGRADES: 0,
+        FootballShopSection.TEAM: "TEAM",
+        FootballShopSection.PLAYBOOK: "PLAYBOOK",
     }
 
     def __init__(
@@ -131,9 +113,12 @@ class FootballShop(ShopOffersMixin):
         self._play_slots_purchased: set[int] = set()
         self._run_purchased_upgrades: list[FootballUpgrade] = []
         self._pending_player_upgrades: list[FootballUpgrade] = []
-        self._player_offer_purchased: set[str] = set()
+        # TEAM cards bought today stay visible as purchased until Next Day.
+        self._team_offer_purchased: set[str] = set()
+        self._paydays_offered: set[str] = set()  # this visit
         self._owned_coach_upgrades: list[FootballShopCard] = []
-        self._future_shop_ap_bonus = 0
+        self._sponsors: list[FootballPosition] = []
+        self._bye_week: FootballByeWeek | None = None
         self._transfer_offer_stats: dict[str, tuple[int, int, int]] = {}
         # Card copy ids start with the owner: "human" for the player's shop,
         # "ai:<team_id>" for a rival's simulated shop (football_ai_shop.py).
@@ -174,9 +159,11 @@ class FootballShop(ShopOffersMixin):
             "pending_player_upgrades": [
                 upgrade.upgrade_id for upgrade in self._pending_player_upgrades
             ],
-            "player_offer_purchased": sorted(self._player_offer_purchased),
+            "team_offer_purchased": sorted(self._team_offer_purchased),
+            "paydays_offered": sorted(self._paydays_offered),
             "owned_coach_upgrades": [card.card_id for card in self._owned_coach_upgrades],
-            "future_shop_ap_bonus": self._future_shop_ap_bonus,
+            "sponsors": [position.value for position in self._sponsors],
+            "bye_week": self._bye_week.value if self._bye_week is not None else None,
             "transfer_offer_stats": {
                 card_id: list(stats)
                 for card_id, stats in sorted(self._transfer_offer_stats.items())
@@ -236,7 +223,7 @@ class FootballShop(ShopOffersMixin):
             return enum_value(FootballShopSection, value, "shop section")
 
         def upgrade(upgrade_id: Any) -> FootballUpgrade:
-            found = card(FootballShopSection.PLAYER_UPGRADES, upgrade_id).upgrade
+            found = card(FootballShopSection.TEAM, upgrade_id).upgrade
             if found is None:
                 raise UnsupportedSave(f"Shop card {upgrade_id!r} is not a player upgrade.")
             return found
@@ -275,12 +262,29 @@ class FootballShop(ShopOffersMixin):
             upgrade(item)
             for item in items(required(data, "pending_player_upgrades", list, what), "Upgrades")
         ]
-        shop._player_offer_purchased = str_set("player_offer_purchased")
+        shop._team_offer_purchased = str_set("team_offer_purchased")
+        shop._paydays_offered = str_set("paydays_offered")
         shop._owned_coach_upgrades = [
-            card(FootballShopSection.COACH_UPGRADES, item)
+            card(FootballShopSection.TEAM, item)
             for item in items(required(data, "owned_coach_upgrades", list, what), "Upgrades")
         ]
-        shop._future_shop_ap_bonus = required(data, "future_shop_ap_bonus", int, what)
+        if (
+            len(shop._owned_coach_upgrades) > MAX_OWNED_COACHES
+            or any(owned.coach_upgrade_effect is None for owned in shop._owned_coach_upgrades)
+            or len({owned.card_id for owned in shop._owned_coach_upgrades})
+            != len(shop._owned_coach_upgrades)
+        ):
+            raise UnsupportedSave(f"A shop owns at most {MAX_OWNED_COACHES} different coaches.")
+        shop._sponsors = [
+            enum_value(FootballPosition, item, "Sponsor position")
+            for item in items(required(data, "sponsors", list, what), "Sponsors")
+        ]
+        if len(set(shop._sponsors)) != len(shop._sponsors):
+            raise UnsupportedSave("Each player has at most one Sponsor.")
+        bye_week = optional(data, "bye_week", str, what)
+        shop._bye_week = (
+            enum_value(FootballByeWeek, bye_week, "Bye Week") if bye_week is not None else None
+        )
         shop._offensive_deck = card_copies_from_save_data(
             required(data, "offensive_deck", list, what), "Offensive deck"
         )
@@ -291,7 +295,7 @@ class FootballShop(ShopOffersMixin):
         shop._deck_owner = optional(data, "deck_owner", str, what) or "human"
         pending = optional(data, "pending_removal", str, what)
         shop._pending_removal = (
-            card(FootballShopSection.PLAYS_SCHEMES, pending) if pending is not None else None
+            card(FootballShopSection.PLAYBOOK, pending) if pending is not None else None
         )
         shop._pending_removal_slot = optional(data, "pending_removal_slot", int, what)
         shop._finished = required(data, "finished", bool, what)
@@ -311,7 +315,7 @@ class FootballShop(ShopOffersMixin):
             ]
         shop._transfer_offer_stats = _transfer_stats_from_save_data(
             optional(data, "transfer_offer_stats", dict, what) or {},
-            shop._offers[FootballShopSection.PLAYER_UPGRADES],
+            shop._offers[FootballShopSection.TEAM],
         )
         return shop
 
@@ -328,7 +332,7 @@ class FootballShop(ShopOffersMixin):
     def offer(self) -> tuple[FootballUpgrade, ...]:
         return tuple(
             card.upgrade
-            for card in self._offers[FootballShopSection.PLAYER_UPGRADES]
+            for card in self._offers[FootballShopSection.TEAM]
             if card is not None and card.upgrade is not None
         )
 
@@ -365,6 +369,14 @@ class FootballShop(ShopOffersMixin):
         return tuple(self._owned_coach_upgrades)
 
     @property
+    def sponsors(self) -> tuple[FootballPosition, ...]:
+        return tuple(self._sponsors)
+
+    @property
+    def bye_week(self) -> FootballByeWeek | None:
+        return self._bye_week
+
+    @property
     def state(self) -> FootballShopState:
         sections = tuple(self._section_state(section) for section in FootballShopSection)
         return FootballShopState(
@@ -380,7 +392,8 @@ class FootballShop(ShopOffersMixin):
             defensive_deck=self._defensive_deck,
             pending_removal=self._pending_removal,
             owned_coach_upgrades=tuple(self._owned_coach_upgrades),
-            future_shop_ap_bonus=self._future_shop_ap_bonus,
+            sponsors=tuple(self._sponsors),
+            bye_week=self._bye_week,
             pending_player_upgrades=tuple(self._pending_player_upgrades),
             transfer_offer_stats=MappingProxyType(dict(self._transfer_offer_stats)),
         )
@@ -403,7 +416,7 @@ class FootballShop(ShopOffersMixin):
     def buy_upgrade(self, upgrade: FootballUpgrade | int) -> FootballShopState:
         if isinstance(upgrade, bool):
             raise ValueError("Selection must be an offered upgrade or a valid index.")
-        player_cards = self._offers[FootballShopSection.PLAYER_UPGRADES]
+        player_cards = self._offers[FootballShopSection.TEAM]
         if isinstance(upgrade, int):
             offered_cards = [card for card in player_cards if card is not None]
             if not 0 <= upgrade < len(offered_cards):
@@ -424,7 +437,7 @@ class FootballShop(ShopOffersMixin):
                 )
         else:
             raise ValueError("Selection must be an offered upgrade or a valid index.")
-        return self.buy_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
+        return self.buy_card(FootballShopSection.TEAM, card.card_id)
 
     def buy_card(
         self,
@@ -445,7 +458,7 @@ class FootballShop(ShopOffersMixin):
                 raise ValueError("Shop card slot index is out of range.")
             selected = slots[card_id]
             slot_index = card_id
-        elif isinstance(card_id, str) and section is FootballShopSection.PLAYS_SCHEMES:
+        elif isinstance(card_id, str) and section is FootballShopSection.PLAYBOOK:
             matching = [index for index, card in enumerate(slots)
                         if card is not None and card.card_id == card_id]
             available = [index for index in matching if index not in self._play_slots_purchased]
@@ -466,22 +479,21 @@ class FootballShop(ShopOffersMixin):
             raise ValueError("Card is not in the current offer.")
         purchase_key = (section, selected.card_id)
         if (
-            section is FootballShopSection.PLAYER_UPGRADES
-            and selected.card_id in self._player_offer_purchased
+            section is FootballShopSection.TEAM
+            and selected.card_id in self._team_offer_purchased
         ) or (
-            section is FootballShopSection.PLAYS_SCHEMES
+            section is FootballShopSection.PLAYBOOK
             and slot_index in self._play_slots_purchased
         ) or (
             selected.is_card_pick
             and purchase_key in self._purchased
         ):
             raise ValueError("This card has already been purchased during this visit.")
-        effect = selected.coach_upgrade_effect
-        if effect is not None and any(
-            card.card_id == effect.upgrade_id
-            for card in self._owned_coach_upgrades
-        ):
-            raise ValueError("This coach upgrade has already been purchased this run.")
+        if selected.coach_upgrade_effect is not None:
+            if any(card.card_id == selected.card_id for card in self._owned_coach_upgrades):
+                raise ValueError("You already have this coach.")
+            if len(self._owned_coach_upgrades) >= MAX_OWNED_COACHES:
+                raise ValueError(f"You have {MAX_OWNED_COACHES} coaches. Sell one first.")
         if selected.cost > self._remaining_ap:
             raise ValueError("Card cost exceeds the remaining AP.")
         if not selected.eligible(self._roster):
@@ -525,17 +537,20 @@ class FootballShop(ShopOffersMixin):
             self._run_purchased_upgrades.append(selected.upgrade)
             if temporary:
                 self._pending_player_upgrades.append(selected.upgrade)
-        if section is FootballShopSection.PLAYER_UPGRADES:
-            self._player_offer_purchased.add(selected.card_id)
-        if section is FootballShopSection.PLAYS_SCHEMES:
+        if section is FootballShopSection.TEAM:
+            self._team_offer_purchased.add(selected.card_id)
+        else:
             self._mark_play_slot_purchased(selected, slot_index)
-        if effect is not None:
+        if selected.coach_upgrade_effect is not None:
             self._owned_coach_upgrades.append(selected)
-            if effect.kind is FootballCoachUpgradeKind.FUTURE_SHOP_AP:
-                self._future_shop_ap_bonus = min(
-                    MAX_FUTURE_SHOP_AP_BONUS,
-                    self._future_shop_ap_bonus + int(effect.magnitude),
-                )
+        if selected.sponsor is not None:
+            self._sponsors.append(selected.sponsor)
+        if selected.is_bye_week:
+            self._bye_week = FootballByeWeek.PENDING
+        if selected.payday is not None:
+            self._remaining_ap += payday_payout(
+                selected.payday, self._offensive_deck, self._defensive_deck
+            )
         if new_copy is not None:
             if isinstance(selected.football_card, FootballPlayDefinition) or (
                 selected.bonus_card is not None
@@ -545,6 +560,30 @@ class FootballShop(ShopOffersMixin):
                 self._defensive_deck += (new_copy,)
             self._copy_sequence += 1
         return self.state
+
+    def sell_coach(self, card_id: str) -> FootballShopState:
+        """Sell an owned coach for half its price. The slot it was bought from today
+        empties, so the coach can come back in a later draw."""
+        self._require_open()
+        self._require_no_pending_removal()
+        coach = next((card for card in self._owned_coach_upgrades if card.card_id == card_id), None)
+        if coach is None:
+            raise ValueError("You don't have that coach.")
+        self._owned_coach_upgrades.remove(coach)
+        self._remaining_ap += coach_sale_price(coach.cost)
+        if card_id in self._team_offer_purchased:
+            self._team_offer_purchased.discard(card_id)
+            self._offers[FootballShopSection.TEAM] = [
+                None if card is not None and card.card_id == card_id else card
+                for card in self._offers[FootballShopSection.TEAM]
+            ]
+        return self.state
+
+    def use_bye_week(self) -> None:
+        """Finish Shop skipped the week: the run's Bye Week is spent."""
+        if self._bye_week is not FootballByeWeek.PENDING:
+            raise ValueError("There is no Bye Week to use.")
+        self._bye_week = FootballByeWeek.USED
 
     def remove_owned_card(self, copy_id: str) -> FootballShopState:
         self._require_open()
@@ -688,7 +727,7 @@ class FootballShop(ShopOffersMixin):
         can_unlock, reason = self._unlock_availability(section, slot_number)
         if not can_unlock:
             raise ValueError(reason)
-        cost = self._UNLOCK_COSTS[(section, slot_number)]
+        cost = SLOT_UNLOCK_COSTS[slot_number]
         if self._remaining_ap < cost:
             raise ValueError(f"Unlocking this slot requires {cost} AP.")
 
@@ -696,11 +735,11 @@ class FootballShop(ShopOffersMixin):
         self._remaining_ap -= cost
         self._unlocked_slots[section] = slot_number
         self._offers[section].append(new_card)
-        self._roll_transfer_stats(new_card)
+        self._note_new_offer(new_card)
         return self.state
 
     def _sign_transfer(self, card: FootballShopCard) -> FootballRoster:
-        """Replace the position's player and drop every upgrade bought for them."""
+        """Replace the position's player and drop every upgrade and Sponsor bought for them."""
         transfer = card.transfer
         assert transfer is not None
         stats = self._transfer_offer_stats.get(card.card_id)
@@ -715,6 +754,8 @@ class FootballShop(ShopOffersMixin):
             upgrade for upgrade in self._pending_player_upgrades
             if upgrade.position is not transfer.position
         ]
+        if transfer.position in self._sponsors:
+            self._sponsors.remove(transfer.position)
         players = dict(self._roster.players)
         players[transfer.position] = player
         return replace(self._roster, players=players)
@@ -725,7 +766,7 @@ class FootballShop(ShopOffersMixin):
         price = self.next_day_price
         if self._remaining_ap < price:
             raise ValueError(f"Moving to the next day requires {price} AP.")
-        self._player_offer_purchased.clear()
+        self._team_offer_purchased.clear()
         self._purchased_play_schemes_today.clear()
         self._play_slots_purchased.clear()
         self._reset_offers()
@@ -752,9 +793,10 @@ class FootballShop(ShopOffersMixin):
         self._game_number = game_number
         self._day = 1
         # Unspent AP carries over, any amount.
-        self._remaining_ap += ACTION_POINT_BUDGET + self._future_shop_ap_bonus
+        self._remaining_ap += ACTION_POINT_BUDGET + SPONSOR_AP * len(self._sponsors)
         self._purchased.clear()
-        self._player_offer_purchased.clear()
+        self._team_offer_purchased.clear()
+        self._paydays_offered.clear()
         self._purchased_play_schemes_today.clear()
         self._play_slots_purchased.clear()
         self._finished = False
@@ -769,14 +811,10 @@ class FootballShop(ShopOffersMixin):
         unknown = set(provided) - set(FootballShopSection)
         if unknown:
             raise ValueError(f"Unknown shop catalog sections: {unknown!r}.")
-        if FootballShopSection.PLAYER_UPGRADES not in provided:
-            provided[FootballShopSection.PLAYER_UPGRADES] = (
-                PLAYER_UPGRADE_CATALOG + TRANSFER_CATALOG
-            )
-        if FootballShopSection.PLAYS_SCHEMES not in provided:
-            provided[FootballShopSection.PLAYS_SCHEMES] = _play_scheme_catalog()
-        if FootballShopSection.COACH_UPGRADES not in provided:
-            provided[FootballShopSection.COACH_UPGRADES] = COACH_UPGRADE_CATALOG
+        if FootballShopSection.TEAM not in provided:
+            provided[FootballShopSection.TEAM] = TEAM_CATALOG
+        if FootballShopSection.PLAYBOOK not in provided:
+            provided[FootballShopSection.PLAYBOOK] = _play_scheme_catalog()
         validated: dict[FootballShopSection, tuple[FootballShopCard, ...]] = {}
         for section in FootballShopSection:
             cards = tuple(provided.get(section, ()))
@@ -797,18 +835,14 @@ class FootballShop(ShopOffersMixin):
         provided = dict(unlocked_slots or {})
         if set(provided) - set(FootballShopSection):
             raise ValueError("Unlocked slots contain an unknown shop section.")
-        unlocked = {**self._DEFAULT_UNLOCKED, **provided}
+        unlocked = {section: provided.get(section, SHOP_SLOT_COUNT) for section in FootballShopSection}
         for section, count in unlocked.items():
             if (
                 isinstance(count, bool)
                 or not isinstance(count, int)
-                or not 0 <= count <= self._MAX_SLOTS[section]
+                or not SHOP_SLOT_COUNT <= count <= MAX_SHOP_SLOTS
             ):
                 raise ValueError(f"Invalid unlocked slot count for {section.value}.")
-        if unlocked[FootballShopSection.PLAYER_UPGRADES] < PLAYER_UPGRADE_SLOT_COUNT:
-            raise ValueError("The three starting player upgrade slots cannot be locked.")
-        if unlocked[FootballShopSection.PLAYS_SCHEMES] < PLAY_SCHEME_SLOT_COUNT:
-            raise ValueError("The four starting play/scheme slots cannot be locked.")
         return unlocked
 
     def _require_open(self) -> None:

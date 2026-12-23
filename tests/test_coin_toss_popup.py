@@ -51,7 +51,7 @@ def _desktop_at_toss(tmp_path: Path, team_name: str = "Test Owls"):
     desktop = _new_desktop(tmp_path, team_name=team_name)
     _start_run(desktop)
     _draft_to_shop(desktop)
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     assert desktop.football_controller.state.human_decision is FootballHumanDecision.COIN_TOSS
     now = [1_000]
     screen = desktop.run_screen.match_screen

@@ -39,6 +39,16 @@ def wrap_text_lines(
     return tuple(lines)
 
 
+def wrap_without_orphan(text: str, font: pygame.font.Font, width: int) -> tuple[str, ...]:
+    """``wrap_text_lines``, but a last line of one word takes the word before it along."""
+    lines = list(wrap_text_lines(text, font, width))
+    if len(lines) > 1 and " " not in lines[-1] and lines[-2].count(" ") > 1:
+        kept, word = lines[-2].rsplit(" ", 1)
+        if font.size(f"{word} {lines[-1]}")[0] <= width:
+            lines[-2:] = [kept, f"{word} {lines[-1]}"]
+    return tuple(lines)
+
+
 def draw_complete_wrapped_text(
     surface: pygame.Surface,
     text: str,

@@ -342,9 +342,8 @@ def test_bye_week_purchase_and_skip_are_logged(tmp_path: Path) -> None:
     recorder = PlaytestRecorder.start(log, False, controller.run_id, controller.state,
                                       source="new", now=clock)
     shop = controller._shop
-    section = FootballShopSection.COACH_UPGRADES
+    section = FootballShopSection.TEAM
     card = next(c for c in shop._catalogs[section] if c.card_id == "bye_week")
-    shop._unlocked_slots[section] = 1  # placed directly: coach slots open after week 3
     shop._offers[section][:1] = [card]
     recorder.observe(controller.state, SHOP)
     for action in (lambda: controller.buy_shop_card(section, card.card_id),
@@ -364,8 +363,8 @@ def test_bye_week_purchase_and_skip_are_logged(tmp_path: Path) -> None:
     events = log.events()
     visit = next(e for e in events if e["event"] == "shop")
     assert visit["week"] == 1 and visit["finished"]
-    assert visit["coach_upgrades"] == ["bye_week"]
-    assert {"card_id": "bye_week", "section": "coach_upgrades", "cost": 6,
+    assert visit["coach_upgrades"] == []  # Bye Week is a card, not a coach
+    assert {"card_id": "bye_week", "section": "team", "cost": 6,
             "rarity": "very_rare"} in visit["purchases"]
     assert visit["decisions"] == {"buy": 1, "next_day": 1, "finish_shop": 1}
     assert visit["ap_spent"] == 7 and visit["ap_saved"] == visit["ap_left"] == 5

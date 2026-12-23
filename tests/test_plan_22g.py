@@ -49,7 +49,7 @@ from tests.perk_helpers import A, B, roster, simulator, snap
 
 LATE = "lb_s_green_dog_blitzer"
 LB = FootballPosition.LINEBACKERS
-PLAYS = FootballShopSection.PLAYS_SCHEMES
+PLAYS = FootballShopSection.PLAYBOOK
 
 
 # -- Late Bloomer -------------------------------------------------------------------------
@@ -103,7 +103,7 @@ def test_the_shop_grows_late_bloomers_on_each_completed_game_and_saves_the_count
 
 
 def test_win_loss_and_playoffs_grow_but_a_bye_week_does_not(monkeypatch) -> None:
-    from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+    from src.engine.football_shop_models import FootballByeWeek
     from tests.test_football_controller import (
         _complete_forced_match, _controller, _draft_to_shop, _force_match_result,
     )
@@ -119,8 +119,7 @@ def test_win_loss_and_playoffs_grow_but_a_bye_week_does_not(monkeypatch) -> None
         _complete_forced_match(controller)
         controller.enter_next_shop()
         assert controller.state.shop.roster.players[LB].games_played == week
-    bye = next(card for card in COACH_UPGRADE_CATALOG if card.card_id == "bye_week")
-    shop._owned_coach_upgrades.append(bye)  # bought Bye Week (build the state directly)
+    shop._bye_week = FootballByeWeek.PENDING  # bought Bye Week (build the state directly)
     controller.finish_shop()
     controller.enter_next_shop()
     assert controller.state.skipped_games == (3,)

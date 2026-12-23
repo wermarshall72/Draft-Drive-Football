@@ -308,6 +308,8 @@ def match_state_to_save_data(
         "team_b_coach_upgrades": [
             effect.to_save_data() for effect in state.team_b_coach_upgrades
         ],
+        "team_a_coach_power": float(state.team_a_coach_power),
+        "team_b_coach_power": float(state.team_b_coach_power),
         "opening_possession": state.opening_possession.value,
     }
     for name in _MATCH_DECK_FIELDS:
@@ -385,6 +387,8 @@ def match_state_from_save_data(
             FootballCoachUpgradeEffect.from_save_data(item)
             for item in items(required(data, "team_b_coach_upgrades", list, what), "Upgrades")
         ),
+        team_a_coach_power=required(data, "team_a_coach_power", float, what),
+        team_b_coach_power=required(data, "team_b_coach_power", float, what),
         opening_possession=enum_value(
             FootballTeamSide, required(data, "opening_possession", str, what), "team"
         ),

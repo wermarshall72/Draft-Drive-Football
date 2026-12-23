@@ -84,7 +84,7 @@ def _shop_card(definition, *, kind: str) -> FootballShopCard:
         card_id=f"{kind}:{definition.card_id}",
         name=definition.name,
         description=definition.description,
-        section=FootballShopSection.PLAYS_SCHEMES,
+        section=FootballShopSection.PLAYBOOK,
         rarity=FootballShopRarity.COMMON,
         cost=2,
         eligible=lambda _roster: True,
@@ -201,7 +201,7 @@ def test_play_and_scheme_offers_are_common_unless_special_without_changing_playe
     shop = FootballShop(_roster("Catalog"), seed=23)
     playbook_cards = tuple(
         card
-        for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
+        for card in shop._catalogs[FootballShopSection.PLAYBOOK]
         if card.football_card is not None
     )
 
@@ -221,7 +221,7 @@ def test_play_and_scheme_offers_are_common_unless_special_without_changing_playe
     assert all(card.cost == 2 for card in playbook_cards)
     assert any(
         card.rarity is FootballShopRarity.UNCOMMON
-        for card in shop._catalogs[FootballShopSection.PLAYER_UPGRADES]
+        for card in shop._catalogs[FootballShopSection.TEAM]
     )
 
 
@@ -237,20 +237,20 @@ def test_named_play_stays_purchased_and_can_return_next_day() -> None:
     shop = FootballShop(
         _roster("Repeat"),
         rng=FirstCommonShopRng(31),
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (card, replacement)},
+        catalogs={FootballShopSection.PLAYBOOK: (card, replacement)},
     )
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [card, card, card, card]
+    shop._offers[FootballShopSection.PLAYBOOK] = [card, card, card, card]
 
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
-    slots = shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
+    slots = shop.state.section(FootballShopSection.PLAYBOOK).slots
     assert all(slot.card is card for slot in slots[:4])
     assert [slot.purchased for slot in slots[:4]] == [True, False, False, False]
     with pytest.raises(ValueError, match="already been purchased"):
-        shop.buy_card(FootballShopSection.PLAYS_SCHEMES, 0)
+        shop.buy_card(FootballShopSection.PLAYBOOK, 0)
 
     shop.move_to_next_day()
-    assert shop.state.section(FootballShopSection.PLAYS_SCHEMES).slots[0].card is card
-    shop.buy_card(FootballShopSection.PLAYS_SCHEMES, card.card_id)
+    assert shop.state.section(FootballShopSection.PLAYBOOK).slots[0].card is card
+    shop.buy_card(FootballShopSection.PLAYBOOK, card.card_id)
 
     copies = tuple(
         copy for copy in shop.offensive_deck if copy.card_id == definition.card_id
@@ -351,14 +351,14 @@ def test_variants_keep_yardage_and_clock_through_purchase_draw_resolution_and_re
         _roster("Shop"),
         rng=CommonShopRng(29),
         catalogs={
-            FootballShopSection.PLAYS_SCHEMES: offered_cards
+            FootballShopSection.PLAYBOOK: offered_cards
         },
     )
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = list(offered_cards)
+    shop._offers[FootballShopSection.PLAYBOOK] = list(offered_cards)
 
     for card in offered_cards:
         shop.buy_card(
-            FootballShopSection.PLAYS_SCHEMES,
+            FootballShopSection.PLAYBOOK,
             card.card_id,
         )
     copies = tuple(

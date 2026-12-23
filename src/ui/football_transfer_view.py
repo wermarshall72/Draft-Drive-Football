@@ -38,8 +38,10 @@ from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopState,
     FootballTransferLoss,
+    SPONSOR_AP,
 )
 from src.ui.football_ui_kit import (
+    balanced_lines,
     blit_text,
     draw_popup_button,
     draw_veil,
@@ -163,7 +165,12 @@ def loss_lines(loss: FootballTransferLoss) -> tuple[str, ...]:
                  for upgrade in loss.permanent_upgrades)
     lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, next match only (pending)"
                  for upgrade in loss.pending_upgrades)
+    if loss.sponsor:
+        lines.append(SPONSOR_LOSS)
     return tuple(lines)
+
+
+SPONSOR_LOSS = f"You also lose this player's Sponsor: +{SPONSOR_AP} AP every shop."
 
 
 def confirm_rect(surface_size: tuple[int, int]) -> pygame.Rect:
@@ -191,15 +198,18 @@ def draw_transfer_confirm(
     title_box = pygame.Rect(rect.left + 24, rect.top + 10, rect.width - 48, 70)
     font, lines = fit_wrapped(confirm_question(transfer.position, loss.player), title_box.width,
                               (TEXT_26, TEXT_24, TEXT_22, TEXT_20), 2)
+    lines = balanced_lines(" ".join(lines), font, title_box.width)  # no word alone on line 2
     top = title_box.centery + 2 - font.get_height() * len(lines) // 2
     for line in lines:
         blit_text(surface, font, line, MATCH_TEXT, title_box, topleft=(title_box.left, top))
         top += font.get_height()
-    detail = pygame.Rect(rect.left + 26, rect.top + 96, rect.width - 52, 40)
+    detail = pygame.Rect(rect.left + 26, rect.top + 84, rect.width - 52, 58)
     small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (TEXT_15, TEXT_14, TEXT_13), 1)
-    blit_text(surface, small, detail_lines[0], MATCH_TEXT, detail, topleft=detail.topleft)
-    blit_text(surface, small, "This can't be undone.", MATCH_MUTED, detail,
-              topleft=(detail.left, detail.top + small.get_height() + 2))
+    y = detail.top + (0 if loss.sponsor else 12)
+    for line, color in ((detail_lines[0], MATCH_TEXT), *(((SPONSOR_LOSS, MATCH_GOLD),) if loss.sponsor else ()),
+                        ("This can't be undone.", MATCH_MUTED)):
+        blit_text(surface, small, line, color, detail, topleft=(detail.left, y))
+        y += small.get_height() + 2
     width, height, gap = 170, 46, 20
     button_top = rect.bottom - 22 - height
     left = rect.centerx - width - gap // 2

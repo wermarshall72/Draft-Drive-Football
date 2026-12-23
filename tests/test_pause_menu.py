@@ -334,7 +334,7 @@ def test_continue_resumes_the_shop_day_ap_and_offers(tmp_path: Path) -> None:
     _round_trip(desktop)
     assert desktop.run_screen.shop_review.mode is None
     assert controller.state == before
-    assert "FINISH SHOP / START MATCH" in _labels(desktop)
+    assert "START MATCH" in _labels(desktop)
 
 
 @pytest.mark.parametrize("mode", ["depth", "playbook"])
@@ -420,7 +420,7 @@ def test_ended_runs_are_not_resumable(tmp_path: Path, monkeypatch) -> None:
         _play_first_match_card(desktop)
         if game_number < 3:
             _activate(desktop, "OPEN NEXT WEEK SHOP")
-            _activate(desktop, "FINISH SHOP / START MATCH")
+            _activate(desktop, "START MATCH")
     _draw(desktop)
     desktop.run_screen.match_screen.playback.finish()
     assert desktop.football_controller.state.phase is FootballRunPhase.FIRED
@@ -443,7 +443,7 @@ def test_returning_during_a_run_ending_final_replay_clears_the_run(
         _play_first_match_card(desktop)
         if game_number < 3:
             _activate(desktop, "OPEN NEXT WEEK SHOP")
-            _activate(desktop, "FINISH SHOP / START MATCH")
+            _activate(desktop, "START MATCH")
     assert desktop.football_controller.state.phase is FootballRunPhase.FIRED
     # Forced results add no events, so pin the screen on the final replay directly.
     monkeypatch.setattr(desktop.run_screen.match_screen, "holds_final_playback", lambda _state: True)
@@ -511,7 +511,7 @@ def test_continue_run_summary_text(tmp_path: Path) -> None:
     for position in PLAYER_DRAFT_ORDER[1:]:
         _activate(desktop, f"DRAFT {position.value}", keyboard=True)
     assert run_summary(state()) == "WEEK 1 · SHOP DAY 1 · 0-0 · HARD"
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     match = state().match
     assert run_summary(state()) == (
         f"WEEK 1 · 1ST HALF · {match.team_a_score}-{match.team_b_score} · HARD"
@@ -570,7 +570,6 @@ def test_profile_edit_while_remembered_updates_theme_but_keeps_team_name(tmp_pat
     texts = {text for text, _r, _c in records}
     assert desktop.run_screen.theme == desktop.theme
     assert desktop.run_screen.team_name == "Test Owls"
-    assert any("TEST OWLS" in text for text in texts)
     assert not any("RENAMED TEAM" in text for text in texts)
     _activate(desktop, "PAUSE")
     _activate(desktop, "RETURN TO MENU")

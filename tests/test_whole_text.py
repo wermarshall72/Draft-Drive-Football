@@ -172,42 +172,41 @@ def _long_shop(tmp_path: Path):
 def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
     """Every player upgrade, coach upgrade, play, defense call, and bonus card, on its
     shop card and selected (raised), at the longest team name."""
-    from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG, PLAYER_UPGRADE_CATALOG
+    from src.engine.football_shop_catalog import (
+        BYE_WEEK_CARD, COACH_UPGRADE_CATALOG, PLAYER_UPGRADE_CATALOG, SPONSOR_CATALOG,
+    )
     from src.engine.football_shop_models import FootballShopSection as S
     from test_football_shop_screens import PLAYS, _cards, _draw, _key, _set_slots, _slot
 
     desktop = _long_shop(tmp_path)
     groups = []
-    players = list(PLAYER_UPGRADE_CATALOG)
-    for start in range(0, len(players), 4):
-        groups.append(([_slot(S.PLAYER_UPGRADES, i + 1, card, can=True)
-                        for i, card in enumerate(players[start:start + 4])], [], []))
-    coaches = list(COACH_UPGRADE_CATALOG)
-    for start in range(0, len(coaches), 2):
-        groups.append(([], [_slot(S.COACH_UPGRADES, i + 1, card, can=True)
-                            for i, card in enumerate(coaches[start:start + 2])], []))
-    plays = list(PLAYS)
-    for start in range(0, len(plays), 6):
-        groups.append(([], [], [_slot(S.PLAYS_SCHEMES, i + 1, card, can=True)
-                                for i, card in enumerate(plays[start:start + 6])]))
+    team = [*COACH_UPGRADE_CATALOG, *SPONSOR_CATALOG, BYE_WEEK_CARD, *PLAYER_UPGRADE_CATALOG]
+    for section, cards in ((S.TEAM, team), (S.PLAYBOOK, list(PLAYS))):
+        for start in range(0, len(cards), 6):
+            groups.append((section, [_slot(section, i + 1, card, can=True)
+                                     for i, card in enumerate(cards[start:start + 6])]))
+    from src.ui.football_coach_upgrade_details import coach_card_name
     from src.ui.football_display import _POSITION_LABELS
 
     positions = {label.upper() for label in _POSITION_LABELS.values()}
     position_heights = set()
-    for players_, coaches_, plays_ in groups:
-        _set_slots(desktop, players_, coaches_, plays_)
-        for selected in range(len(players_ + coaches_ + plays_) + 1):
+    for section, slots in groups:
+        _set_slots(desktop, slots if section is S.TEAM else [], slots if section is S.PLAYBOOK else [])
+        desktop.run_screen._focus(0)
+        for selected in range(len(slots) + 1):
             with text_audit() as records:
                 _draw(desktop)
             texts = _assert_records_whole(records, selected)
-            cards = [card.card_rect for card in _cards(desktop) if card.section is S.PLAYER_UPGRADES]
+            cards = {card.card_id: card.card_rect for card in _cards(desktop)}
+            upgrades = [cards[slot.card.card_id] for slot in slots if slot.card.upgrade is not None]
             position_heights |= {drawn.height for text, drawn, _c in records
-                                 if text in positions and any(card.contains(drawn) for card in cards)}
+                                 if text in positions and any(card.contains(drawn) for card in upgrades)}
             joined = _whole("".join(texts))
-            for slot in coaches_ + plays_:
-                assert _whole(slot.card.name.upper()) in joined.upper(), (slot.card.name, texts)
+            for slot in slots:
+                if slot.card.upgrade is None and slot.card.sponsor is None:
+                    assert _whole(coach_card_name(slot.card)) in joined.upper(), (slot.card.name, texts)
             _key(desktop, pygame.K_TAB)
-        assert len(_cards(desktop)) == len(players_ + coaches_ + plays_)
+        assert len(_cards(desktop)) == len(slots)
     # Every position name on an upgrade card is one size (SAFETIES as CORNERBACKS).
     assert len(position_heights) == 1, position_heights
 
@@ -216,9 +215,10 @@ def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
 @pytest.mark.parametrize("week", (7, 9, 10))
 def test_bye_week_shop_box_hint_and_finish_are_whole(tmp_path: Path, week: int) -> None:
     """With Bye Week pending: the gray box, the hint, and the main button's
-    "FINISH SHOP / SKIP TO ..." whole in the pixel font inside the bottom bar."""
-    from src.ui.football_shop_view import FINISH_RECT, bye_finish_label, bye_rival_lines, saving_hint
-    from src.ui.football_ui_kit import plain_font
+    "SKIP TO ..." whole in the pixel font inside the bottom bar."""
+    from src.ui.football_shop_header import bye_rival_lines
+    from src.ui.football_shop_view import FINISH_RECT, bye_finish_label, saving_hint
+    from src.ui.football_ui_kit import narrow_font, plain_font
     from src.ui.style import TEXT_16, TEXT_18
     from test_football_shop_screens import _draw
 
@@ -237,8 +237,9 @@ def test_bye_week_shop_box_hint_and_finish_are_whole(tmp_path: Path, week: int) 
     assert bottom == ("NEXT: PLAYOFFS" if week == 10 else f"NEXT SHOP: WEEK {week + 1:02d}")
     heights = {text: drawn.height for text, drawn, _c in records}
     assert heights[finish] == plain_font(TEXT_18).get_height()
-    for text in (top, bottom, hint):
+    for text in (top, bottom):
         assert heights[text] == plain_font(TEXT_16).get_height(), text
+    assert heights[hint] == narrow_font().get_height()
     drawn = next(rect for text, rect, _c in records if text == finish)
     assert FINISH_RECT.contains(drawn)
 

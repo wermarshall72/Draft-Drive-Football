@@ -15,6 +15,7 @@ from tests.football_run_driver import settle_desktop_toss
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_shop_catalog import (
     _play_scheme_catalog,
+    BYE_WEEK_CARD,
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
 )
@@ -32,7 +33,7 @@ from src.ui import (
     football_shop_card_paint as paint_module,
     football_shop_view as shop_module,
 )
-from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES
+from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES, coach_card_name
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.football_shop_view import LAST_SHOP_HINT, next_day_label, saving_hint
@@ -82,14 +83,13 @@ def _slot(section, number, card=None, *, purchased=False, unlocked=True, cost=No
     return FootballShopSlotState(section, number, unlocked, card, purchased, cost, can, reason)
 
 
-def _set_slots(desktop, players, coaches, plays, *, ap=12, message=None):
+def _set_slots(desktop, team, plays, *, ap=12, message=None):
     """Render-only shop state with chosen offers (purchases still go to the controller)."""
     screen = desktop.run_screen
     state = screen.state
     sections = (
-        FootballShopSectionState(FootballShopSection.PLAYER_UPGRADES, "PLAYER UPGRADES", tuple(players), True),
-        FootballShopSectionState(FootballShopSection.PLAYS_SCHEMES, "PLAYS / SCHEMES", tuple(plays), True),
-        FootballShopSectionState(FootballShopSection.COACH_UPGRADES, "COACH UPGRADES", tuple(coaches), True),
+        FootballShopSectionState(FootballShopSection.TEAM, "TEAM", tuple(team), True),
+        FootballShopSectionState(FootballShopSection.PLAYBOOK, "PLAYBOOK", tuple(plays), True),
     )
     shop = replace(state.shop, sections=sections, remaining_ap=ap, game_number=4)
     screen.state = replace(state, shop=shop, transition_message=message)
@@ -97,19 +97,18 @@ def _set_slots(desktop, players, coaches, plays, *, ap=12, message=None):
 
 
 def _every_kind(desktop, *, ap=12, message=None):
-    P, C, S = (FootballShopSection.PLAYER_UPGRADES, FootballShopSection.COACH_UPGRADES,
-               FootballShopSection.PLAYS_SCHEMES)
+    T, S = FootballShopSection.TEAM, FootballShopSection.PLAYBOOK
     return _set_slots(
         desktop,
-        [_slot(P, 1, _player_card(), purchased=True),
-         _slot(P, 2, _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA,
+        [_slot(T, 1, _player_card(), purchased=True),
+         _slot(T, 2, _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA,
                                   FootballShopRarity.UNCOMMON, FootballUpgradeDuration.TEMPORARY)),
-         _slot(P, 3, _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
+         _slot(T, 3, _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
                                   FootballShopRarity.RARE)),
-         _slot(P, 4, unlocked=False, cost=4, can=ap >= 4,
-               reason=None if ap >= 4 else "Need 4 AP to unlock this slot.")],
-        [_slot(C, 1, COACHES["vertical_threat"]),
-         _slot(C, 2, unlocked=False, cost=6, reason="Need 6 AP to unlock this slot.")],
+         _slot(T, 4, COACHES["vertical_threat"]),
+         _slot(T, 5, unlocked=False, cost=4, can=ap >= 4,
+               reason=None if ap >= 4 else "Need 4 AP to unlock this slot."),
+         _slot(T, 6, unlocked=False, cost=5, reason="Unlock slot 5 first.")],
         [_slot(S, 1, PLAY_CARDS[0]), _slot(S, 2, SCHEME_CARDS[5]), _slot(S, 3, BONUS_CARDS[5]),
          _slot(S, 4, REMOVAL), _slot(S, 5, unlocked=False, cost=4, can=ap >= 4),
          _slot(S, 6, unlocked=False, cost=5, reason="Unlock slot 5 first.")],
@@ -163,17 +162,17 @@ def test_shop_purchase_and_finish_start_the_match(tmp_path: Path) -> None:
     controller = desktop.football_controller
     shop = controller.state.shop
     assert shop.remaining_ap == 12
-    first = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[0]
+    first = _cards(desktop, FootballShopSection.TEAM)[0]
     assert first.label == f"{shop.offer[0].cost} AP" and first.purchasable
     _click(desktop, first.hit_rect.center)
     purchased = controller.state.shop
     assert purchased.remaining_ap == 12 - shop.offer[0].cost
     assert purchased.purchased_upgrades == (shop.offer[0],)
-    second = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[1]
+    second = _cards(desktop, FootballShopSection.TEAM)[1]
     _click(desktop, second.hit_rect.center)
     assert len(controller.state.shop.purchased_upgrades) == 2
 
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     state = controller.state
     assert state.phase is FootballRunPhase.MATCH
     assert state.shop.finished and state.match.team_a.team_name == "Test Owls"
@@ -184,9 +183,9 @@ def test_two_identical_offers_buy_the_clicked_slot_and_stay_separate(tmp_path: P
     controller = desktop.football_controller
     shop = controller._require_shop()
     draw = next(card for card in PLAYS if card.card_id == "bonus:offensive_draw")
-    shop._offers[FootballShopSection.PLAYS_SCHEMES] = [draw, PLAY_CARDS[0], draw, None]
+    shop._offers[FootballShopSection.PLAYBOOK] = [draw, PLAY_CARDS[0], draw, None]
     desktop.run_screen.state = controller.state
-    S = FootballShopSection.PLAYS_SCHEMES
+    S = FootballShopSection.PLAYBOOK
     duplicates = [button for button in _cards(desktop, S) if button.card_id == draw.card_id]
     assert [button.slot_number for button in duplicates] == [1, 3]
 
@@ -210,7 +209,7 @@ def test_two_identical_offers_buy_the_clicked_slot_and_stay_separate(tmp_path: P
 def test_clicking_a_card_outside_its_price_button_never_buys(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
-    card = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[0]
+    card = _cards(desktop, FootballShopSection.TEAM)[0]
     assert not card.hit_rect.collidepoint(card.rect.midtop[0], card.rect.top + 20)
     _click(desktop, (card.rect.centerx, card.rect.top + 20))
     assert not controller.state.shop.purchased_upgrades
@@ -222,13 +221,12 @@ def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> No
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
     texts = {text for text, _rect, _container in _texts(desktop)}
-    assert {"SHOP", "12", "AP", "PLAYER UPGRADES", "COACH UPGRADES", "PLAYS & SCHEMES",
-            "12 AP SAVED FOR NEXT SHOP"} <= texts
-    assert "AFTER WEEK 3" in texts
+    assert {"12", "AP", "TEAM", "PLAYBOOK", "YOUR PLAYERS", "YOUR COACHES", "0 / 5", "OPEN SPOT",
+            "12 AP saved for the next shop."} <= texts
     assert not any("THREE SHOPS" in text or "STANDARDIZED NEUTRAL" in text or text == "BUY" for text in texts)
 
     screen = desktop.run_screen
-    card = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[0]
+    card = _cards(desktop, FootballShopSection.TEAM)[0]
     screen._focus(screen.buttons.index(card))
     _key(desktop, pygame.K_RETURN)
     after_purchase = controller.state.shop
@@ -239,9 +237,9 @@ def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> No
     assert after_reroll.remaining_ap == 11 - after_purchase.purchased_upgrades[0].cost
     _activate(desktop, "UNLOCK 4 AP", index=0)
     unlocked = controller.state.shop
-    assert unlocked.section(FootballShopSection.PLAYER_UPGRADES).slots[3].unlocked
+    assert unlocked.section(FootballShopSection.TEAM).slots[4].unlocked
     assert unlocked.remaining_ap == after_reroll.remaining_ap - 4
-    _activate(desktop, "FINISH SHOP / START MATCH", keyboard=True)
+    _activate(desktop, "START MATCH", keyboard=True)
     assert controller.state.phase is FootballRunPhase.MATCH
 
 
@@ -259,7 +257,7 @@ def test_tab_reaches_every_card_including_unaffordable_and_purchased(tmp_path: P
              if isinstance(button, ShopCardButton) and button.card_id is not None]
     assert set(cards) <= visited
     labels = {button.label for button in screen.buttons}
-    assert {"NEXT DAY · 1 AP", "DEPTH CHART", "PLAYBOOK", "FINISH SHOP / START MATCH", "PAUSE"} <= labels
+    assert {"NEXT DAY · 1 AP", "DEPTH CHART", "PLAYBOOK", "START MATCH", "PAUSE"} <= labels
 
 
 def test_price_buttons_show_cost_purchased_and_dimmed_states(tmp_path: Path) -> None:
@@ -284,10 +282,10 @@ def test_price_buttons_show_cost_purchased_and_dimmed_states(tmp_path: Path) -> 
     assert controller.state.shop == before
     unlocks = [button for button in desktop.run_screen.buttons
                if isinstance(button, ShopCardButton) and button.card_id is None]
-    assert {button.label for button in unlocks} >= {"UNLOCK 4 AP", "UNLOCK 6 AP", "UNLOCK 5 AP"}
+    assert {button.label for button in unlocks} >= {"UNLOCK 4 AP", "UNLOCK 5 AP"}
     assert not any(button.enabled for button in unlocks)
     texts = {text for text, _r, _c in _texts(desktop)}
-    assert {"NEED 2 MORE AP", "NEED 4 MORE AP", "UNLOCK SLOT 5 FIRST"} <= texts
+    assert {"NEED 2 MORE AP", "UNLOCK SLOT 5 FIRST"} <= texts
 
 
 def test_pending_removal_disables_every_purchase(tmp_path: Path) -> None:
@@ -308,7 +306,7 @@ def test_same_frame_double_click_only_unlocks_once(tmp_path: Path) -> None:
         _click(desktop, unlock.hit_rect.center)
     shop = controller.state.shop
     assert shop.remaining_ap == 8 and not shop.purchased_cards
-    assert shop.section(FootballShopSection.PLAYER_UPGRADES).slots[3].unlocked
+    assert shop.section(FootballShopSection.TEAM).slots[4].unlocked
     _draw(desktop)
     assert desktop.run_screen.buttons
 
@@ -324,8 +322,8 @@ def test_shop_at_zero_ap_stays_open_until_explicit_finish(tmp_path: Path) -> Non
     _draw(desktop)
     buttons = {button.label: button for button in desktop.run_screen.buttons}
     assert not buttons["NEXT DAY · 5 AP"].enabled
-    assert buttons["FINISH SHOP / START MATCH"].enabled
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    assert buttons["START MATCH"].enabled
+    _activate(desktop, "START MATCH")
     assert controller.state.phase is FootballRunPhase.MATCH
 
 
@@ -338,11 +336,11 @@ def _dismiss_unlock_popup(desktop) -> None:
 
 def _reach_week(desktop, monkeypatch, cards, week):
     controller = desktop.football_controller
-    controller._shop_catalogs = {FootballShopSection.COACH_UPGRADES: cards}
+    controller._shop_catalogs = {FootballShopSection.TEAM: cards}
     _draft_to_shop(desktop)
     _force_result(monkeypatch, FootballTeamSide.TEAM_A)
     for _ in range(week - 1):
-        _activate(desktop, "FINISH SHOP / START MATCH")
+        _activate(desktop, "START MATCH")
         _play_first_match_card(desktop)
         _activate(desktop, "OPEN NEXT WEEK SHOP")
         _dismiss_unlock_popup(desktop)
@@ -351,27 +349,25 @@ def _reach_week(desktop, monkeypatch, cards, week):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("purchase_bye", (False, True))
-def test_coach_unlock_and_bye_week_through_shop_router(
+def test_slot_unlock_and_bye_week_through_shop_router(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, purchase_bye: bool,
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     # Bye Week is Very Rare: offered from the shop before week 7.
-    controller = _reach_week(desktop, monkeypatch, (COACHES["bye_week"],), 7)
+    controller = _reach_week(desktop, monkeypatch, (BYE_WEEK_CARD,), 7)
     _draw(desktop)
-    unlock = next(b for b in desktop.run_screen.buttons
-                  if isinstance(b, ShopCardButton) and b.section is FootballShopSection.COACH_UPGRADES
-                  and b.slot_number == 1)
-    assert unlock.label == "UNLOCK 4 AP" and unlock.enabled
+    unlock = next(b for b in desktop.run_screen.buttons if b.label == "UNLOCK 4 AP")
+    assert unlock.section is FootballShopSection.TEAM and unlock.slot_number == 5 and unlock.enabled
     _click(desktop, unlock.hit_rect.center)
     _draw(desktop)
-    second = next(b for b in desktop.run_screen.buttons if b.label == "UNLOCK 6 AP")
-    assert second.enabled
+    second = next(b for b in desktop.run_screen.buttons if b.label == "UNLOCK 5 AP")
+    assert second.section is FootballShopSection.TEAM and second.enabled
     if not purchase_bye:
         desktop.run_screen._focus(desktop.run_screen.buttons.index(second))
         _key(desktop, pygame.K_RETURN)
-        assert controller.state.shop.section(FootballShopSection.COACH_UPGRADES).slots[1].unlocked
-        assert not controller.state.shop.owned_coach_upgrades
+        assert controller.state.shop.section(FootballShopSection.TEAM).slots[5].unlocked
+        assert controller.state.shop.bye_week is None
         return
     bye = next(b for b in desktop.run_screen.buttons
                if isinstance(b, ShopCardButton) and b.card_id == "bye_week")
@@ -385,10 +381,10 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     assert state.shop.remaining_ap == 7 * 12 - 4 - 6 and not state.shop.finished
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
-    assert {"WEEK 07 · BYE WEEK", "NEXT SHOP: WEEK 08", "74 AP SAVED FOR NEXT SHOP"} <= set(texts)
+    assert {"WEEK 07 · BYE WEEK", "NEXT SHOP: WEEK 08", "74 AP saved for the next shop."} <= set(texts)
     assert not any(text.startswith("NEXT UP") for text in texts)
-    assert "FINISH SHOP / SKIP TO WEEK 8" in {b.label for b in desktop.run_screen.buttons}
-    assert "FINISH SHOP / START MATCH" not in {b.label for b in desktop.run_screen.buttons}
+    assert "SKIP TO WEEK 8" in {b.label for b in desktop.run_screen.buttons}
+    assert "START MATCH" not in {b.label for b in desktop.run_screen.buttons}
     assert run_stops(state)[7].status == "bye" and run_stops(state)[7].current
     _assert_text_fits(records)
 
@@ -396,7 +392,7 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     state = controller.state
     assert state.shop.day == 2 and state.shop.remaining_ap == 73 and state.bye_week_pending
 
-    _activate(desktop, "FINISH SHOP / SKIP TO WEEK 8")
+    _activate(desktop, "SKIP TO WEEK 8")
     state = controller.state
     assert state.phase is FootballRunPhase.READY_FOR_NEXT_GAME and not state.bye_week_pending
     assert state.game_number == 7 and state.skipped_games == (7,)
@@ -414,38 +410,35 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP and state.game_number == 8
     assert state.shop.remaining_ap == 12 + 73 and state.transition_message is None
     texts = [text for text, _r, _c in _texts(desktop)]
-    assert "NEXT UP · WEEK 08" in texts and "12 NEW + 73 SAVED" in texts
-    assert "FINISH SHOP / START MATCH" in {b.label for b in desktop.run_screen.buttons}
+    assert "WEEK 8" in texts and "12 new AP + 73 saved." in texts
+    assert "START MATCH" in {b.label for b in desktop.run_screen.buttons}
 
 
-def test_coach_cards_show_portrait_name_and_short_line_only(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.slow
+def test_coach_cards_show_their_picture_name_and_short_line_only(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
-    portraits = []
-    original = paint_module.draw_coach_portrait
-    monkeypatch.setattr(paint_module, "draw_coach_portrait",
-                        lambda surface, rect, coach_id, primary: portraits.append(coach_id)
-                        or original(surface, rect, coach_id, primary))
+    pictures = []
+    original = paint_module.upgrade_picture
+    monkeypatch.setattr(paint_module, "upgrade_picture",
+                        lambda card_id, side: pictures.append(card_id) or original(card_id, side))
+    T = FootballShopSection.TEAM
     ids = list(COACHES)
-    if len(ids) % 2:
-        ids.append(ids[0])  # every upgrade is drawn (23 since plan step 22F)
-    C = FootballShopSection.COACH_UPGRADES
-    for first, second in zip(ids[::2], ids[1::2]):
-        _set_slots(desktop, [], [_slot(C, 1, COACHES[first]), _slot(C, 2, COACHES[second])], [])
-        portraits.clear()
+    for start in range(0, len(ids), 6):
+        group = ids[start:start + 6]
+        _set_slots(desktop, [_slot(T, i + 1, COACHES[card_id]) for i, card_id in enumerate(group)], [])
+        pictures.clear()
         records = _texts(desktop)
         _assert_text_fits(records)
-        joined = " ".join(text for text, _r, _c in records)
-        for card_id in (first, second):
+        joined = "".join("".join(text for text, _r, _c in records).split())
+        for card_id in group:
             card = COACHES[card_id]
-            assert card.name.upper().split()[0] in joined
-            short = COACH_UPGRADE_SHORT_LINES[card_id]
             # The whole name and short line, never cut short or ellipsized.
-            assert "".join(short.split()) in "".join(joined.split()), card_id
-            assert "".join(card.name.upper().split()) in "".join(joined.split()), card_id
+            assert "".join(COACH_UPGRADE_SHORT_LINES[card_id].split()) in joined, card_id
+            assert "".join(coach_card_name(card).split()) in joined, card_id
             assert "…" not in joined and "..." not in joined
-            assert card.description[:40] not in joined
+            assert "".join(card.description.split())[:40] not in joined
         assert "DETAILS" not in {b.label for b in desktop.run_screen.buttons}
-        assert portraits  # every coach upgrade shows staff art, team-wide ones show both coaches
+        assert pictures == group
 
 
 def test_coach_short_lines_cover_the_whole_catalog() -> None:
@@ -453,45 +446,23 @@ def test_coach_short_lines_cover_the_whole_catalog() -> None:
     assert all(line.strip() for line in COACH_UPGRADE_SHORT_LINES.values())
 
 
-def test_player_cards_use_icons_and_no_stat_or_duration_words(tmp_path: Path, monkeypatch) -> None:
+def test_player_cards_say_the_amount_and_how_long_it_lasts(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
-    stats, icons = [], []
-    original_stat = paint_module.draw_stat_value
-    original_icon = paint_module.asset_icon
-
-    def capture_stat(surface, stat, value, container, **kwargs):
-        stats.append((stat, value))
-        return original_stat(surface, stat, value, container, **kwargs)
-
-    def capture_icon(filename, height):
-        icons.append(filename)
-        return original_icon(filename, height)
-
-    monkeypatch.setattr(paint_module, "draw_stat_value", capture_stat)
-    monkeypatch.setattr(paint_module, "asset_icon", capture_icon)
-    P = FootballShopSection.PLAYER_UPGRADES
-    catalog = list(PLAYER_UPGRADE_CATALOG)
-    for start in range(0, len(catalog), 4):
-        group = catalog[start:start + 4]
-        _set_slots(desktop, [_slot(P, i + 1, card) for i, card in enumerate(group)], [], [])
-        stats.clear()
-        icons.clear()
+    T = FootballShopSection.TEAM
+    catalog = [card for card in PLAYER_UPGRADE_CATALOG if card.rarity is FootballShopRarity.COMMON]
+    for start in range(0, len(catalog), 6):
+        group = catalog[start:start + 6]
+        _set_slots(desktop, [_slot(T, i + 1, card) for i, card in enumerate(group)], [])
         records = _texts(desktop)
         _assert_text_fits(records)
-        # (Under the header and the roster tiles, whose caption is POWER.)
-        assert not any(word in text.lower() for text, rect, _c in records if rect.top > 160
-                       for word in STAT_WORDS)
-        expected = []
-        for card in group:
-            upgrade = card.upgrade
-            if upgrade.stat is FootballUpgradeStat.POWER:
-                expected.append(("power", f"+{upgrade.amount:g}"))
-            elif upgrade.stat is FootballUpgradeStat.STAMINA:
-                expected.append(("stamina", f"+{round(upgrade.amount * 100, 4):g}%"))
-            else:
-                expected.append(("volatility", f"-{round(upgrade.amount * 100, 4):g}%"))
-        assert stats == expected
-        assert icons == [f"upgrade_{card.upgrade.duration.value}.png" for card in group]
+        for button in _cards(desktop, T):
+            upgrade = next(card for card in group if card.card_id == button.card_id).upgrade
+            inside = " ".join(text for text, rect, _c in records if button.rect.contains(rect))
+            amount = (f"+{upgrade.amount:g}" if upgrade.stat is FootballUpgradeStat.POWER
+                      else f"{round(upgrade.amount * 100, 4):g}%")
+            assert amount in inside, (button.card_id, inside)
+            temporary = upgrade.duration is FootballUpgradeDuration.TEMPORARY
+            assert ("next game" in inside.lower()) is temporary, (button.card_id, inside)
 
 
 def test_rarity_palette_is_shared_and_rare_is_blue() -> None:
@@ -507,9 +478,9 @@ def test_card_border_and_inspect_rarity_text_share_the_rarity_color(
     tmp_path: Path, monkeypatch, rarity: FootballShopRarity,
 ) -> None:
     desktop = _shop_desktop(tmp_path)
-    P, S = FootballShopSection.PLAYER_UPGRADES, FootballShopSection.PLAYS_SCHEMES
+    P, S = FootballShopSection.TEAM, FootballShopSection.PLAYBOOK
     play = next((c for c in PLAYS if c.rarity is rarity and not c.is_removal), REMOVAL)
-    _set_slots(desktop, [_slot(P, 1, _player_card(rarity=rarity))], [], [_slot(S, 1, play)])
+    _set_slots(desktop, [_slot(P, 1, _player_card(rarity=rarity))], [_slot(S, 1, play)])
     surface = _draw(desktop)
     for button in _cards(desktop):
         x, y = button.rect.left + 1, button.rect.centery
@@ -581,7 +552,7 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
     view = desktop.run_screen._shop_view()
     now = _clock(desktop)
     expected = {
-        "vertical_threat": ("Effect", "Duration", "Uniqueness"),
+        "vertical_threat": ("Rule", "Lasts all run", "Selling pays 1 AP"),
         _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA, FootballShopRarity.UNCOMMON,
                      FootballUpgradeDuration.TEMPORARY).card_id: ("next completed match", "capped at 100%"),
         _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
@@ -617,7 +588,7 @@ def test_i_key_does_nothing_and_escape_hides_panel_before_pausing(tmp_path: Path
     view = desktop.run_screen._shop_view()
     now = _clock(desktop)
     screen = desktop.run_screen
-    card = _cards(desktop, FootballShopSection.COACH_UPGRADES)[0]
+    card = _cards(desktop, FootballShopSection.TEAM)[0]
     # No panel showing: I opens nothing, even after the delay would have passed.
     _key(desktop, pygame.K_i)
     _draw(desktop)
@@ -664,7 +635,7 @@ def test_inspect_never_blocks_buying_the_hovered_card(tmp_path: Path) -> None:
     controller = desktop.football_controller
     view = desktop.run_screen._shop_view()
     now = _clock(desktop)
-    card = _cards(desktop, FootballShopSection.PLAYER_UPGRADES)[0]
+    card = _cards(desktop, FootballShopSection.TEAM)[0]
     _hover_open(desktop, card, now)
     assert view.inspect_open
     _move(desktop, card.hit_rect.center)
@@ -695,7 +666,7 @@ def test_buying_a_play_keeps_it_purchased_with_an_added_ribbon(tmp_path: Path) -
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
     now = _clock(desktop)
-    play = next(b for b in _cards(desktop, FootballShopSection.PLAYS_SCHEMES)
+    play = next(b for b in _cards(desktop, FootballShopSection.PLAYBOOK)
                 if b.purchasable and b.card_id.split(":")[0] in ("play", "scheme"))
     owned = len(controller.state.shop.offensive_deck) + len(controller.state.shop.defensive_deck)
     _click(desktop, play.hit_rect.center)
@@ -706,7 +677,7 @@ def test_buying_a_play_keeps_it_purchased_with_an_added_ribbon(tmp_path: Path) -
                 if isinstance(b, ShopCardButton) and b.section is play.section and b.slot_number == play.slot_number)
     assert same.card_id == play.card_id and same.label == "PURCHASED" and not same.purchasable
     _activate(desktop, "NEXT DAY · 1 AP")
-    rerolled = next(b for b in _cards(desktop, FootballShopSection.PLAYS_SCHEMES) if b.slot_number == play.slot_number)
+    rerolled = next(b for b in _cards(desktop, FootballShopSection.PLAYBOOK) if b.slot_number == play.slot_number)
     assert rerolled.label != "PURCHASED"
     now[0] += 5000
     assert "ADDED TO PLAYBOOK" not in {text for text, _r, _c in _texts(desktop)}
@@ -726,11 +697,11 @@ def test_every_card_kind_fits_for_long_names_and_team_colors(
                "Next up: the shop before week 7.")
     _every_kind(desktop, message=message)
     _assert_text_fits(_texts(desktop))
-    S = FootballShopSection.PLAYS_SCHEMES
+    S = FootballShopSection.PLAYBOOK
     pool = PLAY_CARDS + SCHEME_CARDS + BONUS_CARDS
     for start in range(0, len(pool), 6):
         group = pool[start:start + 6]
-        _set_slots(desktop, [], [], [_slot(S, i + 1, card) for i, card in enumerate(group)])
+        _set_slots(desktop, [], [_slot(S, i + 1, card) for i, card in enumerate(group)])
         records = _texts(desktop)
         _assert_text_fits(records)
         names = " ".join(text for text, _r, _c in records)
@@ -767,10 +738,10 @@ def test_depth_chart_shows_art_staff_and_toggles(tmp_path: Path, monkeypatch) ->
         _draw(desktop)
     _assert_text_fits(records)
     texts = {text for text, _r, _c in records}
-    assert {"DEPTH CHART", "TEST OWLS", "CURRENT RUN", "COACHING STAFF", "ROSTER", "TEAM UPGRADES"} <= texts
+    assert {"DEPTH CHART", "TEST OWLS", "CURRENT RUN", "COACHING STAFF", "ROSTER", "TEAM COACHES"} <= texts
     assert len(art) == 8 and len(portraits) == 2
     labels = [b.label for b in screen.buttons]
-    assert labels[:4] == ["STARTING STATS", "MODIFIED STATS", "BACK TO SHOP", "TEAM UPGRADES"]
+    assert labels[:4] == ["STARTING STATS", "MODIFIED STATS", "BACK TO SHOP", "TEAM COACHES"]
     flips = [label for label in labels if label.startswith("FLIP ")]
     assert flips == ["FLIP OFFENSE COACH", "FLIP DEFENSE COACH", *(
         f"FLIP {label}" for label in ("QB", "RB", "WR", "O-LINE", "D-LINE", "LINEBACKERS", "CORNERBACKS", "SAFETIES"))]
@@ -826,7 +797,7 @@ def test_flip_arrow_rotates_cards_to_their_backs_and_back(tmp_path: Path) -> Non
         _draw(desktop)
     _assert_text_fits(records)
     texts = [text for text, _r, _c in records]
-    assert "OFFENSE UPGRADES" in texts and "DEFENSE UPGRADES" in texts and "COACH PERK" in texts
+    assert "OFFENSE COACHES YOU BOUGHT" in texts and "DEFENSE COACHES YOU BOUGHT" in texts and "COACH PERK" in texts
     interaction.open_depth_chart()
     assert interaction.flip_progress(key) == (False, 1.0)
 
@@ -835,7 +806,10 @@ def _expected_back_lines(rows, card: pygame.Rect) -> list:
     width = card.width - 16 - depth_module.BACK_GUTTER
     expected = []
     for line in depth_module._back_lines(rows, width):
-        expected.append((line[2], line[3]) if line[0] == "stat" else line[2])
+        if line[0] == "coach":  # its name and short line, beside its picture
+            expected += [text for _font, text, _color in line[2]]
+        else:
+            expected.append((line[2], line[3]) if line[0] == "stat" else line[2])
     return expected
 
 
@@ -881,10 +855,9 @@ def _worst_case(desktop):
           if c.upgrade.position is FootballPosition.QB and c.rarity is FootballShopRarity.COMMON]
     permanent = tuple(u for u in qb if u.duration is FootballUpgradeDuration.PERMANENT)
     temporary = tuple(u for u in qb if u.duration is FootballUpgradeDuration.TEMPORARY)
-    # Every OFFENSE-area coach upgrade (10 since plan step 22F).
-    coaches = tuple(COACHES[i] for i in ("two_minute_drill", "rhythm_install", "fourth_quarter_conditioning",
-                                         "tempo_install", "go_for_it_coach", "next_man_up", "vertical_threat",
-                                         "ball_security_clinic", "multiple_looks", "identity_offense"))
+    # Five coaches, all on the offense's side.
+    coaches = tuple(COACHES[i] for i in ("two_minute_drill", "fourth_quarter_conditioning", "keep_the_chains",
+                                         "small_playbook", "identity_offense"))
     assert len(permanent) == len(temporary) == 3
     return replace(state, shop=replace(state.shop, run_purchased_upgrades=permanent + temporary,
                                        pending_player_upgrades=temporary, owned_coach_upgrades=coaches))
@@ -917,10 +890,8 @@ def test_worst_case_backs_show_every_upgrade_and_full_perk(tmp_path: Path) -> No
 
     coach = depth_module.coaches_for_assignment(state.shop.roster.coach_assignment)[0]
     coach_rows = depth_module.coach_back_rows("OFFENSE", coach, state.shop)
-    assert [r[1] for r in coach_rows if r[0] == "name"] == [
-        "TWO-MINUTE DRILL", "RHYTHM INSTALL", "FOURTH-QUARTER CONDITIONING", "TEMPO INSTALL",
-        "GO-FOR-IT COACH", "NEXT MAN UP", "VERTICAL THREAT", "BALL-SECURITY CLINIC", "MULTIPLE LOOKS",
-        "IDENTITY OFFENSE"]
+    assert [r[1] for r in coach_rows if r[0] == "coach"] == [
+        card.card_id for card in state.shop.owned_coach_upgrades]
     _assert_back_complete(desktop, interaction, ("coach", "OFFENSE"), coach_rows)
 
 
@@ -1031,7 +1002,7 @@ def test_card_back_rows_cover_upgrades_perk_and_coach_split(tmp_path: Path) -> N
     temp = _player_card(FootballPosition.QB, FootballUpgradeStat.STAMINA,
                         duration=FootballUpgradeDuration.TEMPORARY).upgrade
     perm = _player_card(FootballPosition.QB, FootballUpgradeStat.POWER).upgrade
-    owned = tuple(COACHES[i] for i in ("fourth_quarter_conditioning", "iron_lungs", "field_goal_lab", "bye_week"))
+    owned = tuple(COACHES[i] for i in ("fourth_quarter_conditioning", "iron_lungs", "special_teams_coach", "war_chest"))
     shop = replace(state.shop, roster=roster, owned_coach_upgrades=owned,
                    pending_player_upgrades=(temp, temp), run_purchased_upgrades=(perm, temp, temp))
     candidate = replace(state, shop=shop)
@@ -1047,39 +1018,39 @@ def test_card_back_rows_cover_upgrades_perk_and_coach_split(tmp_path: Path) -> N
     coaches = depth_module.coaches_for_assignment(shop.roster.coach_assignment)
     offense = depth_module.coach_back_rows("OFFENSE", coaches[0], shop)
     defense = depth_module.coach_back_rows("DEFENSE", coaches[1], shop)
-    assert [r[1] for r in offense if r[0] == "name"] == ["FOURTH-QUARTER CONDITIONING"]
-    assert [r[1] for r in defense if r[0] == "name"] == ["IRON LUNGS"]
-    assert [card.card_id for card in depth_module.team_upgrades(shop)] == ["field_goal_lab", "bye_week"]
+    assert [r[1] for r in offense if r[0] == "coach"] == ["fourth_quarter_conditioning"]
+    assert [r[1] for r in defense if r[0] == "coach"] == ["iron_lungs"]
+    assert [card.card_id for card in depth_module.team_upgrades(shop)] == ["special_teams_coach", "war_chest"]
     empty = depth_module.player_back_rows(state, FootballPosition.RB, False)
     assert ("small", "No upgrades yet.") in empty
 
 
-def test_team_upgrades_popup_opens_from_the_info_button_and_closes(tmp_path: Path) -> None:
+def test_team_coaches_popup_opens_from_the_info_button_and_closes(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     state = desktop.football_controller.state
     shop = replace(state.shop, owned_coach_upgrades=tuple(COACHES[i] for i in (
-        "field_goal_lab", "booster_club_drive", "punt_return_lane", "two_minute_drill")))
+        "war_chest", "win_streak", "coach_of_the_year", "special_teams_coach", "two_minute_drill")))
     desktop.run_screen.state = replace(state, shop=shop)
     _activate(desktop, "DEPTH CHART")
     screen = desktop.run_screen
-    _activate(desktop, "TEAM UPGRADES")
+    _activate(desktop, "TEAM COACHES")
     assert screen.shop_review.team_popup
     with text_audit() as records:
         _draw(desktop)
     _assert_text_fits(records)
     texts = [text for text, _r, _c in records]
-    assert {"TEAM UPGRADES", "FIELD-GOAL LAB", "BOOSTER CLUB DRIVE", "PUNT RETURN LANE"} <= set(texts)
+    assert {"TEAM COACHES", "WAR CHEST", "WIN STREAK", "COACH OF THE YEAR", "SPECIAL TEAMS COACH"} <= set(texts)
     assert "TWO-MINUTE DRILL" not in texts  # offensive upgrades live on the offense coach card
     assert [b.label for b in screen.buttons] == ["CLOSE [ESC]"]
     _key(desktop, pygame.K_ESCAPE)
     assert not screen.shop_review.team_popup and screen.shop_review.mode == "depth"
-    _activate(desktop, "TEAM UPGRADES")
+    _activate(desktop, "TEAM COACHES")
     _activate(desktop, "CLOSE [ESC]")
     assert not screen.shop_review.team_popup
     desktop.run_screen.state = replace(state, shop=replace(state.shop, owned_coach_upgrades=()))
-    _activate(desktop, "TEAM UPGRADES")
+    _activate(desktop, "TEAM COACHES")
     texts = {text for text, _r, _c in _texts(desktop)}
-    assert "NO TEAM UPGRADES YET" in texts
+    assert "NONE YET" in texts
 
 
 def test_depth_chart_modified_values_use_comparison_colors(tmp_path: Path, monkeypatch) -> None:
@@ -1124,16 +1095,16 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     controller = desktop.football_controller
     card = _player_card(FootballPosition.QB, FootballUpgradeStat.VOLATILITY,
                         duration=FootballUpgradeDuration.TEMPORARY)
-    controller._shop._offers[FootballShopSection.PLAYER_UPGRADES][0] = card
+    controller._shop._offers[FootballShopSection.TEAM][0] = card
     before = controller.state
-    controller.buy_shop_card(FootballShopSection.PLAYER_UPGRADES, card.card_id)
+    controller.buy_shop_card(FootballShopSection.TEAM, card.card_id)
     desktop.run_screen.state = controller.state
     texts = _capture_depth_text(monkeypatch)
     _activate(desktop, "DEPTH CHART")
     _draw(desktop)
     assert "1 PENDING NEXT MATCH" in texts
     _activate(desktop, "BACK TO SHOP")
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     settle_desktop_toss(desktop)
     started = controller.state
     assert started.match.team_a.players[FootballPosition.QB].volatility == pytest.approx(
@@ -1153,7 +1124,7 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     texts.clear()
     _draw(desktop)
     assert "THIS MATCH" in texts
-    _activate(desktop, "TEAM UPGRADES")
+    _activate(desktop, "TEAM COACHES")
     assert review.team_popup
     _key(desktop, pygame.K_ESCAPE)
     assert not review.team_popup and desktop.run_screen.match_screen.popup.kind == "depth"
@@ -1221,7 +1192,7 @@ def test_playbook_upgrade_pick_marks_the_copy_and_can_be_cancelled(tmp_path: Pat
     desktop = _new_desktop_with_removal_offer(tmp_path)
     _draft_to_shop(desktop)
     controller = desktop.football_controller
-    controller._shop._offers[FootballShopSection.PLAYS_SCHEMES][0] = upgrade
+    controller._shop._offers[FootballShopSection.PLAYBOOK][0] = upgrade
     controller._shop._remaining_ap = 12
     desktop.run_screen.state = controller.state
     before = controller.state.shop
@@ -1259,9 +1230,9 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     assert rival is not None and rival is screen.state.regular_season_teams[0]
     records = _texts(desktop)
     texts = [text for text, _rect, _container in records]
-    assert "NEXT UP · WEEK 01" in texts and f"VS {rival.name.upper()}" in texts
+    assert "WEEK 1" in texts and "NEXT OPPONENT" in texts and rival.name.upper() in texts
     ap = next(rect for text, rect, _c in records if text == "AP")
-    name = next(rect for text, rect, _c in records if text == f"VS {rival.name.upper()}")
+    name = next(rect for text, rect, _c in records if text == rival.name.upper())
     assert name.right < ap.left
 
     font = plain_font(22)
@@ -1269,10 +1240,10 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     message = "A long message banner fills the header."
     screen.state = replace(screen.state, opponent_team=widest, transition_message=message)
     records = _texts(desktop)
-    name = next((rect, c) for text, rect, c in records if text.startswith(f"VS {widest.name.upper()[:6]}"))
+    name = next((rect, c) for text, rect, c in records if text.startswith(widest.name.upper()[:6]))
     assert name[1].contains(name[0])
     texts = [text for text, _rect, _container in records]
-    assert f"VS {widest.name.upper()}" in texts  # the widest name still fits uncut
+    assert widest.name.upper() in texts  # the widest name still fits uncut
     assert message in texts  # a message takes the bottom bar's hint spot
 
 
@@ -1283,10 +1254,10 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     """A week-7 Bye Week: week 8 is the 7th match, so every label says WEEK 8, not game 7."""
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    controller = _reach_week(desktop, monkeypatch, (COACHES["bye_week"],), 7)
+    controller = _reach_week(desktop, monkeypatch, (BYE_WEEK_CARD,), 7)
     _draw(desktop)
     unlock = next(b for b in desktop.run_screen.buttons
-                  if isinstance(b, ShopCardButton) and b.section is FootballShopSection.COACH_UPGRADES
+                  if isinstance(b, ShopCardButton) and b.section is FootballShopSection.TEAM
                   and b.slot_number == 1)
     _click(desktop, unlock.hit_rect.center)
     _draw(desktop)
@@ -1294,7 +1265,7 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
                if isinstance(b, ShopCardButton) and b.card_id == "bye_week")
     for _ in range(2):
         _click(desktop, bye.hit_rect.center)
-    _activate(desktop, "FINISH SHOP / SKIP TO WEEK 8")
+    _activate(desktop, "SKIP TO WEEK 8")
     _activate(desktop, "OPEN NEXT WEEK SHOP")
     state = controller.state
     assert (state.game_number, state.games_played, state.skipped_games) == (8, 6, (7,))
@@ -1302,11 +1273,11 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
     assert any("WEEK 8" in text and "DAY 1" in text for text in texts)  # shop header
-    assert "NEXT UP · WEEK 08" in texts  # next-opponent card
+    assert "WEEK 8" in texts and "BYE WEEK 7" in texts  # the season box
     assert not any("GAME 8" in text or "GAME 7" in text for text in texts)
     _assert_text_fits(records)
 
-    _activate(desktop, "FINISH SHOP / START MATCH")
+    _activate(desktop, "START MATCH")
     with text_audit() as records:
         _draw(desktop)
     assert any("WEEK 08 · RECORD 6-0" in text for text, _r, _c in records)  # scoreboard

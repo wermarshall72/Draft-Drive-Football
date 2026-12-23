@@ -61,19 +61,22 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Engine:** [football_shop.py](src/engine/football_shop.py) (`FootballShop`), [football_shop_models.py](src/engine/football_shop_models.py) (data types,
   `RARITY_UNLOCK_WEEKS`, `SHOP_ITEM_WEIGHTS`, `apply_player_upgrade`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (catalogs),
   [football_shop_offers.py](src/engine/football_shop_offers.py) (`ShopOffersMixin`, `_draw_card`). Tests: [test_football_shop.py](tests/test_football_shop.py),
+  [test_team_shop_22k.py](tests/test_team_shop_22k.py) (new coaches, selling, Sponsors, Payday, Bye Week, rivals),
   [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py),
   [test_saving_ap.py](tests/test_saving_ap.py) (saved AP and Next Day prices: engine, rivals, screen, saves, log).
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
-  [football_shop_roster.py](src/ui/football_shop_roster.py) (roster strip), [football_player_popup.py](src/ui/football_player_popup.py),
+  [football_shop_header.py](src/ui/football_shop_header.py) (sign, tracker, rival, AP box),
+  [football_shop_roster.py](src/ui/football_shop_roster.py) (YOUR PLAYERS, YOUR COACHES, SELL), [football_player_popup.py](src/ui/football_player_popup.py),
   [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
-  panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_shop_player_strip.py](tests/test_shop_player_strip.py),
+  panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_team_shop_screen.py](tests/test_team_shop_screen.py),
+  [test_shop_player_strip.py](tests/test_shop_player_strip.py),
   [test_shop_reskin.py](tests/test_shop_reskin.py) (tip spot, whistle, gray prices, raised card).
 - **Depth Chart and Playbook:** [football_review_view.py](src/ui/football_review_view.py), [football_depth_chart.py](src/ui/football_depth_chart.py),
   [football_shop_review.py](src/ui/football_shop_review.py) (filters, flips, scrolling), [football_player_upgrade_details.py](src/ui/football_player_upgrade_details.py).
   Tests: [test_football_playbook_view.py](tests/test_football_playbook_view.py), [test_football_shop_screens.py](tests/test_football_shop_screens.py).
-- **Coach upgrades:** math in [football_rules.py](src/engine/football_rules.py), 22F's situational ones (halftime, 4th down, variety, identity) in
+- **Coaches:** math in [football_rules.py](src/engine/football_rules.py), the situational ones (yards, power fixed at match start) in
   [football_coach_effects.py](src/engine/football_coach_effects.py), catalog in [football_shop_catalog.py](src/engine/football_shop_catalog.py),
-  wording in [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py). Tests: [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py),
+  wording in [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py), pictures in [coach_upgrade_art.py](src/ui/coach_upgrade_art.py). Tests: [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py),
   [test_coach_upgrades_22f.py](tests/test_coach_upgrades_22f.py).
 - **Transfers:** [football_player_catalog.py](src/engine/football_player_catalog.py) (`TRANSFER_PLAYER_TYPES`,
   `TRANSFER_BASE_STATS`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (`TRANSFER_CATALOG`), `_sign_transfer`,

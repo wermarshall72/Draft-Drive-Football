@@ -77,7 +77,6 @@ TOUCHBACK_START_YARDS = 25.0
 MIN_PLAY_YARDAGE_SPREAD = 1.0
 VOLATILITY_SPREAD_MULTIPLIER = 6.0
 MAX_COACH_POWER_BONUS = 0.20
-MAX_COACH_VOLATILITY_REDUCTION = 0.30
 MAX_COACH_STAMINA_BONUS = 0.30
 MAX_COACH_YARDAGE_DELTA = 0.50
 MAX_COACH_RISK_REDUCTION = 0.75
@@ -86,6 +85,16 @@ MAX_COACH_CLOCK_MULTIPLIER = 1.25
 # Plan step 22F's situational coach upgrades (``football_coach_effects``).
 MAX_FAMILY_VARIETY_YARDS = 5.0  # Multiple Looks' cap
 IDENTITY_MIN_COPIES = 6  # Identity Offense / Defense: owned copies of a kind to switch on
+# Plan step 22K's coaches.
+MAX_FIRST_DOWN_YARDS = 3.0  # Keep the Chains' cap
+SMALL_PLAYBOOK_MAX_CARDS = 8  # Small Playbook is on at this many offensive cards or fewer
+WAR_CHEST_AP_STEP = 5  # War Chest: one step of power per this much saved AP
+MAX_WAR_CHEST_POWER = 5.0
+MAX_WIN_STREAK_POWER = 5.0
+MAX_COACH_OF_THE_YEAR_POWER = 8.0
+# Special Teams Coach's other two effects (its magnitude is the return yards).
+SPECIAL_TEAMS_FIELD_GOAL_BONUS = 0.05
+SPECIAL_TEAMS_BLOCK_REDUCTION = 0.25
 MATCHED_SCHEME_DEFENSE_MULTIPLIER = 1.12
 MATCHED_SCHEME_OFFENSE_MULTIPLIER = 0.96
 
@@ -256,14 +265,6 @@ def coach_power_multiplier(
     return 1.0 + min(MAX_COACH_POWER_BONUS, coach_upgrade_magnitude(upgrades, kind))
 
 
-def coach_volatility_multiplier(
-    upgrades: tuple[FootballCoachUpgradeEffect, ...], *, offense: bool
-) -> float:
-    kind = (FootballCoachUpgradeKind.OFFENSE_VOLATILITY_REDUCTION if offense
-            else FootballCoachUpgradeKind.DEFENSE_VOLATILITY_REDUCTION)
-    return 1.0 - min(MAX_COACH_VOLATILITY_REDUCTION, coach_upgrade_magnitude(upgrades, kind))
-
-
 def coach_stamina_bonus(
     upgrades: tuple[FootballCoachUpgradeEffect, ...], *, offense: bool
 ) -> float:
@@ -298,9 +299,8 @@ def coached_player_baseline_stats(
     coach = coaches_for_assignment(roster.coach_assignment)[0 if offense else 1]
     modifier = coach.position_modifiers[position] if coach is not None else 0.0
     power = coached_player_power(player, modifier) * coach_power_multiplier(upgrades, offense=offense)
-    volatility = player.volatility * coach_volatility_multiplier(upgrades, offense=offense)
     stamina = effective_player_stamina(player, coach_stamina_bonus(upgrades, offense=offense))
-    return power, volatility, stamina
+    return power, player.volatility, stamina
 
 
 def _opponent(side: FootballTeamSide) -> FootballTeamSide:

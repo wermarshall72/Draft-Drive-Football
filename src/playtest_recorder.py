@@ -13,7 +13,8 @@ Time is split into **active** time (counted only while the window has focus,
 no pause menu is open, and there was input in the last ``IDLE_SECONDS``) and
 raw **wall** time (everything while the run screen is showing). A run is cut
 into segments (the draft, each shop visit, each match with its result screen,
-a Bye Week's BYE WEEK screen); each closed segment is one event. When the app
+a Bye Week's BYE WEEK screen); each closed segment is one event. A sold coach, a Payday
+card's payout, and a new Sponsor are written at once as events of their own. When the app
 closes mid-segment, ``session_end`` stores the open segment's partial totals so
 a resumed run continues them in the same file.
 """
@@ -44,7 +45,7 @@ from src.engine.football_run_state import (
 )
 from src.engine.football_match_stats import match_team_stats
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, game_label
-from src.engine.football_shop_models import FootballShopSection, FootballShopState
+from src.engine.football_shop_models import FootballShopState
 from src.persistence.playtest_log import (
     PLAYTEST_LOG_FORMAT, PlaytestLogFile, source_commit, utc_now, utc_stamp,
 )
@@ -253,6 +254,8 @@ def _shop_decision_kind(old: FootballShopState, new: FootballShopState | None) -
     unlocked = sum(slot.unlocked for section in old.sections for slot in section.slots)
     if sum(slot.unlocked for section in new.sections for slot in section.slots) > unlocked:
         return "unlock_slot"
+    if len(new.owned_coach_upgrades) < len(old.owned_coach_upgrades):
+        return "sell_coach"
     return "buy"
 
 
@@ -426,7 +429,17 @@ class PlaytestRecorder:
             totals["ap_start"] = old.remaining_ap
         if new is None or new.game_number != old.game_number:
             return
-        spent = max(0, old.remaining_ap - new.remaining_ap)
+        kept = {card.card_id for card in new.owned_coach_upgrades}
+        for card in old.owned_coach_upgrades:
+            if card.card_id not in kept:
+                self._write("coach_sold", week=segment.week, day=old.day, card_id=card.card_id,
+                            ap=new.remaining_ap - old.remaining_ap)
+        # A Payday card pays back at once: count its price as spent and its payout apart.
+        payouts = {
+            card.card_id: old.payday_payout(card) for card in new.purchased_cards
+            if card.payday is not None and card not in old.purchased_cards
+        }
+        spent = max(0, old.remaining_ap + sum(payouts.values()) - new.remaining_ap)
         totals["ap_spent"] += spent
         totals["ap_left"] = new.remaining_ap
         totals["finished"] = new.finished
@@ -477,8 +490,14 @@ class PlaytestRecorder:
                         "tier": card.transfer.tier.value,
                         "type_id": card.transfer.type_id, "cost": card.cost,
                     })
-                if card.section is FootballShopSection.COACH_UPGRADES:
+                if card.coach_upgrade_effect is not None:
                     totals["coach_upgrades"].append(card.card_id)
+                if card.payday is not None:
+                    self._write("payday", week=segment.week, day=old.day, card_id=card.card_id,
+                                cost=card.cost, ap=payouts.get(card.card_id, 0))
+                if card.sponsor is not None:
+                    self._write("sponsor", week=segment.week, day=old.day,
+                                position=card.sponsor.value, sponsors=len(new.sponsors))
 
     # -- closing segments and the run ------------------------------------------------
 

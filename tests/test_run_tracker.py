@@ -16,9 +16,9 @@ from src.engine.football_run_state import (
     FootballRunPhase, FootballSeasonGame, FootballSeasonOutcome,
 )
 from src.ui.football_run_screen import SHOP_TIP_RECT, TRACKER_POS
-from src.ui.football_shop_view import SHOP_TRACKER_POS
+from src.ui.football_shop_header import SEASON_RECT
 from src.ui.football_ui_kit import text_audit
-from src.ui.run_tracker import BYE, DONE, FUTURE, LOSS, TRACKER_SIZE, WIN, draw_run_tracker, run_stops
+from src.ui.run_tracker import BYE, DONE, FUTURE, LOSS, WIN, draw_run_tracker, run_stops
 from src.ui.style import GREEN, MUTED, RED
 
 from test_football_desktop import _draft_to_shop, _new_desktop, _start_run, _surface
@@ -102,20 +102,19 @@ def test_playoff_rounds_read_the_bracket(desktop) -> None:
 def test_every_between_games_screen_labels_only_the_current_stop(desktop) -> None:
     assert _labels(desktop) == ["DRAFT"]  # the coach pick
     _draft_to_shop(desktop)
-    assert _labels(desktop) == ["WK 1"]  # the shop, beside its tip
+    assert _labels(desktop) == []  # the shop's season box says WEEK 1 over its dots instead
 
 
 @pytest.mark.parametrize("game", range(1, 14))
 def test_the_tracker_fits_its_place_at_every_stop(desktop, game) -> None:
     state = _with_history(desktop.run_screen.state, (), game=game)
-    for pos in (TRACKER_POS, SHOP_TRACKER_POS):
-        with text_audit() as records:
-            area = draw_run_tracker(_surface(), state, pos)
-        assert pygame.Rect(0, 0, 1280, 720).contains(area)
-        assert area.right < 1140  # clear of PAUSE
-        (_text, rect, container), = records
-        assert container.contains(rect)
+    with text_audit() as records:
+        area = draw_run_tracker(_surface(), state, TRACKER_POS)
+    assert pygame.Rect(0, 0, 1280, 720).contains(area)
+    assert area.right < 1140  # clear of PAUSE
+    (_text, rect, container), = records
+    assert container.contains(rect)
 
 
-def test_the_shop_tracker_is_clear_of_the_tip() -> None:
-    assert not pygame.Rect(SHOP_TRACKER_POS, TRACKER_SIZE).colliderect(SHOP_TIP_RECT)
+def test_the_shop_season_box_is_clear_of_the_tip() -> None:
+    assert not SEASON_RECT.colliderect(SHOP_TIP_RECT)

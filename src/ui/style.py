@@ -185,17 +185,12 @@ PAUSE_AUDIO_SLIDER_GAP = 18
 PAUSE_AUDIO_BACK_GAP = 30
 
 
-# -- Shop roster strip -----------------------------------------------------------
+# -- Shop (docs/mockups/balatro/shop-22k.png) ----------------------------------------
 
-ROSTER_STRIP_GAP_BELOW = 8
-ROSTER_TILE_GAP = 4
-ROSTER_GROUP_GAP = 12  # between the offense and defense tiles
-
-
-# -- Shop ------------------------------------------------------------------------
-
-SHOP_COLUMN_GAP = 12
-SHOP_SECTION_GAP = 10
+SHOP_COLUMN_GAP = 12  # between the three panels
+SHOP_CARD_GAP = 10  # between two cards side by side
+SHOP_CARD_ROW_GAP = 13
+SHOP_TILE_GAP = 5  # between player tiles, and between coach tiles
 
 
 # -- How to Play -----------------------------------------------------------------
@@ -432,6 +427,14 @@ TROPHY_GOLD_DARK = pygame.Color("#b8892b")
 TROPHY_GOLD_LIGHT = pygame.Color("#fff2b8")
 
 
+# -- Shop: the SHOP sign, the Sponsor badge, and the Payday disc -----------------------
+
+SIGN_BULB_ON = YELLOW
+SIGN_BULB_OFF = (44, 50, 54)
+GOLD_DISC = YELLOW
+GOLD_DISC_SHINE = (255, 226, 130)
+
+
 # -- Shop roster tiles -----------------------------------------------------------
 
 ROSTER_TILE_LABEL = WHITE
@@ -517,11 +520,46 @@ MENU_FIELD_LINE = pygame.Color(150, 188, 164)  # yard lines on the menu's field
 MENU_GOALPOST = pygame.Color(255, 200, 72)
 MENU_GOALPOST_WHITE = pygame.Color(240, 244, 245)  # for yellow and gold teams
 
+# -- Coach upgrade pictures (coach_upgrade_art.py, plan step 22K) ----------------
+
+UPGRADE_ART_INK = (18, 20, 28)
+UPGRADE_ART_WHITE = (250, 250, 246)
+UPGRADE_ART_PAPER = (240, 236, 222)
+UPGRADE_ART_STEEL = (176, 190, 204)
+UPGRADE_ART_IRON = (96, 108, 124)
+UPGRADE_ART_GOLD = (250, 192, 58)
+UPGRADE_ART_ORANGE = (242, 142, 40)
+UPGRADE_ART_RED = (226, 66, 60)
+UPGRADE_ART_BLUE = (48, 122, 214)
+UPGRADE_ART_GREEN = (46, 160, 104)
+UPGRADE_ART_LIME = (92, 208, 120)
+UPGRADE_ART_SKY = (104, 186, 240)
+UPGRADE_ART_WOOD = (140, 84, 46)
+UPGRADE_ART_LEATHER = (150, 78, 40)
+UPGRADE_ART_PLUM = (88, 66, 140)
+UPGRADE_ART_TEAL = (34, 112, 124)
+UPGRADE_ART_SHADE = (20, 16, 50)
+UPGRADE_ART_WEDGE = (250, 178, 170)
+UPGRADE_ART_FRAME = (206, 222, 236)
+UPGRADE_ART_REEL_HOLE = (44, 50, 62)
+UPGRADE_ART_LUNG = (108, 172, 224)
+UPGRADE_ART_LUNG_LINE = (52, 100, 156)
+UPGRADE_ART_SIGN_EDGE = (255, 214, 150)
+UPGRADE_ART_RIVET = (160, 106, 20)
+UPGRADE_ART_SPINE = (28, 78, 150)
+UPGRADE_ART_BLADE = (206, 218, 228)
+UPGRADE_ART_BLADE_SHADE = (150, 166, 184)
+UPGRADE_ART_GRIP = (84, 46, 24)
+UPGRADE_ART_MORTAR = (206, 196, 184)
+UPGRADE_ART_CHEST_DARK = (62, 34, 22)
+UPGRADE_ART_CHEST_FRONT = (172, 106, 58)
+UPGRADE_ART_CHEST_LINE = (130, 74, 38)
+UPGRADE_ART_SHINE = (255, 244, 200)
+UPGRADE_ART_CALENDAR_DAY = (204, 200, 188)
+UPGRADE_ART_BRICKS = ((204, 84, 62), (188, 70, 52), (218, 102, 74))
+
+
 # -- the run tracker ---------------------------------------------------------------
 TRACKER_DOT = 8
 TRACKER_STEP = 18
 TRACKER_GROUP_GAP = 8
-# The shop's bigger tracker (centered in its header).
-TRACKER_BIG_DOT = 10
-TRACKER_BIG_STEP = 24
-TRACKER_BIG_GROUP_GAP = 12

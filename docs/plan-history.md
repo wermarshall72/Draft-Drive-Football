@@ -315,6 +315,42 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22K (2026-12-22)
+
+The TEAM and PLAYBOOK shop, 21 coaches in five spots, selling, Sponsors, Payday cards, and
+Bye Week as a one-time card. Save format 16. Screenshots in
+[step22k/](mockups/balatro/step22k/). Nothing was retuned.
+
+* Season stand-in (`measure_football_balance.py --season`, 40 runs, 520 games a row; it shops
+  like Standard, never values Win Streak, and never sees a Bye Week). A row's win rate is good
+  to about 4 points, so none of these changes is clearly real:
+
+  | Rival | Win rate before → after | Points for; against | Yards a snap, rival |
+  |---|---|---|---|
+  | Easy | 0.790 → 0.763 | 20.4; 9.5 → 19.9; 11.6 | 5.64 → 6.01 |
+  | Standard | 0.612 → 0.617 | 18.2; 15.5 → 19.1; 16.0 | 6.62 → 6.91 |
+  | Hard | 0.388 → 0.379 | 14.3; 17.7 → 14.7; 19.2 | 7.14 → 7.47 |
+
+* AP on hand as a shop opens, and what a team has bought after 12 shops (60 teams a row):
+
+  | Shopper | AP at weeks 2 / 5 / 8 / 12 | Coaches owned | Sold | Sponsors | Paydays |
+  |---|---|---|---|---|---|
+  | Easy | 17.6 / 33.5 / 49.0 / 68.6 → 18.3 / 32.9 / 46.2 / 65.2 | 0 → 2.8 | 0 | 0.10 | 0.13 |
+  | Standard | 13.1 / 12.4 / 13.3 / 13.8 → 12.3 / 12.8 / 12.8 / 13.2 | 9.8 → 4.3 | 0.52 | 0.13 | 0.23 |
+  | Hard | 12.4 / 13.1 / 13.5 / 14.2 → 12.3 / 14.1 / 13.7 / 13.4 | 11.2 → 5.0 | 1.83 | 0.15 | 0.93 |
+
+  Easy never unlocks slots, so it owned no coaches while their section started locked.
+* A Standard shopper made to buy every Sponsor it can afford gets 0.26 by week 13 (2 at most,
+  250 runs) and does no better than the plain one (-0.3 points, +-1.1).
+* One coach added to one side of a mirror match (400 games each, +-1.1 points): Coach of the
+  Year at +8 power +12.9 points (86% wins); War Chest or Win Streak at +5 +7.8 (76%);
+  Multiple Looks +5.1; Small Playbook +3.6; Deep Rotation +3.5; Front Seven Film +2.7;
+  Two-Minute Drill +2.0; Keep the Chains +1.9; Balanced Attack +0.9; Vertical Threat +0.3;
+  Special Teams Coach +0.2. The three yard coaches together +7.3; with 13 flat power too,
+  +27.3 (99%).
+* Building a week-13 rival (CPU ms, median / worst of 14): Easy 25 / 35 → 29 / 39, Standard
+  62 / 77 → 46 / 53, Hard 78 / 89 → 77 / 90.
+
 ## Plan step 22I (2026-12-22)
 
 Unspent AP carries over, Next Day costs 1, 2, 3, ... AP a shop, and Hard saves on purpose.

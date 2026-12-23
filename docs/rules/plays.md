@@ -109,7 +109,7 @@ Rare, variant GROWS (a "+N" count once N > 0), one per family (ids `staple_*`).
 * It reads only what both teams know, so it is in the blind estimate (YDS LIVE, every
   AI offensive choice) and resolution alike: estimate = resolution.
 
-## Coach upgrade yards (plan step 22F)
+## Coach yards (plan steps 22F and 22K)
 
 `coach_play_yards` in `football_coach_effects.py`, added to the play's additive yards
 (before the coach family multiplier and the −5 / 25 clamp) in
@@ -122,6 +122,12 @@ Rare, variant GROWS (a "+N" count once N > 0), one per family (ids `staple_*`).
 * Identity Offense: +2 yards on runs with 6+ owned run plays, on passes with 6+ owned
   pass plays (tries too). Identity Defense: −2 yards on rival runs with 6+ owned calls
   that stop a run family, on rival passes with 6+ that stop a pass family.
+* Balanced Attack: +2 yards on a run right after a pass, or a pass right after a run, this
+  drive. Keep the Chains: +1 yard per first down earned this drive, up to +3. Both read the
+  same snaps as Multiple Looks, so tries and overturned snaps don't count toward them.
+* Small Playbook: +2 yards with 8 or fewer owned offensive cards of any kind.
+* War Chest, Win Streak, and Coach of the Year give flat power fixed at the match's start
+  (`coach_flat_power`), added like Halftime Adjustments'.
 * Halftime Adjustments' +5 power for a team that trailed at the half rides with the
   cards' flat power (before energy), for both its offense and its defense.
 

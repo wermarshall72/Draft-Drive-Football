@@ -42,7 +42,7 @@ feel.
 - **Defense:** is picking one defense call per drive clear? Does it feel like
   it matters?
 - **Shop:** were the choices interesting? Did you end visits with AP left over
-  because nothing was worth buying? Did you buy Transfers or coach upgrades?
+  because nothing was worth buying? Did you buy Transfers, coaches, or Sponsors?
 - **Replays:** do the rival's drive replays and result boxes feel too long?
 - **Length:** at what week (if any) did the run start to drag?
 - **Hard vs Standard:** did Hard feel different, or just the same game?

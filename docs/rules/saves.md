@@ -22,6 +22,7 @@ steps).
 | 13 | plan step 22F's coach upgrades: `_migrate_12_to_13` drops Huddle Up (`huddle_up`) and Option Fit Clinic (`pattern_match`) from the shop's owned upgrades and purchases, empties an offer slot holding one, and drops them from both teams' upgrades in the live match and the Challenge snapshot |
 | 14 | plan step 22G: a card copy may carry `upgrades` (`[copy id, card id, [upgrades]]`), a player `games_played`, and the shop's `pending_removal` may be a card upgrade. `_migrate_13_to_14` renames players still named Mesh Reader / Green-Dog Blitzer (Hot Hand QB / Late Bloomer), drops Mesh Read and Green Dog activations from match events (live match and Challenge snapshot), turns a pending Green Dog decision into the rival's next play (the load plays on to the human's next choice), and gives each Late Bloomer on the run's roster (and both teams of a live match) a games-played count equal to the games the run has played, keeping its saved power |
 | 15 | plan step 22H's one card per play type: `_migrate_14_to_15` turns the 30 removed plays and 18 removed calls into their family's plain card wherever stored (both teams' decks, hands, and piles, shop offers and purchases, pending picks, match events, the active call, and the Challenge snapshot), keeping copy ids and their upgrades; special cards keep their ids. Result text already written in old events stays |
+| 16 | plan step 22K's TEAM and PLAYBOOK shop: `_migrate_15_to_16` moves the offers and slots into the two sections (at least 4, at most 6; an offer that is gone becomes an empty slot), adds the shop's `sponsors`, `bye_week`, `team_offer_purchased`, and `paydays_offered` and the match's `team_a_coach_power` / `team_b_coach_power` (0 for a match in progress). Removed coaches are refunded at the price paid, except the four kicking ones, which become one Special Teams Coach with anything paid above 3 AP back; past 5 coaches the first 5 bought stay and the rest are refunded in full; the old next-shop AP bonus ends; Bye Week moves out of the coaches, pending or used |
 
 Plan step 22I (saving AP) changed nothing saved: the AP left and the day, which gives the
 Next Day price, were already there, so an older save plays on under the new rules.
@@ -40,6 +41,8 @@ How to use it: [playtest-checklist.md](../playtest-checklist.md).
 * A shop segment lists card upgrades (`card_upgrades`: upgrade, card id, cost) beside
   removals; the decision counts add `start_card_upgrade`, `upgrade_card`, and
   `cancel_card_upgrade`.
+* Plan step 22K adds three events beside the shop segment: `coach_sold` (card id, AP back),
+  `payday` (card id, cost, AP paid), and `sponsor` (position, how many now).
 * A shop segment's `ap_start` includes the AP carried in; `ap_saved` is what a finished
   shop passed on and `ap_wasted` what the week 13 shop left (0 in any other). Logs from
   before plan step 22I have no `ap_saved`: all their leftover AP was wasted. `next_day_ap`
