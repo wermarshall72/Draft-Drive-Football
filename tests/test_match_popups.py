@@ -35,7 +35,7 @@ from src.ui.football_match_drive import (
     PAUSED_LABEL, READING_LABEL, REPLAY_PAUSE_LABEL, REPLAY_PAUSE_VARIANT, REPLAY_PLAY_LABEL,
     SKIP_DRIVE_LABEL, SKIP_LABEL, pause_button_rect, skip_button_rect,
 )
-from src.ui.football_match_events import outcome
+from src.ui.football_match_events import main_perk, outcome
 from src.ui.football_match_field import (
     FieldOverlay, _down_marker, down_tag_rect, field_geometry, plate_rect, scheme_tag_rect,
 )
@@ -168,7 +168,7 @@ def test_a_loss_is_a_sack_only_when_the_humans_own_perk_made_it() -> None:
 
 # -- where the plate goes ----------------------------------------------------------------
 
-LONGEST_PERK = ("CAPTAIN'S ADJUSTMENT", "LB +8 REST OF DRIVE")
+LONGEST_PERK = ("SPECTACULAR GRAB", "CAUGHT: FIRST DOWN")
 SHORTEST_PERK = ("TIP DRILL", "INT")
 TEXTS = ("+1", "-3", "+100", "NO GAIN", "INCOMPLETE", "INTERCEPTION!", "TURNOVER ON DOWNS",
          "FIELD GOAL MISSED", "EXTRA POINT MISSED", "SACK -12")
@@ -211,12 +211,18 @@ def test_long_plates_fit_between_the_end_zones() -> None:
 
 
 def test_no_perks_text_is_wider_than_the_longest_one_tested() -> None:
+    """Of the perks that go on the plate: power bonuses never do."""
     pygame.font.init()
     widths = {}
     for kind in K:
         for applied in (False, True):
             for value in (1.0, 10.0):
                 activation = FootballPerkActivation(kind, A, value, applied)
+                if main_perk((activation,)) is None:
+                    assert "POWER" in activation_result(activation) or kind in (
+                        K.SCREEN_WALL, K.CAPTAINS_ADJUSTMENT)
+                    continue
+                assert "POWER" not in activation_result(activation)
                 perk = player_perk(kind).name.upper(), activation_result(activation)
                 widths[perk] = plate_size("+1", perk)[0]
     assert max(widths.values()) == plate_size("+1", LONGEST_PERK)[0] and LONGEST_PERK in widths
@@ -702,7 +708,10 @@ def test_a_pause_gives_every_badge_a_normal_turn_and_then_goes_back() -> None:
 
 
 @pytest.mark.parametrize(("fired", "order"), [
-    # What changed the result, the last to act first; then what triggered; then what stands.
+    # What changed the result, the last to act first; then what triggered, power bonuses after
+    # the rest; then what stands.
+    (((K.MOMENTUM, 0), (K.TEMPO_READ, 0)), (K.TEMPO_READ, K.MOMENTUM)),
+    (((K.CAPTAINS_ADJUSTMENT, 1), (K.MOMENTUM, 0)), (K.MOMENTUM, K.CAPTAINS_ADJUSTMENT)),
     (((K.MOMENTUM, 0), (K.SCREEN_WALL, 1), (K.CHECKDOWN, 0)), (K.CHECKDOWN, K.MOMENTUM)),
     (((K.CHECKDOWN, 0), (K.MOVE_THE_STICKS, 0)), (K.MOVE_THE_STICKS, K.CHECKDOWN)),
     (((K.CHECKDOWN, 0), (K.DEEP_LOCK, 0)), (K.DEEP_LOCK, K.CHECKDOWN)),
@@ -719,7 +728,10 @@ def test_the_plate_picks_the_perk_closest_to_the_result(fired, order) -> None:
     # (My own Screen Wall's standing effect is one of the hidden ones.)
     assert tuple(perk.kind for perk in told.perks) == order
     plate = result_plate(told, 46.0)
-    assert plate.perk == (player_perk(order[0]).name.upper(), activation_result(told.perks[0]))
+    if set(order) <= {K.MOMENTUM, K.CAPTAINS_ADJUSTMENT}:
+        assert plate.perk is None  # nothing but power
+    else:
+        assert plate.perk == (player_perk(order[0]).name.upper(), activation_result(told.perks[0]))
     # Every hidden perk, anywhere among them, leaves the order as it was.
     for kind, side, applied in HIDDEN:
         hidden = FootballPerkActivation(kind, side, 3.0, applied)

@@ -308,6 +308,7 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - After the second: a perk shows only on its own play (badges kept between plays looked
       active on all of them), that play lasts 2 seconds in a replay, and the perk closest to
       the result is also named on the plate.
+    - After the third: plays whose only perks add power stay at 1 second with a plain plate.
     - Display only. Rules in [match-screen.md](docs/rules/match-screen.md); details in
       [plan-history.md](docs/plan-history.md#plan-step-22m-2026-12-23).
 22N. [ ] Collection (medium; after 22K). A pause menu tab showing every card

@@ -585,8 +585,9 @@ def _draw_result(
     """The play's plate over its arrow's tip, or the TOUCHDOWN! banner in its place."""
     plate, elapsed = overlay.plate, overlay.plate_elapsed_ms
     assert plate is not None
-    if plate.touchdown and banner_share(elapsed) > 0:
-        draw_banner_plate(surface, geometry.playing, geometry.lane_y, elapsed, plate.perk)
+    if plate.touchdown and banner_share(elapsed, plate.stay_ms) > 0:
+        draw_banner_plate(surface, geometry.playing, geometry.lane_y, elapsed, plate.perk,
+                          plate.stay_ms)
         return
     scale = plate_scale(plate, elapsed)
     if scale > 0:

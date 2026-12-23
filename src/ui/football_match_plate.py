@@ -3,8 +3,8 @@ arrow, or the TOUCHDOWN! banner that closes to one.
 
 Everything is a fixed pattern of the time since the play began: closed until the arrow is
 drawn, then open. The words come from ``football_match_events.outcome``, so the plate always
-agrees with the Play Log and never says more than it. A play that shows a perk gets a second
-line: the one closest to its result (``Outcome.perks``' first). Times and sizes are in ``style.py``.
+agrees with the Play Log and never says more than it. A second line names the perk closest to
+the result (``main_perk``). Times and sizes are in ``style.py``.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from functools import lru_cache
 import pygame
 
 from src.ui import pixel
-from src.ui.football_match_events import Outcome, OutcomeEmphasis
+from src.ui.football_match_events import Outcome, OutcomeEmphasis, main_perk
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import LINE_DRAW_MS
 from src.ui.football_player_perks import activation_result, player_perk
@@ -73,6 +73,7 @@ class Plate:
     tip: float  # absolute yards
     touchdown: bool = False
     perk: tuple[str, str] | None = None  # its name, and what it did
+    stay_ms: int = BANNER_STAY_MS  # how long after the arrow a touchdown's banner closes
 
 
 def result_plate(told: Outcome, tip: float | None) -> Plate | None:
@@ -87,8 +88,9 @@ def result_plate(told: Outcome, tip: float | None) -> Plate | None:
     else:
         color = _KIND_COLORS[told.kind]
     perk = None
-    if told.perks:
-        perk = player_perk(told.perks[0].kind).name.upper(), activation_result(told.perks[0])
+    main = main_perk(told.perks)
+    if main is not None:
+        perk = player_perk(main.kind).name.upper(), activation_result(main)
     return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, perk)
 
 
@@ -98,13 +100,13 @@ def _since_arrow(elapsed: int | None) -> int | None:
     return None if elapsed is None else elapsed - LINE_DRAW_MS
 
 
-def banner_share(elapsed: int | None) -> float:
+def banner_share(elapsed: int | None, stay_ms: int = BANNER_STAY_MS) -> float:
     """How far open the TOUCHDOWN! band is, ``elapsed`` ms into its play."""
     since = _since_arrow(elapsed)
     if since is None:
         return 0.0
     return min(share(since, 0, BANNER_OPEN_MS),
-               1 - share(since, BANNER_STAY_MS, BANNER_STAY_MS + BANNER_OPEN_MS))
+               1 - share(since, stay_ms, stay_ms + BANNER_OPEN_MS))
 
 
 def letter_scales(elapsed: int) -> list[float]:
@@ -120,7 +122,7 @@ def plate_scale(plate: Plate, elapsed: int | None) -> float:
     since = _since_arrow(elapsed)
     if since is None:
         return 1.0
-    start = BANNER_STAY_MS + BANNER_OPEN_MS if plate.touchdown else 0
+    start = plate.stay_ms + BANNER_OPEN_MS if plate.touchdown else 0
     return math.sin(share(since, start, start + PLATE_FLIP_MS) * math.pi / 2)
 
 
@@ -128,7 +130,7 @@ def moving_spans(plate: Plate) -> tuple[tuple[int, int], ...]:
     """When the result moves, in ms from the play's start; it stands still in between."""
     if not plate.touchdown:
         return ((LINE_DRAW_MS, LINE_DRAW_MS + PLATE_FLIP_MS),)
-    closes = LINE_DRAW_MS + BANNER_STAY_MS
+    closes = LINE_DRAW_MS + plate.stay_ms
     return ((LINE_DRAW_MS, LINE_DRAW_MS + BANNER_LANDED_MS),
             (closes, closes + BANNER_OPEN_MS + PLATE_FLIP_MS))
 
@@ -260,11 +262,11 @@ def _tag_picture(perk: tuple[str, str]) -> pygame.Surface:
 
 
 def draw_banner_plate(surface: pygame.Surface, playing: pygame.Rect, lane_y: int, elapsed: int,
-                      perk: tuple[str, str] | None = None) -> None:
+                      perk: tuple[str, str] | None = None, stay_ms: int = BANNER_STAY_MS) -> None:
     """TOUCHDOWN! ``elapsed`` ms into its play: the band opens, the letters flip in one after
     another, and later it all closes onto its middle line. ``perk``'s tag opens and closes
     with it."""
-    opened = banner_share(elapsed)
+    opened = banner_share(elapsed, stay_ms)
     band = banner_rect(playing, lane_y, opened)
     veil = pygame.Surface(band.size, pygame.SRCALPHA)
     veil.fill(BANNER_FILL)
@@ -274,7 +276,7 @@ def draw_banner_plate(surface: pygame.Surface, playing: pygame.Rect, lane_y: int
     font = plain_font(TEXT_120)
     letters = font.render(BANNER_TEXT, False, PLATE_SCORE)
     place = letters.get_rect(center=band.center)
-    closing = elapsed - LINE_DRAW_MS >= BANNER_STAY_MS
+    closing = elapsed - LINE_DRAW_MS >= stay_ms
     if closing:
         blit_flipped(surface, letters, place.topleft, opened)
     else:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from src.engine.football import FootballMatchEvent, FootballMatchState
-from src.ui.football_match_events import shown_perks
+from src.ui.football_match_events import main_perk, shown_perks
 from src.ui.football_match_replay import (
     is_quiet,
     is_real_play,
@@ -18,7 +18,7 @@ from src.ui.football_match_replay import (
 from src.ui.style import BANNER_LANDED_MS, PLATE_FLIP_MS
 
 EVENT_DURATION_MS = 1000  # how long a replayed play stays up ...
-PERK_EVENT_DURATION_MS = 2000  # ... and one that shows a perk
+PERK_EVENT_DURATION_MS = 2000  # ... and one with a perk that did more than add power
 LINE_DRAW_MS = 400
 # When a play's result has opened: its plate, or a touchdown banner's last letter.
 RESULT_SHOWN_MS = LINE_DRAW_MS + max(PLATE_FLIP_MS, BANNER_LANDED_MS)
@@ -28,7 +28,7 @@ SETTLED_MS = 10_000  # how old a play already seen (or skipped) is: nothing abou
 def play_ms(event: FootballMatchEvent) -> int:
     """How long ``event`` lasts in a replay. A hidden perk adds nothing, or the time would
     give it away."""
-    return PERK_EVENT_DURATION_MS if shown_perks(event) else EVENT_DURATION_MS
+    return PERK_EVENT_DURATION_MS if main_perk(shown_perks(event)) is not None else EVENT_DURATION_MS
 
 
 @dataclass

@@ -98,9 +98,9 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 ## Replays
 
 * Multi-event updates replay one event at a time, blocking input until done or skipped. A play
-  lasts 1 second, or 2 when it shows at least one perk, either team's
+  lasts 1 second, or 2 when it shows a perk, either team's, that did more than add power
   (`EVENT_DURATION_MS`, `PERK_EVENT_DURATION_MS`, `play_ms`). Only the hold at the end is
-  longer: the arrow, plate, and banner keep their speed. Everything that depends on a play's
+  longer: the arrow, plate, and banner open at their usual speed. Everything that depends on a play's
   time uses that play's own (`MatchPlayback.step_ms`). The human's own single plays block
   nothing.
   A match's final events always replay before the result screen.
@@ -149,12 +149,15 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Every touchdown, returns included, opens the TOUCHDOWN! banner across the playing field
   instead. Its letters flip in one after another and all land within 400 ms of the arrow;
   1.5 s after the arrow it closes to a TOUCHDOWN plate. It never holds input, the next play or
-  card clears it, and in a replay the next event does. The end zone still flashes.
-* A play that shows a perk gets a second line on its plate: the perk's name in gold, then what
+  card clears it, and in a replay the next event does: there it stays wide open until its
+  play ends. The end zone still flashes.
+* A play that shows a perk that did more than add power gets a second line on its plate: the perk's name in gold, then what
   it did in white ("ORBIT BREAKAWAY · +8 YDS", the badge's text), always whole. It opens with the
   plate. For a touchdown it hangs on a small tag under the banner, opening and closing with
   it, then goes on the TOUCHDOWN plate. The plate grows upward for it.
-* One perk only, `Outcome.perks`' first: the one closest to the result (see the box, below).
+* One perk only, `main_perk`: the one closest to the result (see the box, below).
+* Power bonuses (`_POWER_PERKS`: Inspire, Decoy, Momentum, and the like) fire on most plays, so
+  a badge is all they get: no plate line and no extra second.
 * A play that a Challenge reverses loses its plate or banner, perk line included, with its arrow.
 * The plate stays between the end zones and off the ball, arrow, down marker, down tag, YOUR
   DEFENSE, PAUSE, and SKIP. The down tag moves up where the replay's buttons would cover it,
@@ -170,9 +173,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Every perk in `shown_perks` gets a framed badge: the player's picture in the team's colors
   (the human's real look; a rival's position art), the perk's name, and what it did. First
   the perks that changed the yards or the result itself (`_RESULT_PERKS`; the last to act had
-  the final say, so it leads), then others that triggered, then standing bonuses.
+  the final say, so it leads), then others that triggered, power bonuses after the rest, then
+  standing bonuses.
 * Two badges stand side by side when both fit whole; otherwise they take turns with
-  a "1/2" count: in a replay the play's 2 seconds are split evenly, so each is seen once;
+  a "1/2" count: in a replay the play's time is split evenly, so each is seen once;
   on the human's own plays, and while a replay is paused, a turn is 1.5 s.
 * Nothing is ever cut with "...". With little room the detail gives way first, a whole part at
   a time (the team, why the clock stopped, the WHY reason, the period end, the notes); the play's name, badges, prompt, and buttons stay whole.

@@ -339,6 +339,10 @@ rules in [match-screen.md](rules/match-screen.md).
   TOUCHDOWN! banner) names the perk closest to the result. In simulated seasons a rival drive
   averages 6.5 plays, 4 with a shown perk, so its replay runs about 4 seconds longer
   (median 3).
+* Fourth round, the user's choices: power bonuses (three of every four plays with a perk showed
+  nothing else) keep their badges but get no extra second and no plate line, so a drive's
+  replay runs about 1 second longer, not 4; and a replayed touchdown's banner stays wide open
+  until its play ends, instead of starting to close 0.1 s before.
 * Played in real windows at 1280x720 (navy and gold) and 1440x776 (gold and silver). Every
   sampled partial frame (one in seven) matched a whole redraw pixel for pixel.
 

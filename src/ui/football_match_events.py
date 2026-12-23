@@ -366,6 +366,27 @@ _RESULT_PERKS = frozenset((
 ))
 
 
+# Perks that only add (or take) player power, many of them on most plays: a badge in the box
+# is enough for them, so they get no line on the plate and no extra time in a replay.
+_POWER_PERKS = frozenset((
+    FootballPlayerPerkKind.POCKET_PRESENCE, FootballPlayerPerkKind.MOTION_JUMP,
+    FootballPlayerPerkKind.PULL_LEAD, FootballPlayerPerkKind.SCREEN_WALL,
+    FootballPlayerPerkKind.CLOSER, FootballPlayerPerkKind.WAKES_UP_LATE,
+    FootballPlayerPerkKind.MOMENTUM, FootballPlayerPerkKind.HOT_HAND,
+    FootballPlayerPerkKind.DECOY, FootballPlayerPerkKind.EDGE_SET,
+    FootballPlayerPerkKind.CAPTAINS_ADJUSTMENT, FootballPlayerPerkKind.NICKEL_LOCK,
+    FootballPlayerPerkKind.DOWNHILL_FILL, FootballPlayerPerkKind.FRESH_LEGS,
+    FootballPlayerPerkKind.INSPIRE, FootballPlayerPerkKind.SIDELINE_HELP,
+    FootballPlayerPerkKind.GROWS_EACH_WEEK,
+))
+
+
+def main_perk(perks: tuple[FootballPerkActivation, ...]) -> FootballPerkActivation | None:
+    """The one of ``shown_perks`` that the plate names, or None when all of them are only
+    power bonuses."""
+    return next((perk for perk in perks if perk.kind not in _POWER_PERKS), None)
+
+
 def _changed_result(activation: FootballPerkActivation) -> bool:
     if activation.kind is FootballPlayerPerkKind.CONTESTED_CATCH:
         return activation.value > 0  # the second try was caught
@@ -375,11 +396,12 @@ def _changed_result(activation: FootballPerkActivation) -> bool:
 def shown_perks(event: FootballMatchEvent) -> tuple[FootballPerkActivation, ...]:
     """The perks the human may see on this event, both teams', the closest to the result
     first: those that changed it (the last to act had the final say), then the others that
-    triggered, then the standing effects that applied."""
+    triggered, then power bonuses, then the standing effects that applied."""
     shown = shown_activations(event)
     changed = tuple(activation for activation in reversed(shown) if _changed_result(activation))
     others = [activation for activation in shown if not _changed_result(activation)]
-    return (*changed, *sorted(others, key=lambda activation: activation.applied))
+    return (*changed, *sorted(
+        others, key=lambda activation: (activation.applied, activation.kind in _POWER_PERKS)))
 
 
 def perk_callouts(event: FootballMatchEvent) -> tuple[str, ...]:

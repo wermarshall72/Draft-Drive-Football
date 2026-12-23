@@ -142,7 +142,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Match popups:** [football_match_plate.py](src/ui/football_match_plate.py) (result plate, TOUCHDOWN! banner, their perk line),
   [football_match_badges.py](src/ui/football_match_badges.py) (perk badges); pausing a replay is in `FootballMatchScreen`.
   A replayed play's length is `play_ms` in `football_match_playback`, a replay's label `replay_label` in
-  `football_match_replay`, and the perks' order `shown_perks` in `football_match_events`.
+  `football_match_replay`, and the perks' order (`shown_perks`) and the plate's pick (`main_perk`) in `football_match_events`.
   Tests: [test_match_popups.py](tests/test_match_popups.py), [test_rival_drive_popups.py](tests/test_rival_drive_popups.py), [test_outcome_strip_text.py](tests/test_outcome_strip_text.py) (text fit).
 - **Panels:** [football_match_scoreboard.py](src/ui/football_match_scoreboard.py), [football_match_field.py](src/ui/football_match_field.py),
   [football_match_outcome.py](src/ui/football_match_outcome.py) (the box under the field, `scouting_line`), [football_match_hand.py](src/ui/football_match_hand.py),

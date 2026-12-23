@@ -429,6 +429,9 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             index = latest[0]
             plate = result_plate(self._told(match, index), latest[1].tip)
         line_is_current = latest is not None and latest[0] >= playback.current_step_start()
+        if plate is not None and line_is_current:
+            # A replayed play never ends with its banner half closed.
+            plate = replace(plate, stay_ms=max(plate.stay_ms, playback.step_ms - LINE_DRAW_MS))
         chart: tuple = ()
         chart_slots = 0
         chart_mode = playback.chart_visible and playback.match_key == MatchPlayback._key(match)

@@ -57,6 +57,8 @@ from tests.test_match_popups import (
 K = FootballPlayerPerkKind
 SCHEME = DefensiveSchemeAction.RB_RUN
 STICKS = FootballPerkActivation(K.MOVE_THE_STICKS, B, 1.0)
+# A power bonus gets a badge but no plate line and no extra time; BIG gets all three.
+BIG = FootballPerkActivation(K.CHECKDOWN, B, 2.0)
 MOMENTUM = FootballPerkActivation(K.MOMENTUM, B, 1.0, True)
 MINE = FootballPerkActivation(K.DEEP_LOCK, A, 8.0, True)
 
@@ -145,7 +147,7 @@ def test_the_drives_length_shows_nowhere_until_it_ends(tmp_path: Path) -> None:
 
 
 def test_numbers_carry_on_after_a_two_minute_warning_and_no_chart_shows(tmp_path: Path) -> None:
-    game = drive(tmp_path, (MOMENTUM,), (), (), (), clock=150)
+    game = drive(tmp_path, (BIG,), (), (), (), clock=150)
     playback = game.screen.playback
     assert playback.warnings and playback.drive is not None
     while not playback.warning_open(game.now):
@@ -163,18 +165,18 @@ def test_numbers_carry_on_after_a_two_minute_warning_and_no_chart_shows(tmp_path
 # -- 2. a perk shows on its own play, which lasts two seconds -------------------------------
 
 def test_badges_leave_with_their_play_and_only_perk_plays_last_two_seconds(tmp_path: Path) -> None:
-    game = drive(tmp_path, (STICKS, MINE), (), (MOMENTUM,), (), punt=False)
+    game = drive(tmp_path, (STICKS, MINE), (), (BIG, MOMENTUM), (MOMENTUM,), punt=False)
     playback = game.screen.playback
     start, first = game.now, playback.shown
-    # Each play: when it starts, and its badges (the closest to the result first).
-    plays = [(0, ["DEEP LOCK", "MOVE THE STICKS"]), (2_000, []), (3_000, ["MOMENTUM"]), (5_000, [])]
-    for number, (begins, names) in enumerate(plays):
+    # Each play: when it starts and ends, and its badges (the closest to the result first).
+    plays = [(0, 2_000, ["DEEP LOCK", "MOVE THE STICKS"]), (2_000, 3_000, []),
+             (3_000, 5_000, ["CHECKDOWN", "MOMENTUM"]), (5_000, 6_000, ["MOMENTUM"])]
+    for number, (begins, ends, names) in enumerate(plays):
         game.now = start + begins + BADGE_QUICK_FROM_MS - 1
         game.draw()
         assert playback.shown == first + number and badges(game) == []
         game.after(1 + BADGE_QUICK_SLIDE_MS)
         assert badges(game) == names
-        ends = begins + (PERK_EVENT_DURATION_MS if names else EVENT_DURATION_MS)
         game.now = start + ends - 1
         game.draw()
         assert playback.shown == first + number and playback.replaying and badges(game) == names
@@ -182,8 +184,23 @@ def test_badges_leave_with_their_play_and_only_perk_plays_last_two_seconds(tmp_p
     assert not playback.replaying and game.now == start + 6_000
 
 
+def test_a_play_with_only_power_bonuses_has_badges_a_plain_plate_and_one_second(tmp_path: Path) -> None:
+    decoy = FootballPerkActivation(K.DECOY, B, 2.0)
+    plain, power = drive(tmp_path / "a", (), ()), drive(tmp_path / "b", (MOMENTUM, decoy), ())
+    for game in (plain, power):
+        game.after(EVENT_DURATION_MS - 1)
+    assert badges(plain) == [] and sorted(badges(power)) == ["DECOY", "MOMENTUM"]
+    assert not on_plate(power, MOMENTUM) and not on_plate(power, decoy)
+    field = [pygame.image.tobytes(game.draw().subsurface(FIELD_RECT), "RGB") for game in (plain, power)]
+    assert field[0] == field[1]
+    for game in (plain, power):
+        shown = game.screen.playback.shown
+        game.after(1)
+        assert game.screen.playback.shown == shown + 1
+
+
 def test_a_long_jump_in_time_counts_each_plays_own_length(tmp_path: Path) -> None:
-    game = drive(tmp_path, (STICKS,), (), (MOMENTUM,), (), punt=False)
+    game = drive(tmp_path, (STICKS,), (), (BIG,), (), punt=False)
     first = game.screen.playback.shown
     game.after(4_999)  # one slow frame: 2 + 1 + most of 2
     assert game.screen.playback.shown == first + 2 and game.elapsed == 1_999
@@ -194,14 +211,14 @@ def test_a_long_jump_in_time_counts_each_plays_own_length(tmp_path: Path) -> Non
 @pytest.mark.slow
 @pytest.mark.parametrize("count", (1, 2, 3, 4))
 def test_one_to_four_perks_are_each_seen_once_in_equal_turns(tmp_path: Path, count: int) -> None:
-    perks = (MOMENTUM, MINE, STICKS, FootballPerkActivation(K.HOLD_THE_LINE, A, 1.0))[:count]
+    perks = (BIG, MINE, STICKS, FootballPerkActivation(K.HOLD_THE_LINE, A, 1.0))[:count]
     game = drive(tmp_path, perks, (), punt=False)
     game.after(BADGE_QUICK_FROM_MS + BADGE_QUICK_SLIDE_MS)
     seen: list[list[str]] = [badges(game)]
     times = [game.elapsed]
     while game.elapsed < PERK_EVENT_DURATION_MS - 20:
         game.after(20)
-        assert on_plate(game, perks[-1] if count > 1 else MOMENTUM) == (game.elapsed > 400)
+        assert on_plate(game, perks[-1] if count > 1 else BIG) == (game.elapsed > 400)
         if badges(game) != seen[-1]:
             seen.append(badges(game))
             times.append(game.elapsed)
@@ -214,22 +231,22 @@ def test_one_to_four_perks_are_each_seen_once_in_equal_turns(tmp_path: Path, cou
 
 
 def test_skip_ends_on_the_last_play_and_its_own_perks_only(tmp_path: Path) -> None:
-    for name, last, shown in (("none", (), []), ("perk", (MOMENTUM,), ["MOMENTUM"])):
+    for name, last, shown in (("none", (), []), ("perk", (BIG,), ["CHECKDOWN"])):
         game = drive(tmp_path / name, (STICKS,), last, punt=False)
         game.after(50)
         game.key(pygame.K_s)
         game.draw()
-        assert badges(game) == shown and on_plate(game, MOMENTUM) == bool(shown)
+        assert badges(game) == shown and on_plate(game, BIG) == bool(shown)
         assert not game.screen.playback.replaying
 
 
 def test_the_result_box_waits_for_a_perk_play_and_the_released_play_has_its_own_time(tmp_path: Path) -> None:
-    game = drive(tmp_path, (), (MOMENTUM,))
+    game = drive(tmp_path, (), (BIG,))
     playback = game.screen.playback
     game.after(EVENT_DURATION_MS + PERK_EVENT_DURATION_MS - 1)
-    assert not playback.box_open and badges(game) == ["MOMENTUM"]
+    assert not playback.box_open and badges(game) == ["CHECKDOWN"]
     game.after(1)
-    assert playback.box_open and badges(game) == [] and not on_plate(game, MOMENTUM)
+    assert playback.box_open and badges(game) == [] and not on_plate(game, BIG)
     game.key(pygame.K_RETURN)
     game.draw()
     game.after(EVENT_DURATION_MS - 1)
@@ -259,13 +276,13 @@ def test_the_result_box_waits_for_a_perk_play_and_the_released_play_has_its_own_
 
 
 def test_rules_read_past_a_plays_end_hold_it_and_its_time_goes_on(tmp_path: Path) -> None:
-    game = drive(tmp_path, (MOMENTUM,), ())
+    game = drive(tmp_path, (BIG,), ())
     shown = game.screen.playback.shown
     game.after(1_700)
-    game.click("PERK MOMENTUM")
+    game.click("PERK CHECKDOWN")
     game.after(20_000)
     assert game.screen.playback.shown == shown and game.elapsed == 1_700
-    assert game.screen.perk_popup_rect is not None and badges(game) == ["MOMENTUM"]
+    assert game.screen.perk_popup_rect is not None and badges(game) == ["CHECKDOWN"]
     game.key(pygame.K_ESCAPE)
     game.draw()
     game.after(299)
@@ -279,7 +296,7 @@ def test_a_warning_on_a_perk_play_waits_its_two_seconds(tmp_path: Path) -> None:
     playback = game.screen.playback
     warned = playback.warnings[0]
     events = list(game.sim.state.match_events)
-    events[warned] = with_perks(events[warned], MOMENTUM)
+    events[warned] = with_perks(events[warned], BIG)
     state = game.sim.state
     game.screen.reset()
     game.sim.state = replace(state, match_events=tuple(events[:game.first]))
@@ -290,7 +307,7 @@ def test_a_warning_on_a_perk_play_waits_its_two_seconds(tmp_path: Path) -> None:
     wait = (warned - game.first) * EVENT_DURATION_MS + PERK_EVENT_DURATION_MS
     game.now = start + wait - 1
     game.draw()
-    assert "2:00 WARNING" not in game.texts and on_plate(game, MOMENTUM)
+    assert "2:00 WARNING" not in game.texts and on_plate(game, BIG)
     game.after(1)
     assert "2:00 WARNING" in game.texts
     game.screen.close_warning()
@@ -343,8 +360,13 @@ def test_a_touchdowns_perk_hangs_under_the_banner_then_joins_the_plate(tmp_path,
     assert BANNER_TEXT in game.texts and on_plate(game, act) == perk
     if side is B:  # a rival's is replayed for its own time, and then the drive's result box opens
         length = PERK_EVENT_DURATION_MS if perk else EVENT_DURATION_MS
+        game.after(900 - game.elapsed)
+        area = field_geometry(FIELD_RECT).playing.inflate(-8, -8)  # (the end zone still flashes)
+        opened = pygame.image.tobytes(game.draw().subsurface(area), "RGB")
         game.after(length - game.elapsed - 1)
         assert BANNER_TEXT in game.texts and on_plate(game, act) == perk
+        # Still wide open on the play's last millisecond.
+        assert pygame.image.tobytes(game.draw().subsurface(area), "RGB") == opened
         game.after(1)
         assert game.screen.playback.box_open
         assert BANNER_TEXT not in game.texts and not on_plate(game, act)
@@ -391,9 +413,9 @@ def _film(game: Game, events: tuple, asked: list) -> tuple:
 
 @pytest.mark.slow
 def test_a_hidden_perk_changes_no_play_of_a_drive_nor_its_length(tmp_path: Path, monkeypatch) -> None:
-    """Shown perks on plays 1 and 3 of a drive, hidden ones on plays 1, 2, and 4: the same
-    pictures at the same times as with no hidden perk at all."""
-    game = drive(tmp_path, (MOMENTUM,), (), (STICKS,), (), punt=False)
+    """Shown perks on plays 1, 3, and 4 of a drive (the last only a power bonus), hidden ones
+    on plays 1, 2, and 4: the same pictures at the same times as with no hidden perk at all."""
+    game = drive(tmp_path, (BIG,), (), (STICKS,), (MOMENTUM,), punt=False)
     asked: list = []
     monkeypatch.setattr(frame_clock, "now", lambda: 0)
     monkeypatch.setattr(frame_clock, "visible", lambda: True)
@@ -591,12 +613,12 @@ def test_your_defense_never_covers_the_down_marker(scheme: DefensiveSchemeAction
 
 @pytest.mark.slow
 def test_a_drives_partial_frames_match_whole_ones_and_a_pause_draws_nothing(tmp_path: Path, monkeypatch) -> None:
-    game = drive(tmp_path, (STICKS, MINE), (), (MOMENTUM,), punt=False)
+    game = drive(tmp_path, (STICKS, MINE), (), (BIG, MOMENTUM), (MOMENTUM,), punt=False)
     monkeypatch.setattr(frame_clock, "now", lambda: game.now)
     monkeypatch.setattr(frame_clock, "visible", lambda: True)
     frame_clock.begin_frame()
     canvas, parts = game.draw(), 0
-    end = game.now + 5_600
+    end = game.now + 6_600
     while game.now < end:
         game.now += 20
         if frame_clock.frames_due(game.now):
