@@ -3,6 +3,7 @@ from collections.abc import Callable
 import pygame
 
 from src.ui.style import (
+    RIPPLE_HEIGHT_SMALL,
     RUN_SCREEN_CANVAS,
     TEXT_17,
 )
@@ -24,7 +25,7 @@ from src.ui.football_review_view import FootballReviewView
 from src.ui.football_shop_header import PAUSE_RECT as SHOP_PAUSE_RECT, paint_pause
 from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
-from src.ui.football_coach_view import FootballCoachView
+from src.ui.football_coach_view import RAISE, FootballCoachView
 from src.ui.football_match_screen import FootballMatchScreen
 from src.ui.football_draft_interaction import CoachInspection, PlayerInspection
 from src.ui.football_inspect import InspectState
@@ -35,6 +36,7 @@ from src.ui.football_pause_menu import (
 from src.ui.football_tips import (
     TIP_SHOP, TipState,
 )
+from src.ui.motion import CardMotion, MotionClock, TitleFlip
 from src.ui.football_ui_kit import PaintedButton, draw_message_banner, turf_field
 from src.ui.layout import Layout
 from src.ui.run_tracker import TRACKER_SIZE, draw_run_tracker
@@ -101,6 +103,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
         self._save_notice_until = 0
         self.pause = PauseMenu(clock)
         self._clock = clock
+        self.motion = MotionClock(lambda: self._clock())
+        self.title_flip = TitleFlip(self.motion)
+        self.card_motion = CardMotion(self.motion, RIPPLE_HEIGHT_SMALL, RAISE)  # both drafts'
         self._resume_focus: int | None = None
         self._kick_saved_focus = 0
         self.match_screen = FootballMatchScreen(
@@ -177,6 +182,25 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self.focus_index = self._resume_focus
             self._resume_focus = None
 
+    def wait_for_curtain(self, ms: int) -> None:
+        super().wait_for_curtain(ms)
+        self.match_screen.motion.wait(ms)
+        if self._shop_landing():
+            self._shop_view().motion.wait(ms)
+
+    def _shop_landing(self) -> bool:
+        """The shop itself is the screen, not its Playbook or Depth Chart."""
+        return (self.state is not None and self.state.phase is FootballRunPhase.PRE_MATCH_SHOP
+                and self.shop_review.mode is None)
+
+    def _title_visit(self, state: FootballGameControllerState) -> tuple:
+        """The screen whose title shows: another one flips its title in."""
+        if self._match_screen_active(state):
+            return ("match",)
+        if state.phase in RESULT_PHASES:
+            return ("bracket",) if self.bracket_open else ("result", state.game_number)
+        return state.phase, self.shop_review.mode
+
     @property
     def resumable(self) -> bool:
         return self.controller is not None and self.controller.state.phase not in ENDED_PHASES
@@ -206,6 +230,8 @@ class FootballRunScreen(RunMatchMixin, Screen):
 
     def _handle_event(self, event: pygame.event.Event) -> None:
         state = self._current_state()
+        if self._shop_view_instance is not None and self._shop_landing():
+            self._shop_view_instance.skip_opening(event)
         escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
         if self.pause.is_open:
             if escape:
@@ -368,6 +394,12 @@ class FootballRunScreen(RunMatchMixin, Screen):
 
     def _draw_screen(self, surface: pygame.Surface) -> None:
         state = self._current_state()
+        paused = self.pause.is_open
+        self.motion.hold("pause", paused)
+        self.motion.hold("popup", self.shop_review.team_popup)
+        self.title_flip.visit(self._title_visit(state))
+        if self._shop_view_instance is not None:
+            self._shop_view_instance.motion.hold("away", paused or not self._shop_landing())
         if self._match_screen_active(state):
             self._draw_match_screen(surface, state)
             return
@@ -438,7 +470,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     lambda copy_id: self._submit(
                         lambda: self._require_controller().pick_owned_card(copy_id)
                     ),
-                    error=self.last_error,
+                    error=self.last_error, flip=self.title_flip,
                 )
                 if self.shop_review.mode == "depth":
                     buttons = review.draw_depth_chart(surface, content, state)
@@ -547,7 +579,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 surface, state.playoffs, self.theme,
                 record=f"{state.wins}-{state.losses}",
                 primary=self._quit_run if ended else self._open_next_shop,
-                request_exit=None if ended else self._open_pause,
+                request_exit=None if ended else self._open_pause, flip=self.title_flip,
             )
             draw_run_tracker(surface, state, TRACKER_POS)
             self._set_buttons(buttons)
@@ -558,13 +590,17 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self._set_buttons(buttons)
             self._draw_buttons(surface)
             return
-        buttons = self._result_view.draw(surface, state, self.theme, error=self.last_error)
+        buttons = self._result_view.draw(surface, state, self.theme, error=self.last_error,
+                                         flip=self.title_flip)
         draw_run_tracker(surface, state, TRACKER_POS)
         self._set_buttons(buttons)
         self._draw_buttons(surface)
 
     def _draw_buttons(self, surface: pygame.Surface) -> None:
         for index, button in enumerate(self.buttons):
+            # A movement's frame redraws only its area: skip what lies outside it.
+            if not pixel.touches(surface, button.rect.inflate(40, 80)):
+                continue
             if button.variant == RUN_PAUSE_VARIANT and not isinstance(button, PaintedButton):
                 draw_pause_button(
                     surface, button, focused=button.focused,
@@ -601,14 +637,14 @@ class FootballRunScreen(RunMatchMixin, Screen):
             lambda choice: self._submit(
                 lambda: self._require_controller().choose_coach(choice)
             ),
-            self.team_name,
+            self.team_name, title_flip=self.title_flip, card_motion=self.card_motion,
         )
 
     def _player_draft_view(self) -> FootballPlayerDraftView:
         return FootballPlayerDraftView(
             self.theme, self.player_inspection, self.focus_index,
             self._choose_player,
-            self.team_name,
+            self.team_name, title_flip=self.title_flip, card_motion=self.card_motion,
         )
 
     def _choose_player(self, position, choice, appearance) -> None:
@@ -700,6 +736,10 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 self.hover_index = None
                 self.pressed_index = None
         if succeeded:
+            if self.state.phase is not old_state.phase:
+                self.card_motion.rest()
+                if self.state.phase is FootballRunPhase.PRE_MATCH_SHOP:
+                    self._shop_view().open_week()
             self.on_decision(old_state, self.state)
             self.on_save_point()
 

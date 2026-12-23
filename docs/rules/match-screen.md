@@ -27,6 +27,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   lines, then variants. A narrow card may use two energy rows and a shorter picture. STOPS
   wording is never cut; "PLAY-ACTION" stands for Play-Action Pass where that can't fit
   (`STOPS_SHORT`).
+* **Hand movement** ([screens.md](screens.md#movement)): the selected card eases up, and the
+  hand to choose from ripples every 6 s, only while the game waits for a card: never during a
+  replay, coin toss, drag, or popup. The other hand and the active slot stay still. Every card
+  moves alike, playable or not, so the ripple says nothing about them.
 * Shop and Playbook cards keep their standard yards and clock, or the STOPS line.
 * The shop's player-upgrade cards name the position in one size for every position:
   the biggest that keeps the longest (CORNERBACKS, LINEBACKERS) whole.

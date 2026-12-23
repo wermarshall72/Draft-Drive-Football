@@ -76,6 +76,7 @@ from src.ui.football_ui_kit import (
     turf_field,
     team_accent,
 )
+from src.ui.motion import CardMotion, TitleFlip
 from src.ui.player_art import draw_draft_player
 from src.ui.stat_icons import stat_icon
 from src.ui.stat_text import format_power
@@ -218,13 +219,16 @@ class FootballPlayerDraftView:
     def __init__(
         self, theme: Theme, inspection: PlayerInspection, focus_index: int,
         choose_player: Callable[[FootballPosition, FootballPlayerCandidate, FootballPlayerAppearance], None],
-        team_name: str = "",
+        team_name: str = "", *,
+        title_flip: TitleFlip | None = None, card_motion: CardMotion | None = None,
     ) -> None:
         self.theme = theme
         self.player_inspection = inspection
         self.focus_index = focus_index
         self.choose_player = choose_player
         self.team_name = team_name
+        self.title_flip = title_flip
+        self.card_motion = card_motion
         self.accent = team_accent(theme.primary)
         self.tracker_rects: dict[FootballPosition, pygame.Rect] = {}
         self._perk_size = _PERK_SIZES[0]
@@ -241,7 +245,7 @@ class FootballPlayerDraftView:
         pick = min(len(builder.selected_players) + 1, len(PLAYER_DRAFT_ORDER))
         draw_screen_header(surface, "DRAFT POOL · ", self.team_name,
                            f"Pick {pick} of {len(PLAYER_DRAFT_ORDER)}", accent=current,
-                           top=HEADER_TOP, max_name=760, font=TEXT_40)
+                           top=HEADER_TOP, max_name=760, font=TEXT_40, flip=self.title_flip)
 
     # -- body --------------------------------------------------------------------
 
@@ -271,9 +275,11 @@ class FootballPlayerDraftView:
             )
             for index, candidate in enumerate(offers)
         ]
+        if self.card_motion is not None:
+            self.card_motion.row(places, active)
         for index in range(len(offers)):
-            self._draw_card(surface, cards[index], index, offers[index], appearances[index], builder,
-                            active == index)
+            self._draw_card(surface, cards[index].move(0, self._shift(index, active == index)), index,
+                            offers[index], appearances[index], builder, active == index)
         for candidate, rect, appearance in zip(offers, cards, appearances):
             buttons.append(Button(
                 f"DRAFT {candidate.position.value}",
@@ -436,11 +442,17 @@ class FootballPlayerDraftView:
 
     # -- buttons -----------------------------------------------------------------
 
+    def _shift(self, index: int, active: bool) -> int:
+        """How far below its resting place a card is drawn this frame (``CardMotion``):
+        only its picture moves, never its button or hover areas."""
+        return 0 if self.card_motion is None else self.card_motion.shift(index, active)
+
     def draw_button(self, surface: pygame.Surface, button: Button, index: int, *, pressed: bool) -> None:
         active = self.player_inspection.active_index(self.focus_index) == index
+        place = button.rect.move(0, self._shift(index, active))
         if self.player_inspection.keyboard and button.focused:
-            pixel.focus_ring(surface, button.rect)
-        face = pixel.button_face(surface, button.rect, button.job, pressed=pressed and button.enabled,
+            pixel.focus_ring(surface, place)
+        face = pixel.button_face(surface, place, button.job, pressed=pressed and button.enabled,
                                  enabled=button.enabled, lit=active)
         position = FootballPosition(button.label.removeprefix("DRAFT ").strip())
         draw_card_button_label(surface, face, f"DRAFT {_POSITION_LABELS[position]}", active)

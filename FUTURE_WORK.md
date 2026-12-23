@@ -282,12 +282,18 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - Left over for step 23: player upgrades are 83% of TEAM offers, so coaches (9%) and
       Sponsors (0.4%) are rare; Coach of the Year, War Chest, and Win Streak at their
       caps are the strongest coaches, and Small Playbook is on from the first match.
-22L. [ ] Movement (medium; after 22K). Title letters bob in a wave and cards
-    drift slightly on every screen, with no off switch; the turf stays still.
-    SHOP is spelled in scoreboard bulbs. Each shop opens with the last result
-    on the tracker, the week changing, and the next opponent revealed (about
-    2 seconds, a click skips it). The main menu's crowd and goalpost ribbons
-    already move (2026-12-22).
+22L. [x] Movement (medium; done 2026-12-23). The user's choices of 2026-12-23
+    replaced the older idea (letters bobbing, cards drifting); mockup
+    [motion-22l.html](docs/mockups/balatro/motion-22l.html), designs "Ball flyover",
+    "Ripple now and then", and "In the top bar".
+    - A spiraling football flies across the SHOP sign every 8 seconds and its bulbs flash.
+    - Shop cards, coach pairs, draft candidates, and the match hand ripple every 6 seconds;
+      the selected card eases up and down.
+    - A new week's shop opens in the top bar in 2 seconds: last result, new week, next
+      opponent. Any click or key finishes it and still counts.
+    - Other screens' titles flip in once, then stay still. No off switch.
+    - Rules in [screens.md](docs/rules/screens.md#movement); details in
+      [plan-history.md](docs/plan-history.md#plan-step-22l-2026-12-23).
 22M. [ ] Match popups (medium). The yards pop up over the play's arrow (run
     red, pass blue), with turnovers and touchdowns there too. The play box
     shows the perk that changed the play, never one that would reveal the

@@ -1,12 +1,11 @@
-"""The shop's header: the SHOP sign, the season box, the rival box, and the AP box.
+"""The shop's header: the SHOP sign (``football_shop_sign.py``), the season box, the rival
+box, and the AP box.
 
-The sign is written in scoreboard bulbs and stays still. Everything here only reads
-the run and shop states.
+Everything here only reads the run and shop states. An ``OpeningStep`` holds back parts of
+the season and rival boxes while a new week's shop opens (``football_shop_opening.py``).
 """
 
 from __future__ import annotations
-
-from functools import lru_cache
 
 import pygame
 
@@ -25,18 +24,18 @@ from src.ui.football_ui_kit import (
     plain_font,
     record_ap,
 )
-from src.ui.pixel_font import glyph_rows
+from src.ui.football_shop_opening import OpeningStep
+from src.ui.football_shop_sign import SIGN_RECT, draw_sign
+from src.ui.motion import blit_flipped
 from src.ui.run_tracker import draw_season_dots
 from src.ui.style import (
     MATCH_GOOD,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_TEXT,
+    OPENING_HELMET_FROM,
     RADIUS_12,
     RED_TEXT,
-    SIGN_BULB_OFF,
-    SIGN_BULB_ON,
     TEXT_16,
     TEXT_27,
     TEXT_40,
@@ -44,31 +43,13 @@ from src.ui.style import (
     YELLOW,
 )
 
-SIGN_RECT = pygame.Rect(20, 12, 164, 58)
 SUBLINE_RECT = pygame.Rect(20, 75, 176, 20)
 SEASON_RECT = pygame.Rect(200, 12, 484, 72)
 RIVAL_RECT = pygame.Rect(696, 12, 284, 72)
 WALLET_RECT = pygame.Rect(992, 12, 130, 72)
 PAUSE_RECT = pygame.Rect(1134, 12, 126, 72)
-_BULB = 6  # from one bulb's center to the next
-
-
-@lru_cache(maxsize=1)
-def _sign() -> pygame.Surface:
-    """SHOP in scoreboard bulbs on its dark board (shared: never draw onto it)."""
-    board = pygame.Surface((SIGN_RECT.width, SIGN_RECT.height + 4), pygame.SRCALPHA)
-    face = pygame.Rect((0, 0), SIGN_RECT.size)
-    pixel.rect(board, MATCH_INK, face.move(0, 4), border_radius=RADIUS_12)
-    pixel.rect(board, MATCH_PANEL_DEEP, face, border_radius=RADIUS_12)
-    for index, letter in enumerate("SHOP"):
-        for row, dots in enumerate(glyph_rows(letter)):
-            for column, dot in enumerate(dots):
-                center = (13 + (index * 6 + column) * _BULB, 11 + row * _BULB)
-                if center[1] > face.bottom - 5:
-                    continue
-                lit = dot == "#"
-                pygame.draw.circle(board, SIGN_BULB_ON if lit else SIGN_BULB_OFF, center, 3 if lit else 2)
-    return board
+# Everything the shop's opening changes, shadows included.
+OPENING_AREA = SEASON_RECT.union(RIVAL_RECT).inflate(8, 12)
 
 
 def last_result(state: FootballGameControllerState) -> tuple[str, pygame.Color] | None:
@@ -94,15 +75,29 @@ def last_result(state: FootballGameControllerState) -> tuple[str, pygame.Color] 
             MATCH_GOOD if won else RED_TEXT)
 
 
-def _draw_season(surface: pygame.Surface, state: FootballGameControllerState) -> None:
+def _draw_season(surface: pygame.Surface, state: FootballGameControllerState,
+                 opening: OpeningStep | None = None) -> None:
     pixel.panel(surface, SEASON_RECT)
     font = narrow_font()
     result = last_result(state) or ("NEW SEASON", MATCH_MUTED)
-    blit_text(surface, font, result[0], result[1], SEASON_RECT,
-              topleft=(SEASON_RECT.left + 16, SEASON_RECT.top + 8))
-    blit_text(surface, font, game_label(state.game_number, padded=False), YELLOW, SEASON_RECT,
-              topright=(SEASON_RECT.right - 16, SEASON_RECT.top + 8))
-    draw_season_dots(surface, state, SEASON_RECT.left + 27, SEASON_RECT.top + 47)
+    if opening is None or opening.result:
+        blit_text(surface, font, result[0], result[1], SEASON_RECT,
+                  topleft=(SEASON_RECT.left + 16, SEASON_RECT.top + 8))
+    right = SEASON_RECT.right - 16, SEASON_RECT.top + 8
+    left, middle = SEASON_RECT.left + 27, SEASON_RECT.top + 47
+    if opening is None or opening.slide >= 1:
+        blit_text(surface, font, game_label(state.game_number, padded=False), YELLOW, SEASON_RECT, topright=right)
+        draw_season_dots(surface, state, left, middle)
+        return
+    # The week's name turns over: the last week's squashes flat, then this week's opens.
+    week = state.game_number - (1 if opening.slide < 0.5 else 0)
+    if week > 0:
+        image = font.render(game_label(week, padded=False), True, YELLOW)
+        blit_flipped(surface, image, image.get_rect(topright=right).topleft, abs(1 - 2 * opening.slide))
+    clip = surface.get_clip()  # before week 1 the marker comes in from the box's edge
+    surface.set_clip(SEASON_RECT.inflate(-2 * pixel.DOT, 0).clip(clip))
+    draw_season_dots(surface, state, left, middle, slide=opening.slide, last_known=opening.dot)
+    surface.set_clip(clip)
 
 
 def bye_rival_lines(game_number: int) -> tuple[str, str]:
@@ -111,7 +106,8 @@ def bye_rival_lines(game_number: int) -> tuple[str, str]:
     return f"{game_label(game_number)} · BYE WEEK", next_stop
 
 
-def _draw_rival(surface: pygame.Surface, state: FootballGameControllerState) -> None:
+def _draw_rival(surface: pygame.Surface, state: FootballGameControllerState,
+                opening: OpeningStep | None = None) -> None:
     """The rival's helmet and name, or the skipped week over the next stop."""
     card = RIVAL_RECT
     if state.bye_week_pending:
@@ -127,16 +123,30 @@ def _draw_rival(surface: pygame.Surface, state: FootballGameControllerState) -> 
     pixel.panel(surface, card)
     colors = opponent_colors(rival)
     helmet = pygame.Rect(card.left + 10, card.top + 8, 68, card.height - 16)
-    sprite = _helmet_sprite(tuple(colors.primary[:3]), 48)
-    if sprite is not None:
-        surface.blit(sprite, sprite.get_rect(center=helmet.center))
-    else:
-        pygame.draw.ellipse(surface, colors.primary, helmet.inflate(-14, -16))
     box = pygame.Rect(helmet.right + 8, card.top, card.right - 10 - helmet.right - 8, card.height)
-    blit_text(surface, narrow_font(), "NEXT OPPONENT", MATCH_MUTED, box, topleft=(box.left, card.top + 11))
-    name = rival.name.upper()
+    if opening is None or opening.helmet > 0:
+        clip = surface.get_clip()
+        surface.set_clip(card.inflate(-2 * pixel.DOT, 0).clip(clip))
+        place = helmet.move(0 if opening is None else round(OPENING_HELMET_FROM * (1 - opening.helmet)), 0)
+        sprite = _helmet_sprite(tuple(colors.primary[:3]), 48)
+        if sprite is not None:
+            surface.blit(sprite, sprite.get_rect(center=place.center))
+        else:
+            pygame.draw.ellipse(surface, colors.primary, place.inflate(-14, -16))
+        surface.set_clip(clip)
+    if opening is None or opening.name >= 1:
+        _write_rival(surface, rival.name.upper(), box)
+    elif opening.name > 0:
+        words = pygame.Surface(card.size, pygame.SRCALPHA)
+        _write_rival(words, rival.name.upper(), box.move(-card.left, -card.top))
+        words.set_alpha(round(255 * opening.name))
+        surface.blit(words, card)
+
+
+def _write_rival(surface: pygame.Surface, name: str, box: pygame.Rect) -> None:
+    blit_text(surface, narrow_font(), "NEXT OPPONENT", MATCH_MUTED, box, topleft=(box.left, box.top + 11))
     blit_text(surface, fitting_font(name, box.width, TEXT_27, TEXT_16), name, MATCH_TEXT, box,
-              midleft=(box.left, card.top + 47))
+              midleft=(box.left, box.top + 47))
 
 
 def draw_ap_box(surface: pygame.Surface, box: pygame.Rect, amount: int, bonus: int) -> pygame.Rect:
@@ -177,13 +187,16 @@ def draw_ap_box(surface: pygame.Surface, box: pygame.Rect, amount: int, bonus: i
 
 
 def draw_shop_header(surface: pygame.Surface, shop: FootballShopState,
-                     state: FootballGameControllerState | None) -> None:
-    surface.blit(_sign(), SIGN_RECT.topleft)
+                     state: FootballGameControllerState | None, *, ball: int | None = None,
+                     opening: OpeningStep | None = None) -> None:
+    """``ball`` is how far into a flight the sign's ball is; ``opening`` what a new week's
+    shop shows so far."""
+    draw_sign(surface, ball)  # first: the ball leaves behind the season box
     label = f"{game_label(shop.game_number, padded=False)} · DAY {shop.day}"
     blit_text(surface, narrow_font(), label, TURF_BACK_TEXT, SUBLINE_RECT, topleft=SUBLINE_RECT.topleft)
     if state is not None:
-        _draw_season(surface, state)
-        _draw_rival(surface, state)
+        _draw_season(surface, state, opening)
+        _draw_rival(surface, state, opening)
     draw_ap_box(surface, WALLET_RECT, shop.remaining_ap, 0 if shop.is_last_shop else shop.future_shop_ap_bonus)
 
 
@@ -196,5 +209,5 @@ def paint_pause(surface: pygame.Surface, button, hovered: bool, pressed: bool) -
     blit_text(surface, narrow_font(), "ESC", MATCH_TEXT, face, center=(face.centerx, face.bottom - 17))
 
 
-__all__ = ["PAUSE_RECT", "RIVAL_RECT", "SEASON_RECT", "SIGN_RECT", "WALLET_RECT", "bye_rival_lines",
+__all__ = ["OPENING_AREA", "PAUSE_RECT", "RIVAL_RECT", "SEASON_RECT", "SIGN_RECT", "WALLET_RECT", "bye_rival_lines",
            "draw_ap_box", "draw_shop_header", "last_result", "paint_pause"]

@@ -215,6 +215,12 @@ class ShopCardPaintMixin:
         """The hovered or keyboard-focused card is the selected one."""
         return hovered or (button.focused and self.inspect.keyboard)
 
+    def _place(self, button: ShopCardButton, lit: bool) -> pygame.Rect:
+        """Where to draw a card this frame: raised when it is the selected one, easing up
+        and down, or on a wave (``CardMotion``). Its button and price stay put."""
+        rise = self.card_motion.rise((button.section, button.slot_number), lit)
+        return pygame.Rect(button.card_rect or button.rect).move(0, -rise)
+
     def _paint_offer(self, surface: pygame.Surface, button: ShopCardButton, slot: FootballShopSlotState,
                      hovered: bool, pressed: bool) -> None:
         """The frame in the card's rarity color (yellow around it when selected, and
@@ -222,7 +228,7 @@ class ShopCardPaintMixin:
         card = slot.card
         assert card is not None
         lit = self._highlighted(button, hovered)
-        rect = pygame.Rect(button.card_rect or button.rect).move(0, -RAISE if lit else 0)
+        rect = self._place(button, lit)
         edge = rarity_color(card.rarity)
         pixel.shadow(surface, rect)
         if lit:
@@ -456,7 +462,7 @@ class ShopCardPaintMixin:
                       shop: FootballShopState, hovered: bool, pressed: bool) -> None:
         """The lock, SLOT N, and its unlock price, or which slot comes first."""
         lit = button.enabled and self._highlighted(button, hovered)
-        rect = pygame.Rect(button.card_rect or button.rect).move(0, -RAISE if lit else 0)
+        rect = self._place(button, lit)
         if lit:
             pixel.bevel(surface, rect.inflate(4, 4), YELLOW, None)
         pixel.bevel(surface, rect, MATCH_PANEL_DEEP)
@@ -474,7 +480,7 @@ class ShopCardPaintMixin:
                               pressed=pressed and button.enabled)
 
     def _paint_empty(self, surface: pygame.Surface, button: ShopCardButton, slot: FootballShopSlotState) -> None:
-        rect = button.card_rect or button.rect
+        rect = self._place(button, False)
         pixel.bevel(surface, rect, MATCH_PANEL_DEEP)
         blit_text(surface, plain_font(TEXT_16), "NO OFFER", MATCH_MUTED, rect,
                   center=(rect.centerx, rect.centery - 12))

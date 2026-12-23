@@ -208,7 +208,7 @@ class FootballMainMenuScreen(Screen):
         draw_menu_field(surface, self.theme.primary, self.theme.secondary, letter)
         step = frame_clock.now() // STEP_MS
         draw_menu_motion(surface, self.theme.primary, self.theme.secondary, letter, step)
-        if pygame.display.get_active():  # not minimized or hidden
+        if frame_clock.visible():
             frame_clock.wake_at((step + 1) * STEP_MS, settle=False)
         self._draw_logo(surface)
         self._draw_badge(surface)

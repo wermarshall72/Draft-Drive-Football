@@ -45,6 +45,7 @@ from src.profile import COLOR_BY_ID, COLOR_CHOICES, ProfileError, TeamProfile
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
+    blit_title,
     draw_card,
     draw_message_banner,
     kit_button,
@@ -147,6 +148,7 @@ class ProfileScreen(Screen):
         self.error_rect: pygame.Rect | None = None
 
     def on_enter(self) -> None:
+        self.title_flip.restart()
         self.name = self.profile.team_name if self.profile else ""
         self.primary_color_id = self.profile.primary_color_id if self.profile else "crimson"
         self.secondary_color_id = self.profile.secondary_color_id if self.profile else "navy"
@@ -296,8 +298,8 @@ class ProfileScreen(Screen):
                      primary: pygame.Color, accent: pygame.Color) -> None:
         """The run screens' header: big title and accent dash, then a team subline."""
         header = pygame.Rect(PROFILE_MARGIN, HEADER_TOP, page.width - PROFILE_MARGIN * 2, 70)
-        title = blit_text(surface, plain_font(TEXT_40), self.title, MATCH_FOCUS, header,
-                          topleft=header.topleft)
+        title = blit_title(surface, plain_font(TEXT_40), ((self.title, MATCH_FOCUS),), header,
+                           header.topleft, self.title_flip)
         pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
         middle = title.bottom + 18
         font = plain_font(TEXT_14)

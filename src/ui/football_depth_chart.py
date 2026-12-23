@@ -48,6 +48,7 @@ from src.ui.football_ui_kit import (
     fitted,
     asset_icon,
     blit_text,
+    blit_title,
     draw_gold_disc,
     draw_popup_button,
     draw_popup_panel,
@@ -63,6 +64,7 @@ from src.ui.football_ui_kit import (
     rarity_label,
     smooth_icon,
 )
+from src.ui.motion import TitleFlip
 from src.ui.style import (
     MODIFIER_NEGATIVE as _NEGATIVE,
     MODIFIER_NEUTRAL as _NEUTRAL,
@@ -876,13 +878,13 @@ def draw_depth_chart(
     theme: Theme, font: pygame.font.Font,
     interaction: ShopReviewInteraction, leave: Callable[[], None],
     *, back_label: str = "BACK TO SHOP", subtitle: str = "CURRENT RUN",
-    in_match: bool = False, error: str | None = None,
+    in_match: bool = False, error: str | None = None, flip: TitleFlip | None = None,
 ) -> list[Button]:
     shop = state.shop
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
-    title = blit_text(surface, plain_font(TEXT_30), "DEPTH CHART", MATCH_FOCUS, content,
-                      topleft=(content.left, content.top))
+    title = blit_title(surface, plain_font(TEXT_30), (("DEPTH CHART", MATCH_FOCUS),), content,
+                       content.topleft, flip)
     pixel.rect(surface, YEL_DK, (content.left, title.bottom, title.width - 4, 4))
     sub_font = plain_font(TEXT_13)
     team = fit_text(shop.roster.team_name.upper(), sub_font, 360)

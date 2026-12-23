@@ -124,26 +124,45 @@ SEASON_STEP = 35  # between two dots of the shop's season box
 
 
 def draw_season_dots(surface: pygame.Surface, state: FootballGameControllerState,
-                     left: int, middle: int) -> tuple[pygame.Rect, ...]:
+                     left: int, middle: int, *, slide: float = 1.0,
+                     last_known: bool = True) -> tuple[pygame.Rect, ...]:
     """The shop's row: the ten weeks and three playoff rounds from ``left``. This week is
     the big yellow one (gray with a Bye Week pending), the one before it is ringed in
-    white, and stops still to come are dark."""
+    white, and stops still to come are dark. While a new week's shop opens the yellow
+    marker ``slide``s here from the stop before (0 to 1), whose dot has its color once
+    its result is ``last_known``."""
     stops = run_stops(state)[1:]
     here = next((index for index, stop in enumerate(stops) if stop.current), 0)
     xs = [left + index * SEASON_STEP + (10 if index >= WEEKS else 0) for index in range(len(stops))]
     for first, second in zip(xs, xs[1:]):
         surface.fill(PANEL_EDGE, (first + 5, middle - 1, second - first - 10, 2))
     rects = []
+    moving = slide < 1
+    if moving:
+        start = xs[here - 1] if here else xs[0] - SEASON_STEP
+        marker = pygame.Rect(0, 0, 22, 22)
+        marker.center = (round(start + (xs[here] - start) * slide), middle)
     for index, (stop, x) in enumerate(zip(stops, xs)):
         box = pygame.Rect(0, 0, *((22, 22) if index == here else (14, 14)))
         box.center = (x, middle)
         color = {WIN: BUTTON_ROLES["go"], LOSS: RED, BYE: MUTED}.get(stop.status, BG1)
+        rects.append(box)
+        if moving and index == here:
+            pygame.draw.rect(surface, BG1, box.inflate(-8, -8))
+            continue
         if index == here and stop.status != BYE:
             color = YELLOW
         if index == here - 1:
-            pygame.draw.rect(surface, WHITE, box.inflate(6, 6), 2)
+            if moving and not last_known:
+                color = BG1
+            elif not moving:
+                pygame.draw.rect(surface, WHITE, box.inflate(6, 6), 2)
         pygame.draw.rect(surface, color, box)
-        rects.append(box)
+    if moving:
+        pygame.draw.rect(surface, YELLOW, marker)
+        if here and last_known:  # the result shows on the marker until it leaves
+            color = {WIN: BUTTON_ROLES["go"], LOSS: RED, BYE: MUTED}.get(stops[here - 1].status, BG1)
+            pygame.draw.rect(surface, color, rects[here - 1])
     return tuple(rects)
 
 

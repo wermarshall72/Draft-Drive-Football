@@ -96,7 +96,7 @@ from src.ui.football_player_perks import limit_label, perk_card_line, perk_rules
 from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.style import SKIN_TONES, TEXT_16, YELLOW
+from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, YELLOW
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -564,8 +564,13 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     canvas = _surface()
     desktop.router.draw(canvas)
     first = screen.player_inspection.skin_tones
+    now = [1_000_000]
+    monkeypatch.setattr(screen, "_clock", lambda: now[0])
     screen._focus(0)
+    desktop.router.draw(canvas)
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_TAB}))
+    desktop.router.draw(canvas)
+    now[0] += CARD_LIFT_MS  # the card is up
     desktop.router.draw(canvas)
     assert screen.player_inspection.active_index(screen.focus_index) == 1
     assert screen.player_inspection.skin_tones == first
@@ -2329,6 +2334,10 @@ def _draw_hand_capturing_art(match_screen, view, monkeypatch, *, hover_label: st
     hover = None
     if hover_label is not None:
         hover = next(i for i, b in enumerate(buttons) if b.label == hover_label)
+        lifted = match_screen.clock() + CARD_LIFT_MS
+        match_screen.draw(_surface(), view, _recording_actions(), focus_index=99,
+                          hover_index=hover, pressed_index=None, error=None)
+        monkeypatch.setattr(match_screen, "clock", lambda: lifted)  # the card is up
         art.clear()
     with text_audit() as records:
         buttons = match_screen.draw(_surface(), view, _recording_actions(), focus_index=99,

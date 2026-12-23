@@ -66,6 +66,7 @@ from src.ui.football_match_energy import human_energy, refill_flash_start, toolt
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
 from src.ui.football_ui_kit import blit_text, fit_wrapped, fitting_font, match_font, plain_font
+from src.ui.motion import CardMotion
 from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
@@ -283,6 +284,8 @@ class HandView:
     # Every card shown this frame (the active call slot included) as
     # ``HoverCard``s; the match screen opens a hovered or focused one's boxes.
     hover_cards: tuple["HoverCard", ...] = ()
+    # The raised card's easing and the ripple across the hand to choose from.
+    motion: CardMotion | None = None
 
     def draw(
         self,
@@ -301,6 +304,7 @@ class HandView:
         choose_fallback: Callable[[bool], None],
         now: int | None = None,
         hover_point: tuple[int, int] | None = None,
+        ripple: bool = False,
     ) -> list[Button]:
         match = state.match
         assert match is not None
@@ -333,6 +337,8 @@ class HandView:
         interaction.card_rects = {}
         buttons: list[Button] = []
         dragged_face: tuple[FootballCardCopy, str] | None = None
+        if self.motion is not None:
+            self.motion.begin(waves=ripple and active is not None and interaction.dragging_card_id is None)
 
         for layout, deck in ((offense_layout, offense_deck), (defense_layout, defense_deck)):
             is_active = layout.name == active
@@ -373,9 +379,11 @@ class HandView:
                 hovered = selectable and hover_index == index
                 pressed = selectable and pressed_index == index
                 being_dragged = interaction.dragging_card_id == card.copy_id and interaction.dragging
-                face_rect = card_rect.move(0, -RAISE if (focused or hovered) and enabled and not pressed else 0)
+                raised = (focused or hovered) and enabled and not pressed
+                face_rect = card_rect.move(0, -RAISE if raised else 0)
                 self._draw_card(
-                    surface, face_rect, card, layout.name, display_match,
+                    surface, self._place(card_rect, card.copy_id, raised) if is_active else face_rect,
+                    card, layout.name, display_match,
                     selectable=selectable, enabled=enabled, reason=reason,
                     highlighted=(focused or hovered) and enabled, ghost=being_dragged,
                 )
@@ -436,7 +444,17 @@ class HandView:
             self._draw_card(surface, ghost, card, group, display_match, selectable=True,
                             enabled=True, reason=None, highlighted=True, ghost=False)
         self.hover_cards = tuple(hover_cards)
+        if self.motion is not None:
+            self.motion.end()
         return buttons
+
+    def _place(self, rect: pygame.Rect, key: str, raised: bool) -> pygame.Rect:
+        """Where to draw a card of the hand to choose from: raised when it is the selected
+        one, easing up and down, or on the ripple. Its click and hover areas stay put."""
+        if self.motion is None:
+            return rect.move(0, -RAISE if raised else 0)
+        self.motion.add(key, rect)
+        return rect.move(0, -self.motion.rise(key, raised))
 
     def _reveal_playable(
         self,
@@ -703,6 +721,8 @@ class HandView:
         fallback: bool = False,
         lit: bool = False,
     ) -> None:
+        if not pixel.touches(surface, rect.inflate(20, 40)):
+            return
         face = self.card_face(match, card, group, in_force=active_slot, fallback=fallback)
         # The card's outline is its rarity; hovered, focused, and in force, it is selected.
         layout = draw_card_face(surface, rect, face, edge=card_edge(card.card_id),
@@ -744,7 +764,7 @@ class HandView:
     ) -> None:
         """The engine's basic action, drawn as a playable card that is not in the deck."""
         card = FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID)
-        face = slot.move(0, -RAISE if (focused or hovered) and not pressed else 0)
+        face = self._place(slot, FALLBACK_DISPLAY_ID, (focused or hovered) and not pressed)
         self._draw_card(
             surface, face, card, group, match, selectable=True, enabled=True, reason=None,
             highlighted=focused or hovered, ghost=False, fallback=True,

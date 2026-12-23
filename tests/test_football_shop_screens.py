@@ -409,6 +409,7 @@ def test_slot_unlock_and_bye_week_through_shop_router(
     state = controller.state
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP and state.game_number == 8
     assert state.shop.remaining_ap == 12 + 73 and state.transition_message is None
+    desktop.run_screen._shop_view().opening.finish()  # test_movement.py checks the opening
     texts = [text for text, _r, _c in _texts(desktop)]
     assert "WEEK 8" in texts and "12 new AP + 73 saved." in texts
     assert "START MATCH" in {b.label for b in desktop.run_screen.buttons}
@@ -1228,6 +1229,7 @@ def test_next_game_card_names_the_opponent_beside_the_ap_badge(tmp_path: Path) -
     screen = desktop.run_screen
     rival = screen.state.opponent_team
     assert rival is not None and rival is screen.state.regular_season_teams[0]
+    desktop.run_screen._shop_view().opening.finish()
     records = _texts(desktop)
     texts = [text for text, _rect, _container in records]
     assert "WEEK 1" in texts and "NEXT OPPONENT" in texts and rival.name.upper() in texts
@@ -1270,6 +1272,7 @@ def test_week_labels_follow_the_schedule_after_an_earlier_bye_week(
     state = controller.state
     assert (state.game_number, state.games_played, state.skipped_games) == (8, 6, (7,))
 
+    desktop.run_screen._shop_view().opening.finish()
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
     assert any("WEEK 8" in text and "DAY 1" in text for text in texts)  # shop header

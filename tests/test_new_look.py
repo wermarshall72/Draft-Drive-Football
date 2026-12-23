@@ -44,6 +44,7 @@ from src.ui.style import (
     CARD_BONUS_ART,
     CARD_PASS_ART,
     CARD_RUN_ART,
+    TITLE_FLIP_MS,
     DIAGRAM_O,
     DIAGRAM_X,
     YELLOW,
@@ -113,14 +114,22 @@ def _screen(desktop):
 
 @pytest.mark.slow
 @pytest.mark.usefixtures("tips_seen")
-def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_path: Path) -> None:
+def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_path: Path, monkeypatch) -> None:
     """The shop's frames, title bars, cards, and buttons, the Playbook, the pause menu,
     and the Depth Chart's frame look the same for every team."""
+    now = [1_000_000]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: now[0])
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)
     draw = _screen(desktop)
-    draw()
+
+    def land() -> None:
+        """Let the title that just opened flip into place."""
+        draw()
+        now[0] += TITLE_FLIP_MS
+
+    land()
     run = desktop.run_screen
     changed = _changed(desktop, draw)
     # Only the player tiles and the TEAM cards' portraits.
@@ -129,9 +138,11 @@ def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_
     assert players and changed.count() > 0
     assert sum(_count(changed, rect) for rect in players) == changed.count()
     _activate(desktop, "PLAYBOOK")
+    land()
     assert _changed(desktop, draw).count() == 0
     run._leave_shop_review()
     _activate(desktop, "DEPTH CHART")
+    land()
     changed = _changed(desktop, draw)
     assert changed.count() > 0  # its players
     frame = pygame.Rect(0, 0, 1280, 90)

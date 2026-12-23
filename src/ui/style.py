@@ -435,6 +435,45 @@ GOLD_DISC = YELLOW
 GOLD_DISC_SHINE = (255, 226, 130)
 
 
+# -- Movement (plan step 22L): times in ms, distances in game pixels ---------------------
+
+MOTION_FRAME_MS = 33  # the ball and the ripple draw about 30 frames a second
+# A screen's title flips in letter by letter when the screen opens.
+TITLE_FLIP_MS = 500  # the whole title
+TITLE_LETTER_MS = 200  # one letter's flip
+# Cards: the hovered one eases up and down; now and then a wave runs across the others.
+CARD_LIFT_MS = 100
+RIPPLE_FIRST_MS = 3000  # the first wave, after the cards come to rest
+RIPPLE_EVERY_MS = 6000
+RIPPLE_CARD_MS = 420  # one card up and down
+RIPPLE_HEIGHT = 6  # shop cards
+RIPPLE_HEIGHT_SMALL = 4  # coach pairs, draft candidates, the match hand
+RIPPLE_ACROSS = 130 / 220  # how much later a card starts, per pixel to the right ...
+RIPPLE_DOWN = 130 / 173  # ... and per pixel down
+# The SHOP sign's ball: a tight spiral in a shallow arc, over bulbs that flash white.
+BALL_EVERY_MS = 8000
+BALL_FLIGHT_MS = 1100
+BALL_SPIN_MS = 440  # one turn of the laces
+BALL_LENGTH = 17  # half its length and half its width
+BALL_WIDTH = 9
+BALL_LOW = 36  # the arc's height on the sign: at its ends ...
+BALL_ARC = 24  # ... and how far it climbs
+BALL_GLOW = 70  # how far behind the ball bulbs still glow
+BALL_LIGHT = pygame.Color(217, 138, 74)
+BALL_LEATHER = pygame.Color(176, 96, 44)
+BALL_SHADE = pygame.Color(125, 63, 28)
+SIGN_BULB_HOT = (255, 255, 255)
+SIGN_BULB_WARM = (120, 96, 50)  # an unlit bulb beside the ball
+# The shop's opening, in the header: when each part starts and ends.
+OPENING_BLINK_MS = 120  # the last result blinks ...
+OPENING_DOT_MS = 240  # ... its dot gets its color ...
+OPENING_SLIDE_MS = (600, 1050)  # ... the marker slides and the week flips ...
+OPENING_HELMET_MS = (1100, 1500)  # ... the helmet slides in ...
+OPENING_NAME_MS = (1500, 1750)  # ... then the name appears
+OPENING_HELMET_FROM = 200  # how far right the helmet starts
+OPENING_MS = 2000  # the first ball flies then
+
+
 # -- Shop roster tiles -----------------------------------------------------------
 
 ROSTER_TILE_LABEL = WHITE

@@ -368,14 +368,16 @@ def test_the_flash_and_the_note_redraw_themselves_then_go_idle(tmp_path: Path, m
         desktop.run_screen._shop_view().opened_with_saved_ap(controller.state.shop, 5)
         return [_motion((640, 5))]
 
-    loop = _run(desktop, {50: _loop_click(desktop, "NEXT DAY · 1 AP"), 150: saved_note},
-                160 + note + 40, monkeypatch)
-    assert loop.drew_every_tick(50, 50 + flash)
-    assert loop.frames[51] != loop.frames[50 + flash - 2]  # the flash fades
-    assert loop.drew_none(55 + flash, 149)
-    assert loop.drew_none(155, 145 + note)  # the note holds still...
-    changed = [tick for tick in loop.frames if tick > 145 + note]
-    assert changed and loop.frames[max(changed)] != loop.frames[151]  # ...then the hint returns
+    desktop.run_screen._shop_view().opening.finish()
+    loop = _run(desktop, {90: _loop_click(desktop, "NEXT DAY · 1 AP"), 240: saved_note},
+                250 + note + 40, monkeypatch)
+    assert loop.drew_every_tick(90, 90 + flash)
+    assert loop.frames[91] != loop.frames[90 + flash - 2]  # the flash fades
+    whole = {tick for tick in loop.frames if tick not in loop.areas}  # the rest is the ball and ripple
+    assert not whole & set(range(95 + flash, 240))
+    assert not whole & set(range(245, 236 + note))  # the note holds still...
+    changed = [tick for tick in whole if tick > 235 + note]
+    assert changed and loop.frames[max(changed)] != loop.frames[241]  # ...then the hint returns
     assert loop.last == loop.fresh
 
 

@@ -14,6 +14,7 @@ from src.ui.style import (
 )
 from src.ui.coach_fonts import staff_font
 from src.ui.layout import Layout
+from src.ui.motion import MotionClock, TitleFlip
 from src.ui.stat_icons import StatIconFont
 from src.ui.theme import Theme
 from src.ui.widgets import Button, draw_text
@@ -42,6 +43,8 @@ class Screen:
         self.focus_index = 0
         self.hover_index: int | None = None
         self.pressed_index: int | None = None
+        self.motion = MotionClock()
+        self.title_flip = TitleFlip(self.motion)
         if not pygame.font.get_init():
             pygame.font.init()
         self._main_font = _ui_font(TEXT_16, bold=True)
@@ -49,7 +52,12 @@ class Screen:
         self._title_font = _ui_font(TEXT_27, bold=True)
         self._label_font = _ui_font(TEXT_15, bold=True)
 
+    def wait_for_curtain(self, ms: int) -> None:
+        """The curtain covers this screen for ``ms``: its movement starts behind it."""
+        self.motion.wait(ms)
+
     def on_enter(self) -> None:
+        self.title_flip.restart()
         self.focus_index = next(
             (index for index, button in enumerate(self.buttons) if button.enabled),
             0,

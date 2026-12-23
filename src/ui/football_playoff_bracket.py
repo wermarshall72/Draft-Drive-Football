@@ -27,12 +27,14 @@ from src.ui.football_ui_kit import (
     fitted,
     fit_wrapped,
     blit_text,
+    blit_title,
     main_button,
     match_font,
     plain_font,
     turf_field,
     team_accent,
 )
+from src.ui.motion import TitleFlip
 from src.ui.style import (
     TROPHY_GOLD_DARK,
     TROPHY_GOLD_LIGHT,
@@ -141,10 +143,11 @@ class FootballPlayoffBracketView:
         record: str,
         primary: Callable[[], None],
         request_exit: Callable[[], None] | None,
+        flip: TitleFlip | None = None,
     ) -> list[Button]:
         accent = team_accent(theme.primary_accent)
         surface.blit(turf_field(surface.get_size()), (0, 0))
-        self._draw_header(surface, bracket, record)
+        self._draw_header(surface, bracket, record, flip)
         self._draw_board(surface, bracket, accent)
         self._draw_footer_note(surface, bracket, record)
         next_round = None if bracket.human_eliminated else bracket.next_human_round
@@ -157,12 +160,11 @@ class FootballPlayoffBracketView:
     # -- header ------------------------------------------------------------------
 
     @staticmethod
-    def _draw_header(surface, bracket: FootballPlayoffBracketState, record: str) -> None:
-        title = blit_text(surface, plain_font(TEXT_30), "PLAYOFFS", MATCH_FOCUS, HEADER,
-                          topleft=(HEADER.left, HEADER.top))
-        tail = blit_text(surface, plain_font(TEXT_30), " · 8-TEAM BRACKET", MATCH_FOCUS, HEADER,
-                         topleft=(title.right, HEADER.top))
-        pixel.rect(surface, YEL_DK, (HEADER.left, title.bottom, tail.right - HEADER.left - 4, 4))
+    def _draw_header(surface, bracket: FootballPlayoffBracketState, record: str,
+                     flip: TitleFlip | None = None) -> None:
+        title = blit_title(surface, plain_font(TEXT_30), (("PLAYOFFS", MATCH_FOCUS), (" · 8-TEAM BRACKET", MATCH_FOCUS)),
+                           HEADER, HEADER.topleft, flip)
+        pixel.rect(surface, YEL_DK, (HEADER.left, title.bottom, title.width - 4, 4))
         human = bracket.team(bracket.human_seed)
         line = (f"SINGLE ELIMINATION  ·  {human.name.upper()} IS THE #{human.seed} SEED"
                 f"  ·  REGULAR SEASON {record}")

@@ -244,7 +244,7 @@ class MatchOverlaysMixin:
         elif kind == DEPTH:
             buttons = draw_depth_popup(
                 surface, state, self.theme, self._small_font, self._label_font,
-                self.popup, self.back_from_popup,
+                self.popup, self.back_from_popup, self.title_flip,
             )
             for index, button in enumerate(buttons):
                 button.focused = focus_index == index

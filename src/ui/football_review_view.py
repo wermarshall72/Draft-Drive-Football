@@ -33,6 +33,7 @@ from src.ui.football_card_variants import card_variants
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
+    blit_title,
     draw_message_banner,
     kit_button,
     PaintedButton,
@@ -40,6 +41,7 @@ from src.ui.football_ui_kit import (
     rarity_color,
     draw_button_label,
 )
+from src.ui.motion import TitleFlip
 from src.ui.style import (
     MATCH_FOCUS,
     STROKE_2,
@@ -150,6 +152,7 @@ class FootballReviewView:
         interaction: ShopReviewInteraction, leave: Callable[[], None],
         remove: Callable[[str], None],
         error: str | None = None,
+        flip: TitleFlip | None = None,
     ) -> None:
         self.theme = theme
         self._small_font = small_font
@@ -158,6 +161,7 @@ class FootballReviewView:
         self.leave = leave
         self.remove = remove
         self.error = error
+        self.flip = flip
 
     def draw_depth_chart(
         self, surface: pygame.Surface, content: pygame.Rect,
@@ -165,7 +169,7 @@ class FootballReviewView:
     ) -> list[Button]:
         return draw_depth_chart(
             surface, content, state, self.theme, self._small_font,
-            self.interaction, self.leave, error=self.error,
+            self.interaction, self.leave, error=self.error, flip=self.flip,
         )
 
     def draw_playbook(
@@ -200,8 +204,8 @@ class FootballReviewView:
                 or entry.rarity is self.interaction.playbook_rarity
             )
         ]
-        title = blit_text(surface, plain_font(TEXT_30), "PLAYBOOK", MATCH_FOCUS, content,
-                          topleft=(content.left, content.top))
+        title = blit_title(surface, plain_font(TEXT_30), (("PLAYBOOK", MATCH_FOCUS),), content,
+                           content.topleft, self.flip)
         pixel.rect(surface, YEL_DK, (content.left, title.bottom, title.width - 4, 4))
         deck_sizes = {
             "offense": len(shop.offensive_deck),

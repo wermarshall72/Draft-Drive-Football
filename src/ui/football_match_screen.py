@@ -45,7 +45,7 @@ from src.ui.football_coin_toss import (
     TossPhase,
     TossView,
 )
-from src.ui.football_match_hand import HandView
+from src.ui.football_match_hand import RAISE, HandView
 from src.ui.football_match_interaction import HandEvent, HandEventKind, MatchInteraction
 from src.ui.football_match_outcome import (
     StripAction,
@@ -63,6 +63,7 @@ from src.ui.style import (
     MATCH_DANGER,
     MATCH_INK,
     RADIUS_8,
+    RIPPLE_HEIGHT_SMALL,
     TEXT_14,
 )
 from src.ui.football_match_kick import (
@@ -82,6 +83,7 @@ from src.ui.football_pause_menu import (
 from src.ui.football_match_scoreboard import draw_scoreboard
 from src.ui.text import fit_text
 from src.ui.football_ai_team_colors import opponent_colors
+from src.ui.motion import CardMotion, MotionClock, TitleFlip
 from src.ui.theme import Theme, readable_ink
 from src.ui.widgets import Button
 from src.ui.football_match_alerts import MatchAlertsMixin
@@ -122,7 +124,9 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         self.playback = MatchPlayback()
         self.interaction = MatchInteraction()
         self.popup = PopupState()
-        self.hand = HandView()
+        self.motion = MotionClock(lambda: self.clock())  # the hand's: a popup stops it
+        self.title_flip = TitleFlip(MotionClock(lambda: self.clock()))  # the Depth Chart popup's
+        self.hand = HandView(motion=CardMotion(self.motion, RIPPLE_HEIGHT_SMALL, RAISE))
         # Hover/focus tooltip for offense cards, after the shop's inspect delay.
         self.card_tip = InspectState(lambda: self.clock())
         self.card_tip_rect: pygame.Rect | None = None
@@ -394,14 +398,15 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             chart_mode=chart_mode,
             chart_slots=chart_slots,
         )
-        draw_match_field(
-            surface, FIELD_RECT, display, self.theme.primary, overlay,
-            human_scheme_highlight=True, kickoff_pending=kicking_next is not None,
-            opponent=opponent,
-            opponent_short=(
-                state.opponent_team.abbreviation if state.opponent_team is not None else None
-            ),
-        )
+        if pixel.touches(surface, FIELD_RECT):  # not when only the hand ripples
+            draw_match_field(
+                surface, FIELD_RECT, display, self.theme.primary, overlay,
+                human_scheme_highlight=True, kickoff_pending=kicking_next is not None,
+                opponent=opponent,
+                opponent_short=(
+                    state.opponent_team.abbreviation if state.opponent_team is not None else None
+                ),
+            )
         decision = state.human_decision
         if not blocked and not self.popup.open:
             if (
@@ -478,6 +483,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         live_offset = len(buttons)
 
         self.interaction.play_areas = (FIELD_RECT, STRIP_RECT)
+        self.motion.hold("popup", self.popup.open or self.perk_popup_key is not None)
         hand_buttons = self.hand.draw(
             surface, HAND_RECT, state, display, self.interaction,
             input_blocked=blocked,
@@ -486,6 +492,8 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             choose_card=actions.play_card,
             choose_fallback=actions.fallback,
             now=self.clock(),
+            # The ripple runs only while the game waits for a card.
+            ripple=self.toss is None and not playback.warning_open(now),
             hover_point=self.pointer if not self.popup.open else None,
         )
         self._selectable_cards = [
@@ -567,6 +575,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             self._draw_perk_overlays(surface, display, buttons, focus_index, hover_index)
 
         self.warning_rect = None
+        self.title_flip.visit(self.popup.kind)
         if self.popup.open:
             buttons = self._draw_popup(surface, state, display, focus_index, hover_index, pressed_index, actions)
         elif playback.warning_open(now) and playback.match_key == MatchPlayback._key(match):

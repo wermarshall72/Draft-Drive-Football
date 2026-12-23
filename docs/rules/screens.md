@@ -71,7 +71,7 @@ sample text, RISK/STAM, or pair style tags.
 * **Selected card:** the selected pair or candidate is raised 6 game pixels with a yellow
   frame and the still arrow above it; its green button has the play
   arrow (HIRE PAIR, DRAFT <POSITION>). Its pointer area covers both heights, so it never
-  flickers. Nothing animates: an idle screen draws no frames.
+  flickers. The cards ripple and lift ([Movement](#movement)).
 * **One card is always selected:** the first when the screen opens and after each draft
   pick, then the hovered one (it stays selected when the pointer leaves the cards), else
   the keyboard's. The card shown selected is where keys start: Right, Down, and Tab go to
@@ -108,7 +108,8 @@ Code: `football_shop_view.py`, `football_shop_card_paint.py`, `football_depth_ch
 screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared faces
 ([match-screen.md](match-screen.md)).
 
-* **Header:** SHOP in scoreboard bulbs (still) over "WEEK N · DAY N"; the last result, the
+* **Header:** SHOP in scoreboard bulbs, a ball flying across now and then
+  ([Movement](#movement)), over "WEEK N · DAY N"; the last result, the
   week, and the big run tracker; NEXT OPPONENT with a helmet; the AP box; PAUSE. While a Bye
   Week is pending the opponent box has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK
   08" ("NEXT: PLAYOFFS" in week 10).
@@ -147,6 +148,35 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
   longest real names (`tests/test_whole_text.py`).
 
+## Movement
+
+Code: `motion.py`, `football_shop_sign.py`, `football_shop_opening.py`; times and sizes in
+`style.py`. Screenshots in [step22l/](../mockups/balatro/step22l/). A fixed pattern of the
+time, never a random number, with no off switch. It shows nothing about the rival's defense
+call or which card is best. The turf stays still.
+
+* **Only pictures move.** Click areas, price buttons, hover boxes, and focus stay put.
+* **SHOP sign:** a spiraling football crosses it in a shallow arc in 1.1 s when the shop
+  appears (after the opening), then every 8 s. Lit bulbs flash white as it passes and fade
+  back; unlit ones near it glow faintly. It comes in from the window's edge and leaves behind
+  the season box, and never covers the week and day line.
+* **Ripple:** 3 s after the cards appear, then every 6 s, a wave runs across them from left to
+  right; each rises 6 game pixels (shop) or 4 (coach pairs, draft candidates, the match hand)
+  and settles in 0.42 s. Every card in the row joins, locked slots included, except the
+  selected one. Players, coaches, buttons, Depth Chart cards, and Playbook cards don't ripple.
+* **Lift:** the selected card eases up and down over 0.1 s.
+* **Shop opening** (2 s, once, on arriving at a new week's shop): the last result blinks and
+  its dot gets its color; the marker slides to the new week while the week's name flips over;
+  the opponent's helmet slides in from the right and the name appears. It only holds back what
+  the finished header shows. Week 1 blinks NEW SEASON and the marker comes in from the box's
+  edge. A click or key finishes it and still does its own job (the wheel and moving the mouse
+  don't). A rarity unlock popup comes first. Continued runs start with everything in place.
+* **Titles** (`TitleFlip`, `blit_title`): a screen's main title flips in letter by letter in
+  0.5 s, once a visit, and ends exactly where it always was. Not the main menu, panel and popup
+  titles, the match scoreboard, or the champion screen.
+* **Pausing** (`MotionClock.hold`): movement stops under a popup or the pause menu and goes on
+  from there. The curtain between screens delays it.
+
 ## Redrawing
 
 * The run loop skips frames when nothing changed. Input draws a frame plus one "settle"
@@ -155,8 +185,12 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
   `src/ui/frame_clock.py` for frames itself (`keep_drawing`, `wake_at`), whatever clock it
   was given, or the screen keeps its old picture.
 * A small movement that can't change focus or buttons uses `wake_at(ms, settle=False)`:
-  one frame, no settle frame. Only the main menu does. Every other idle screen draws no
-  frames, apart from a celebration or text that is still scrolling or blinking.
+  one frame, no settle frame. With an `area` only that part of the canvas is drawn (the
+  clip is set to it), scaled, and shown, so the area must hold everything that changed.
+  Drawing far from the clip is skipped with `pixel.touches`. The main menu's crowd and the
+  movement below use it; between movements every idle screen sleeps, apart from a
+  celebration or text that is still scrolling or blinking.
+* Nothing asks for frames while the window is hidden or minimized (`frame_clock.visible`).
 * The window shows the 1280x720 canvas. At that size it is copied; otherwise it is
   enlarged by a whole number without smoothing, then smoothed down, so pixels stay crisp
   and even.

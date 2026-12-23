@@ -17,6 +17,7 @@ import pygame
 
 from src.ui import pixel
 from src.ui.coach_fonts import staff_font
+from src.ui.motion import TitleFlip, blit_flipped
 from src.ui.pixel import turf_field  # noqa: F401  (every run screen's backdrop)
 from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.stat_icons import StatIconFont, stat_icon, without_stat_icons
@@ -137,6 +138,22 @@ def audit_text(text: str, rect: pygame.Rect, container: pygame.Rect) -> None:
         _TEXT_AUDIT.append((text, pygame.Rect(rect), pygame.Rect(container)))
 
 
+def placed_text(
+    font: pygame.font.Font, text: str, color: pygame.Color, container: pygame.Rect, **anchor,
+) -> tuple[pygame.font.Font, pygame.Surface, pygame.Rect]:
+    """What ``blit_text`` draws and where: the font it settles on, the picture (shared:
+    never draw onto it), and its place."""
+    rendered = font.render(text, True, color)
+    rect = rendered.get_rect(**anchor)
+    if font.get_height() % NARROW_HEIGHT and (
+        rect.left < container.left or rect.right > container.right
+    ):
+        font = match_font(NARROW_HEIGHT) if isinstance(font, StatIconFont) else narrow_font()
+        rendered = font.render(text, True, color)
+        rect = rendered.get_rect(**anchor)
+    return font, rendered, rect
+
+
 def blit_text(
     surface: pygame.Surface,
     font: pygame.font.Font,
@@ -148,14 +165,7 @@ def blit_text(
     """Render ``text`` at ``anchor`` (pygame Rect keywords); it must fit ``container``.
 
     Text too wide for its container in the 5x7 font is drawn in the narrow one."""
-    rendered = font.render(text, True, color)
-    rect = rendered.get_rect(**anchor)
-    if font.get_height() % NARROW_HEIGHT and (
-        rect.left < container.left or rect.right > container.right
-    ):
-        narrow = match_font(NARROW_HEIGHT) if isinstance(font, StatIconFont) else narrow_font()
-        rendered = narrow.render(text, True, color)
-        rect = rendered.get_rect(**anchor)
+    _font, rendered, rect = placed_text(font, text, color, container, **anchor)
     surface.blit(rendered, rect)
     if _TEXT_AUDIT is not None:
         _TEXT_AUDIT.append((text, rect, pygame.Rect(container)))
@@ -341,18 +351,45 @@ def draw_lock(surface: pygame.Surface, center: tuple[int, int], size: int,
 
 # -- panels and popups ----------------------------------------------------------------
 
+def blit_title(surface: pygame.Surface, font: pygame.font.Font, parts, container: pygame.Rect,
+               topleft: tuple[int, int], flip: TitleFlip | None = None) -> pygame.Rect:
+    """A screen's main title, from (words, color) ``parts`` in a row; returns its area.
+    While ``flip`` runs its letters flip in one after another, then it is plain text."""
+    parts = [(text, color) for text, color in parts if text]
+    letters, first, area = sum(len(text) for text, _color in parts), 0, None
+    for text, color in parts:
+        corner = topleft if area is None else (area.right, topleft[1])
+        scales = None if flip is None else flip.scales(first, len(text), letters)
+        if scales is None:
+            rect = blit_text(surface, font, text, color, container, topleft=corner)
+        else:
+            used, rendered, rect = placed_text(font, text, color, container, topleft=corner)
+            left = 0
+            for index, scale in enumerate(scales):
+                right = used.size(text[:index + 1])[0]
+                if scale > 0 and right > left:
+                    letter = rendered.subsurface((left, 0, right - left, rect.height))
+                    blit_flipped(surface, letter, (rect.left + left, rect.top), scale)
+                left = right
+            audit_text(text, rect, container)
+            flip.ask(rect)
+        first += len(text)
+        area = rect if area is None else area.union(rect)
+    return area
+
+
 def draw_screen_header(
     surface: pygame.Surface, title: str, team_name: str, tail: str,
     *, accent: str = "", left: int = 20, top: int = 14, max_name: int = 420, font: int = TEXT_40,
+    flip: TitleFlip | None = None,
 ) -> pygame.Rect:
     """A run screen's header, right on the turf: the yellow title (``accent`` follows in
-    white) over its underline, then the team's name and ``tail``. Returns the title."""
+    white) over its underline, then the team's name and ``tail``. ``flip`` flips the title
+    in when the screen opens. Returns the title."""
     area = pygame.Rect(left, top, surface.get_width() - left - 20, 70)
     title_font = plain_font(font)
-    rect = blit_text(surface, title_font, title, MATCH_FOCUS, area, topleft=(left, top))
-    if accent:
-        rect = rect.union(blit_text(surface, title_font, accent, MATCH_TEXT, area,
-                                    topleft=(rect.right, top)))
+    rect = blit_title(surface, title_font, ((title, MATCH_FOCUS), (accent, MATCH_TEXT)), area,
+                      (left, top), flip)
     pixel.rect(surface, YEL_DK, (left, rect.bottom, rect.width - 4, 4))
     middle = rect.bottom + 18
     name = (team_name or "Your team").upper()

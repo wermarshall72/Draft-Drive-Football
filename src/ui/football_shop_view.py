@@ -20,6 +20,7 @@ from src.ui.style import (
     MATCH_MUTED,
     MATCH_TEXT,
     RADIUS_6,
+    RIPPLE_HEIGHT,
     SHOP_CARD_GAP,
     SHOP_CARD_ROW_GAP,
     TEXT_16,
@@ -53,13 +54,15 @@ from src.ui.football_inspect import (
 )
 from src.ui.football_player_popup import PlayerPopup, draw_player_popup
 from src.ui.football_shop_card_paint import (
+    RAISE,
     ShopCardButton,
     ShopCardPaintMixin,
     card_price_label,
     hit_rect,
     price_rect,
 )
-from src.ui.football_shop_header import draw_shop_header
+from src.ui.football_shop_header import OPENING_AREA, draw_shop_header
+from src.ui.football_shop_opening import ShopOpening
 from src.ui.football_shop_roster import (
     COACHES_TITLE_TOP,
     SELL_ASK,
@@ -76,6 +79,7 @@ from src.ui.football_shop_roster import (
     tile_powers,
     tile_rects,
 )
+from src.ui.football_shop_sign import BallFlight
 from src.ui.football_shop_unlock import draw_unlock_popup
 from src.ui.football_transfer_view import draw_transfer_confirm, transfer_signed
 from src.ui.football_ui_kit import (
@@ -91,6 +95,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     turf_field,
 )
+from src.ui.motion import CardMotion, MotionClock
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -214,6 +219,25 @@ class FootballShopView(ShopCardPaintMixin):
         self.price_flash = PriceFlashTracker(lambda: self.clock())
         self._saved_note: tuple[int, int, int] | None = None
         self._saved_note_started: int | None = None
+        # Movement (plan step 22L): it stands still under a popup and away from the shop.
+        self.motion = MotionClock(lambda: self.clock())
+        self.card_motion = CardMotion(self.motion, RIPPLE_HEIGHT, RAISE)
+        self.ball = BallFlight(self.motion)
+        self.opening = ShopOpening(self.motion)
+
+    # -- movement --------------------------------------------------------------------
+
+    def open_week(self) -> None:
+        """The player arrives at a new week's shop: its opening plays, then the ball flies."""
+        self.opening.begin()
+        self.ball.rest()
+        self.card_motion.rest()
+
+    def skip_opening(self, event: pygame.event.Event) -> None:
+        """Any click or key finishes a playing opening; the event still does its job."""
+        if self.opening.playing and (event.type == pygame.KEYDOWN or (
+                event.type == pygame.MOUSEBUTTONDOWN and getattr(event, "button", 1) <= 3)):
+            self.opening.finish()
 
     # -- input ---------------------------------------------------------------------
 
@@ -432,7 +456,12 @@ class FootballShopView(ShopCardPaintMixin):
         ):
             self.cancel_sale()  # focus moved away
         surface.blit(turf_field(surface.get_size()), (0, 0))
-        draw_shop_header(surface, shop, run_state)
+        self.motion.hold("popup", self.popup_open)
+        opening = self.opening.step(OPENING_AREA)
+        # The ball and the ripple wait for the opening.
+        draw_shop_header(surface, shop, run_state, opening=opening,
+                         ball=self.ball.elapsed() if opening is None else None)
+        self.card_motion.begin(waves=opening is None)
 
         self._inspect_contents = {}
         buttons: list[Button] = []
@@ -440,6 +469,7 @@ class FootballShopView(ShopCardPaintMixin):
         for section, panel in PANELS.items():
             _paint_panel(surface, panel, *SECTION_TITLES[section])
             for slot, rect in zip(shop.section(section).slots, cards[section]):
+                self.card_motion.add((slot.section, slot.slot_number), rect)
                 buttons.append(self._slot_button(rect, slot, shop))
         buttons.extend(self._squad(surface, shop, run_state))
         buttons.extend(self._footer(surface, shop, transition_message, error))
@@ -557,6 +587,7 @@ class FootballShopView(ShopCardPaintMixin):
 
     def draw_overlay(self, surface: pygame.Surface) -> None:
         """Paint the inspect panel above the cards (after buttons are drawn)."""
+        self.card_motion.end()
         self.inspect.paint(surface)
 
     def _bye_pending(self) -> bool:

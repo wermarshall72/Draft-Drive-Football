@@ -27,13 +27,14 @@ from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_header import WALLET_RECT, draw_ap_box
 from src.ui.football_shop_roster import SELL_ASK, CoachTileButton, sell_rect
-from src.ui.football_shop_view import FIRST_TILE
+from src.ui.football_shop_sign import BALL_AREA
+from src.ui.football_shop_view import FIRST_TILE, PANELS
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import YELLOW
 
 from test_football_desktop import _assert_text_fits
 from test_football_shop_screens import _cards, _click, _clock, _draw, _key, _move, _shop_desktop, _texts
-from test_idle_frames import _motion, _run
+from test_idle_frames import FLIGHT_TICKS, RIPPLE_TICK, _motion, _run
 
 pytestmark = pytest.mark.usefixtures("tips_seen")
 
@@ -266,7 +267,7 @@ def test_every_coach_and_bye_week_has_its_own_cached_picture() -> None:
 
 
 @pytest.mark.slow
-def test_a_full_shop_draws_nothing_while_idle(tmp_path: Path, monkeypatch) -> None:
+def test_a_full_shop_draws_only_its_movement_while_idle(tmp_path: Path, monkeypatch) -> None:
     pygame.init()
     desktop = _shop_desktop(tmp_path)
     _set(desktop, *FIVE, sponsors=PLAYER_DRAFT_ORDER, team=(COACHES["identity_offense"], BYE_WEEK_CARD))
@@ -274,7 +275,13 @@ def test_a_full_shop_draws_nothing_while_idle(tmp_path: Path, monkeypatch) -> No
     ask = [_motion(sell_rect(tile.rect).center)] + [
         pygame.event.Event(kind, {"pos": sell_rect(tile.rect).center, "button": 1})
         for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)]
+    desktop.run_screen._shop_view().opening.finish()
     loop = _run(desktop, {120: ask}, 260, monkeypatch)
-    assert loop.drew_none(70, 119)
-    assert loop.drew_none(200, 260)  # "SURE?" holds still too
+    # Between the first ball flight and the first ripple nothing is drawn, and "SURE?"
+    # holds still too.
+    assert loop.only_moved(3, 2 + FLIGHT_TICKS, BALL_AREA)
+    assert loop.drew_none(3 + FLIGHT_TICKS, 119)
+    assert loop.drew_none(122, 142) and loop.drew_none(145, RIPPLE_TICK)  # (the tooltip opens between)
+    assert loop.only_moved(RIPPLE_TICK + 1, 225, PANELS[T].union(PANELS[P]))
+    assert loop.drew_none(226, 260)
     assert YELLOW and loop.last == loop.fresh

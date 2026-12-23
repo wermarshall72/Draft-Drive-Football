@@ -28,6 +28,7 @@ from src.ui.style import (
 )
 from src.ui.football_ui_kit import (
     blit_text,
+    blit_title,
     draw_kit_button,
     draw_title_panel,
     kit_button,
@@ -122,8 +123,8 @@ class HowToPlayScreen(Screen):
     def draw(self, surface: pygame.Surface) -> None:
         surface.blit(turf_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
-        title = blit_text(surface, plain_font(TEXT_40), TITLE, MATCH_FOCUS, page,
-                          topleft=(HOW_TO_PLAY_MARGIN, 16))
+        title = blit_title(surface, plain_font(TEXT_40), ((TITLE, MATCH_FOCUS),), page,
+                           (HOW_TO_PLAY_MARGIN, 16), self.title_flip)
         pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
         blit_text(surface, match_font(TEXT_15, False), SUBTITLE, TURF_BACK_TEXT, page,
                   topleft=(HOW_TO_PLAY_MARGIN + 2, title.bottom + 14))

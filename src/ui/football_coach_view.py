@@ -53,6 +53,7 @@ from src.ui.football_ui_kit import (
     turf_field,
     team_accent,
 )
+from src.ui.motion import CardMotion, TitleFlip
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -161,13 +162,16 @@ def select_button_rect(card: pygame.Rect) -> pygame.Rect:
 class FootballCoachView:
     def __init__(
         self, theme: Theme, inspection: CoachInspection, focus_index: int,
-        choose_coach: Callable[[int], None], team_name: str = "",
+        choose_coach: Callable[[int], None], team_name: str = "", *,
+        title_flip: TitleFlip | None = None, card_motion: CardMotion | None = None,
     ) -> None:
         self.theme = theme
         self.inspection = inspection
         self.focus_index = focus_index
         self.choose_coach = choose_coach
         self.team_name = team_name
+        self.title_flip = title_flip
+        self.card_motion = card_motion
         self.accent = team_accent(theme.primary)
 
     # -- header ------------------------------------------------------------------
@@ -175,7 +179,7 @@ class FootballCoachView:
     def draw_backdrop(self, surface: pygame.Surface) -> None:
         surface.blit(turf_field(surface.get_size()), (0, 0))
         draw_screen_header(surface, TITLE, self.team_name, SUBTITLE,
-                           top=HEADER_TOP, max_name=760, font=TEXT_40)
+                           top=HEADER_TOP, max_name=760, font=TEXT_40, flip=self.title_flip)
 
     # -- body --------------------------------------------------------------------
 
@@ -202,8 +206,11 @@ class FootballCoachView:
         self.inspection.inspect.prepare(
             contents, self.inspection.hover_coach, self.inspection.focus_key(self.focus_index),
         )
+        if self.card_motion is not None:
+            self.card_motion.row(pair_card_rects(len(offer)), active)
         for index in range(len(offer)):
-            self._draw_card(surface, cards[index], index, offer[index], active == index)
+            self._draw_card(surface, cards[index].move(0, self._shift(index, active == index)), index,
+                            offer[index], active == index)
         return [
             Button(f"CHOOSE STAFF 0{index + 1}", lambda choice=index: self.choose_coach(choice),
                    select_button_rect(rect), variant="coach-select")
@@ -262,6 +269,8 @@ class FootballCoachView:
 
     def _draw_card(self, surface: pygame.Surface, rect: pygame.Rect, index: int, pair,
                    active: bool) -> None:
+        if not pixel.touches(surface, rect.inflate(20, 50)):
+            return
         draw_title_panel(surface, rect, f"PAIR 0{index + 1}", active=active, sizes=(TEXT_18,))
         if active:
             pixel.selection_arrow(surface, rect)
@@ -316,11 +325,17 @@ class FootballCoachView:
 
     # -- buttons -----------------------------------------------------------------
 
+    def _shift(self, index: int, active: bool) -> int:
+        """How far below its resting place a card is drawn this frame (``CardMotion``):
+        only its picture moves, never its button or hover areas."""
+        return 0 if self.card_motion is None else self.card_motion.shift(index, active)
+
     def draw_button(self, surface: pygame.Surface, button: Button, index: int, *,
                     pressed: bool) -> None:
         active = self.inspection.active_index(self.focus_index) == index
+        place = button.rect.move(0, self._shift(index, active))
         if self.inspection.keyboard and button.focused:
-            pixel.focus_ring(surface, button.rect)
-        face = pixel.button_face(surface, button.rect, button.job, pressed=pressed and button.enabled,
+            pixel.focus_ring(surface, place)
+        face = pixel.button_face(surface, place, button.job, pressed=pressed and button.enabled,
                                  enabled=button.enabled, lit=active)
         draw_card_button_label(surface, face, HIRE_LABEL, active)

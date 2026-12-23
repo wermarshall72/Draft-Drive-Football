@@ -80,6 +80,7 @@ from src.ui.football_result_stats import TeamGameStats, match_team_stats
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
+    blit_title,
     fitting_font,
     blit_wrapped,
     draw_message_banner,
@@ -92,6 +93,7 @@ from src.ui.football_ui_kit import (
     turf_field,
     team_accent,
 )
+from src.ui.motion import TitleFlip
 from src.ui.team_helmet import draw_team_helmet
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -225,6 +227,7 @@ class FootballResultView:
         theme: Theme,
         *,
         error: str | None = None,
+        flip: TitleFlip | None = None,
     ) -> list[Button]:
         variant = result_variant(state)
         match: FootballMatchState | None = None
@@ -234,7 +237,7 @@ class FootballResultView:
                 raise RuntimeError("A season result requires the completed match result.")
         accent = team_accent(theme.primary_accent)
         surface.blit(turf_field(surface.get_size()), (0, 0))
-        self._draw_header(surface, state, variant, match)
+        self._draw_header(surface, state, variant, match, flip)
         if match is None:
             self._draw_bye_hero(surface, state, theme)
         else:
@@ -293,18 +296,17 @@ class FootballResultView:
 
     # -- header --------------------------------------------------------------------
 
-    def _draw_header(self, surface, state, variant, match) -> None:
-        font = plain_font(TEXT_30)
-        game = blit_text(surface, font, game_label(state.game_number), MATCH_FOCUS, HEADER,
-                         topleft=(HEADER.left, HEADER.top))
+    def _draw_header(self, surface, state, variant, match, flip: TitleFlip | None = None) -> None:
         if match is None:
             tail = "BYE WEEK"
         elif match.period > 2:
             tail = f"FINAL · {period_label(match.period)}"
         else:
             tail = "FINAL"
-        tail_rect = blit_text(surface, font, f" · {tail}", MATCH_FOCUS, HEADER, topleft=(game.right, HEADER.top))
-        pixel.rect(surface, YEL_DK, (HEADER.left, game.bottom, tail_rect.right - HEADER.left - 4, 4))
+        title = blit_title(surface, plain_font(TEXT_30), ((game_label(state.game_number), MATCH_FOCUS),
+                                                          (f" · {tail}", MATCH_FOCUS)),
+                           HEADER, HEADER.topleft, flip)
+        pixel.rect(surface, YEL_DK, (HEADER.left, title.bottom, title.width - 4, 4))
         stage = {
             ResultVariant.REGULAR: "REGULAR SEASON",
             ResultVariant.REGULAR_BYE: "REGULAR SEASON",

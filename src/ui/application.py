@@ -31,7 +31,7 @@ from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
 from src.ui.navigation import ScreenManager
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
-from src.ui.scaling import sharp_scale
+from src.ui.scaling import SharpScaler
 from src.ui.screens import GAME_NAME
 from src.ui.team_colors import use_team_color
 from src.ui.theme import Theme
@@ -335,6 +335,7 @@ class DesktopApplication:
         self.router.show(screen_id)
         if self.running and pygame.display.get_surface() is not None:
             self._transition_started = pygame.time.get_ticks()
+            self.router.current.wait_for_curtain(self.TRANSITION_MS)
 
     def save_profile(self, name: str, primary: str, secondary: str) -> None:
         if self.profile is None:
@@ -478,7 +479,18 @@ class DesktopApplication:
 
                 if not self.running:
                     break
-                frames_owed = max(frames_owed, frame_clock.frames_due(pygame.time.get_ticks()))
+                now = pygame.time.get_ticks()
+                # A small movement on an otherwise idle screen: only its area is redrawn.
+                area = None if frames_owed else frame_clock.begin_motion(now)
+                if area is not None:
+                    canvas.set_clip(area)
+                    self.router.draw(canvas)
+                    canvas.set_clip(None)
+                    self.playtest_frame()
+                    self._present(canvas, window, area=area)
+                    clock.tick(60)
+                    continue
+                frames_owed = max(frames_owed, frame_clock.frames_due(now))
                 if not frames_owed:
                     # Nothing changed since the last frame (frame_clock.py): skip it.
                     self.playtest_frame()
@@ -604,7 +616,8 @@ class DesktopApplication:
         )
 
     @staticmethod
-    def _present(canvas: pygame.Surface, window: pygame.Surface) -> None:
+    def _present(canvas: pygame.Surface, window: pygame.Surface, *, area: pygame.Rect | None = None) -> None:
+        """Show the canvas, or only its ``area`` when the rest is on screen already."""
         logical_width, logical_height = LOGICAL_SIZE
         window_width, window_height = window.get_size()
         scale = min(window_width / logical_width, window_height / logical_height)
@@ -612,8 +625,12 @@ class DesktopApplication:
             max(1, round(logical_width * scale)),
             max(1, round(logical_height * scale)),
         )
-        scaled = _scaled(canvas, size)
         left, top = (window_width - size[0]) // 2, (window_height - size[1]) // 2
+        if area is not None:
+            part, shown = _scaled_area(canvas, size, area)
+            pygame.display.update(window.blit(part, (left + shown.left, top + shown.top)))
+            return
+        scaled = _scaled(canvas, size)
         # Clearing a whole large window costs milliseconds, so paint only the bars.
         for bar in (
             (0, 0, window_width, top),
@@ -633,17 +650,36 @@ def opaque_surface(size: tuple[int, int]) -> pygame.Surface:
     return pygame.Surface(size, 0, 32, (0xFF0000, 0xFF00, 0xFF, 0))
 
 
+_scaler: SharpScaler | None = None  # the window's, with the last frame it scaled
+
+
 def _scaled(surface: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
     """``surface`` at ``size`` with crisp, even dots: enlarged by the next whole
     number with hard edges, then smoothed down to size, so every dot is the same
     size and only its edge softens (``scaling.py``). At its own size a plain copy,
-    much cheaper."""
-    scaled = surface.copy() if surface.get_size() == size else sharp_scale(surface, size)
+    much cheaper. Shared: the next frame draws over it."""
+    return _scaled_area(surface, size, surface.get_rect())[0]
+
+
+def _scaled_area(surface: pygame.Surface, size: tuple[int, int],
+                 area: pygame.Rect) -> tuple[pygame.Surface, pygame.Rect]:
+    """``_scaled``'s picture of ``area``, and its place there. The rest of ``surface`` must
+    be as it was the last time it was scaled."""
+    global _scaler
+    if surface.get_size() == size:
+        shown = area.clip(surface.get_rect())
+        part = surface.subsurface(shown).copy()
+    else:
+        if _scaler is None or _scaler.key != SharpScaler.key_for(surface, size):
+            _scaler = SharpScaler(surface, size)
+            area = surface.get_rect()
+        shown = _scaler.scale(surface, area)
+        part = _scaler.result.subsurface(shown)
     if not surface.get_flags() & pygame.SRCALPHA:
         # macOS gives an opaque Surface an alpha channel that blended drawing
         # leaves at 0, and copy() turns blending on: text would come out black.
-        scaled.set_alpha(None)
-    return scaled
+        part.set_alpha(None)
+    return part, shown
 
 
 def _mix_color(

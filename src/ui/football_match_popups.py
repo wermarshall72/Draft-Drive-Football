@@ -32,6 +32,7 @@ from src.ui.football_match_events import (
 from src.ui.football_match_replay import log_period_label, overturned_sequences
 from src.ui.football_match_outcome import OUTCOME_COLORS
 from src.ui.football_ui_kit import fitted, blit_text, draw_popup_panel, draw_veil, match_font, plain_font
+from src.ui.motion import TitleFlip
 from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DANGER,
@@ -149,6 +150,7 @@ def draw_depth_popup(
     label_font: pygame.font.Font,
     popup: PopupState,
     close: Callable[[], None],
+    flip: TitleFlip | None = None,
 ) -> list[Button]:
     _veil(surface)
     rect = pygame.Rect(16, 12, surface.get_width() - 32, surface.get_height() - 24)
@@ -156,7 +158,7 @@ def draw_depth_popup(
     content = rect.inflate(-32, -24)
     return draw_depth_chart(
         surface, content, state, theme, small_font, popup.review, close,
-        back_label="CLOSE [ESC]", subtitle="THIS MATCH · READ ONLY", in_match=True,
+        back_label="CLOSE [ESC]", subtitle="THIS MATCH · READ ONLY", in_match=True, flip=flip,
     )
 
 
@@ -193,7 +195,7 @@ def draw_log_popup(
     popup.log_max_scroll = max(0, total_height - viewport.height)
     popup.log_scroll = max(0, min(popup.log_scroll, popup.log_max_scroll))
     clip = surface.get_clip()
-    surface.set_clip(viewport)
+    surface.set_clip(viewport.clip(clip))
     y = viewport.top - popup.log_scroll
     headline_font = plain_font(TEXT_17)
     detail_font = plain_font(TEXT_13, False)

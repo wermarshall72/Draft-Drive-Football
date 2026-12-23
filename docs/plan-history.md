@@ -315,6 +315,31 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22L (2026-12-23)
+
+Movement: the ball over the SHOP sign, the card ripple and lift, the shop's opening, and
+titles that flip in. Visual only: no change to rules, random streams, the save, or the
+playtest log. Screenshots in [step22l/](mockups/balatro/step22l/); rules in
+[screens.md](rules/screens.md#movement).
+
+* Changes from [motion-22l.html](mockups/balatro/motion-22l.html): the ball's arc covers its
+  whole path and it leaves behind the season box, not over it; the first ripple comes 3 s
+  after the cards appear; the coach pairs, draft candidates, and match hand ripple 4 pixels,
+  the shop 6; before week 1 the marker comes in from the season box's edge.
+* A movement's frame redraws, scales, and shows only its own area (`begin_motion`,
+  `SharpScaler`). In real windows (1280x720 to 1440x777, dark and light team colors) all 336
+  such frames matched a whole redraw pixel for pixel.
+* CPU of one core, idle, in a real window (Apple M1, averaged over 24 s, before -> after):
+
+  | Screen | 1280x720 | Largest window here (1440x777) |
+  |---|---|---|
+  | Shop | 1.3% -> 6.7% | 1.3% -> 9.1% |
+  | Match | 1.2% -> 2.6% | 1.2% -> 2.9% |
+
+  Scaling the shop to 1920x1080 costs 9.3%. A part is scaled on one thread: several threads
+  finish it sooner but use twice the CPU time (the shop was at 12.6%). Scaling only the part's
+  own columns and rows would be cheaper still, but `smoothscale` then rounds differently.
+
 ## Plan step 22K (2026-12-22)
 
 The TEAM and PLAYBOOK shop, 21 coaches in five spots, selling, Sponsors, Payday cards, and

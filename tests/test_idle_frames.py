@@ -12,18 +12,26 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.engine.football_shop_models import FootballShopSection
 from src.ui import font_cache, frame_clock
 from src.ui.application import DesktopApplication
 from src.ui.football_coin_toss import SPIN_MS
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_pause_menu import QUIT_CONFIRM_MS
+from src.ui.football_shop_sign import BALL_AREA, FLIGHT_MS
+from src.ui.football_shop_view import PANELS
 from src.ui.football_ui_kit import plain_font
 from src.ui.layout import LOGICAL_SIZE
+from src.ui.style import RIPPLE_FIRST_MS, TITLE_FLIP_MS
 
 from test_football_desktop import _activate, _draft_to_shop, _new_desktop, _start_match, _start_run
 
 
 TICK_MS = 20
+FLIP_TICKS = TITLE_FLIP_MS // TICK_MS
+TITLE_AREA = pygame.Rect(0, 0, LOGICAL_SIZE[0], 110)  # where every screen's title is
+FLIGHT_TICKS = FLIGHT_MS // TICK_MS + 3
+RIPPLE_TICK = RIPPLE_FIRST_MS // TICK_MS  # from when the cards come to rest
 
 
 class _Loop:
@@ -32,6 +40,7 @@ class _Loop:
 
     def __init__(self) -> None:
         self.frames: dict[int, bytes] = {}
+        self.areas: dict[int, pygame.Rect] = {}  # the frames that redrew only a movement
         self.fresh = b""
 
     @property
@@ -43,6 +52,12 @@ class _Loop:
 
     def drew_none(self, first: int, last: int) -> bool:
         return not any(first <= tick <= last for tick in self.frames)
+
+    def only_moved(self, first: int, last: int, *areas: pygame.Rect) -> bool:
+        """Something moved between those ticks, and nothing outside ``areas`` was redrawn."""
+        ticks = [tick for tick in self.frames if first <= tick <= last]
+        return bool(ticks) and all(
+            tick in self.areas and any(area.contains(self.areas[tick]) for area in areas) for tick in ticks)
 
 
 def _run(desktop: DesktopApplication, script: dict, ticks: int, monkeypatch) -> _Loop:
@@ -57,8 +72,10 @@ def _run(desktop: DesktopApplication, script: dict, ticks: int, monkeypatch) -> 
         def tick(self, _fps: int) -> int:
             return TICK_MS
 
-    def present(canvas, window, **_options):
+    def present(canvas, window, *, area=None):
         loop.frames[count[0]] = pygame.image.tobytes(canvas, "RGB")
+        if area is not None:
+            loop.areas[count[0]] = pygame.Rect(area)
 
     def source():
         count[0] += 1
@@ -104,10 +121,11 @@ def test_an_idle_screen_stops_drawing_and_input_draws_again(tmp_path: Path, monk
     pygame.init()
     desktop = _new_desktop(tmp_path)
     desktop.navigate("how_to_play")  # the main menu's crowd moves (test_menu_scene.py)
-    loop = _run(desktop, {12: [_motion((5, 5))]}, 40, monkeypatch)
-    # The first frame and its settle frame, then nothing until the mouse moves:
-    # again a frame and its settle frame, then quiet.
-    assert sorted(loop.frames) == [1, 2, 12, 13]
+    loop = _run(desktop, {60: [_motion((5, 5))]}, 90, monkeypatch)
+    # The first frame, its settle frame, and the title's flip, then nothing until the
+    # mouse moves: again a frame and its settle frame, then quiet.
+    assert [tick for tick in loop.frames if tick not in loop.areas] == [1, 2, 60, 61]
+    assert max(loop.areas) <= 2 + FLIP_TICKS and loop.only_moved(3, 59, TITLE_AREA)
     assert loop.last == loop.fresh
 
 
@@ -119,11 +137,16 @@ def test_the_last_presented_frame_always_matches_a_fresh_draw(tmp_path: Path, mo
     _draft_to_shop(desktop)
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     offer = next(b for b in desktop.run_screen.buttons if b.variant == "shop-card")
-    # Idle in the shop, buy an offer (a state change under the idle screen), idle again.
-    loop = _run(desktop, {8: _click(desktop, offer.label)}, 200, monkeypatch)
+    # Idle in the shop, buy an offer (a state change under the idle screen; the click also
+    # ends the opening), idle again.
+    loop = _run(desktop, {8: _click(desktop, offer.label)}, 260, monkeypatch)
     assert "PURCHASED" in [b.label for b in desktop.run_screen.buttons]
     assert loop.last == loop.fresh
-    assert loop.drew_none(150, 200)
+    cards = PANELS[FootballShopSection.TEAM].union(PANELS[FootballShopSection.PLAYBOOK])
+    assert loop.only_moved(10, 8 + FLIGHT_TICKS, BALL_AREA, cards)  # the ball (and the raised card)
+    assert loop.drew_none(9 + FLIGHT_TICKS, 7 + RIPPLE_TICK)  # a long sleep
+    assert loop.only_moved(8 + RIPPLE_TICK, 230, cards)  # the ripple
+    assert loop.drew_none(231, 260)
 
 
 @pytest.mark.slow
@@ -209,7 +232,9 @@ def test_a_coin_spin_that_ends_under_a_popup_gets_its_final_frame(
     assert loop.drew_none(lands + 3, lands + 40)
 
 
-def test_hover_delay_asks_for_one_frame_when_the_panel_opens(tmp_path: Path) -> None:
+def test_hover_delay_asks_for_one_frame_when_the_panel_opens(tmp_path: Path, monkeypatch) -> None:
+    # Only the delay: movement (the card easing up) asks for nothing in a hidden window.
+    monkeypatch.setattr(frame_clock, "visible", lambda: False)
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)
@@ -224,8 +249,10 @@ def test_hover_delay_asks_for_one_frame_when_the_panel_opens(tmp_path: Path) -> 
     assert frame_clock.due(now + HOVER_DELAY_MS)
 
 
-def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Path) -> None:
+def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Path, monkeypatch) -> None:
     from test_football_desktop import _skip_match_playback
+
+    monkeypatch.setattr(frame_clock, "visible", lambda: True)  # no window here
 
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
@@ -249,7 +276,8 @@ def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Pa
     start[0] += 60_000
     frame_clock.begin_frame()
     desktop.router.draw(canvas)
-    assert not frame_clock.due(start[0] + 60_000)  # nothing moves
+    # Nothing moves under COIN TOSS (test_movement.py checks the hand's ripple after it).
+    assert not frame_clock.due(start[0] + 60_000)
 
 
 def test_cached_text_follows_text_color_and_style() -> None:
@@ -284,7 +312,7 @@ def test_coach_pick_and_draft_go_idle_with_a_raised_card(tmp_path: Path, monkeyp
     loop = _run(desktop, {5: [_motion((card.centerx, card.top + 20))]}, 40 + hover_ms, monkeypatch)
     assert desktop.run_screen.coach_inspection.active_index(desktop.run_screen.focus_index) == 2
     assert loop.last == loop.fresh
-    assert loop.drew_none(10 + hover_ms, 40 + hover_ms)
+    assert loop.drew_none(max(10 + hover_ms, 3 + FLIP_TICKS), 40 + hover_ms)
     _activate(desktop, "CHOOSE STAFF 01")
     desktop.router.draw(pygame.Surface(LOGICAL_SIZE))
     card = desktop.run_screen.player_inspection.card_rects[1]
@@ -292,7 +320,7 @@ def test_coach_pick_and_draft_go_idle_with_a_raised_card(tmp_path: Path, monkeyp
     inspection = desktop.run_screen.player_inspection
     assert inspection.active_index(desktop.run_screen.focus_index) == 1 and 5 in loop.frames
     assert loop.last == loop.fresh
-    assert loop.drew_none(8, 40)
+    assert loop.drew_none(3 + FLIP_TICKS, 40)  # the title has flipped in, the card is up
 
 
 @pytest.mark.parametrize("route", ["settings", "how_to_play"])
@@ -303,7 +331,8 @@ def test_settings_and_how_to_play_go_idle(tmp_path: Path, monkeypatch, route: st
     # Settings opens on the name field, whose caret blinks: Tab moves off it first.
     loop = _run(desktop, {3: _key(pygame.K_TAB)} if route == "settings" else {}, 40, monkeypatch)
     assert loop.last == loop.fresh
-    assert loop.drew_none(6, 40)
+    assert loop.only_moved(5, 2 + FLIP_TICKS, TITLE_AREA)  # the title flips in once
+    assert loop.drew_none(3 + FLIP_TICKS, 40)
 
 
 def test_the_settings_name_caret_only_wakes_to_blink(tmp_path: Path, monkeypatch) -> None:
@@ -311,11 +340,12 @@ def test_the_settings_name_caret_only_wakes_to_blink(tmp_path: Path, monkeypatch
     desktop = _new_desktop(tmp_path)
     desktop.navigate("settings")
     loop = _run(desktop, {}, 106, monkeypatch)  # 2120 ms: four or five 530 ms blinks
-    ticks = sorted(loop.frames)
+    assert loop.areas and max(loop.areas) <= 2 + FLIP_TICKS  # the title's flip comes first
+    ticks = [tick for tick in sorted(loop.frames) if tick not in loop.areas]
     assert len(ticks) <= 2 + 2 * 5, ticks  # a frame and its settle per blink
     # Between blinks it draws nothing: after the opening frame, wakes come in pairs at
     # least ~530 ms apart.
-    wakes = [tick for tick in ticks if tick - 1 not in loop.frames][1:]
+    wakes = [tick for tick in ticks if tick - 1 not in ticks][1:]
     assert all(later - earlier >= 530 // TICK_MS - 1 for earlier, later in zip(wakes, wakes[1:])), ticks
 
 
@@ -341,4 +371,5 @@ def test_the_result_and_bracket_go_idle_after_the_count_up(tmp_path: Path, monke
     loop = _run(desktop, {}, 40, monkeypatch)
     assert "OPEN QUARTERFINAL SHOP" in [b.label for b in desktop.router.current.buttons]
     assert loop.last == loop.fresh
-    assert loop.drew_none(5, 40)
+    assert loop.only_moved(3, 2 + FLIP_TICKS, TITLE_AREA)
+    assert loop.drew_none(3 + FLIP_TICKS, 40)

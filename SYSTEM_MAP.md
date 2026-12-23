@@ -13,9 +13,12 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   `--profile-path`; [play.command](play.command) starts it with uv), [application.py](src/ui/application.py) (`DesktopApplication.run`,
   saving, starting and continuing runs, transitions), [navigation.py](src/ui/navigation.py) (`ScreenManager`).
   Tests: [test_desktop.py](tests/test_desktop.py).
-- **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`sharp_scale`: window scaling on several cores),
+- **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`, `begin_motion`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`SharpScaler`: window scaling on several cores, or of one area),
   `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
   [test_present.py](tests/test_present.py).
+- **Movement:** [motion.py](src/ui/motion.py) (`MotionClock`, `TitleFlip`, `CardMotion`), [football_shop_sign.py](src/ui/football_shop_sign.py)
+  (SHOP sign, `BallFlight`), [football_shop_opening.py](src/ui/football_shop_opening.py) (`ShopOpening`). Tests:
+  [test_movement.py](tests/test_movement.py).
 - **Retro kit:** [pixel.py](src/ui/pixel.py) (shapes, icons, `button_face`, `turf_field`), [pixel_font.py](src/ui/pixel_font.py) (5x7 and narrow
   fonts), [team_colors.py](src/ui/team_colors.py) (`uniform_colors`, `use_team_color`), [run_tracker.py](src/ui/run_tracker.py). Tests:
   [test_pixel_style.py](tests/test_pixel_style.py), [test_run_tracker.py](tests/test_run_tracker.py), [test_present.py](tests/test_present.py) (scaling).
@@ -65,7 +68,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py),
   [test_saving_ap.py](tests/test_saving_ap.py) (saved AP and Next Day prices: engine, rivals, screen, saves, log).
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
-  [football_shop_header.py](src/ui/football_shop_header.py) (sign, tracker, rival, AP box),
+  [football_shop_header.py](src/ui/football_shop_header.py) (season, rival, AP box; sign and opening: see Movement),
   [football_shop_roster.py](src/ui/football_shop_roster.py) (YOUR PLAYERS, YOUR COACHES, SELL), [football_player_popup.py](src/ui/football_player_popup.py),
   [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
   panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_team_shop_screen.py](tests/test_team_shop_screen.py),

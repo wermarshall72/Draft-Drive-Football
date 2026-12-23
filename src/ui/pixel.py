@@ -43,6 +43,11 @@ DOT = 2
 SHADOW = 2 * DOT
 
 
+def touches(surface: pygame.Surface, box: pygame.Rect) -> bool:
+    """Whether drawing in ``box`` can show: a movement's frame redraws only the clip."""
+    return bool(surface.get_clip().colliderect(box))
+
+
 # -- boxes ---------------------------------------------------------------------------
 
 def _steps(radius: int) -> tuple[tuple[int, int, int], ...]:
@@ -68,6 +73,8 @@ def rect(surface: pygame.Surface, color, box, width: int = 0, border_radius: int
         radii = (max(0, min(border_radius, limit)),) * 4
     if not any(radii):
         return pygame.draw.rect(surface, color, box, max(0, width))
+    if not touches(surface, box):
+        return box
     left, top = box.topleft
     fill = surface.fill
     for x, y, across, down in _pieces(box.width, box.height, max(0, width), radii):
