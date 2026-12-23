@@ -236,7 +236,23 @@ UNLOCK_VALUE_PER_SHOP = {
     (FootballShopSection.PLAYS_SCHEMES, 6): 2.0,
 }
 UNLOCK_SHOP_CAP = 6
-NEXT_DAY_MIN_AP = 4
+# AP a Next Day must leave to spend on its new offers, after its (rising) price.
+NEXT_DAY_AP_LEFT = 3
+# Hard saves AP on purpose (plan step 22I): what an AP is worth to it in a later shop,
+# in yards per AP, by the shop's own week (never by which week's rival is being built).
+# It passes on offers worth less and carries the AP over, up to HARD_SAVE_LIMIT; above
+# that it buys whatever helps, so it never hoards. Weeks 1-2 don't save: early buys
+# help the most games. Week 3 saves for the coach slots (open from week 4), and later
+# weeks for the next unlock or a better offer, tailing off as fewer shops remain.
+# Tuned head to head against a Hard that only carries leftovers
+# (docs/plan-history.md, step 22I).
+HARD_SAVE_VALUE = MappingProxyType({
+    **{week: 10.0 for week in range(3, 10)}, 10: 8.0, 11: 6.0,
+})
+HARD_SAVE_LIMIT = 12
+# A rival's last shop is before week 12 (it is met in week 13 at the latest): nothing to
+# save for from here on.
+LAST_RIVAL_SHOP_WEEK = FINAL_GAME_NUMBER - 1
 
 _D = FootballAIDifficulty
 BUY_THRESHOLD = {_D.EASY: 0.0, _D.STANDARD: 4.0, _D.HARD: 3.0}  # value per AP
@@ -285,7 +301,8 @@ class FootballRivalTeam:
     # unlocks are counted separately.
     purchases: tuple[tuple[int, str], ...] = ()
     shops: int = 0
-    wasted_ap: int = 0
+    # AP left at the end of each shop, carried into the next one.
+    saved_ap: tuple[int, ...] = ()
     next_days: int = 0
     unlocks: int = 0
     removals: int = 0
@@ -384,7 +401,7 @@ def _build_steps(
         ),
         purchases=tuple(policy.purchases),
         shops=shops,
-        wasted_ap=policy.wasted_ap,
+        saved_ap=tuple(policy.saved_ap),
         next_days=policy.next_days,
         unlocks=policy.unlocks,
         removals=policy.removals,
@@ -1030,7 +1047,7 @@ class FootballAIShopPolicy:
         self.difficulty = difficulty
         self.rng = rng
         self.purchases: list[tuple[int, str]] = []
-        self.wasted_ap = 0
+        self.saved_ap: list[int] = []
         self.next_days = 0
         self.unlocks = 0
         self.removals = 0
@@ -1065,7 +1082,11 @@ class FootballAIShopPolicy:
                     ))
         return options
 
-    def _choose(self, options, ap: int, days_left: int):
+    def _next_day_worth_it(self, shop: FootballShop, days_left: int) -> bool:
+        """Whether its rising price still leaves enough AP to use the new offers."""
+        return days_left > 0 and shop.remaining_ap - shop.next_day_price >= NEXT_DAY_AP_LEFT
+
+    def _choose(self, options, ap: int, next_day: bool, week: int):
         threshold = BUY_THRESHOLD[self.difficulty]
         if not options:
             return None
@@ -1077,8 +1098,14 @@ class FootballAIShopPolicy:
             low, high = STANDARD_NOISE
         else:
             # Hard plans the visit: the best set within its AP, Transfers first.
-            chosen = _knapsack([o for o in options if o[0] / o[1] >= threshold], ap)
-            if not chosen and (days_left == 0 or ap < NEXT_DAY_MIN_AP):
+            # Each offer counts for what it adds over keeping its AP (``HARD_SAVE_VALUE``).
+            saving = HARD_SAVE_VALUE.get(week, 0.0) if week < LAST_RIVAL_SHOP_WEEK else 0.0
+            chosen = _knapsack([
+                (value - saving * cost, cost, action) for value, cost, action in options
+                if value / cost >= threshold and value > saving * cost
+            ], ap)
+            if not chosen and not next_day and (not saving or ap > HARD_SAVE_LIMIT):
+                # Nothing to reroll or save for: anything that helps at all.
                 chosen = _knapsack([o for o in options if o[0] > 0], ap)
             if not chosen:
                 return None
@@ -1096,9 +1123,12 @@ class FootballAIShopPolicy:
         values = _TeamValues(shop, self.difficulty)
         days_left = NEXT_DAYS_PER_VISIT[self.difficulty]
         while not shop.finished:
-            choice = self._choose(self._options(shop, values), shop.remaining_ap, days_left)
+            next_day = self._next_day_worth_it(shop, days_left)
+            choice = self._choose(
+                self._options(shop, values), shop.remaining_ap, next_day, shop.game_number,
+            )
             if choice is None:
-                if days_left > 0 and shop.remaining_ap >= NEXT_DAY_MIN_AP:
+                if next_day:
                     shop.move_to_next_day()
                     days_left -= 1
                     self.next_days += 1
@@ -1133,5 +1163,5 @@ class FootballAIShopPolicy:
                 values.after_purchase()
             if self.difficulty is _D.EASY and self.rng.random() < EASY_STOP_CHANCE:
                 break
-        self.wasted_ap += shop.remaining_ap
+        self.saved_ap.append(shop.remaining_ap)
         shop.finish()

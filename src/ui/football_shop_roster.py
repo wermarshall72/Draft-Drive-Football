@@ -61,6 +61,18 @@ STRIP_HEIGHT = 68
 DEPTH_BUTTON_WIDTH = 108
 POWER_FLASH_MS = 800
 
+
+def flash_strength(age: int) -> float | None:
+    """How strong a flash ``age`` ms old still is: full for the first half of
+    ``POWER_FLASH_MS``, then fading to 0; None once it is over. Asks for the next frame
+    while it lasts."""
+    if age >= POWER_FLASH_MS or age < 0:
+        return None
+    frame_clock.keep_drawing()  # the flash fades frame by frame
+    half = POWER_FLASH_MS / 2
+    return 1.0 if age <= half else 1.0 - (age - half) / half
+
+
 def tile_powers(shop: FootballShopState) -> dict[FootballPosition, tuple[float, float]]:
     """(coached power now, coached power next match) for every position."""
     next_roster = shop.next_match_roster
@@ -122,14 +134,37 @@ class PowerFlashTracker:
         flash = self.flashes.get(position)
         if flash is None:
             return None
-        age = self.clock() - flash.started
-        if age >= POWER_FLASH_MS or age < 0:
+        strength = flash_strength(self.clock() - flash.started)
+        if strength is None:
             del self.flashes[position]
             return None
-        frame_clock.keep_drawing()  # the flash fades frame by frame
-        # Full strength for the first half, then fade out.
-        half = POWER_FLASH_MS / 2
-        return flash, 1.0 if age <= half else 1.0 - (age - half) / half
+        return flash, strength
+
+
+class PriceFlashTracker:
+    """Remembers the Next Day price and starts a flash when it goes up within a visit."""
+
+    def __init__(self, clock: Callable[[], int]) -> None:
+        self.clock = clock
+        self._seen: tuple[int, int] | None = None  # (week, price)
+        self.started: int | None = None
+
+    def update(self, shop: FootballShopState) -> None:
+        seen = (shop.game_number, shop.next_day_price)
+        if self._seen is not None and seen != self._seen:
+            rose = seen[0] == self._seen[0] and seen[1] > self._seen[1]
+            self.started = self.clock() if rose else None
+        self._seen = seen
+
+    def strength(self) -> float:
+        """How strong the flash still is (1 -> 0); 0 when nothing flashes."""
+        if self.started is None:
+            return 0.0
+        strength = flash_strength(self.clock() - self.started)
+        if strength is None:
+            self.started = None
+            return 0.0
+        return strength
 
 
 @dataclass

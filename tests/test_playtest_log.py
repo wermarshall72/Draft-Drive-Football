@@ -234,7 +234,7 @@ def test_on_writes_one_well_formed_file_per_run(tmp_path: Path) -> None:
     assert draft["decisions"]["draft_player"] == 8
     shop = events[2]
     assert shop["week"] == 1 and shop["ap_start"] == 12
-    assert shop["ap_spent"] + shop["ap_wasted"] == shop["ap_start"]
+    assert shop["ap_spent"] + shop["ap_saved"] == shop["ap_start"] and shop["ap_wasted"] == 0
     assert {"purchases", "next_days", "unlocks", "removals", "transfers"} <= set(shop)
 
     match = events[3]
@@ -368,7 +368,8 @@ def test_bye_week_purchase_and_skip_are_logged(tmp_path: Path) -> None:
     assert {"card_id": "bye_week", "section": "coach_upgrades", "cost": 6,
             "rarity": "very_rare"} in visit["purchases"]
     assert visit["decisions"] == {"buy": 1, "next_day": 1, "finish_shop": 1}
-    assert visit["ap_spent"] == 7 and visit["ap_wasted"] == visit["ap_left"]
+    assert visit["ap_spent"] == 7 and visit["ap_saved"] == visit["ap_left"] == 5
+    assert visit["ap_wasted"] == 0  # it carries over the Bye Week
     bye = next(e for e in events if e["event"] == "bye")
     assert bye["week"] == 1 and bye["label"] == "WEEK 01"
     assert bye["decisions"] == {"open_next_shop": 1}

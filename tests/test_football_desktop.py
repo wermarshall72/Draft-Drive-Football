@@ -1105,7 +1105,7 @@ def test_ready_for_next_game_button_opens_shop_before_the_next_match(
     _activate(desktop, "OPEN NEXT WEEK SHOP", keyboard=True)
     assert controller.state.phase is FootballRunPhase.PRE_MATCH_SHOP
     assert controller.state.shop is not None
-    assert controller.state.shop.remaining_ap == 12
+    assert controller.state.shop.remaining_ap == 12 + 12  # the first shop's AP was saved
     _activate(desktop, "FINISH SHOP / START MATCH")
     assert controller.state.phase is FootballRunPhase.MATCH
     assert controller.state.game_number == 2

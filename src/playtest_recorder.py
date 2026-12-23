@@ -43,7 +43,7 @@ from src.engine.football_run_state import (
     FootballSeasonOutcome,
 )
 from src.engine.football_match_stats import match_team_stats
-from src.engine.football_playoffs import game_label
+from src.engine.football_playoffs import FINAL_GAME_NUMBER, game_label
 from src.engine.football_shop_models import FootballShopSection, FootballShopState
 from src.persistence.playtest_log import (
     PLAYTEST_LOG_FORMAT, PlaytestLogFile, source_commit, utc_now, utc_stamp,
@@ -499,7 +499,11 @@ class PlaytestRecorder:
             event.update(segment.info)
         elif segment.kind == "shop":
             shop = dict(segment.shop)
-            shop["ap_wasted"] = shop.get("ap_left") if shop.get("finished") else None
+            # Leftover AP carries over; only the last shop's is wasted.
+            left = shop.get("ap_left") if shop.get("finished") else None
+            last = segment.week >= FINAL_GAME_NUMBER
+            shop["ap_saved"] = left if left is None or not last else 0
+            shop["ap_wasted"] = left if left is None or last else 0
             event.update(shop)
             event["label"] = game_label(segment.week)
         elif segment.kind == "match":

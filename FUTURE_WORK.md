@@ -245,9 +245,15 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
       more common; Easy rivals fall behind late (the greedy stand-in wins 92% in weeks
       11-13) while Hard held; the rarity weights (all 1); and the rivals' first guess
       `NO_TIRE_CALL_POWER_EQUIVALENT` (0.75).
-22I. [ ] Saving AP (small). Unspent AP carries over, any amount, no interest.
-    Next Day costs 1, 2, 3... AP and starts at 1 again each shop, with the
-    rise made obvious. Rivals' simulated shops follow the same rules.
+22I. [x] Saving AP (small; done 2026-12-22). Unspent AP carries over, any amount, no
+    interest. Next Day costs 1, 2, 3... AP and starts at 1 again each shop; the new
+    price flashes. Rivals' simulated shops follow the same rules, and Hard saves on
+    purpose. Rules in [docs/rules/shop.md](docs/rules/shop.md#a-visit) and
+    [docs/rules/ai.md](docs/rules/ai.md#shopping-footballaishoppolicy); measurements in
+    [docs/plan-history.md](docs/plan-history.md#plan-step-22i-2026-12-22).
+    - Left over for step 23: Hard is clearly stronger (the greedy stand-in wins 40%, was
+      48%; 34% in weeks 11-13, was 45%); its dials are `HARD_SAVE_VALUE` and
+      `HARD_SAVE_LIMIT`. Easy ends a season holding about 60 AP it never spends.
 22J. [ ] New look on every screen (large). Dark gray boxes; flat rounded
     buttons with no border or shading, only a small drop shadow; a still,
     muted green turf with faint yard lines behind them; no old-TV effect.
@@ -271,6 +277,8 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
       that pay 1 AP per 2 matching owned cards at once, and a player upgrade
       (the shop picks the player) worth +1 AP every shop: a gold icon on that
       player, lost if a Transfer replaces them.
+    - Fix the AP box: its "+2 AP NEXT SHOP" line runs over the gold frame (older
+      than 22I). Any next-shop AP line must fit inside the frame, icon included.
 22L. [ ] Movement (medium; after 22K). Title letters bob in a wave and cards
     drift slightly on every screen, with no off switch; the turf stays still.
     SHOP is spelled in scoreboard bulbs. Each shop opens with the last result
@@ -373,8 +381,8 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
   effect magnitudes through balance measurement and playtesting.
 - [ ] Expand the play/scheme catalog toward 100+ named ideas without changing
   the six-family invariants.
-- [ ] Design future player synergies and AP-saving actions. Unspent AP
-  currently expires at the end of each shop visit.
+- [ ] Design future player synergies and AP-saving actions (unspent AP carries
+  over since step 22I).
 - [ ] Tune playoff difficulty (Project plan step 23). Each round adds +0.25
   rival power; the old extra deck card per round is gone, since playoff rivals
   have now shopped for 10-12 weeks. With AI shopping, the Standard-shopping

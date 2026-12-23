@@ -127,7 +127,7 @@ def test_remove_one_card_is_still_once_per_visit() -> None:
             continue
         shop.buy_card(PLAYS, removal)
         shop.remove_owned_card(shop.offensive_deck[0].copy_id)
-        shop._remaining_ap = 1000
+        shop._remaining_ap = 200 * 201 // 2  # Next Day costs 1, 2, 3, ...
         for _ in range(200):
             shop.move_to_next_day()
             assert not any(c is not None and c.is_removal for c in shop._offers[PLAYS])

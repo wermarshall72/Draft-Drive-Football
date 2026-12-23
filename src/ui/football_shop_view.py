@@ -13,12 +13,12 @@ import pygame
 from src.ui import pixel
 from src.ui.style import (
     RED_DK,
-    TIRED_ORANGE,
     SHOP_COLUMN_GAP,
     SHOP_SECTION_GAP,
     ROSTER_STRIP_GAP_BELOW,
     MATCH_DIM,
     MATCH_FOCUS,
+    MATCH_GOLD,
     MATCH_GOOD,
     MATCH_INK,
     MATCH_PANEL,
@@ -27,6 +27,7 @@ from src.ui.style import (
     MATCH_PANEL_HIGH,
     MATCH_TEXT,
     MATCH_MUTED,
+    RADIUS_6,
     SELECTED_FILL,
     TEXT_16,
     TEXT_27,
@@ -61,7 +62,17 @@ from src.ui.football_inspect import (
     transfer_inspect,
 )
 from src.ui.football_player_popup import PlayerPopup, draw_player_popup
-from src.ui.football_shop_roster import STRIP_HEIGHT, STRIP_TOP, PositionTileButton, PowerFlashTracker, draw_depth_chart_button, draw_position_tile, strip_rects, tile_powers
+from src.ui.football_shop_roster import (
+    STRIP_HEIGHT,
+    STRIP_TOP,
+    PositionTileButton,
+    PowerFlashTracker,
+    PriceFlashTracker,
+    draw_depth_chart_button,
+    draw_position_tile,
+    strip_rects,
+    tile_powers,
+)
 from src.ui.football_shop_unlock import draw_unlock_popup
 from src.ui.football_transfer_view import (
     draw_transfer_confirm,
@@ -79,6 +90,7 @@ from src.ui.football_ui_kit import (
     fitting_font,
     draw_message_banner,
     kit_button,
+    mix,
     narrow_font,
     PaintedButton,
     plain_font,
@@ -128,8 +140,24 @@ SECTION_TITLES = {
     FootballShopSection.COACH_UPGRADES: "COACH UPGRADES",
     FootballShopSection.PLAYS_SCHEMES: "PLAYS & SCHEMES",
 }
-SHORT_HINT = "UNSPENT AP EXPIRES AT KICKOFF"
-BYE_HINT = "UNSPENT AP IS LOST WHEN YOU FINISH"
+LAST_SHOP_HINT = "LAST SHOP: AP CAN'T BE SAVED"
+SAVED_NOTE_MS = 5000  # how long an opening shop says where its AP came from
+
+
+def saving_hint(shop: FootballShopState) -> str | None:
+    """What happens to the AP on hand when the shop is finished; None at 0 AP."""
+    if shop.remaining_ap <= 0:
+        return None
+    if shop.is_last_shop:
+        return LAST_SHOP_HINT
+    return f"{shop.remaining_ap} AP SAVED FOR NEXT SHOP"
+
+
+def next_day_label(price: int) -> str:
+    """The NEXT DAY button's label (keyboard focus, tests)."""
+    return f"NEXT DAY · {price} AP"
+
+
 FINISH_LABEL = "FINISH SHOP / START MATCH"
 
 
@@ -144,7 +172,6 @@ def bye_rival_lines(game_number: int) -> tuple[str, str]:
     """The rival box while a Bye Week is pending: "WEEK 07 · BYE WEEK" over the next stop."""
     next_stop = "NEXT: PLAYOFFS" if game_number >= 10 else f"NEXT SHOP: {game_label(game_number + 1)}"
     return f"{game_label(game_number)} · BYE WEEK", next_stop
-NEXT_DAY_LABEL = "NEXT DAY · 1 AP"
 
 
 def section_card_rects(content: pygame.Rect) -> dict[FootballShopSection, list[pygame.Rect]]:
@@ -233,6 +260,11 @@ class FootballShopView(ShopCardPaintMixin):
         # The roster strip: power flashes after a purchase and the player popup.
         self.power_flash = PowerFlashTracker(lambda: self.clock())
         self.player_popup = PlayerPopup()
+        # The NEXT DAY price flash, and the note of an opening shop's AP: (week, new AP,
+        # saved AP), with the time it first showed.
+        self.price_flash = PriceFlashTracker(lambda: self.clock())
+        self._saved_note: tuple[int, int, int] | None = None
+        self._saved_note_started: int | None = None
 
     # -- input ---------------------------------------------------------------------
 
@@ -373,6 +405,28 @@ class FootballShopView(ShopCardPaintMixin):
             return
         self.purchase(slot.section, card.card_id, card.is_card_pick)
 
+    def opened_with_saved_ap(self, shop: FootballShopState, saved: int) -> None:
+        """A new shop opened with ``saved`` AP left from the last one: say so for a moment."""
+        self._saved_note = (shop.game_number, shop.remaining_ap - saved, saved) if saved > 0 else None
+        self._saved_note_started = None
+
+    def _saved_ap_note(self, shop: FootballShopState) -> str | None:
+        """"12 NEW + 5 SAVED" for ``SAVED_NOTE_MS`` from its first uncovered frame, or until
+        the player's AP or the shop changes."""
+        if self._saved_note is None:
+            return None
+        week, new, saved = self._saved_note
+        now = self.clock()
+        if self._saved_note_started is None and not self.unlock_open:
+            self._saved_note_started = now
+        started = self._saved_note_started if self._saved_note_started is not None else now
+        if (shop.game_number, shop.remaining_ap) != (week, new + saved) or now - started >= SAVED_NOTE_MS:
+            self._saved_note = None
+            return None
+        if not self.unlock_open:
+            frame_clock.wake_at(started + SAVED_NOTE_MS)
+        return f"{new} NEW + {saved} SAVED"
+
     # -- drawing -------------------------------------------------------------------
 
     def draw(
@@ -393,6 +447,8 @@ class FootballShopView(ShopCardPaintMixin):
             raise RuntimeError("The controller did not provide the active shop state.")
         self._run_state, self._shop, self._team_name = run_state, shop, team_name
         self._tip_showing = tip_showing
+        self.price_flash.update(shop)
+        self._sync_unlock(shop)
         surface.blit(night_field(surface.get_size()), (0, 0))
         self._draw_header(surface, content, shop, team_name)
         if run_state is not None:
@@ -418,7 +474,6 @@ class FootballShopView(ShopCardPaintMixin):
                                       self._step_player_popup, self.close_player_popup)
             self._popup_arrow_rects = [button.rect for button in popup[:2]]
             return list(popup)
-        self._sync_unlock(shop)
         if self._unlock_rarity is not None:
             # The cards stay visible under the popup but take no input.
             for button in buttons:
@@ -514,15 +569,18 @@ class FootballShopView(ShopCardPaintMixin):
         number_font, unit_font = plain_font(TEXT_27), plain_font(TEXT_16)
         number = str(shop.remaining_ap)
         whistle = pixel.icon("whistle")
-        width = whistle.get_width() + 8 + number_font.size(number)[0] + 6 + unit_font.size("AP")[0]
+        # Three digits close the gaps up, so the amount stays clear of the frame.
+        icon_gap, unit_gap = (8, 6) if len(number) < 3 else (4, 2)
+        width = (whistle.get_width() + icon_gap + number_font.size(number)[0] + unit_gap
+                 + unit_font.size("AP")[0])
         bonus = f"+{shop.future_shop_ap_bonus} AP NEXT SHOP" if shop.future_shop_ap_bonus else None
         middle = inside.centery - (8 if bonus else 0)
         left = inside.centerx - width // 2
         mark = whistle.get_rect(midleft=(left, middle))
         surface.blit(whistle, mark)
         amount = blit_text(surface, number_font, number, YELLOW, box,
-                           midleft=(left + whistle.get_width() + 8, middle + 1))
-        unit = blit_text(surface, unit_font, "AP", MATCH_TEXT, box, bottomleft=(amount.right + 6, amount.bottom - 2))
+                           midleft=(left + whistle.get_width() + icon_gap, middle + 1))
+        unit = blit_text(surface, unit_font, "AP", MATCH_TEXT, box, bottomleft=(amount.right + unit_gap, amount.bottom - 2))
         record_ap(f"{number} AP", mark, amount.union(unit))
         if bonus:
             small = narrow_font()
@@ -581,13 +639,16 @@ class FootballShopView(ShopCardPaintMixin):
     def _footer(self, surface: pygame.Surface, content: pygame.Rect, shop: FootballShopState,
                 message: str | None = None, error: bool = False) -> list[Button]:
         """NEXT DAY with its price, PLAYBOOK, the note spot, and the main FINISH SHOP button."""
-        next_day_enabled = shop.remaining_ap >= 1 and shop.pending_removal is None
+        next_day_enabled = shop.remaining_ap >= shop.next_day_price and shop.pending_removal is None
         bye = self._bye_pending()
         finish = bye_finish_label(shop.game_number) if bye else FINISH_LABEL
-        hint = BYE_HINT if bye else SHORT_HINT
         buttons = [
-            PaintedButton(NEXT_DAY_LABEL, self.move_next_day, pygame.Rect(NEXT_DAY_RECT),
-                          enabled=next_day_enabled, variant="kit", painter=self._paint_next_day),
+            PaintedButton(
+                next_day_label(shop.next_day_price), self.move_next_day, pygame.Rect(NEXT_DAY_RECT),
+                enabled=next_day_enabled, variant="kit",
+                painter=lambda surface, button, hovered, pressed: self._paint_next_day(
+                    surface, button, shop.next_day_price, hovered, pressed),
+            ),
             kit_button("PLAYBOOK", self.open_playbook, pygame.Rect(PLAYBOOK_RECT)),
             PaintedButton(finish, self.finish, pygame.Rect(FINISH_RECT),
                           variant="kit-primary", painter=_paint_finish),
@@ -595,13 +656,15 @@ class FootballShopView(ShopCardPaintMixin):
         if message:
             draw_message_banner(surface, NOTE_RECT, message, danger=error)
         elif not self._tip_showing:
-            font = fitting_font(hint, NOTE_RECT.width, TEXT_16)
-            blit_text(surface, font, hint, TIRED_ORANGE, NOTE_RECT, center=NOTE_RECT.center)
+            hint = self._saved_ap_note(shop) or saving_hint(shop)
+            if hint:
+                font = fitting_font(hint, NOTE_RECT.width, TEXT_16)
+                blit_text(surface, font, hint, MATCH_TEXT, NOTE_RECT, center=NOTE_RECT.center)
         return buttons
 
-    def _paint_next_day(self, surface: pygame.Surface, button: PaintedButton, hovered: bool,
-                        pressed: bool) -> None:
-        """NEXT DAY, then its price after the whistle."""
+    def _paint_next_day(self, surface: pygame.Surface, button: PaintedButton, amount: int,
+                        hovered: bool, pressed: bool) -> None:
+        """NEXT DAY, then its price after the whistle; a price that just rose flashes."""
         enabled = button.enabled
         lit = enabled and (hovered or button.focused)
         if button.focused and enabled:
@@ -612,14 +675,29 @@ class FootballShopView(ShopCardPaintMixin):
                                      top=MATCH_FOCUS if lit else None)
         else:
             face = pixel.button_face(surface, button.rect, fill=MATCH_PANEL_DEEP, top=MATCH_PANEL)
+        label, price = "NEXT DAY", f"{amount} AP"
         font = plain_font(TEXT_16)
-        label, price = "NEXT DAY", "1 AP"
         width = font.size(label)[0] + 14 + ap_amount_width(font, price)
+        if width > face.width - 12:  # a two-digit price
+            font = narrow_font()
+            width = font.size(label)[0] + 14 + ap_amount_width(font, price)
         left = face.centerx - width // 2
         blit_text(surface, font, label, MATCH_TEXT if enabled else MATCH_DIM, button.rect,
                   midleft=(left, face.centery + 1))
-        draw_ap_amount(surface, font, price, YELLOW if enabled else MATCH_DIM, button.rect,
-                       midleft=(left + font.size(label)[0] + 14, face.centery))
+        price_left = left + font.size(label)[0] + 14
+        color = YELLOW if enabled else MATCH_DIM
+        strength = self.price_flash.strength()
+        if strength:
+            # Like a roster tile's power flash: a gold box and dark text, fading back.
+            chip = pygame.Rect(0, 0, ap_amount_width(font, price) + 8, face.height - 12)
+            chip.midleft = (price_left - 4, face.centery)
+            layer = pygame.Surface(chip.size, pygame.SRCALPHA)
+            pixel.rect(layer, (*MATCH_GOLD[:3], round(255 * strength)), layer.get_rect(),
+                       border_radius=RADIUS_6)
+            surface.blit(layer, chip.topleft)
+            color = mix(color, MATCH_INK, strength)
+        draw_ap_amount(surface, font, price, color, button.rect,
+                       midleft=(price_left, face.centery))
 
     # -- slots ---------------------------------------------------------------------
 

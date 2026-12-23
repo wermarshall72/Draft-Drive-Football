@@ -186,10 +186,11 @@ def test_power_offsets_ease_in_from_week_one_to_the_tuned_values() -> None:
 
 @pytest.mark.slow
 @shares_week13_rivals
-def test_easy_wastes_ap_and_hard_does_not() -> None:
-    easy = sum(week13_rival(s, TEAM, D.EASY).wasted_ap for s in range(4))
-    hard = sum(week13_rival(s, TEAM, D.HARD).wasted_ap for s in range(4))
-    assert easy > 10 * hard / 4 and hard / 4 <= 12  # Hard leaves at most ~1 AP a shop
+def test_easy_leaves_ap_unspent_and_hard_does_not() -> None:
+    # What each rival still holds after its last shop, never spent.
+    easy = sum(week13_rival(s, TEAM, D.EASY).saved_ap[-1] for s in range(4)) / 4
+    hard = sum(week13_rival(s, TEAM, D.HARD).saved_ap[-1] for s in range(4)) / 4
+    assert easy > 10 and hard <= 3
 
 
 def test_expected_best_of_a_hand() -> None:
@@ -392,7 +393,11 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     from src.ui.football_match_events import outcome, perk_log_text, shown_perk_effects
     from src.ui.football_tips import TIP_IDS
 
-    rival = build_rival(2, TEAM, 13, D.HARD)
+    # Not a Film-Room Backer's team: Film Study is public (it stops the first 3rd down
+    # whatever the call), so its "STOPPED" callout is allowed and would trip the check.
+    rival = next(rival for rival in (build_rival(seed, TEAM, 13, D.HARD) for seed in range(2, 12))
+                 if not any(player.player_type_id == "transfer_lb_film_room_backer"
+                            for player in rival.roster.players.values()))
     every_upgrade = tuple(c.coach_upgrade_effect for c in COACH_UPGRADE_CATALOG
                           if c.coach_upgrade_effect.kind is not FootballCoachUpgradeKind.BYE_WEEK)
     desktop, controller, sim = _scenario(

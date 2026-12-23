@@ -10,7 +10,15 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 
 ## A visit
 
-* Next Day costs 1 AP and rerolls every unlocked offer. It clears same-day purchase
+* Each shop adds 12 new AP (`ACTION_POINT_BUDGET`), plus the +AP coach upgrades, to
+  whatever the last shop left: unspent AP carries over, any amount, with no limit and no
+  interest (`FootballShop.open_next_visit`). That includes a Bye Week and the playoff
+  rounds. AP left after the championship shop (week 13) does nothing.
+* Next Day costs 1 AP the first time in a shop, then 2, then 3, with no limit; every new
+  shop starts at 1 again. The price is the day number (`next_day_price`), derived and
+  never saved: read `FootballShop.next_day_price` or `FootballShopState.next_day_price`,
+  never a number of your own. It is refused when the AP on hand is short.
+* Next Day rerolls every unlocked offer. It clears same-day purchase
   exclusions for player upgrades and plays/schemes; coach upgrades stay run-unique and
   Remove One Card stays once per visit. It is blocked while a card removal is pending.
 * Plays & Schemes slots are separate offers: the shop buys the clicked slot by index,
@@ -108,7 +116,7 @@ button; Enter, Esc, or a click outside closes it.
 * Bye Week is Very Rare (so from the shop before week 7) and costs 6 AP, once per run.
   Buying it locks it in (no refund or undo) and the shop stays open: the rest of the AP,
   Next Day included, can still be spent. Finish Shop then skips that regular-season week's
-  game without a result or record change (unspent AP is lost, as at kickoff; pending
+  game without a result or record change (unspent AP carries over, as always; pending
   next-match player upgrades stay) and shows the BYE WEEK screen, whose OPEN NEXT WEEK
   SHOP opens the next week's shop. Never offered in a playoff shop. Skipping week 10 ends
   the regular season and seeds the bracket without creating a match.

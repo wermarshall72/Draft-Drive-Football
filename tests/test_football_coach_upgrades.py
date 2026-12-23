@@ -214,9 +214,9 @@ def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
     assert shop.remaining_ap == before_purchase - first.cost
     assert shop.state.future_shop_ap_bonus == 1
 
-    shop.finish()
+    saved = shop.finish().remaining_ap
     next_visit = shop.open_next_visit(6)
-    assert next_visit.remaining_ap == ACTION_POINT_BUDGET + 1
+    assert next_visit.remaining_ap == saved + ACTION_POINT_BUDGET + 1
     shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
     second = next(
         slot.card
@@ -229,8 +229,8 @@ def test_future_shop_ap_stacks_without_changing_the_current_shop() -> None:
     assert shop.remaining_ap == before_second - second.cost
     assert shop.state.future_shop_ap_bonus == 2
 
-    shop.finish()
-    assert shop.open_next_visit(7).remaining_ap == ACTION_POINT_BUDGET + 2
+    saved = shop.finish().remaining_ap
+    assert shop.open_next_visit(7).remaining_ap == saved + ACTION_POINT_BUDGET + 2
 
 
 @pytest.mark.parametrize(("game_number", "offered"), ((10, True), (12, True), (13, False)))
@@ -300,10 +300,10 @@ def test_bye_week_shop_purchase_is_atomic_and_preserves_run_assets() -> None:
     assert shop.remaining_ap == remaining_before_bye - bye_week.cost
     assert shop.state.owned_coach_upgrades == (bye_week,)
     shop.move_to_next_day()
-    shop.finish()
+    saved = shop.finish().remaining_ap
 
     next_visit = shop.open_next_visit(8)
-    assert next_visit.remaining_ap == ACTION_POINT_BUDGET
+    assert next_visit.remaining_ap == saved + ACTION_POINT_BUDGET
     assert next_visit.roster == roster_before
     assert next_visit.offensive_deck == offense_deck_before
     assert next_visit.defensive_deck == defense_deck_before
@@ -1166,7 +1166,8 @@ def test_bye_week_skips_a_game_without_match_or_ai_rng_and_run_finishes_after_ni
 
     opened = controller.enter_next_shop()
     assert opened.phase is FootballRunPhase.PRE_MATCH_SHOP and opened.game_number == 8
-    assert opened.shop is not None and opened.shop.remaining_ap == ACTION_POINT_BUDGET
+    assert opened.shop is not None and opened.shop.remaining_ap == (
+        skipped.shop.remaining_ap + ACTION_POINT_BUDGET)  # AP carries over a Bye Week too
     assert opened.transition_message is None
     assert opened.shop.section(FootballShopSection.COACH_UPGRADES).slots[0].card is None
 

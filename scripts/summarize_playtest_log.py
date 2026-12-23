@@ -246,13 +246,14 @@ def summarize(run: RunSummary) -> list[str]:
     if run.shops:
         out.append("")
         out.append("SHOPS")
-        out.append(f"{'Wk':<3} {'AP':>3} {'Spent':>5} {'Wasted':>6} {'Buys':>4} {'NextDay':>7}"
+        out.append(f"{'Wk':<3} {'AP':>3} {'Spent':>5} {'Saved':>5} {'Wasted':>6} {'Buys':>4} {'NextDay':>7}"
                    f" {'Unlock':>6} {'Remove':>6}  {'Min':>4}  Transfers / coach upgrades")
         wasted_total = 0.0
         wasted_visits = 0
         transfers, coach = [], []
         for shop in run.shops:
-            wasted = shop.get("ap_wasted")
+            # Logs from before AP carried over have no "ap_saved": all of it was wasted.
+            wasted, saved = shop.get("ap_wasted"), shop.get("ap_saved")
             if isinstance(wasted, (int, float)):
                 wasted_total += wasted
                 wasted_visits += 1
@@ -264,6 +265,7 @@ def summarize(run: RunSummary) -> list[str]:
             out.append(
                 f"{shop.get('week', '?'):<3} {shop.get('ap_start', '?'):>3} "
                 f"{shop.get('ap_spent', '?'):>5} "
+                f"{saved if saved is not None else '-':>5} "
                 f"{wasted if wasted is not None else '-':>6} {len(shop.get('purchases', [])):>4} "
                 f"{shop.get('next_days', 0):>7} {len(shop.get('unlocks', [])):>6} "
                 f"{len(shop.get('removals', [])):>6}  {_minutes(_num(shop.get('active_seconds'))):>4}"

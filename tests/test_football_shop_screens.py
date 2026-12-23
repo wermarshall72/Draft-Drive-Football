@@ -35,7 +35,7 @@ from src.ui import (
 from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
-from src.ui.football_shop_view import BYE_HINT, SHORT_HINT
+from src.ui.football_shop_view import LAST_SHOP_HINT, next_day_label, saving_hint
 from src.ui.run_tracker import run_stops
 from src.ui.football_ui_kit import rarity_color, text_audit
 from src.ui.style import RARITY_COLORS
@@ -222,7 +222,8 @@ def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> No
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
     texts = {text for text, _rect, _container in _texts(desktop)}
-    assert {"SHOP", "12", "AP", "PLAYER UPGRADES", "COACH UPGRADES", "PLAYS & SCHEMES", SHORT_HINT} <= texts
+    assert {"SHOP", "12", "AP", "PLAYER UPGRADES", "COACH UPGRADES", "PLAYS & SCHEMES",
+            "12 AP SAVED FOR NEXT SHOP"} <= texts
     assert "AFTER WEEK 3" in texts
     assert not any("THREE SHOPS" in text or "STANDARDIZED NEUTRAL" in text or text == "BUY" for text in texts)
 
@@ -315,12 +316,14 @@ def test_same_frame_double_click_only_unlocks_once(tmp_path: Path) -> None:
 def test_shop_at_zero_ap_stays_open_until_explicit_finish(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
-    for _ in range(12):
-        _activate(desktop, "NEXT DAY · 1 AP")
+    controller._shop._remaining_ap = 1 + 2 + 3 + 4
+    desktop.run_screen.state = controller.state
+    for price in range(1, 5):
+        _activate(desktop, f"NEXT DAY · {price} AP")
     assert controller.state.shop.remaining_ap == 0
     _draw(desktop)
     buttons = {button.label: button for button in desktop.run_screen.buttons}
-    assert not buttons["NEXT DAY · 1 AP"].enabled
+    assert not buttons["NEXT DAY · 5 AP"].enabled
     assert buttons["FINISH SHOP / START MATCH"].enabled
     _activate(desktop, "FINISH SHOP / START MATCH")
     assert controller.state.phase is FootballRunPhase.MATCH
@@ -379,11 +382,11 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     state = controller.state
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP and state.bye_week_pending
     assert state.game_number == 7 and state.skipped_games == ()
-    assert state.shop.remaining_ap == 12 - 4 - 6 and not state.shop.finished
+    assert state.shop.remaining_ap == 7 * 12 - 4 - 6 and not state.shop.finished
     records = _texts(desktop)
     texts = [text for text, _r, _c in records]
-    assert {"WEEK 07 · BYE WEEK", "NEXT SHOP: WEEK 08", BYE_HINT} <= set(texts)
-    assert SHORT_HINT not in texts and not any(text.startswith("NEXT UP") for text in texts)
+    assert {"WEEK 07 · BYE WEEK", "NEXT SHOP: WEEK 08", "74 AP SAVED FOR NEXT SHOP"} <= set(texts)
+    assert not any(text.startswith("NEXT UP") for text in texts)
     assert "FINISH SHOP / SKIP TO WEEK 8" in {b.label for b in desktop.run_screen.buttons}
     assert "FINISH SHOP / START MATCH" not in {b.label for b in desktop.run_screen.buttons}
     assert run_stops(state)[7].status == "bye" and run_stops(state)[7].current
@@ -391,7 +394,7 @@ def test_coach_unlock_and_bye_week_through_shop_router(
 
     _activate(desktop, "NEXT DAY · 1 AP")  # Next Day still works while the bye is pending
     state = controller.state
-    assert state.shop.day == 2 and state.shop.remaining_ap == 1 and state.bye_week_pending
+    assert state.shop.day == 2 and state.shop.remaining_ap == 73 and state.bye_week_pending
 
     _activate(desktop, "FINISH SHOP / SKIP TO WEEK 8")
     state = controller.state
@@ -409,9 +412,9 @@ def test_coach_unlock_and_bye_week_through_shop_router(
     _activate(desktop, "OPEN NEXT WEEK SHOP")
     state = controller.state
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP and state.game_number == 8
-    assert state.shop.remaining_ap == 12 and state.transition_message is None
+    assert state.shop.remaining_ap == 12 + 73 and state.transition_message is None
     texts = [text for text, _r, _c in _texts(desktop)]
-    assert "NEXT UP · WEEK 08" in texts and SHORT_HINT in texts
+    assert "NEXT UP · WEEK 08" in texts and "12 NEW + 73 SAVED" in texts
     assert "FINISH SHOP / START MATCH" in {b.label for b in desktop.run_screen.buttons}
 
 

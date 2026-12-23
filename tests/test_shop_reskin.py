@@ -24,7 +24,7 @@ from src.engine.football_shop_models import (
 from src.ui import pixel
 from src.ui.football_run_screen import SHOP_TIP_RECT
 from src.ui.football_shop_card_paint import RAISE, ShopCardButton, price_rect
-from src.ui.football_shop_view import NOTE_RECT, SHORT_HINT, WALLET_RECT
+from src.ui.football_shop_view import NOTE_RECT, WALLET_RECT
 from src.ui.football_tips import TIP_SHOP, TIP_TEXT
 from src.ui.football_ui_kit import ap_audit, rarity_color, text_audit
 from src.ui.style import PANEL, YELLOW
@@ -41,7 +41,8 @@ from test_football_shop_screens import (
     _shop_desktop,
 )
 
-AMOUNT = re.compile(r"^\+?\d+ AP\b")
+HINT = "12 AP SAVED FOR NEXT SHOP"
+AMOUNT = re.compile(r"^\+?\d+ AP\b(?! SAVED)")  # the saving hint is a sentence: no whistle
 
 
 def _records(desktop):
@@ -66,7 +67,7 @@ def test_the_tip_takes_the_hint_spot_and_the_hint_returns_once_dismissed(tmp_pat
     labels = {button.label: button.rect for button in screen.buttons}
     assert labels["PLAYBOOK"].right < NOTE_RECT.left and NOTE_RECT.right < labels["FINISH SHOP / START MATCH"].left
     assert NOTE_RECT.top > labels["DEPTH CHART"].bottom
-    assert SHORT_HINT not in [text for text, _r, _c in texts]
+    assert HINT not in [text for text, _r, _c in texts]
 
     if how == "got it":
         point = screen.tips.button_rect.center
@@ -77,7 +78,7 @@ def test_the_tip_takes_the_hint_spot_and_the_hint_returns_once_dismissed(tmp_pat
     assert screen.tips.current is None and not screen.pause.is_open
     _draw(desktop)
     _surface_, texts, _amounts = _records(desktop)
-    hint = [rect for text, rect, _c in texts if text == SHORT_HINT]
+    hint = [rect for text, rect, _c in texts if text == HINT]
     assert len(hint) == 1 and NOTE_RECT.contains(hint[0])
     assert abs(hint[0].centerx - NOTE_RECT.centerx) <= 1
     assert TIP_TEXT[TIP_SHOP].split()[0] not in " ".join(text for text, _r, _c in texts)
@@ -123,8 +124,8 @@ def test_the_whistle_comes_before_every_ap_amount(tmp_path: Path) -> None:
     text, mark, _rect = next(record for record in amounts if record[0] == "12 AP")
     assert YELLOW[:3] in {tuple(surface.get_at((x, y)))[:3] for x in range(mark.left, mark.right)
                           for y in range(mark.top, mark.bottom)}
-    # No whistle on the expiry hint.
-    hint = next(rect for text, rect, _c in texts if text == SHORT_HINT)
+    # No whistle on the saving hint.
+    hint = next(rect for text, rect, _c in texts if text == HINT)
     assert not any(mark.colliderect(hint.inflate(40, 0)) for _t, mark, _r in amounts)
 
 

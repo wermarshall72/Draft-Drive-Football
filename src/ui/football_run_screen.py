@@ -704,7 +704,13 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self.on_save_point()
 
     def _open_next_shop(self) -> None:
+        old = self._current_state()
         self._submit(self._require_controller().enter_next_shop)
+        if (
+            old.shop is not None and self._current_state().shop is not None
+            and self._current_state().shop.game_number > old.shop.game_number
+        ):
+            self._shop_view().opened_with_saved_ap(self._current_state().shop, old.shop.remaining_ap)
         if self._current_state().phase is not FootballRunPhase.READY_FOR_NEXT_GAME:
             self.bracket_open = False
 

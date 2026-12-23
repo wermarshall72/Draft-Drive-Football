@@ -30,7 +30,7 @@ pixels):
 * **AP** always has the gold whistle icon (`pixel` icon `whistle`, style's yellow) just
   before its amount: the shop wallet, every price button, NEXT DAY, slot unlock prices,
   coach upgrades, the "+N AP NEXT SHOP" line, and inspect panels. Never a coin; sentences
-  ("NEED 2 MORE AP", the expiry hint, the removal banner) have no whistle.
+  ("NEED 2 MORE AP", the saving hint, the removal banner) have no whistle.
 * **Run tracker** (`run_tracker.py`): coach pick, draft, shop, results, and bracket, never
   the match. Draft, 10 weeks, 3 playoff rounds; only the current stop is labeled; wins
   green, losses red, a skipped Bye Week neutral (also the current week while a bought
@@ -87,11 +87,20 @@ color of the family they stop, full words, no sample data).
   gray with no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK 08" ("NEXT: PLAYOFFS"
   in week 10).
 * **Bottom bar:** NEXT DAY with its whistle price, PLAYBOOK, the note spot, and the yellow
-  FINISH SHOP / START MATCH with the play arrow. The note spot shows a transition or error
-  message first, else the first-visit shop tip, else the orange "UNSPENT AP EXPIRES AT
-  KICKOFF" hint; the hint returns once the tip is dismissed. While a Bye Week is pending
-  the button reads "FINISH SHOP / SKIP TO WEEK 8" ("SKIP TO PLAYOFFS" in week 10), whole in
-  the pixel font, and the hint "UNSPENT AP IS LOST WHEN YOU FINISH".
+  FINISH SHOP / START MATCH with the play arrow. NEXT DAY shows only its current price
+  ("NEXT DAY 2 AP") and is disabled when that is more than the AP on hand; its label
+  (keyboard focus, tests) is "NEXT DAY · 2 AP". A price that just rose flashes in a gold
+  box for `POWER_FLASH_MS`, fading like a roster tile's (`PriceFlashTracker`,
+  `flash_strength`); the drop back to 1 in a new shop doesn't flash.
+* **Note spot**, first that applies: a transition or error message; the first-visit shop
+  tip; "12 NEW + 5 SAVED" when a shop opens with saved AP (new AP includes the +AP
+  upgrades), for `SAVED_NOTE_MS` (5 s, counted once any unlock popup is closed) or until
+  the AP changes, and not when a saved run is continued; the calm (plain text color)
+  hint "5 AP SAVED FOR NEXT SHOP". Nothing at 0 AP. The week 13 shop says "LAST SHOP: AP
+  CAN'T BE SAVED" instead. A pending Bye Week uses the same hint.
+* While a Bye Week is pending the main button reads "FINISH SHOP / SKIP TO WEEK 8" ("SKIP
+  TO PLAYOFFS" in week 10), whole in the pixel font.
+* The wallet, NEXT DAY, and the hint fit 3-digit AP totals.
 * **Cards:** the hovered or keyboard-focused shop or Playbook card is raised 6 game pixels
   with a yellow frame and the still arrow; its pointer area covers both heights. Other
   cards keep their rarity frame. A price button is yellow when you can buy, gray (like a

@@ -18,8 +18,9 @@ select **Save Profile**; canceling leaves the saved profile unchanged. If a
 profile cannot be loaded, the desktop does not overwrite it.
 Start an offline run by choosing a local AI difficulty, selecting a coach, and
 drafting one player at each of the eight positions. Each season week opens
-with a shop visit with 12 Action Points shared across its sections; unspent points
-expire when the visit ends. Call offensive plays and one defense call per
+with a shop visit with 12 new Action Points shared across its sections; unspent points
+carry over to the next shop. **Next Day** rerolls the offers for 1 AP, then 2, then 3, and
+starts at 1 again each shop. Call offensive plays and one defense call per
 drive during matches. Three losses end the run; surviving all ten regular-season weeks (a
 Bye Week can skip one without a game)
 earns a seed in an eight-team, single-elimination playoff bracket, with a shop

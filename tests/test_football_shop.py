@@ -1059,13 +1059,13 @@ def test_coach_slot_unlock_is_available_after_game_three_and_can_be_deferred() -
     assert game_five.section(FootballShopSection.COACH_UPGRADES).slots[0].can_unlock
     unlocked = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 1)
     section = unlocked.section(FootballShopSection.COACH_UPGRADES)
-    assert unlocked.remaining_ap == 8
+    assert unlocked.remaining_ap == game_five.remaining_ap - 4
     assert section.slots[0].unlocked and section.slots[0].card is not None
     assert section.slots[1].can_unlock and section.slots[1].unlock_cost == 6
 
     second = shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
     section = second.section(FootballShopSection.COACH_UPGRADES)
-    assert second.remaining_ap == 2
+    assert second.remaining_ap == game_five.remaining_ap - 4 - 6
     assert section.slots[1].unlocked and section.slots[1].card is not None
     with pytest.raises(ValueError, match="already unlocked"):
         shop.unlock_slot(FootballShopSection.COACH_UPGRADES, 2)
@@ -1321,16 +1321,16 @@ def test_purchase_stays_visible_until_reroll_and_is_eligible_next_visit() -> Non
 
     shop.finish()
     later_visit = shop.open_next_visit(ALL_RARITIES_WEEK + 1)
-    assert later_visit.remaining_ap == 12 and later_visit.day == 1
+    assert later_visit.remaining_ap == 8 + 12 and later_visit.day == 1
     assert later_visit.purchased_cards == ()
     assert later_visit.section(FootballShopSection.PLAYER_UPGRADES).slots[0].card is card
 
 
 def test_reroll_and_unlock_rejections_preserve_ap_state_and_shop_rng() -> None:
     shop = FootballShop(_roster(), 23)
-    for _ in range(11):
+    for _ in range(4):
         shop.move_to_next_day()
-    assert shop.remaining_ap == 1
+    assert shop.remaining_ap == 12 - (1 + 2 + 3 + 4) == 2
 
     before = shop.state
     rng_before = shop._rng.getstate()
@@ -1339,14 +1339,10 @@ def test_reroll_and_unlock_rejections_preserve_ap_state_and_shop_rng() -> None:
     assert shop.state == before
     assert shop._rng.getstate() == rng_before
 
-    shop.move_to_next_day()
-    assert shop.remaining_ap == 0
-    before_empty = shop.state
-    rng_empty = shop._rng.getstate()
-    with pytest.raises(ValueError, match="requires 1 AP"):
+    with pytest.raises(ValueError, match="requires 5 AP"):  # day 5: 2 AP is not enough
         shop.move_to_next_day()
-    assert shop.state == before_empty
-    assert shop._rng.getstate() == rng_empty
+    assert shop.state == before
+    assert shop._rng.getstate() == rng_before
     assert shop.finish().finished
 
 

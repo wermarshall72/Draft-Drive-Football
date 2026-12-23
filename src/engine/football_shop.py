@@ -56,6 +56,7 @@ from src.engine.football_shop_models import (
     MAX_PLAY_SCHEME_SLOTS,
     MAX_PLAYER_UPGRADE_SLOTS,
     MIN_PLAYBOOK_DECK_SIZE,
+    next_day_price,
     PLAY_SCHEME_SLOT_COUNT,
     PLAYER_UPGRADE_SLOT_COUNT,
 )
@@ -317,6 +318,11 @@ class FootballShop(ShopOffersMixin):
     @property
     def remaining_ap(self) -> int:
         return self._remaining_ap
+
+    @property
+    def next_day_price(self) -> int:
+        """AP for the next ``move_to_next_day`` (1, then 2, ... within a shop)."""
+        return next_day_price(self._day)
 
     @property
     def offer(self) -> tuple[FootballUpgrade, ...]:
@@ -716,13 +722,14 @@ class FootballShop(ShopOffersMixin):
     def move_to_next_day(self) -> FootballShopState:
         self._require_open()
         self._require_no_pending_removal()
-        if self._remaining_ap < 1:
-            raise ValueError("Moving to the next day requires 1 AP.")
+        price = self.next_day_price
+        if self._remaining_ap < price:
+            raise ValueError(f"Moving to the next day requires {price} AP.")
         self._player_offer_purchased.clear()
         self._purchased_play_schemes_today.clear()
         self._play_slots_purchased.clear()
         self._reset_offers()
-        self._remaining_ap -= 1
+        self._remaining_ap -= price
         self._day += 1
         return self.state
 
@@ -744,7 +751,8 @@ class FootballShop(ShopOffersMixin):
 
         self._game_number = game_number
         self._day = 1
-        self._remaining_ap = ACTION_POINT_BUDGET + self._future_shop_ap_bonus
+        # Unspent AP carries over, any amount.
+        self._remaining_ap += ACTION_POINT_BUDGET + self._future_shop_ap_bonus
         self._purchased.clear()
         self._player_offer_purchased.clear()
         self._purchased_play_schemes_today.clear()

@@ -61,7 +61,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Engine:** [football_shop.py](src/engine/football_shop.py) (`FootballShop`), [football_shop_models.py](src/engine/football_shop_models.py) (data types,
   `RARITY_UNLOCK_WEEKS`, `SHOP_ITEM_WEIGHTS`, `apply_player_upgrade`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (catalogs),
   [football_shop_offers.py](src/engine/football_shop_offers.py) (`ShopOffersMixin`, `_draw_card`). Tests: [test_football_shop.py](tests/test_football_shop.py),
-  [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py).
+  [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py),
+  [test_saving_ap.py](tests/test_saving_ap.py) (saved AP and Next Day prices: engine, rivals, screen, saves, log).
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
   [football_shop_roster.py](src/ui/football_shop_roster.py) (roster strip), [football_player_popup.py](src/ui/football_player_popup.py),
   [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect

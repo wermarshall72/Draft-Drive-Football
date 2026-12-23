@@ -125,7 +125,7 @@ def _shop_step(controller: FootballGameController, rng: random.Random) -> None:
         if unlocks:
             controller.unlock_shop_slot(*rng.choice(unlocks))
             return
-    elif roll < 0.8 and shop.remaining_ap >= 1:
+    elif roll < 0.8 and shop.remaining_ap >= shop.next_day_price:
         controller.move_to_next_day()
         return
     controller.finish_shop()

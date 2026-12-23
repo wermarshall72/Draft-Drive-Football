@@ -315,6 +315,43 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22I (2026-12-22)
+
+Unspent AP carries over, Next Day costs 1, 2, 3, ... AP a shop, and Hard saves on purpose.
+Nothing new is saved (still format 15): the price comes from the day.
+
+* The rivals' `wasted_ap` became `saved_ap`, the AP left at the end of each shop.
+* Hard's price for its AP (`HARD_SAVE_VALUE`) was tuned head to head against a Hard that
+  only carries leftovers: same drafts and shop streams, weeks 2-13, both sides of every
+  match. Sweep on 60 seasons a row (win rate, about +-1.6 points standard error):
+
+  | Yards per AP it saves for | Wins | Points a game | Weeks 2-4 |
+  |---|---|---|---|
+  | 4 every week | 53.1% | +0.5 | 50.6% |
+  | 8 every week | 59.2% | +3.0 | 44.7% |
+  | 12 every week | 61.2% | +3.2 | 48.6% |
+  | 10 before each rarity unlock only | 51.9% | +0.7 | 49.7% |
+  | 5 / 6 / 10 in weeks 1-3 only | 54.8% | +1.1 | 50.3% |
+  | 8 in weeks 4-11 | 56.7% | +1.6 | 50.0% |
+  | **10 in weeks 3-9, 8, 6 (shipped)** | 60.3% | +2.9 | 50.8% |
+
+  Shipped table again on 120 fresh seasons: **59.7% +-1.2, +2.8 points a game**. It carries
+  only 1-3 AP a shop, so much of the gain is from passing on weak offers and rerolling.
+* Balance, `measure_football_balance.py --season --proxy greedy --runs 200` (2,600 games a
+  row, same seeds before and after; the stand-in shops like Standard and carries AP too).
+  Nothing was retuned:
+
+  | Rival | Greedy stand-in wins | Weeks 1-3 | 4-6 | 7-10 | 11-13 |
+  |---|---|---|---|---|---|
+  | Easy | 0.767 → 0.774 | 0.595 → 0.613 | 0.655 → 0.650 | 0.855 → 0.859 | 0.932 → 0.947 |
+  | Standard | 0.560 → 0.584 | 0.527 → 0.533 | 0.557 → 0.585 | 0.586 → 0.610 | 0.563 → 0.600 |
+  | Hard | 0.475 → 0.397 | 0.418 → 0.417 | 0.475 → 0.438 | 0.537 → 0.399 | 0.447 → 0.335 |
+  | Hard, carry-only | 0.480 | 0.417 | 0.482 | 0.527 | 0.480 |
+
+* AP carried out of the shops before weeks 1-12 (mean of 20 rivals): Easy 5.5 rising
+  steadily to 61.8, Standard 0.2-1.3, Hard 0.5-2.5 (most after week 3).
+* Building a week-13 rival (median ms): Easy 27 → 31, Standard 63 → 73, Hard 74 → 91.
+
 ## Plan step 22H (2026-12-22)
 
 One card per play type: 12 plain cards, 66 special versions of them named for their family

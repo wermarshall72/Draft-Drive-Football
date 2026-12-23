@@ -57,18 +57,30 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
   Standard +0.5, Hard +0.25 by week 3 and holds. (Retuned so the greedy stand-in,
   `measure_football_balance.py --season --proxy greedy`, wins about 75 / 60 / 45%; Easy
   is never the strongest rival in week 1.)
-* Difficulty changes shopping smarts, not AP.
+* Difficulty changes shopping smarts, not AP: every rival gets 12 AP a shop, carries over
+  what it leaves, and pays 1, 2, 3, ... for Next Days, like the human.
 
 ## Shopping (`FootballAIShopPolicy`)
 
 Offers are valued in yards per game × games, and follow the rarity unlocks, so early
 rivals buy no Uncommon, Rare, or Very Rare cards.
 
-* Easy picks 40% at random, may stop early (wasted AP), never unlocks or uses Next Day,
+* Easy picks 40% at random, may stop early (the AP carries over), never unlocks or uses Next Day,
   and never sees the Remove One Card offer.
-* Standard buys the best value per AP.
+* Standard buys the best value per AP, and uses at most 1 Next Day.
 * Hard plans each visit (knapsack, Transfers first), uses up to 2 Next Days, values stats
   by their real simulator effect, and trims weak cards.
+* A Next Day (Standard and Hard) must leave `NEXT_DAY_AP_LEFT` (3) AP after its price, so
+  the 2nd one of a shop needs 5 AP on hand.
+* **Saving AP** (plan step 22I). Easy and Standard never save on purpose; their leftovers
+  just carry over. Hard has a price for its AP by the shop's own week (`HARD_SAVE_VALUE`,
+  yards per AP: 10 before weeks 3-9, 8 before week 10, 6 before week 11; none in weeks 1-2,
+  since early buys help the most games). It passes on offers worth less, rerolls first, and
+  carries up to `HARD_SAVE_LIMIT` (12) AP; above that it buys whatever helps. Week 3 saves
+  for the coach slots, later weeks for the next unlock or a better offer. From
+  `LAST_RIVAL_SHOP_WEEK` (12, a rival's last shop) and in week 13 it never saves. The table
+  is keyed by the shop's week only, so rebuilds still share their first k shops.
+* `FootballRivalTeam.saved_ap` lists the AP left at the end of each shop.
 * Rivals never buy Bye Week or Challenge, and never remove a family's last card or a bonus
   card.
 * Each bonus copy is valued for up to two plays a game. Each card already owned with the

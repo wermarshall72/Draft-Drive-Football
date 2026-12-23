@@ -204,9 +204,10 @@ def test_rivals_built_in_slices_side_by_side_match_rivals_built_whole() -> None:
 
 
 def _enter_next_match(controller: FootballGameController) -> None:
+    saved = controller.state.shop.remaining_ap
     state = controller.enter_next_shop()
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP
-    assert state.shop is not None and state.shop.remaining_ap == 12
+    assert state.shop is not None and state.shop.remaining_ap == saved + 12
     controller.finish_shop()
 
 
@@ -915,7 +916,7 @@ def test_each_rival_is_built_from_its_shopping_history(monkeypatch) -> None:
     assert all(c.copy_id.startswith(f"ai:{built[-1][1]}:") for c in championship.offensive_deck)
 
 
-def test_next_shop_resets_ap_and_preserves_upgrades_roster_and_slot_unlocks(
+def test_next_shop_adds_ap_and_preserves_upgrades_roster_and_slot_unlocks(
     monkeypatch,
 ) -> None:
     controller = _controller()
@@ -945,7 +946,7 @@ def test_next_shop_resets_ap_and_preserves_upgrades_roster_and_slot_unlocks(
     assert next_shop.phase is FootballRunPhase.PRE_MATCH_SHOP
     assert next_shop.game_number == 2
     assert next_shop.shop is not None
-    assert next_shop.shop.remaining_ap == 12
+    assert next_shop.shop.remaining_ap == result.shop.remaining_ap + 12
     assert next_shop.shop.day == 1
     assert next_shop.shop.purchased_cards == ()
     assert next_shop.shop.roster == result.match.team_a
@@ -1005,7 +1006,7 @@ def test_coach_slot_unlock_becomes_optional_after_game_three(monkeypatch) -> Non
 
     unlocked = controller.unlock_shop_slot(FootballShopSection.COACH_UPGRADES, 1)
     coach = unlocked.shop.section(FootballShopSection.COACH_UPGRADES)
-    assert unlocked.shop.remaining_ap == 8
+    assert unlocked.shop.remaining_ap == game_four.shop.remaining_ap - 4
     assert coach.slots[0].card is not None
     assert coach.slots[1].can_unlock and coach.slots[1].unlock_cost == 6
 

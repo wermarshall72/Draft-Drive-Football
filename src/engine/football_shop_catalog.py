@@ -436,7 +436,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "bye_week",
             "Bye Week",
             "Skip this week's game after you finish shopping, with no win or "
-            "loss. Keep shopping until then; unspent AP is lost when you finish. "
+            "loss. Keep shopping until then; unspent AP is saved for the next shop. "
             "Available once per run.",
             FootballCoachUpgradeKind.BYE_WEEK,
             0,

@@ -21,11 +21,11 @@ from src.engine.football_enums import (
     FootballTransferTier,
 )
 from src.engine.football_player_catalog import transfer_player
-from src.engine.football_playoffs import REGULAR_SEASON_GAMES
+from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import coached_player_baseline_stats
 
-ACTION_POINT_BUDGET = 12
+ACTION_POINT_BUDGET = 12  # new AP each shop; what the last shop left is added to it
 PLAY_SCHEME_SLOT_COUNT = 4
 PLAYER_UPGRADE_SLOT_COUNT = 3
 MAX_PLAYER_UPGRADE_SLOTS = 4
@@ -313,6 +313,12 @@ class FootballShopSectionState:
     catalog_available: bool
 
 
+def next_day_price(day: int) -> int:
+    """What Next Day costs on shop day ``day``: 1 AP on day 1, then one more each day.
+    Every shop opens on day 1, so the price starts over there."""
+    return day
+
+
 @dataclass(frozen=True)
 class FootballShopState:
     game_number: int
@@ -335,6 +341,15 @@ class FootballShopState:
     transfer_offer_stats: Mapping[str, tuple[int, int, int]] = field(
         default_factory=lambda: MappingProxyType({})
     )
+
+    @property
+    def next_day_price(self) -> int:
+        return next_day_price(self.day)
+
+    @property
+    def is_last_shop(self) -> bool:
+        """The shop before the championship: no later shop, so AP can't be saved."""
+        return self.game_number >= FINAL_GAME_NUMBER
 
     @property
     def next_match_roster(self) -> FootballRoster:

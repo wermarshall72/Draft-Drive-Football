@@ -798,14 +798,21 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str =
         print(f"{difficulty.value} | " + " | ".join(cells))
     if rivals == "shopping":
         print("\nweek-13 rival build time (ms, 20 builds): median | worst")
+        saved = {}
         for difficulty in FootballAIDifficulty:
             times = []
+            saved[difficulty] = []
             for index in range(20):
                 start = time.perf_counter()
-                build_rival(seed + index, "herons", FINAL_GAME_NUMBER, difficulty)
+                rival = build_rival(seed + index, "herons", FINAL_GAME_NUMBER, difficulty)
+                saved[difficulty].append(rival.saved_ap)
                 times.append(1000 * (time.perf_counter() - start))
             times.sort()
             print(f"{difficulty.value} | {times[10]:.0f} | {times[-1]:.0f}")
+        print("\nAP those rivals carried out of each shop (mean), before weeks 1-12")
+        for difficulty, shops in saved.items():
+            print(f"{difficulty.value} | " + " | ".join(
+                f"{sum(week) / len(week):.1f}" for week in zip(*shops)))
 
 
 def print_season_drive_stats(by_difficulty: dict) -> None:

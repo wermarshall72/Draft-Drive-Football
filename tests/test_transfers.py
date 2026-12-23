@@ -245,7 +245,7 @@ def test_buying_a_transfer_replaces_the_player_and_drops_their_upgrades() -> Non
     with pytest.raises(ValueError):
         shop.buy_card(PLAYERS, card.card_id)
     # That position is never offered another Transfer, at either tier.
-    shop._remaining_ap = 500
+    shop._remaining_ap = 300 * 301 // 2  # Next Day costs 1, 2, 3, ...
     for _ in range(300):
         shop.move_to_next_day()
         for offered in shop._offers[PLAYERS]:

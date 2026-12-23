@@ -188,7 +188,7 @@ def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
 def test_bye_week_shop_box_hint_and_finish_are_whole(tmp_path: Path, week: int) -> None:
     """With Bye Week pending: the gray box, the hint, and the main button's
     "FINISH SHOP / SKIP TO ..." whole in the pixel font inside the bottom bar."""
-    from src.ui.football_shop_view import BYE_HINT, FINISH_RECT, bye_finish_label, bye_rival_lines
+    from src.ui.football_shop_view import FINISH_RECT, bye_finish_label, bye_rival_lines, saving_hint
     from src.ui.football_ui_kit import plain_font
     from src.ui.style import TEXT_16, TEXT_18
     from test_football_shop_screens import _draw
@@ -202,12 +202,13 @@ def test_bye_week_shop_box_hint_and_finish_are_whole(tmp_path: Path, week: int) 
     texts = _assert_records_whole(records, week)
     finish = bye_finish_label(week)
     top, bottom = bye_rival_lines(week)
-    assert {top, bottom, BYE_HINT, finish} <= set(texts)
+    hint = saving_hint(screen.state.shop)
+    assert {top, bottom, hint, finish} <= set(texts)
     assert finish.endswith("PLAYOFFS" if week == 10 else f"WEEK {week + 1}")
     assert bottom == ("NEXT: PLAYOFFS" if week == 10 else f"NEXT SHOP: WEEK {week + 1:02d}")
     heights = {text: drawn.height for text, drawn, _c in records}
     assert heights[finish] == plain_font(TEXT_18).get_height()
-    for text in (top, bottom, BYE_HINT):
+    for text in (top, bottom, hint):
         assert heights[text] == plain_font(TEXT_16).get_height(), text
     drawn = next(rect for text, rect, _c in records if text == finish)
     assert FINISH_RECT.contains(drawn)
