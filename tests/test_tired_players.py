@@ -33,7 +33,6 @@ from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_controller import FootballGameController
 from src.engine.football_fatigue import (
-    BASIC_DEFENSE_BAR_COST,
     DEFENSE_BAR_COST,
     FULL_BARS,
     MIN_BARS,
@@ -55,7 +54,7 @@ from src.engine.football_estimates import (
 )
 from src.engine.football_matchup import calculate_matchup_power
 from src.engine.football_simulator import FootballMatchSimulator
-from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
+from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.ui.football_match_energy import tooltip_energy_line
 from src.ui.football_match_events import outcome, why_line
 
@@ -100,7 +99,7 @@ def test_labels_and_bar_text() -> None:
 
 
 def test_a_snap_costs_a_bar_and_rests_the_others() -> None:
-    sim = _sim(D.GOAL_LINE_FRONT)  # a named Inside Run call: D-line + LB, half a bar
+    sim = _sim(D.RB_RUN)  # Run Fit: D-line + LB, a quarter bar
     sim.resolve_offensive_play(P.DEEP_PASS)
     energy = match_energy(sim.state)
     assert energy[(A, QB)] == energy[(A, WR)] == FULL_BARS - OFFENSE_BAR_COST
@@ -109,10 +108,14 @@ def test_a_snap_costs_a_bar_and_rests_the_others() -> None:
     assert energy[(B, CB)] == energy[(B, S)] == FULL_BARS
 
 
-def test_basic_defense_calls_cost_a_quarter_bar() -> None:
-    sim = _sim(D.RB_RUN)  # Run Fit, a basic call
-    sim.resolve_offensive_play(P.DEEP_PASS)
-    assert match_energy(sim.state)[(B, DL)] == FULL_BARS - BASIC_DEFENSE_BAR_COST
+def test_every_defense_call_costs_a_quarter_bar() -> None:
+    assert DEFENSE_BAR_COST == 0.25
+    for call in D:  # plain and special calls alike (plan step 22H)
+        sim = _sim(call)
+        sim.resolve_offensive_play(P.DEEP_PASS)
+        energy = match_energy(sim.state)
+        contributors = DEFENSIVE_SCHEME_CATALOG[call.value].contributors
+        assert {energy[(B, position)] for position in contributors} == {3.75}, call
 
 
 def test_resting_gives_half_a_bar_and_nobody_drops_below_the_last() -> None:
@@ -277,7 +280,7 @@ def test_hard_sees_fatigue_in_its_estimate() -> None:
 
 
 def test_the_blind_estimate_treats_the_rivals_defenders_as_rested() -> None:
-    sim = _sim(D.GOAL_LINE_FRONT, stamina=0.0)
+    sim = _sim(D.RB_RUN, stamina=0.0)
     for _ in range(5):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
         sim.resolve_offensive_play(P.DEEP_PASS)
@@ -321,12 +324,12 @@ def _swap_rival_calls(state, other: D):
 
 
 def test_rival_calls_never_change_what_you_see() -> None:
-    sim = _sim(D.GOAL_LINE_FRONT, stamina=0.2)
+    sim = _sim(D.RB_RUN, stamina=0.2)
     for play in (P.DEEP_PASS, P.RB_RUN, P.SCREEN_PASS, P.DEEP_PASS, P.TOSS_RUN):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
         sim.resolve_offensive_play(play)
     first = sim.state
-    second = _swap_rival_calls(first, D.QUARTERS_COVERAGE)
+    second = _swap_rival_calls(first, D.DEEP_PASS)
     # The rival's defenders really are tired differently...
     assert team_energy(first, B) != team_energy(second, B)
     # ...but nothing you can see changes.

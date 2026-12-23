@@ -56,46 +56,24 @@ class FootballShopRarity(str, Enum):
     VERY_RARE = "very_rare"
 
 
-RARITY_WEIGHTS = MappingProxyType(
+# How likely one shop item of each rarity is, against every other item its section
+# could offer (plan step 22H): an item's chance is its weight over the total weight
+# of the section's unlocked, eligible items. All 1: every item is equally likely.
+# This table is the only place the odds live: 0.5 for Very Rare makes each Very
+# Rare item half as likely as a weight-1 item. Remove One Card and the card
+# upgrades are ordinary items; one position's Transfers of one rarity are one item.
+SHOP_ITEM_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType(
     {
-        FootballShopRarity.COMMON: 40,
-        FootballShopRarity.UNCOMMON: 30,
-        FootballShopRarity.RARE: 20,
-        FootballShopRarity.VERY_RARE: 10,
+        FootballShopRarity.COMMON: 1.0,
+        FootballShopRarity.UNCOMMON: 1.0,
+        FootballShopRarity.RARE: 1.0,
+        FootballShopRarity.VERY_RARE: 1.0,
     }
 )
 
-# Plays & Schemes rolls one of these groups: (rarity, cycle card?). A cycle card
-# is a play or defense call with an effect (plan steps 22D and 22E, which share
-# each rarity's group); the rest are the Common plays and calls and the bonus and
-# energy cards. Bonus and energy cards keep their old weights (24 / 12 / 6), and
-# the old Common 58 is split between the Common plays and calls and the cycle
-# cards. Rare bonus includes Remove One Card's 4 (``REMOVE_ONE_CARD_CHANCE``) and
-# Power Upgrade's 4; Very Rare bonus includes No-Tire Upgrade's 2
-# (``CARD_UPGRADE_CHANCES``), so the other bonus and energy cards keep 4 and 4.
-# Groups of a locked rarity drop out and the rest keep their proportions.
-PLAY_SCHEME_GROUP_WEIGHTS = MappingProxyType(
-    {
-        (FootballShopRarity.COMMON, False): 31,
-        (FootballShopRarity.UNCOMMON, True): 16,
-        (FootballShopRarity.UNCOMMON, False): 24,
-        (FootballShopRarity.RARE, True): 8,
-        (FootballShopRarity.RARE, False): 12,
-        (FootballShopRarity.VERY_RARE, True): 3,
-        (FootballShopRarity.VERY_RARE, False): 6,
-    }
-)
-# The same weights summed by rarity.
-PLAY_SCHEME_RARITY_WEIGHTS = MappingProxyType({
-    rarity: sum(weight for (group, _cycle), weight in PLAY_SCHEME_GROUP_WEIGHTS.items()
-                if group is rarity)
-    for rarity in FootballShopRarity
-})
 
-
-def is_cycle_card(card: "FootballShopCard") -> bool:
-    """A play or defense-call shop card with an effect (plan steps 22D and 22E)."""
-    return card.football_card is not None and card.football_card.effect is not None
+def shop_item_weight(rarity: FootballShopRarity) -> float:
+    return SHOP_ITEM_WEIGHTS[rarity]
 
 
 # Each rarity is offered from the shop before this week on (plan step 10),
@@ -109,19 +87,6 @@ RARITY_UNLOCK_WEEKS = MappingProxyType(
         FootballShopRarity.VERY_RARE: 7,
     }
 )
-
-# Remove One Card ignores the rarity lock: it keeps the per-slot chance it had
-# as one of three Rare Plays & Schemes cards (12% x 1/3) as its own pre-roll in
-# every shop, and those 4 points come out of the Rare weight while it can show.
-REMOVE_ONE_CARD_CHANCE = 0.04
-# The card upgrades (plan step 22G) obey the rarity lock: once their rarity is
-# unlocked, each Plays & Schemes slot first rolls them at these chances (after
-# Remove One Card's), and the same points come out of their rarity's bonus and
-# energy group while they can show. Each is offered at most once per visit.
-CARD_UPGRADE_CHANCES = MappingProxyType({
-    FootballCardUpgrade.POWER: 0.04,
-    FootballCardUpgrade.NO_TIRE: 0.02,
-})
 
 
 def rarity_unlocked(rarity: FootballShopRarity, game_number: int) -> bool:

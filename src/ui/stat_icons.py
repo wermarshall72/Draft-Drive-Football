@@ -40,8 +40,9 @@ def stat_icon(stat: str, height: int) -> pygame.Surface:
 
 @lru_cache(maxsize=None)
 def _card_name_pattern() -> re.Pattern[str] | None:
-    """Play, defense-call, and bonus card names that contain a stat word ('Power
-    Toss', 'Power Run'): those words are part of a name and stay plain text."""
+    """Play, defense-call, and bonus card names that contain a stat word:
+    those words are part of a name and stay plain text. None
+    when no card name has one."""
     from src.engine.football_decks import (
         BONUS_CARD_CATALOG,
         DEFENSIVE_SCHEME_CATALOG,
@@ -98,7 +99,7 @@ def _segments(text: str) -> list[tuple[str, str | None]]:
 class StatIconFont:
     """Font wrapper whose ``render`` and ``size`` place stat icons beside stat words.
 
-    Stat words inside a card name ('Power Toss') stay plain text wherever the name
+    Stat words inside a card name stay plain text wherever the name
     appears, alone or inside a longer line. Text without a stat name is delegated untouched to the wrapped font, so plain
     rendering and every other font method behave exactly as before.
     """

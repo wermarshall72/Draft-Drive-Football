@@ -1,0 +1,154 @@
+"""Plan step 22H: every unlocked, eligible shop item is equally likely, from one
+per-rarity weight table (``SHOP_ITEM_WEIGHTS``)."""
+
+from __future__ import annotations
+
+import random
+from collections import Counter
+from types import MappingProxyType
+
+import pytest
+
+from src.engine import football_shop_models
+from src.engine.football_enums import FootballPosition
+from src.engine.football_shop import FootballShop
+from src.engine.football_shop_models import (
+    SHOP_ITEM_WEIGHTS,
+    FootballShopRarity as R,
+    FootballShopSection as S,
+    unlocked_rarities,
+)
+from tests.test_card_effects import _roster
+
+ALL_UNLOCKED = 13
+
+
+class _Recorder(random.Random):
+    """Records the weighted draw's items and weights."""
+
+    def choices(self, population, weights=None, **kwargs):
+        self.drawn = (list(population), list(weights))
+        return super().choices(population, weights=weights, **kwargs)
+
+
+def _shop(week: int = ALL_UNLOCKED, seed: int = 1) -> FootballShop:
+    return FootballShop(_roster("Shop"), seed=seed, game_number=week)
+
+
+def item_chances(shop: FootballShop, section: S, offer=(None,)) -> dict:
+    """Each item's exact chance for the offer's next slot: card id -> chance, or
+    (position, rarity) for one position's Transfers of one rarity."""
+    rng, shop._rng = shop._rng, _Recorder(0)
+    try:
+        if shop._draw_card(section, list(offer)) is None:
+            return {}  # nothing eligible (no coach upgrade is Common)
+        items, weights = shop._rng.drawn
+    finally:
+        shop._rng = rng
+    return {
+        cards[0].card_id if cards[0].transfer is None else (cards[0].transfer.position, cards[0].rarity):
+        weight / sum(weights)
+        for cards, weight in zip(items, weights)
+    }
+
+
+def _rarity_of(shop: FootballShop, section: S, item) -> R:
+    if isinstance(item, tuple):
+        return item[1]
+    return next(card.rarity for card in shop._catalogs[section] if card.card_id == item)
+
+
+def test_the_table_is_all_ones() -> None:
+    assert dict(SHOP_ITEM_WEIGHTS) == {rarity: 1 for rarity in R}
+
+
+@pytest.mark.parametrize("section", list(S))
+@pytest.mark.parametrize("week", (1, 3, 5, 7, 13))
+def test_every_eligible_item_is_equally_likely(section: S, week: int) -> None:
+    shop = _shop(week)
+    chances = item_chances(shop, section)
+    if section is S.COACH_UPGRADES and week < 3:
+        assert chances == {}
+        return
+    assert set(chances.values()) == {1 / len(chances)}
+    for item in chances:
+        assert item == "remove-one-card" or _rarity_of(shop, section, item) in unlocked_rarities(week)
+    if section is S.PLAYS_SCHEMES:
+        assert "remove-one-card" in chances  # it ignores the rarity lock
+
+
+def test_plays_and_schemes_shares_with_everything_unlocked() -> None:
+    shop = _shop()
+    kinds = Counter()
+    for item, chance in item_chances(shop, S.PLAYS_SCHEMES).items():
+        card = next(c for c in shop._catalogs[S.PLAYS_SCHEMES] if c.card_id == item)
+        kinds["bonus" if card.bonus_card else "service" if card.is_card_pick
+              else "special" if card.football_card.effect else "plain"] += chance
+    # 12 plain cards, 66 special cards, 9 bonus cards, and 3 services.
+    assert kinds == pytest.approx({"plain": 12 / 90, "special": 66 / 90, "bonus": 9 / 90, "service": 3 / 90})
+
+
+@pytest.mark.parametrize("section", (S.PLAYER_UPGRADES, S.PLAYS_SCHEMES))  # coach has none
+def test_changing_only_the_table_changes_the_odds(section: S, monkeypatch) -> None:
+    """Very Rare at 0.5 makes each Very Rare item half as likely as any other item."""
+    monkeypatch.setattr(football_shop_models, "SHOP_ITEM_WEIGHTS",
+                        MappingProxyType({**SHOP_ITEM_WEIGHTS, R.VERY_RARE: 0.5}))
+    shop = _shop()
+    chances = item_chances(shop, section)
+    rare = {item for item in chances if _rarity_of(shop, section, item) is R.VERY_RARE}
+    assert rare and len(rare) < len(chances)
+    total = len(chances) - len(rare) / 2
+    for item, chance in chances.items():
+        assert chance == pytest.approx((0.5 if item in rare else 1.0) / total)
+
+
+@pytest.mark.slow
+def test_real_draws_follow_the_table(monkeypatch) -> None:
+    """The same edit measured on seeded draws (bounds are over 4 standard deviations)."""
+    draws = 12000
+    monkeypatch.setattr(football_shop_models, "SHOP_ITEM_WEIGHTS",
+                        MappingProxyType({**SHOP_ITEM_WEIGHTS, R.VERY_RARE: 0.5}))
+    shop = _shop()
+    counts = Counter(shop._draw_card(S.PLAYS_SCHEMES, [None]).rarity for _ in range(draws))
+    items = Counter(card.rarity for card in shop._catalogs[S.PLAYS_SCHEMES])
+    total = sum(items.values()) - items[R.VERY_RARE] / 2
+    for rarity, number in items.items():
+        expected = number * (0.5 if rarity is R.VERY_RARE else 1.0) / total
+        assert abs(counts[rarity] / draws - expected) < 0.02, rarity
+
+
+def test_transfers_are_one_item_per_position_and_rarity_with_an_even_type() -> None:
+    shop = _shop()
+    chances = item_chances(shop, S.PLAYER_UPGRADES)
+    transfers = {item for item in chances if isinstance(item, tuple)}
+    assert transfers == {(card.transfer.position, card.rarity)
+                         for card in shop._catalogs[S.PLAYER_UPGRADES] if card.transfer is not None}
+    # The drawn item is the whole group; its type is then an even pick.
+    rng, shop._rng = shop._rng, _Recorder(0)
+    shop._draw_card(S.PLAYER_UPGRADES, [None])
+    groups = {(cards[0].transfer.position, cards[0].rarity): cards
+              for cards in shop._rng.drawn[0] if cards[0].transfer is not None}
+    shop._rng = rng
+    for card in shop._catalogs[S.PLAYER_UPGRADES]:
+        if card.transfer is not None:
+            assert card in groups[(card.transfer.position, card.rarity)]
+
+
+def test_at_most_one_visible_transfer_per_position() -> None:
+    shop = _shop()
+    shown = next(card for card in shop._catalogs[S.PLAYER_UPGRADES]
+                 if card.transfer is not None and card.transfer.position is FootballPosition.QB)
+    chances = item_chances(shop, S.PLAYER_UPGRADES, [shown, None])
+    positions = {item[0] for item in chances if isinstance(item, tuple)}
+    assert positions == set(FootballPosition) - {FootballPosition.QB}
+
+
+def test_services_keep_their_limits_and_never_fill_two_slots() -> None:
+    shop = _shop()
+    services = [card for card in shop._catalogs[S.PLAYS_SCHEMES] if card.is_card_pick]
+    assert {card.card_id for card in services} == {"remove-one-card", "power-upgrade", "no-tire-upgrade"}
+    chances = item_chances(shop, S.PLAYS_SCHEMES, [*services, None])
+    assert not {card.card_id for card in services} & set(chances)
+    for card in services:
+        shop._purchased[(S.PLAYS_SCHEMES, card.card_id)] = card
+    assert not {card.card_id for card in services} & set(item_chances(shop, S.PLAYS_SCHEMES))

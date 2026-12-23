@@ -108,7 +108,7 @@ def test_play_line_color_follows_family_for_every_offensive_card(play) -> None:
 
 
 def test_qb_keepers_and_tosses_draw_as_runs() -> None:
-    for play in (OffensivePlayAction.QB_KEEPER_PA, OffensivePlayAction.BOOTLEG_KEEPER,
+    for play in (OffensivePlayAction.SHORT_YARDAGE_KEEPER, OffensivePlayAction.READ_OPTION,
                  OffensivePlayAction.TOSS_RUN):
         line = play_line(_snap(2, play, A, 33.0, 3.0), _scheme(1, A, 30.0))
         assert line is not None and line.segments[0].kind is PlayLineKind.RUN
@@ -254,10 +254,10 @@ def test_challenge_clears_the_line_and_non_snaps_keep_the_previous_line() -> Non
 
 def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     before = _scheme(1, A, 30.0)
-    first = _snap(2, OffensivePlayAction.WR_SCREEN, A, 42.0, 12.0, down=1)
+    first = _snap(2, OffensivePlayAction.HURRY_UP_SCREEN, A, 42.0, 12.0, down=1)
     result = outcome(first, before, "Molly", "Local AI")
     assert result.headline == "+12 YARDS · FIRST DOWN"
-    assert result.detail == "WIDE RECEIVER SCREEN · MOLLY"
+    assert result.detail == "SCREEN PASS · LAST 2:00 · MOLLY"
     assert result.kind is PlayLineKind.PASS
     assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 31.0, 1.0), before, "M", "L").headline == "+1 YARD"
     assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 30.0, 0.0), before, "M", "L").headline == "NO GAIN"

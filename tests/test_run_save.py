@@ -797,7 +797,7 @@ def test_unknown_ids_and_bad_shapes_raise_unsupported_save(path, value, fragment
 def test_canonical_checksum_ignores_formatting() -> None:
     payload = {"b": [1, 2], "a": {"z": 1.5, "y": "é"}}
     assert canonical_json(payload) == '{"a":{"y":"é","z":1.5},"b":[1,2]}'.encode()
-    assert migrations.CURRENT_SCHEMA_VERSION == 14
+    assert migrations.CURRENT_SCHEMA_VERSION == 15
 
 
 def test_persistence_package_does_not_import_pygame() -> None:
@@ -1169,3 +1169,111 @@ def test_version_13_saves_meet_hot_hand_and_late_bloomer(name: str, tmp_path: Pa
             break
     assert controller.to_save_data() != before  # it played on
     _round_trip(controller)
+
+
+# -- save format 15: one plain card per play type (plan step 22H) -----------------------
+
+
+def _pre_22h(name: str) -> dict:
+    """A real version 14 ``run`` payload, written by the build before plan step 22H."""
+    import gzip
+
+    path = Path(__file__).parent / "fixtures" / f"pre_22h_{name}_payload.json.gz"
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
+def _owned_cards(run: dict) -> dict[str, list]:
+    """Every deck's [copy id, card id(, upgrades)] entries, by where it is stored."""
+    decks = {}
+    shop = run.get("shop") or {}
+    for key in ("offensive_deck", "defensive_deck"):
+        if key in shop:
+            decks[f"shop:{key}"] = shop[key]
+    for part in ("state", "challenge_snapshot"):
+        match = (run.get("simulator") or {}).get(part) or {}
+        for team in ("team_a", "team_b"):
+            for side in ("offense", "defense"):
+                deck = match.get(f"{team}_{side}_deck")
+                if deck:
+                    decks[f"{part}:{team}_{side}"] = deck["owned"]
+    return decks
+
+
+@pytest.mark.parametrize("name", ("shop", "match"))
+def test_version_14_saves_turn_removed_cards_into_plain_ones(name: str, tmp_path: Path) -> None:
+    """The shop save's decks hold every removed play and call (some with Power or
+    No-Tire upgrades), removed cards in its offers and purchases, and a card upgrade
+    waiting for its pick. The match save has them in both teams' decks, its events, the
+    call in force, and a Challenge snapshot. Both load, round-trip, and play on."""
+    from src.persistence.migrations import _V15_CALLS, _V15_PLAYS
+
+    old = _pre_22h(name)
+    decks = _owned_cards(old)
+    assert any(card[1] in _V15_PLAYS for key, deck in decks.items() if "off" in key for card in deck)
+    assert any(card[1] in _V15_CALLS for key, deck in decks.items() if "def" in key for card in deck)
+    if name == "shop":
+        stored = {card[1] for deck in decks.values() for card in deck}
+        assert set(_V15_PLAYS) | set(_V15_CALLS) <= stored
+        assert old["shop"]["pending_removal"] == "power-upgrade"
+    else:
+        assert old["simulator"]["challenge_snapshot"]
+        assert old["simulator"]["state"]["current_drive_defensive_scheme"] in _V15_CALLS
+    frozen = copy.deepcopy(old)
+    data = migrate_payload({"run": old}, 14)["run"]
+    assert old == frozen  # the input is never modified
+
+    # Only the card id changes: copy ids, upgrades, special cards, and order stay.
+    for key, deck in _owned_cards(data).items():
+        ids = _V15_PLAYS if "off" in key else _V15_CALLS
+        assert deck == [[card[0], ids.get(card[1], card[1]), *card[2:]] for card in decks[key]], key
+    # No removed id is left in any value but copy ids and event text.
+    removed = set(_V15_PLAYS) | set(_V15_CALLS)
+
+    def leftovers(value, key=None):
+        if isinstance(value, dict):
+            return [found for k, item in value.items() for found in leftovers(item, k)]
+        if isinstance(value, list):
+            return [found for item in value for found in leftovers(item, key)]
+        return [(key, value)] if isinstance(value, str) and value.split(":", 1)[-1] in removed else []
+
+    assert leftovers(data) == []
+
+    _write_envelope(tmp_path / RUN_FILE_NAME, {"run": old}, 14)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK
+    controller = result.controller
+    assert controller.to_save_data() == data
+    if name == "shop":
+        shop = controller.state.shop
+        copy_id = next(card.copy_id for card in shop.offensive_deck if card.upgrades == ())
+        controller.pick_owned_card(copy_id)  # the waiting Power Upgrade still works
+        upgraded = next(c for c in controller.state.shop.offensive_deck if c.copy_id == copy_id)
+        assert [upgrade.value for upgrade in upgraded.upgrades] == ["power"]
+    _round_trip(controller)
+    before = controller.to_save_data()
+    rng = random.Random(4)
+    for _ in range(80):
+        if not step(controller, rng):
+            break
+    assert controller.to_save_data() != before  # it played on
+    _round_trip(controller)
+
+
+def test_cards_that_became_the_same_plain_card_are_one_purchase() -> None:
+    run = {"shop": {
+        "offensive_deck": [["a", "jet_sweep"], ["b", "power_toss", ["power"]], ["c", "staple_toss"]],
+        "defensive_deck": [["d", "bear_front", ["no_tire"]]],
+        "offers": {"plays_schemes": ["play:jet_sweep", "play:power_toss", "scheme:hot_blitz", None],
+                   "player_upgrades": ["x"]},
+        "purchased": [["plays_schemes", "play:jet_sweep"], ["plays_schemes", "play:power_toss"],
+                      ["coach_upgrades", "y"]],
+        "purchased_play_schemes_today": ["play:jet_sweep", "play:power_toss", "scheme:bear_front"],
+        "pending_removal": None,
+    }, "simulator": None}
+    shop = migrate_payload({"run": run}, 14)["run"]["shop"]
+    assert shop["offensive_deck"] == [["a", "toss_run"], ["b", "toss_run", ["power"]], ["c", "staple_toss"]]
+    assert shop["defensive_deck"] == [["d", "rb_run", ["no_tire"]]]
+    assert shop["offers"] == {"plays_schemes": ["play:toss_run", "play:toss_run", "scheme:short_pass", None],
+                              "player_upgrades": ["x"]}
+    assert shop["purchased"] == [["plays_schemes", "play:toss_run"], ["coach_upgrades", "y"]]
+    assert shop["purchased_play_schemes_today"] == ["play:toss_run", "scheme:rb_run"]

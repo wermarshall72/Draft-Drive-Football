@@ -41,9 +41,7 @@ from src.engine.football_player_catalog import (
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import (
-    CARD_UPGRADE_CHANCES,
     CARD_UPGRADE_COSTS,
-    REMOVE_ONE_CARD_CHANCE,
     FootballShopRarity,
     FootballShopSection,
 )
@@ -362,52 +360,19 @@ def test_a_copy_cannot_take_the_same_upgrade_twice_and_removing_it_clears_it() -
     assert all(not card.upgrades for card in shop.offensive_deck)
 
 
-class _GridRNG(random.Random):
-    def __init__(self, values):
-        super().__init__(0)
-        self.values = list(values)
-
-    def random(self):
-        return self.values.pop(0) if self.values else 0.5
-
-
-def _service_rates(week: int) -> dict[str, float]:
-    """Each service's share of a Plays & Schemes slot over an exact grid of the one
-    pre-roll (Remove One Card and the upgrades share it)."""
-    shop = FootballShop(roster("Shop"), seed=1, game_number=week)
-    counts: dict[str, int] = {}
-    steps = 1000
-    for index in range(steps):
-        shop._rng = _GridRNG([(index + 0.5) / steps])
-        card = shop._draw_card(PLAYS, [None])
-        if card is not None and card.is_card_pick:
-            key = "remove" if card.is_removal else card.card_upgrade.value
-            counts[key] = counts.get(key, 0) + 1
-    return {key: value / steps for key, value in counts.items()}
-
-
-@pytest.mark.parametrize(("week", "expected"), [
-    (1, {"remove": REMOVE_ONE_CARD_CHANCE}),
-    (4, {"remove": REMOVE_ONE_CARD_CHANCE}),
-    (5, {"remove": REMOVE_ONE_CARD_CHANCE, "power": CARD_UPGRADE_CHANCES[U.POWER]}),
-    (7, {"remove": REMOVE_ONE_CARD_CHANCE, "power": CARD_UPGRADE_CHANCES[U.POWER],
-         "no_tire": CARD_UPGRADE_CHANCES[U.NO_TIRE]}),
-])
-def test_upgrades_roll_their_exact_share_once_their_rarity_unlocks(week, expected) -> None:
-    assert _service_rates(week) == pytest.approx(expected)
-    assert CARD_UPGRADE_CHANCES == {U.POWER: 0.04, U.NO_TIRE: 0.02}
-
-
 def test_an_upgrade_is_offered_at_most_once_per_visit() -> None:
+    """In one offer it fills one slot at most, and once bought it is gone for the visit
+    (its odds are in tests/test_shop_odds.py)."""
+    from tests.test_shop_odds import item_chances
+
     shop = FootballShop(roster("Shop"), seed=1, game_number=7)
     power = _upgrade_card(shop, U.POWER)
-    shop._rng = _GridRNG([0.05])  # past Remove One Card, inside Power Upgrade
-    assert shop._draw_card(PLAYS, [power, None]) is not power  # not a second slot
+    assert power.card_id in item_chances(shop, PLAYS, [None])
+    assert power.card_id not in item_chances(shop, PLAYS, [power, None])  # not a second slot
     shop._offers[PLAYS][0] = power
     shop.buy_card(PLAYS, 0)
     shop.pick_owned_card(shop.offensive_deck[0].copy_id)
-    shop._rng = _GridRNG([0.05])
-    assert shop._draw_card(PLAYS, [None]) is not power  # bought this visit
+    assert power.card_id not in item_chances(shop, PLAYS, [None])  # bought this visit
 
 
 # -- AI -------------------------------------------------------------------------------------

@@ -234,13 +234,13 @@ def test_power_floor_keeps_the_higher_of_floor_and_stamina() -> None:
 @pytest.mark.parametrize(("upgrade", "offense"), (("next_man_up", True), ("deep_rotation", False)))
 def test_the_floor_applies_to_its_own_side_only_with_and_without_a_stamina_upgrade(upgrade, offense) -> None:
     sim = simulator(scheme=None, offense_field_position=10.0)
-    with_hand(sim, B, ["nickel_under"], offensive=False)  # ½ bar a snap for its defenders
-    sim.select_defensive_scheme(DefensiveSchemeAction("nickel_under"))
-    for _ in range(5):
-        snap(sim, "rb_run", yards=11)  # RB and O-line at 1 bar, the call's defenders at 1½
+    with_hand(sim, B, ["short_pass"], offensive=False)  # ¼ bar a snap for its defenders
+    sim.select_defensive_scheme(DefensiveSchemeAction("short_pass"))
+    for _ in range(7):
+        snap(sim, "rb_run", yards=11)  # RB and O-line at 1 bar, the call's defenders at 2¼
     stamina_upgrade = "fourth_quarter_conditioning" if offense else "iron_lungs"
     base = sim.state
-    defender = DEFENSIVE_SCHEME_CATALOG["nickel_under"].contributors[0]
+    defender = DEFENSIVE_SCHEME_CATALOG["short_pass"].contributors[0]
     tired = (A, RB) if offense else (B, defender)
     assert match_energy(base)[tired] < 2.5
     other = (B, defender) if offense else (A, RB)

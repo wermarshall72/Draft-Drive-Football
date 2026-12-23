@@ -85,30 +85,32 @@ rivals buy no Uncommon, Rare, or Very Rare cards.
   replacing one loses the same.
 * Card upgrades (plan step 22G): a copy's value adds its players' extra power in yards a
   snap (2 × `POWER_YARDAGE_MULTIPLIER` × power; No-Tire counted as
-  `NO_TIRE_POWER_EQUIVALENT`, 1.5 power, a first guess). An upgrade offer is worth the
+  `NO_TIRE_POWER_EQUIVALENT`, 1.5 power on a play, and `NO_TIRE_CALL_POWER_EQUIVALENT`,
+  0.75 on a call, since a call only costs ¼ bar; first guesses). An upgrade offer is worth the
   best deck-value gain over the owned copies that can take it
   (`_TeamValues.best_card_upgrade`), so a copy that is often the best in hand gains
   most; the rival buys it and upgrades that copy at once. Every difficulty may buy them.
-* A cycle play is valued at its family's value plus what its effect adds over a
+* A special play is valued at its family's value plus what its effect adds over a
   representative season of snaps (`AI_LATE_DOWN_SHARE`, `AI_TWO_MINUTE_SHARE`,
   `AI_RED_ZONE_SHARE`, `AI_BEHIND_SHARE` at `AI_BEHIND_MARGIN`, off-situation snaps
   weighted `AI_OFF_SITUATION_WEIGHT`, saved clock at `AI_CLOCK_SECOND_YARDS`), measured
-  with the blind estimate with and without card effects. A cycle call adds the expected
-  value of its effect (`expected_call_effect_power`). Shop values are per card id.
+  with the blind estimate with and without card effects. A special call adds the expected
+  value of its effect (`expected_call_effect_power`). Shop values are per card id, against the
+  family's plain card.
 * Plan step 22E (first guesses for step 23): a Grows play adds its yards at
-  `AI_GROWS_RUNS` (1) earlier runs. A call's effect is valued over an average
+  `AI_GROWS_RUNS` (1) earlier runs of that copy. A call's effect is valued over an average
   six-snap drive with `AI_FIRST_DOWN_SHARE` (0.30) of snaps converting: Stays up at its
   expected count since the last first down (`expected_stays_up_count`, about 1.2),
   Stronger when they convert at the first downs expected so far
   (`expected_first_down_count`, 0.75), Punishes repeats at −4 yards on
   `AI_REPEAT_SHARE` (0.10) of snaps, and Tires the rival by what the rival's
   every-other-snap contributor loses at the bars it drains (`tires_drive_bars`:
-  4 / 3½ / 3 bars become 4 / 3 / 2) against the reference offense. Its Common twin is
+  4 / 3½ / 3 bars become 4 / 3 / 2) against the reference offense. Its plain card is
   always worth less, and Tires is worth the most (about 1.6 yards a snap).
 * Discards are valued low on purpose (`OPPONENT_DISCARD_VALUE`) so the human normally
   picks a defense call from at least two cards.
 
-## Playing cycle cards
+## Playing special cards
 
 * Offense stays blind: a play's effect is in its blind estimate, so every difficulty
   sees it. Easy and Standard also add `STANDARD_CARD_EFFECT_WEIGHT` × the effect's
@@ -117,13 +119,14 @@ rivals buy no Uncommon, Rare, or Very Rare cards.
 * Defense: Easy and Standard break near ties toward a call whose effect is worth more
   (`STANDARD_CALL_EFFECT_WEIGHT` × `expected_call_effect_power`). Hard's matchup score
   reads the real effect at resolution time like any perk; its guess at the human's
-  likely play counts Common plays only. The 22E calls build over a drive (or drain
+  likely play assumes plain cards (no effect, no Grows count), so it never reads which
+  copies the human holds. With Read Keys it sees the revealed cards. The 22E calls build over a drive (or drain
   energy), which one snap's score can't see at the drive's start, so Hard adds
   `HARD_CALL_EFFECT_YARDS_WEIGHT` (1.2) × their expected yards a snap
   (`DRIVE_LONG_CALL_EFFECTS` in `football_ai_defense.py`).
-* A Grows play needs nothing extra: its real count is in the blind estimate.
-* Card upgrades: the AI plays its most upgraded copy of the action it picks
-  (`best_copy`). Hard's play score includes its copy's Power Upgrade in the blind
+* A Grows play needs nothing extra: the played copy's real count is in the blind estimate.
+* Card upgrades: the AI plays the best copy of the action it picks
+  (`best_copy`, [cards-and-hands.md](cards-and-hands.md)) and scores that copy. Hard's play score includes its copy's Power Upgrade in the blind
   estimate (and No-Tire as power); Easy and Standard add `STANDARD_CARD_EFFECT_WEIGHT` ×
   the copy's upgrade yards. Defense values its own call copy's upgrades the same way
   (Standard: `STANDARD_CALL_EFFECT_WEIGHT` × power; Hard: `HARD_CALL_EFFECT_YARDS_WEIGHT`

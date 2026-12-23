@@ -20,6 +20,7 @@ from src.engine.football_enums import (
     FootballTeamSide,
     OffensivePlayAction,
 )
+from src.engine.football_card_effects import hand_play_copy
 from src.engine.football_card_upgrades import best_copy
 from src.engine.football_rules import _opponent
 
@@ -115,8 +116,8 @@ class HandsMixin:
         action: OffensivePlayAction | None = None
         if isinstance(selection, OffensivePlayAction):
             action = selection
-            # Picked by play: the most upgraded copy of it (plan step 22G).
-            selected = best_copy(deck.hand, action)
+            # Picked by play: the best copy of it in hand (plan steps 22G-H).
+            selected = hand_play_copy(self.state, action)
             if selected is None and any(
                 card.card_id in OFFENSIVE_PLAY_CATALOG for card in deck.hand
             ):

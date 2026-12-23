@@ -214,8 +214,77 @@ tests, and a real-window check. Values are first guesses; step 23 tunes them.
     `PERK_POWER` 1.5, `NO_TIRE_POWER_EQUIVALENT` 1.5).
 22D and 22F depend on nothing else and could run in parallel sessions.
 
+Steps 22H-22N come from the user's Balatro feedback (decided 2026-12-22). Mockups of the
+shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses for step 23.
+
+22H. [x] One card per play type (large). Done 2026-12-22. One plain play and one plain
+    defense call per family, on today's starting card IDs, bought again and
+    again (Common, 2 AP): Toss Run 6.7 yds / 22 s, Read Option 6.8 / 22,
+    Inside Run 6.2 / 21, Screen Pass 6.2 / 23, Play-Action Pass 8.0 / 30,
+    Deep Pass 12.2 / 32; Edge Force, QB Spy, Run Fit, Screen Read,
+    Play-Action Read, Deep Coverage. The other 48 plain variants go.
+    - The 66 cycle cards (22D, 22E) stay as special versions of those cards,
+      like Balatro's special playing cards: bought whole, added to the deck,
+      one built-in effect each, same IDs, rarity, and 2 AP. They are named
+      for their family, with the effect as a tag (TOSS RUN, LAST 2:00).
+      Power and No-Tire Upgrades still stack on any copy.
+    - Grows counts only its own copy's runs.
+    - Every defense call costs its defenders a quarter bar, effect or not.
+    - Old saves: a removed variant becomes its family's plain card.
+    - Shop odds, every section: each unlocked item is equally likely, from
+      one table of per-item rarity weights (all 1) that can be changed without
+      touching the code. Transfers count once per position and rarity.
+    - Rules in [docs/rules/plays.md](docs/rules/plays.md),
+      [docs/rules/defense.md](docs/rules/defense.md),
+      [docs/rules/energy.md](docs/rules/energy.md),
+      [docs/rules/cards-and-hands.md](docs/rules/cards-and-hands.md), and
+      [docs/rules/shop.md](docs/rules/shop.md#odds-plan-step-22h); save format 15;
+      measurements in [docs/plan-history.md](docs/plan-history.md#plan-step-22h-2026-12-22).
+    - Left over for step 23: bonus and energy cards are 10% of Plays & Schemes offers
+      (they were 36-40%), so about 1.5 are played a game instead of 5 and TIRED players are
+      more common; Easy rivals fall behind late (the greedy stand-in wins 92% in weeks
+      11-13) while Hard held; the rarity weights (all 1); and the rivals' first guess
+      `NO_TIRE_CALL_POWER_EQUIVALENT` (0.75).
+22I. [ ] Saving AP (small). Unspent AP carries over, any amount, no interest.
+    Next Day costs 1, 2, 3... AP and starts at 1 again each shop, with the
+    rise made obvious. Rivals' simulated shops follow the same rules.
+22J. [ ] New look on every screen (large). Dark gray boxes; flat rounded
+    buttons with no border or shading, only a small drop shadow; a still,
+    muted green turf with faint yard lines behind them; no old-TV effect.
+    Cards keep their text and price buttons; plays and calls get one big
+    symbol per type. Rarity outlines stay.
+    - Team colors stay on end zones, uniforms and helmets, coach clothing,
+      scoreboard team boxes, card backs, the main menu helmet, and the
+      champion screen. They leave shop frames and title bars, popups and
+      menus, the match deck boxes, card backgrounds, buttons, and the Depth
+      Chart and Playbook frames.
+22K. [ ] TEAM and PLAYBOOK shop (large; after 22H-22J). Two sections of 4
+    slots, a 5th and 6th to unlock. TEAM mixes player upgrades, coach
+    upgrades, and Transfers, every item equally likely (the user chose this
+    knowing a coach is about 1 offer in 13). Layout: mockup B, three
+    columns (picked 2026-12-22).
+    - Coach upgrades change how the whole team plays. Own at most 5, always
+      shown in the shop, each sellable for half its price; from week 1, so
+      some become Common. Rework the list for this.
+    - Remove Booster Club Drive and Facilities Fund. Add four one-time AP
+      cards (run plays, pass plays, run-stopping calls, pass-stopping calls)
+      that pay 1 AP per 2 matching owned cards at once, and a player upgrade
+      (the shop picks the player) worth +1 AP every shop: a gold icon on that
+      player, lost if a Transfer replaces them.
+22L. [ ] Movement (medium; after 22K). Title letters bob in a wave and cards
+    drift slightly on every screen, with no off switch; the turf stays still.
+    SHOP is spelled in scoreboard bulbs. Each shop opens with the last result
+    on the tracker, the week changing, and the next opponent revealed (about
+    2 seconds, a click skips it).
+22M. [ ] Match popups (medium). The yards pop up over the play's arrow (run
+    red, pass blue), with turnovers and touchdowns there too. The play box
+    shows the perk that changed the play, never one that would reveal the
+    rival's defense call. A PAUSE button beside the replay's skip button.
+22N. [ ] Collection (medium; after 22K). A pause menu tab showing every card
+    and upgrade, what it does, and its rarity, all visible from the start.
+
 23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
-    after steps 9-16 and 22A-22G, retune the rival offsets toward the greedy stand-in
+    after steps 9-16 and 22A-22N, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
     with the playtest log on ([docs/playtest-checklist.md](docs/playtest-checklist.md)).
     The second playtest won the title on Standard, so Standard likely needs
@@ -255,8 +324,8 @@ tests, and a real-window check. Values are first guesses; step 23 tunes them.
 27. [ ] Visual polish: halftime moment, temporary vs permanent
     upgrade look, coach pairs sharing a coach
     (whatever the reskin, steps 18-22, did not already cover).
-28. [ ] More content: plays and schemes, coach upgrades, group upgrades,
-    saving AP between shops (the brainstormed cards moved to steps 22A-22G).
+28. [ ] More content: plays and schemes, coach upgrades, group upgrades
+    (the brainstormed cards moved to steps 22A-22G, saving AP to 22I).
 29. [ ] Release prep: Steam Cloud and the remaining small decisions.
 30. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
     store, and matching by week and strength (needs the final AI from steps
@@ -269,16 +338,6 @@ tests, and a real-window check. Values are first guesses; step 23 tunes them.
   Front (D1). Revisit after human playtesting; values are unchanged.
 - [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
   Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
-- [ ] One card per play type (not to build yet; the user's plan, 2026-12-13):
-  replace each family's Common variants with a single card per play type (for
-  example one "Play Action Pass" the player buys again and again), so copies
-  differ only by their card upgrades. It would touch the play and call catalogs
-  (`football_decks.py`) and the shop's Common pool, the starting decks
-  (`starting_offensive_deck` / `starting_defensive_deck`), saved card IDs in
-  decks, offers, purchases, and match events (a format bump mapping old Common
-  IDs to the one card, keeping copy IDs and their upgrades), the 22D/22E cycle
-  cards (which today are named variants of a family), the AI's per-card-id
-  values (`_TeamValues.play_value`), and the Playbook's grouping.
 - [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
   plan step 23. The AI offsets were retuned with AI shopping (see Planned
   features).

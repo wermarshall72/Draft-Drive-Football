@@ -332,7 +332,7 @@ def test_easy_fourth_down_choices_exclude_out_of_range_field_goals() -> None:
 
 def test_ai_go_for_it_then_selects_a_legal_card_from_its_own_hand() -> None:
     ai = _ai(FootballAIDifficulty.STANDARD, side=FootballTeamSide.TEAM_B)
-    ai_card = FootballCardCopy("ai:fourth:jet", OffensivePlayAction.JET_SWEEP.value)
+    ai_card = FootballCardCopy("ai:fourth:toss", OffensivePlayAction.TOSS_RUN.value)
     hidden_card = FootballCardCopy(
         "human:hidden:deep", OffensivePlayAction.DEEP_PASS.value
     )
@@ -355,9 +355,9 @@ def test_ai_go_for_it_then_selects_a_legal_card_from_its_own_hand() -> None:
     pending = simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     assert pending.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
     selected = ai.choose_action(pending)
-    assert selected is OffensivePlayAction.JET_SWEEP
+    assert selected is OffensivePlayAction.TOSS_RUN
     resolved = simulator.resolve_offensive_play(selected)
-    assert resolved.match_events[-1].action is OffensivePlayAction.JET_SWEEP
+    assert resolved.match_events[-1].action is OffensivePlayAction.TOSS_RUN
     assert resolved.match_events[-1].possession is FootballTeamSide.TEAM_B
 
 
@@ -398,11 +398,11 @@ def test_hard_offense_uses_the_simulator_matchup_strengths() -> None:
 
 def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
     ai = _ai(FootballAIDifficulty.HARD)
-    quick_out = FootballCardCopy("ai:tempo:quick", OffensivePlayAction.BUBBLE_SCREEN.value)
-    slot_slant = FootballCardCopy("ai:tempo:slant", OffensivePlayAction.WR_SCREEN.value)
+    screen = FootballCardCopy("ai:tempo:screen", OffensivePlayAction.SCREEN_PASS.value)
+    fake = FootballCardCopy("ai:tempo:fake", OffensivePlayAction.PA_PASS.value)
     deck = FootballDeckState(
-        owned=(quick_out, slot_slant),
-        hand=(quick_out, slot_slant),
+        owned=(screen, fake),
+        hand=(screen, fake),
     )
     base = _state(
         possession=FootballTeamSide.TEAM_A,
@@ -425,17 +425,17 @@ def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
         team_b_score=0,
     )
 
-    quick_score = ai._hard_play_score(base, OffensivePlayAction.BUBBLE_SCREEN)
-    slant_score = ai._hard_play_score(base, OffensivePlayAction.WR_SCREEN)
-    assert quick_score != slant_score
+    screen_score = ai._hard_play_score(base, OffensivePlayAction.SCREEN_PASS)
+    fake_score = ai._hard_play_score(base, OffensivePlayAction.PA_PASS)
+    assert screen_score != fake_score
     selected = ai.choose_action(late_lead)
-    assert selected in (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN)
+    assert selected in (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS)
     expected = max(
-        (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN),
+        (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS),
         key=lambda play: ai._hard_play_score(late_lead, play),
     )
     assert selected is expected
-    for play in (OffensivePlayAction.BUBBLE_SCREEN, OffensivePlayAction.WR_SCREEN):
+    for play in (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS):
         tempo_delta = (
             ai._hard_play_score(late_lead, play)
             - ai._hard_play_score(base, play)
@@ -616,10 +616,10 @@ def test_easy_ai_random_stream_is_independent_from_match_simulator_stream() -> N
 
 def test_ai_uses_only_its_hand_or_basic_fallback() -> None:
     ai = _ai(FootballAIDifficulty.STANDARD, side=FootballTeamSide.TEAM_B)
-    team_b_play = FootballCardCopy("ai:hand:play", OffensivePlayAction.JET_SWEEP.value)
+    team_b_play = FootballCardCopy("ai:hand:play", OffensivePlayAction.TOSS_RUN.value)
     team_a_play = FootballCardCopy("human:hidden:play", OffensivePlayAction.DEEP_PASS.value)
     team_b_scheme = FootballCardCopy(
-        "ai:hand:scheme", DefensiveSchemeAction.COVER_TWO_SHELL.value
+        "ai:hand:scheme", DefensiveSchemeAction.DEEP_PASS.value
     )
     state = _state(
         possession=FootballTeamSide.TEAM_B,
@@ -629,7 +629,7 @@ def test_ai_uses_only_its_hand_or_basic_fallback() -> None:
         team_b_defense_deck=FootballDeckState((team_b_scheme,), hand=(team_b_scheme,)),
     )
 
-    assert ai.choose_action(state) is OffensivePlayAction.JET_SWEEP
+    assert ai.choose_action(state) is OffensivePlayAction.TOSS_RUN
     empty_hand = FootballDeckState((team_b_play,), draw_pile=(team_b_play,))
     fallback_state = _state(
         possession=FootballTeamSide.TEAM_B,
@@ -652,7 +652,7 @@ def test_ai_two_point_card_choice_is_from_its_current_hand(
         down=1,
         yards_to_go=2.0,
         offense_field_position=98.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.GOAL_LINE_FRONT,
+        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
         team_b_offense_deck=deck,
     )
     ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, 14)
@@ -665,7 +665,7 @@ def test_ai_two_point_card_choice_is_from_its_current_hand(
         down=1,
         yards_to_go=2.0,
         offense_field_position=98.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.GOAL_LINE_FRONT,
+        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
         team_b_offense_deck=FootballDeckState((legal,)),
     )
     assert ai.choose_conversion_card(empty_state) is None

@@ -134,6 +134,7 @@ class FootballSnapRecord:
     first_down: bool
     reversed: bool
     drive: int
+    copy_id: str | None = None  # the exact card copy (None for the basic-run fallback)
 
     @property
     def completed_pass(self) -> bool:
@@ -253,6 +254,7 @@ def _history(
                 first_down=first_down,
                 reversed=event.sequence in reversed_sequences,
                 drive=drive,
+                copy_id=event.card_copy_id,
             ))
         if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
             scheme = DefensiveSchemeAction(event.card_id)

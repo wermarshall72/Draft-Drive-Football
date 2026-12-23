@@ -54,7 +54,7 @@ from src.ui.style import (
     TEXT_16,
     TEXT_17,
 )
-from src.ui.football_match_piles import card_label, pile_cards
+from src.ui.football_match_piles import card_label, card_tag, pile_cards
 
 # A bonus card played this half sits in the discard pile until the halftime
 # redeal; it is left out of every reshuffle until then.
@@ -319,7 +319,7 @@ def draw_pile_popup(
         pixel.rect(surface, MATCH_PANEL_HIGH, card_rect, border_radius=RADIUS_9)
         pixel.rect(surface, MATCH_PANEL_EDGE, card_rect, STROKE_2, border_radius=RADIUS_9)
         draw_identity_tile(surface, pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92),
-                           identity, card.upgrades)
+                           identity, card.upgrades, card_tag(card, offensive))
         name_font = plain_font(TEXT_13)
         y = card_rect.top + 108
         for line in wrap_text_lines(name.upper(), name_font, card_rect.width - 8)[:2]:
@@ -344,11 +344,10 @@ def draw_pile_popup(
             family_font = plain_font(STOPS_SIZE)
             family_lines = ["STOPS", *stops_lines(family.removeprefix("STOPS "), card_rect.width - 8)]
         else:
-            family_lines = wrap_text_lines(family, family_font, card_rect.width - 8)[:2]
+            family_lines = wrap_text_lines(family, family_font, card_rect.width - 8)[:2] if family else []
         for line in family_lines:
             blit_text(surface, family_font, line, family_color, card_rect, midtop=(card_rect.centerx, y + 2))
             y += NARROW_STEP
-            y += 15
     if not cards:
         empty = match_font(TEXT_16).render("This pile is empty.", True, MATCH_MUTED)
         surface.blit(empty, (viewport.left + 4, viewport.top + 6))

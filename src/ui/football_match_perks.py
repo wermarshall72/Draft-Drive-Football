@@ -40,10 +40,12 @@ from src.ui.style import (
     TEXT_20,
 )
 from src.engine.football import FootballMatchState
+from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, FootballTeamSide
 from src.engine.football_perk_context import RB_FAMILIES, opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
 from src.ui.football_card_faces import card_identity, draw_mini_face
+from src.ui.football_card_tags import plain_tag
 from src.ui.football_ui_kit import fitted, blit_text, mix, match_font, plain_font
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.text import fit_text
@@ -332,7 +334,8 @@ def _mini_card(surface: pygame.Surface, rect: pygame.Rect, card_id: str, *, offe
                caption: str | None = None, highlight: bool = False) -> None:
     """A small card face: band, positions, and name (plus an optional caption above)."""
     draw_mini_face(surface, rect, card_identity(card_id, offensive),
-                   edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=4 if highlight else 2)
+                   edge=MATCH_FOCUS if highlight else MATCH_PANEL_EDGE, border=4 if highlight else 2,
+                   tag=plain_tag((OFFENSIVE_PLAY_CATALOG if offensive else DEFENSIVE_SCHEME_CATALOG).get(card_id)))
     if caption:
         tag_font = plain_font(TEXT_9)
         tag = pygame.Rect(0, 0, tag_font.size(caption)[0] + 12, 18)

@@ -237,7 +237,7 @@ def _match_state(**overrides) -> FootballMatchState:
         )
     if values["awaited_action"] is FootballAwaitedAction.CONVERSION:
         values["current_drive_defensive_scheme"] = values.get(
-            "current_drive_defensive_scheme", DefensiveSchemeAction.GOAL_LINE_FRONT
+            "current_drive_defensive_scheme", DefensiveSchemeAction.RB_RUN
         )
         values.setdefault("conversion_team", values["possession"])
         values["offense_field_position"] = 98.0
@@ -593,17 +593,17 @@ def test_matching_scheme_changes_power_but_mismatching_scheme_does_not(play):
 def test_normal_run_and_completed_pass_advance_clock_and_down():
     run = _sim_with_scheme(rng=SequenceRNG((0.99,), (0.0,)))
     run_state = run.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    # Inside Run base 5.8, +0.25 because the call does not stop it (open-play bonus).
-    assert run_state.offense_field_position == pytest.approx(31.05)
+    # Inside Run base 6.2, +0.25 because the call does not stop it (open-play bonus).
+    assert run_state.offense_field_position == pytest.approx(31.45)
     assert run_state.down == 2
-    assert run_state.yards_to_go == pytest.approx(3.95)
+    assert run_state.yards_to_go == pytest.approx(3.55)
     assert run_state.game_clock_seconds == 900 - OFFENSIVE_PLAY_CATALOG["rb_run"].clock_seconds
 
     pass_sim = _sim_with_scheme(rng=SequenceRNG((0.99,), (0.0,)))
     pass_state = pass_sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
-    assert pass_state.offense_field_position == pytest.approx(36.95)  # 11.2 + 0.75 open
+    assert pass_state.offense_field_position == pytest.approx(37.95)  # 11.2 + 0.75 open
     assert pass_state.down == 1
-    assert pass_state.game_clock_seconds == 872
+    assert pass_state.game_clock_seconds == 868
 
 
 @pytest.mark.parametrize("play", tuple(OffensivePlayAction))
@@ -636,7 +636,7 @@ def test_incomplete_pass_is_lossless_and_uses_less_clock_than_a_completion():
 
     complete_sim = _sim_with_scheme(rng=SequenceRNG((0.99,), (0.0,)))
     completed = complete_sim.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
-    assert completed.game_clock_seconds == 876
+    assert completed.game_clock_seconds == 877
 
 
 def test_first_down_and_goal_to_go_use_the_shorter_distance():
@@ -646,7 +646,7 @@ def test_first_down_and_goal_to_go_use_the_shorter_distance():
     )
     first_down = first_down_sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
     assert first_down.down == 1
-    assert first_down.offense_field_position == pytest.approx(36.95)  # Deep base 11.2 + 0.75 open
+    assert first_down.offense_field_position == pytest.approx(37.95)  # Deep base 12.2 + 0.75 open
     assert first_down.yards_to_go == 10.0
 
     goal_sim = _sim_with_scheme(
@@ -663,8 +663,8 @@ def test_first_down_and_goal_to_go_use_the_shorter_distance():
 def test_negative_yardage_increases_distance_and_turnover_flips_field_position():
     negative_sim = _sim_with_scheme(rng=SequenceRNG((0.99,), (-10.0,)))
     negative = negative_sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    assert negative.offense_field_position == pytest.approx(21.05)
-    assert negative.yards_to_go == pytest.approx(13.95)
+    assert negative.offense_field_position == pytest.approx(21.45)
+    assert negative.yards_to_go == pytest.approx(13.55)
     assert negative.down == 2
 
     turnover_sim = _sim_with_scheme(
@@ -699,7 +699,7 @@ def test_turnover_inside_ten_starts_first_and_goal(kind: str) -> None:
                 current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
             )
         )
-        simulator.rng = SequenceRNG((0.99,), (-6.05,))  # cancels base 5.8 + 0.25 open
+        simulator.rng = SequenceRNG((0.99,), (-6.45,))  # cancels base 6.2 + 0.25 open
         simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
         result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
         assert result.match_events[-1].play_result.turnover_on_downs
@@ -717,16 +717,16 @@ def test_long_yardage_requires_the_actual_distance_on_later_downs() -> None:
     )
     negative = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert negative.down == 2
-    assert negative.yards_to_go == pytest.approx(13.95)
+    assert negative.yards_to_go == pytest.approx(13.55)
 
     simulator.rng = SequenceRNG((0.99,), (5.2,))  # +1.5 cancels the repeat penalty
     short = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     result = short.match_events[-1].play_result
     assert result is not None
     # About 0.3 less: the O-line and RB play a bar down after the first run.
-    assert result.yards_gained == pytest.approx(9.45, abs=0.05)
+    assert result.yards_gained == pytest.approx(9.85, abs=0.05)
     assert short.down == 3
-    assert short.yards_to_go == pytest.approx(13.95 - result.yards_gained)
+    assert short.yards_to_go == pytest.approx(13.55 - result.yards_gained)
 
 
 @pytest.mark.parametrize(
@@ -745,7 +745,7 @@ def test_fourth_and_fifteen_requires_fifteen_yards(
             current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
         )
     )
-    simulator.rng = SequenceRNG((0.99,), (gain - 6.05,))  # base 5.8 + 0.25 open
+    simulator.rng = SequenceRNG((0.99,), (gain - 6.45,))  # base 6.2 + 0.25 open
     simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     state = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     result = state.match_events[-1].play_result
@@ -877,7 +877,7 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         if defensive_touchdown
         else min(100.0, 100.0 - field_position + expected_return)
     )
-    assert state.game_clock_seconds == 872
+    assert state.game_clock_seconds == 868
     assert state.current_drive_defensive_scheme is (
         DefensiveSchemeAction.DEEP_PASS if defensive_touchdown else None
     )
@@ -894,7 +894,7 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         if defensive_touchdown
         else FootballAwaitedAction.DEFENSIVE_SCHEME
     )
-    assert state.match_events[-1].clock_seconds_used == 28
+    assert state.match_events[-1].clock_seconds_used == 32
     assert state.match_events[-1].action is OffensivePlayAction.DEEP_PASS
     assert sum(
         event.action is OffensivePlayAction.DEEP_PASS
@@ -921,7 +921,7 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
 @pytest.mark.parametrize(
     ("period", "clock", "expected_period", "expected_clock", "status"),
     (
-        (1, 900, 1, 872, FootballMatchStatus.IN_PROGRESS),
+        (1, 900, 1, 868, FootballMatchStatus.IN_PROGRESS),
         (1, 18, 1, 0, FootballMatchStatus.IN_PROGRESS),
         (2, 18, 2, 0, FootballMatchStatus.IN_PROGRESS),
     ),
@@ -964,7 +964,7 @@ def test_ball_hawk_touchdown_uses_match_score_and_clock_conventions(
     assert state.period == event.period == expected_period
     assert state.game_clock_seconds == event.game_clock_seconds == expected_clock
     assert state.status is event.status is status
-    assert result.clock_seconds_used == event.clock_seconds_used == min(clock, 28)
+    assert result.clock_seconds_used == event.clock_seconds_used == min(clock, 32)
     assert state.current_drive_defensive_scheme is DefensiveSchemeAction.DEEP_PASS
     assert state.conversion_team is defense_side
     assert state.awaited_action is FootballAwaitedAction.CONVERSION
@@ -1011,7 +1011,7 @@ def test_ball_hawk_interception_touchdown_is_seeded_and_reproducible() -> None:
 
 def test_negative_yardage_from_goal_to_go_uses_actual_line_to_gain():
     sim = _sim_with_scheme(
-        rng=SequenceRNG((0.99,), (-10.7,)),  # base 6.7 + 0.5 open - 10.7 = -3.5
+        rng=SequenceRNG((0.99,), (-12.0,)),  # base 8.0 + 0.5 open - 12.0 = -3.5
         offense_field_position=95.0,
         yards_to_go=10.0,
     )
@@ -1257,7 +1257,7 @@ def test_fourth_down_turnover_and_touchdown_follow_normal_play_resolution():
     result = turned.match_events[-1].play_result
     assert result is not None and result.turnover and not result.turnover_on_downs
     assert turned.possession is FootballTeamSide.TEAM_B
-    assert turned.game_clock_seconds == 872
+    assert turned.game_clock_seconds == 868
 
     safety = FootballMatchSimulator(
         _match_state(
@@ -1724,7 +1724,7 @@ def test_two_point_attempt_uses_basic_run_when_the_hand_is_empty() -> None:
     )
 
     assert event.points_scored == 2
-    assert "two-point rb run successful" in event.description.lower()
+    assert "two-point inside run successful" in event.description.lower()
     # The try ends the scoring drive; a short hand is trimmed only, never topped
     # up, so the empty hand stays empty (the next snap's fallback draws a card).
     assert result.team_a_offense_deck == FootballDeckState((basic_run,), discard_pile=(basic_run,))
@@ -1856,7 +1856,7 @@ def test_scoring_kickoff_can_be_returned_for_a_touchdown():
     assert result.awaited_action is FootballAwaitedAction.CONVERSION
     assert result.conversion_team is FootballTeamSide.TEAM_B
     assert result.current_drive_defensive_scheme is (
-        DefensiveSchemeAction.GOAL_LINE_FRONT
+        DefensiveSchemeAction.RB_RUN
     )
 
 

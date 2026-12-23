@@ -113,27 +113,24 @@ def _match_state(**overrides) -> FootballMatchState:
 
 
 def test_every_named_card_has_stable_family_identity_and_family_matchups() -> None:
-    # 36 Common plays and 24 Common calls, plus plan step 22D's 24 plays (4 per
-    # family) and 12 calls (2 per family stopped), and 22E's 6 plays and 24 calls
-    # (4 per family stopped).
-    assert len(OFFENSIVE_PLAY_CATALOG) == 66
-    assert len(DEFENSIVE_SCHEME_CATALOG) == 60
-    assert len({definition.name for definition in OFFENSIVE_PLAY_CATALOG.values()}) == 66
-    assert len({definition.name for definition in DEFENSIVE_SCHEME_CATALOG.values()}) == 60
-    assert Counter(
-        definition.family for definition in OFFENSIVE_PLAY_CATALOG.values()
-        if definition.effect is None
-    ) == {family: 6 for family in FootballCardFamily}
-    assert Counter(
-        definition.family for definition in DEFENSIVE_SCHEME_CATALOG.values()
-        if definition.effect is None
-    ) == {family: 4 for family in FootballCardFamily}
-    assert Counter(
-        definition.family for definition in OFFENSIVE_PLAY_CATALOG.values()
-    ) == {family: 11 for family in FootballCardFamily}
-    assert Counter(
-        definition.family for definition in DEFENSIVE_SCHEME_CATALOG.values()
-    ) == {family: 10 for family in FootballCardFamily}
+    # Plan step 22H: one plain card per family, and special versions of it with its
+    # name: 5 a play family (22D's four, 22E's Grows) and 6 a call family (22D's
+    # two, 22E's four).
+    assert len(OFFENSIVE_PLAY_CATALOG) == 36
+    assert len(DEFENSIVE_SCHEME_CATALOG) == 42
+    for catalog, starters, special in (
+        (OFFENSIVE_PLAY_CATALOG, STARTING_OFFENSIVE_ACTIONS, 5),
+        (DEFENSIVE_SCHEME_CATALOG, STARTING_DEFENSIVE_ACTIONS, 6),
+    ):
+        plain = {d.family: d for d in catalog.values() if d.effect is None}
+        assert {d.card_id for d in plain.values()} == {action.value for action in starters}
+        assert len([d for d in catalog.values() if d.effect is None]) == len(FootballCardFamily)
+        assert Counter(d.family for d in catalog.values() if d.effect is not None) == {
+            family: special for family in FootballCardFamily}
+        for definition in catalog.values():
+            assert definition.name == plain[definition.family].name
+        # The name and the tag together name one card.
+        assert len({(d.name, d.effect) for d in catalog.values()}) == len(catalog)
     assert set(OFFENSIVE_PLAY_CATALOG) == {action.value for action in OffensivePlayAction}
     assert set(DEFENSIVE_SCHEME_CATALOG) == {
         action.value for action in DefensiveSchemeAction
@@ -180,54 +177,27 @@ def test_every_named_card_has_stable_family_identity_and_family_matchups() -> No
         )
 
 
-def test_kept_ids_follow_their_real_play_type_and_schemes_keep_their_pairs() -> None:
-    family = {card_id: definition.family for card_id, definition in OFFENSIVE_PLAY_CATALOG.items()}
-    assert family["power_toss"] is family["jet_sweep"] is FootballCardFamily.TOSS_RUN
-    assert {family[card] for card in ("qb_sneak", "bootleg_keeper", "qb_keeper_pa")} == {
-        FootballCardFamily.OPTION
-    }
-    assert {family[card] for card in ("rb_screen", "bubble_screen", "wr_screen")} == {
-        FootballCardFamily.SCREEN_PASS
-    }
-    assert {family[card] for card in ("pa_pass", "boot_flood", "post_wheel", "pa_crosser")} == {
-        FootballCardFamily.PA_PASS
-    }
-    assert {family[card] for card in ("rb_run", "inside_zone", "counter_run")} == {
-        FootballCardFamily.INSIDE_RUN
-    }
+def test_plain_cards_keep_their_ids_and_removed_ids_are_gone() -> None:
+    from src.persistence.migrations import _V15_CALLS, _V15_PLAYS
+
+    assert {card_id: d.name for card_id, d in OFFENSIVE_PLAY_CATALOG.items() if d.effect is None} == {
+        "toss_run": "Toss Run", "read_option": "Read Option", "rb_run": "Inside Run",
+        "screen_pass": "Screen Pass", "pa_pass": "Play-Action Pass", "deep_pass": "Deep Pass"}
+    # The old Short calls (LB + CB) stop Toss Run; the old Medium ones (S + D-line) Option.
+    assert {card_id: d.name for card_id, d in DEFENSIVE_SCHEME_CATALOG.items() if d.effect is None} == {
+        "short_pass": "Edge Force", "medium_pass": "QB Spy", "rb_run": "Run Fit",
+        "screen_pass": "Screen Read", "pa_pass": "Play-Action Read", "deep_pass": "Deep Coverage"}
+    assert DEFENSIVE_SCHEME_CATALOG["short_pass"].family is FootballCardFamily.TOSS_RUN
+    assert DEFENSIVE_SCHEME_CATALOG["medium_pass"].family is FootballCardFamily.OPTION
     for retired in ("short_pass", "quick_out", "medium_pass", "deep_dig", "crossing_route"):
         assert retired not in OFFENSIVE_PLAY_CATALOG
-    # The old Short schemes (LB + CB) stop Toss Run; the old Medium ones (S + D-line) Option.
-    assert DEFENSIVE_SCHEME_CATALOG["short_pass"].family is FootballCardFamily.TOSS_RUN
-    assert DEFENSIVE_SCHEME_CATALOG["short_pass"].name == "Edge Force"
-    assert DEFENSIVE_SCHEME_CATALOG["fire_zone_blitz"].family is FootballCardFamily.OPTION
-    assert DEFENSIVE_SCHEME_CATALOG["medium_pass"].name == "QB Spy"
-    assert DEFENSIVE_SCHEME_CATALOG["fire_zone_blitz"].counters == frozenset(
-        play
-        for play, play_family in OFFENSIVE_PLAY_FAMILIES.items()
-        if play_family is FootballCardFamily.OPTION
-    )
+    for removed, catalog in ((_V15_PLAYS, OFFENSIVE_PLAY_CATALOG), (_V15_CALLS, DEFENSIVE_SCHEME_CATALOG)):
+        assert not set(removed) & set(catalog)
+        assert {catalog[new].effect for new in removed.values()} == {None}
+    assert (len(_V15_PLAYS), len(_V15_CALLS)) == (30, 18)
 
 
-def test_bootleg_keeper_is_now_an_option_run() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["bootleg_keeper"]
-    estimate = calculate_standardized_play_estimate(OffensivePlayAction.BOOTLEG_KEEPER)
-    option_estimate = calculate_standardized_play_estimate(OffensivePlayAction.READ_OPTION)
-
-    assert definition.card_id == "bootleg_keeper"
-    assert definition.name == "Bootleg Keeper"
-    assert "keeps" in definition.description.lower()
-    assert definition.family is FootballCardFamily.OPTION
-    assert definition.contributors == matchup_for_play(OffensivePlayAction.READ_OPTION)[0]
-    assert definition.base_yards == 7.3
-    assert definition.clock_seconds == 24
-    assert estimate.matchup == option_estimate.matchup
-    assert estimate.incomplete_probability == 0.0
-    assert estimate.turnover_probability == option_estimate.turnover_probability > 0
-    assert estimate.expected_yards > option_estimate.expected_yards
-
-
-def test_play_and_scheme_offers_are_common_unless_a_cycle_card_without_changing_player_rarity() -> None:
+def test_play_and_scheme_offers_are_common_unless_special_without_changing_player_rarity() -> None:
     shop = FootballShop(_roster("Catalog"), seed=23)
     playbook_cards = tuple(
         card
@@ -238,7 +208,7 @@ def test_play_and_scheme_offers_are_common_unless_a_cycle_card_without_changing_
     assert len(playbook_cards) == (
         len(OFFENSIVE_PLAY_CATALOG) + len(DEFENSIVE_SCHEME_CATALOG)
     )
-    # The Common base stays Common; plan steps 22D and 22E's cards are Uncommon,
+    # The plain cards are Common; plan steps 22D and 22E's special cards are Uncommon,
     # Rare, or (22E's Tires calls) Very Rare.
     assert all(
         card.rarity is FootballShopRarity.COMMON
@@ -256,7 +226,7 @@ def test_play_and_scheme_offers_are_common_unless_a_cycle_card_without_changing_
 
 
 def test_named_play_stays_purchased_and_can_return_next_day() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["go_route"]
+    definition = OFFENSIVE_PLAY_CATALOG["deep_pass"]
     card = _shop_card(definition, kind="play")
     replacement = _shop_card(OFFENSIVE_PLAY_CATALOG["rb_run"], kind="play")
 
@@ -285,8 +255,8 @@ def test_named_play_stays_purchased_and_can_return_next_day() -> None:
     copies = tuple(
         copy for copy in shop.offensive_deck if copy.card_id == definition.card_id
     )
-    assert len(copies) == 2
-    assert len({copy.copy_id for copy in copies}) == 2
+    assert len(copies) == 3  # the starter and both bought copies
+    assert len({copy.copy_id for copy in copies}) == 3
 
 
 def test_standardized_expected_yardage_hierarchy_covers_every_variant() -> None:
@@ -362,12 +332,12 @@ def test_standardized_comparison_ranges_let_runs_and_passes_overlap() -> None:
 
 def test_variants_keep_yardage_and_clock_through_purchase_draw_resolution_and_reshuffle() -> None:
     variants = (
-        OFFENSIVE_PLAY_CATALOG["bubble_screen"],
-        OFFENSIVE_PLAY_CATALOG["wr_screen"],
+        OFFENSIVE_PLAY_CATALOG["screen_pass"],
+        OFFENSIVE_PLAY_CATALOG["comeback_screen"],
     )
     scheme_variants = (
-        DEFENSIVE_SCHEME_CATALOG["cover_two_shell"],
-        DEFENSIVE_SCHEME_CATALOG["quarters_coverage"],
+        DEFENSIVE_SCHEME_CATALOG["opening_shell"],
+        DEFENSIVE_SCHEME_CATALOG["iron_shell"],
     )
     offered_cards = tuple(
         _shop_card(definition, kind=kind)
@@ -481,7 +451,7 @@ def test_variants_keep_yardage_and_clock_through_purchase_draw_resolution_and_re
 
 def test_selected_defensive_variant_stays_active_for_the_drive_and_is_recorded() -> None:
     base = FootballCardCopy("defense:base", "deep_pass")
-    variant = FootballCardCopy("defense:variant", "cover_two_shell")
+    variant = FootballCardCopy("defense:variant", "opening_shell")
     defensive_deck = FootballDeckState(
         owned=(base, variant),
         hand=(variant,),
@@ -496,7 +466,7 @@ def test_selected_defensive_variant_stays_active_for_the_drive_and_is_recorded()
 
     state = simulator.select_defensive_scheme(variant.copy_id)
     event = state.match_events[-1]
-    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.COVER_TWO_SHELL
+    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.OPENING_SHELL
     assert event.card_id == variant.card_id
     assert event.card_copy_id == variant.copy_id
     assert state.team_b_defense_deck is not None
@@ -504,8 +474,8 @@ def test_selected_defensive_variant_stays_active_for_the_drive_and_is_recorded()
 
 
 def test_two_point_attempt_records_selected_variant_and_remains_untimed() -> None:
-    first = FootballCardCopy("conversion:first", "go_route")
-    conversion_card = FootballCardCopy("conversion:next", "pa_dig")
+    first = FootballCardCopy("conversion:first", "fade_route")
+    conversion_card = FootballCardCopy("conversion:next", "red_zone_play_action")
     deck = FootballDeckState(
         owned=(first, conversion_card),
         hand=(first,),
@@ -537,15 +507,15 @@ def test_two_point_attempt_records_selected_variant_and_remains_untimed() -> Non
         for event in reversed(converted.match_events)
         if event.action.value == "two_point"
     )
-    assert event.card_id == "pa_dig"
+    assert event.card_id == "red_zone_play_action"
     assert event.card_copy_id == conversion_card.copy_id
     assert event.clock_seconds_used == 0
     assert event.game_clock_seconds == before_conversion_clock
-    assert event.description is not None and "pa dig" in event.description
+    assert event.description is not None and "play-action pass" in event.description
 
 
 def test_contextual_matchups_still_change_the_same_variant_estimate() -> None:
-    play = OffensivePlayAction.WR_SCREEN
+    play = OffensivePlayAction.COMEBACK_SCREEN
     offense = _roster("Offense")
     defense = _roster("Defense")
     weak_short_defense = _roster("Weak Defense", power=5.0)

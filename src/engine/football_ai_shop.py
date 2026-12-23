@@ -129,7 +129,6 @@ DEFENSE_HAND = 2
 # Hard values stamina by how much power it protects over an average drive
 # (``football_fatigue.average_drive_power``), measured over this much stamina.
 STAMINA_VALUE_STEP = 0.10
-NAMED_CARD_YARDS_WEIGHT = 0.75  # a named card's base-yard edge over its family's first card
 # Stat weights in power per unit: (power, stamina per 1.0, volatility per 1.0).
 # Easy and Standard use the draft's overall score; Hard the simulator's real
 # effect (stamina by the power it protects, volatility only lightly).
@@ -250,6 +249,7 @@ STANDARD_NOISE = (0.85, 1.15)
 
 _K = FootballCoachUpgradeKind
 _FAMILIES = tuple(FootballCardFamily)
+# Each family's plain card, first in its catalog.
 _REPRESENTATIVE_PLAY = {}
 for _definition in OFFENSIVE_PLAY_CATALOG.values():
     _REPRESENTATIVE_PLAY.setdefault(_definition.family, _definition.action)
@@ -548,10 +548,10 @@ def _scheme_effect_yards(gain, effect: FootballCardEffect) -> float:
     raise KeyError(effect)
 
 
-def _upgrade_yards(card: FootballCardCopy) -> float:
+def _upgrade_yards(card: FootballCardCopy, *, offensive: bool) -> float:
     """A copy's card upgrades in yards per snap it is played or in force: both of
     its players' extra power (a No-Tire copy's saved bars counted as power)."""
-    power = copy_upgrade_power(card)
+    power = copy_upgrade_power(card, offensive=offensive)
     return 2 * POWER_YARDAGE_MULTIPLIER * power if power else 0.0
 
 
@@ -581,14 +581,13 @@ class _TeamValues:
             self.roster, self.coach_effects(),
         )
 
+        # Per card: its family's plain card plus its effect's extra (plan steps 22D, 22H).
         def play_value(card_id: str) -> float:
             definition = OFFENSIVE_PLAY_CATALOG[card_id]
-            return offense[definition.family] + NAMED_CARD_YARDS_WEIGHT * (
-                definition.base_yards
-                - OFFENSIVE_PLAY_CATALOG[_REPRESENTATIVE_PLAY[definition.family].value].base_yards
-            ) + (play_effects[definition.family][definition.effect] if definition.effect else 0.0)
+            return offense[definition.family] + (
+                play_effects[definition.family][definition.effect] if definition.effect else 0.0
+            )
 
-        # Per defense-call card: its family's value plus its effect's (plan step 22D).
         def call_value(card_id: str) -> float:
             definition = DEFENSIVE_SCHEME_CATALOG[card_id]
             return scheme_value[definition.family] + (
@@ -615,12 +614,12 @@ class _TeamValues:
     # -- decks ------------------------------------------------------------------
     def offense_values(self, deck: tuple[FootballCardCopy, ...] | None = None) -> list[float]:
         deck = self.shop.offensive_deck if deck is None else deck
-        return [self.play_value[c.card_id] + _upgrade_yards(c) for c in deck
+        return [self.play_value[c.card_id] + _upgrade_yards(c, offensive=True) for c in deck
                 if c.card_id in OFFENSIVE_PLAY_CATALOG]
 
     def defense_values(self, deck: tuple[FootballCardCopy, ...] | None = None) -> list[float]:
         deck = self.shop.defensive_deck if deck is None else deck
-        return [self.scheme_value[c.card_id] + _upgrade_yards(c) for c in deck]
+        return [self.scheme_value[c.card_id] + _upgrade_yards(c, offensive=False) for c in deck]
 
     def deck_value(self, offense: list[float] | None = None,
                    defense: list[float] | None = None) -> float:
@@ -864,7 +863,7 @@ class _TeamValues:
         return best
 
     def best_removal(self) -> tuple[str, float] | None:
-        """(copy id, value gain per game) of the best named card to remove.
+        """(copy id, value gain per game) of the best play or call copy to remove.
 
         Never a bonus card, never a family's last card, never below the deck minimum.
         """

@@ -41,47 +41,37 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 | Shop before week | Adds | So these appear |
 |---|---|---|
 | 1-2 | Common | |
-| 3 | Uncommon | Draws, Breather, later-downs, red-zone, strong-early, 3rd-down, and punishes-repeats cycle cards |
-| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, stays-up, and stronger-when-they-convert cycle cards |
-| 7 | Very Rare | the Draw & Discards, Challenge, Second Wind, tires-the-rival calls |
+| 3 | Uncommon | Draws, Breather, later-downs, red-zone, strong-early, 3rd-down, and punishes-repeats special cards |
+| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, stays-up, stronger-when-they-convert special cards, and Power Upgrade |
+| 7 | Very Rare | the Draw & Discards, Challenge, Second Wind, tires-the-rival calls, No-Tire Upgrade |
 | playoffs | everything | |
 
 * It covers every shop item (player upgrades, plays & schemes with bonus and energy
   cards, coach upgrades, Transfers) in first offers, Next Day rerolls, and new slot
   unlocks.
-* Inside the unlocked rarities the weights keep their proportions. Player upgrades,
-  coach upgrades, and Transfers use `RARITY_WEIGHTS` over the unlocked rarities that
-  have eligible cards. Plays & Schemes rolls `PLAY_SCHEME_GROUP_WEIGHTS` (keyed by rarity and
-  whether the card is a cycle play or call, `is_cycle_card`) over the groups of the
-  unlocked rarities only, then a card from that group; an unlocked group with an empty
-  pool still leaves the slot empty. With everything unlocked:
-
-  | Group | Weight |
-  |---|---|
-  | Common plays and calls | 31 |
-  | Uncommon cycle plays and calls (22D and 22E share it) | 16 |
-  | Uncommon bonus and energy cards | 24 |
-  | Rare cycle plays and calls (shared) | 8 |
-  | Rare bonus and energy cards (Remove One Card's 4 and Power Upgrade's 4 included) | 12 |
-  | Very Rare cycle calls (22E's tires-the-rival calls) | 3 |
-  | Very Rare bonus and energy cards (No-Tire Upgrade's 2 included) | 6 |
-
-  So bonus and energy cards keep their old odds. `PLAY_SCHEME_RARITY_WEIGHTS` is the
-  per-rarity sum (31/40/20/9).
-* Remove One Card ignores the lock. While it can be offered, each Plays & Schemes slot
-  first rolls it at `REMOVE_ONE_CARD_CHANCE` (4%, its old share as one of three Rare
-  cards), and those 4 points come out of the Rare bonus and energy group, so with everything unlocked
-  the odds are as before.
 * The card upgrades follow the lock: Power Upgrade once Rare unlocks (week 5), No-Tire
-  once Very Rare does (week 7). One pre-roll per slot covers every service that can be
-  offered: Remove One Card 4%, then Power Upgrade 4% (`CARD_UPGRADE_CHANCES`), then
-  No-Tire 2%, each taking exactly its share of 100, out of its own rarity's bonus and
-  energy group (Rare 12 = Remove One Card 4 + Power Upgrade 4 + 4 others; Very Rare 6 =
-  No-Tire 2 + 4 others). Everything else is unchanged.
+  once Very Rare does (week 7). Remove One Card (labelled Rare) ignores it.
 * Rivals' simulated shops use the same `FootballShop` and schedule.
-* Offers already rolled in a saved visit stay as saved. Nothing new is saved for the
+* Offers already rolled in a saved visit stay as saved (a removed variant shows as its
+  plain card). Nothing new is saved for the
   odds (`rival_builder` stays 1, and a match in progress keeps its rival); card upgrades
   themselves are saved on their copies (format 14, [saves.md](saves.md)).
+
+## Odds (plan step 22H)
+
+* In every section, every unlocked, eligible item is equally likely in every slot.
+  `SHOP_ITEM_WEIGHTS` in `football_shop_models.py` is the only dial: one weight per item
+  for each rarity, all 1. An item's chance is its weight over the total weight of all
+  eligible items in the section, so Very Rare at 0.5 makes each Very Rare item half as
+  likely. One seeded draw per slot (`_draw_card` in `football_shop_offers.py`).
+* Remove One Card, Power Upgrade, and No-Tire Upgrade are ordinary items in the Plays &
+  Schemes pool with their limits above. An item that can't be offered (locked, not
+  eligible, already in the offer where repeats aren't allowed) is out of the total.
+* Transfers count as one item per position and rarity; the type is then picked evenly.
+  At most one Transfer per position is visible at a time.
+* Plays & Schemes slots may repeat a play, call, or bonus card, never a service.
+* Everything unlocked, Plays & Schemes is about 13% plain cards, 73% special cards, 10%
+  bonus and energy cards, and 3% services.
 
 The unlock popup (`football_shop_unlock.py`): when the human opens the shop before week
 3, 5, or 7, "UNCOMMON CARDS UNLOCKED", "RARE CARDS UNLOCKED", or "VERY RARE CARDS

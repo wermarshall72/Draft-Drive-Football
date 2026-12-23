@@ -47,7 +47,7 @@ from src.engine.football_shop_models import (
 from src.engine.save_data import UnsupportedSave
 
 
-# Plan steps 22D and 22E: the cycle cards' rarities by effect; the Common base has none.
+# Plan steps 22D and 22E: the special cards' rarities by effect; the plain cards are Common.
 CARD_EFFECT_RARITIES = MappingProxyType({
     FootballCardEffect.LATER_DOWNS: FootballShopRarity.UNCOMMON,
     FootballCardEffect.RED_ZONE: FootballShopRarity.UNCOMMON,

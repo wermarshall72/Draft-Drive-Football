@@ -53,8 +53,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("The shop", (
         "Before each week you shop. Spend AP on player upgrades, coach upgrades, "
         "and play cards. Unspent AP is lost at kickoff.",
-        "NEXT DAY costs 1 AP and brings new offers. Rarer plays and defense calls carry a tag like "
-        "3RD & 4TH DOWN or GROWS +2 that turns gold when it applies.",
+        "NEXT DAY costs 1 AP and brings new offers. Special versions of a play "
+        "or call carry a tag like GROWS +2 that turns gold when it applies.",
         "Bonus cards (draws, discards, energy, Challenge) are a once-a-half boost: each card "
         "can be played once per half, then sits out until halftime.",
     )),

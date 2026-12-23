@@ -7,21 +7,26 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 ## Decks
 
 * Offensive plays and defensive schemes come from separate run-owned decks. The
-  opening playbook holds the six basic actions per side.
-* Starting decks hold only Common base cards. The Uncommon, Rare, and Very Rare cycle
-  cards (effects, [plays.md](plays.md#card-cycles-plan-step-22d) and
-  [defense.md](defense.md#call-cycles-plan-step-22d)) come only from the shop.
+  opening playbook holds the six plain cards per side.
+* One plain card per play type (plan step 22H): each play family has one plain play and
+  each defense family one plain call (Common, bought again and again). Every special card
+  (Uncommon to Very Rare, [plays.md](plays.md#special-plays-plan-step-22d) and
+  [defense.md](defense.md#special-calls-plan-step-22d)) is a version of one of them with
+  the same name and one built-in effect. It is bought whole, only from the shop; effects
+  are never attached to an owned card.
 * The shop adds catalog cards or permanently removes a selected owned copy, keeping a
   four-card minimum per deck.
 * Card upgrades (plan step 22G, `football_card_upgrades.py`): a Power Upgrade gives
   both of a copy's players +3 power (flat, before energy) whenever that copy is played
   or is the call in force; a No-Tire Upgrade makes its players lose no bars then
-  ([energy.md](energy.md)). Any play or defense call can take them (the 22D/22E cycle
-  cards included), never a bonus or energy card; each copy takes each upgrade once and
+  ([energy.md](energy.md)). Any play or defense call can take them (special
+  cards included; they stack with the effect), never a bonus or energy card; each copy takes each upgrade once and
   may hold both. They belong to the exact copy (`FootballCardCopy.upgrades`, saved as a
   third element of the copy's entry), so two copies of one card can differ, and a
-  removed copy takes its upgrades with it. The engine plays a hand's most upgraded copy
-  when only an action is named (`best_copy`).
+  removed copy takes its upgrades with it. When only an action is named, the
+  engine plays the hand's copy worth the most yards (`best_copy`: +1 for each Grows run
+  counted, a little under +1 for Power), then a No-Tire one, then hand order; estimates
+  and the AI use the same copy.
 * An upgraded copy shows its marks under the band, everywhere it is drawn (hand,
   active slot, Playbook, discard pile top and pile popup): a gold "+3" and three full
   green pips for No-Tire. The hand tooltip and the Playbook inspect panel add one

@@ -52,7 +52,7 @@ from src.engine.football_card_upgrades import active_call_copy
 from src.engine.football_estimates import calculate_blind_play_estimate
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
 from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, scheme_face
-from src.ui.football_card_tags import play_tag, scheme_tag
+from src.ui.football_card_tags import card_title, play_tag, scheme_tag
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
@@ -501,23 +501,25 @@ class HandView:
 
     @staticmethod
     def _card_name(card: FootballCardCopy, group: str) -> str:
+        """The card's name with its tag, on one line."""
         if card.card_id in BONUS_CARD_CATALOG:
             return BONUS_CARD_CATALOG[card.card_id].name
         catalog = OFFENSIVE_PLAY_CATALOG if group == OFFENSE else DEFENSIVE_SCHEME_CATALOG
-        return catalog[card.card_id].name
+        return card_title(catalog[card.card_id])
 
     def card_preview(
         self, match: FootballMatchState, card_id: str, copy: FootballCardCopy | None = None,
     ) -> "CardPreview":
         """Live expected yards and clock for an offensive card, or printed base values.
-        ``copy`` is the human's own copy: its Power Upgrade is in the estimate."""
+        ``copy`` is the human's own copy: its Power Upgrade and its own Grows count are
+        in the estimate."""
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         if not preview_is_live(match):
             clock = "—" if match.period >= 3 else f"{definition.clock_seconds}s"  # no clock in OT
             return CardPreview(f"{whole_yards(definition.base_yards)}", clock, False)
         upgrades = copy.upgrades if copy is not None else ()
         key = (id(match), match.match_events[-1].sequence if match.match_events else 0, card_id,
-               upgrades)
+               upgrades, copy.copy_id if copy is not None else None)
         if self._estimate_cache is None or len(self._estimate_cache) > 64:
             self._estimate_cache = {}
         cached = self._estimate_cache.get(key)
@@ -640,7 +642,7 @@ class HandView:
                 perk_positions=preview.perk_positions if not fallback else frozenset(),
                 band_text="FALLBACK" if fallback else None,
                 flash=self._flash,
-                tag=None if fallback else play_tag(definition, match),
+                tag=None if fallback else play_tag(definition, match, card),
             )
             if not fallback and card.upgrades:
                 face = replace(face, upgrades=card.upgrades)

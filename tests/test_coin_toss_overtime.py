@@ -392,7 +392,7 @@ def _as_version_10(run: dict) -> dict:
 
 
 def test_version_10_saves_migrate_regulation_unchanged_and_old_overtime_to_a_fresh_one() -> None:
-    assert CURRENT_SCHEMA_VERSION == 14
+    assert CURRENT_SCHEMA_VERSION == 15
     controller = _controller_at_toss(2)
     controller.call_coin_toss(C.CALL_TAILS)
     if controller.state.human_decision is FootballHumanDecision.TOSS_CHOICE:

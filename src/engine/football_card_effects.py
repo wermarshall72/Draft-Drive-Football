@@ -2,7 +2,7 @@
 call's effect does on one snap.
 
 Every effect reads only the snap's situation (down, clock, score, field position,
-the offense's snaps this drive, and its earlier runs of each play this game, all
+the offense's snaps this drive, and each Grows copy's earlier runs this game, all
 rebuilt from match events), never a random stream or anything saved.
 A play's effect depends only on things both teams know, so it is part of the
 blind estimate (YDS LIVE, every AI offensive choice) as well as resolution. A
@@ -20,7 +20,8 @@ from math import ceil
 from types import MappingProxyType
 from typing import Mapping
 
-from src.engine.football import FootballMatchState
+from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football_card_upgrades import best_copy
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     OFFENSIVE_PLAY_FAMILIES,
@@ -49,8 +50,8 @@ STRONG_EARLY_SNAPS = 3
 STRONG_EARLY_POWER = 3.0
 THIRD_DOWN_POWER = 3.0
 
-# Plan step 22E. Grows: +1 yard per earlier run of the card this game since a run
-# of it gained 0 or fewer yards (no cap). Punishes repeats: -4 yards when the
+# Plan step 22E. Grows: +1 yard per earlier run of that exact copy this game since
+# a run of it gained 0 or fewer yards (no cap). Punishes repeats: -4 yards when the
 # rival's play repeats the family of their previous snap this drive. Stays up: +1
 # power per rival snap since their last first down this drive, up to +5. Stronger
 # when they convert: +1 power per rival first down this drive, no cap. Tires: the
@@ -87,8 +88,9 @@ class FootballSnapSituation:
     previous_family: FootballCardFamily | None = None  # its previous snap this drive
     snaps_since_first_down: int = 0  # this drive, since its last first down
     drive_first_downs: int = 0  # this drive
-    # play -> its Grows count: earlier runs this game since one gained 0 or fewer.
-    grow_counts: Mapping[OffensivePlayAction, int] = field(
+    # copy id -> that copy's Grows count: its earlier runs this game since one of
+    # them gained 0 or fewer yards (plan step 22H: each copy counts its own).
+    grow_counts: Mapping[str, int] = field(
         default_factory=lambda: MappingProxyType({}),
     )
 
@@ -149,22 +151,22 @@ def snap_situation(
 _GROW_COUNTS: dict = {}
 
 
-def _grow_counts(snaps, side: FootballTeamSide) -> Mapping[OffensivePlayAction, int]:
-    """Each Grows play's count for ``side``: its earlier non-reversed runs this
-    game (any copy), back to 0 after a run of it that gained 0 or fewer yards
-    (an incompletion, sack, turnover, or a stopped play that lost ground). Tries
-    are not snaps, so they add nothing and reset nothing."""
+def _grow_counts(snaps, side: FootballTeamSide) -> Mapping[str, int]:
+    """Each Grows copy's count for ``side``, by copy id: that exact copy's earlier
+    non-reversed runs this game, back to 0 after a run of it that gained 0 or
+    fewer yards (an incompletion, sack, turnover, or a stopped play that lost
+    ground). Tries are not snaps, so they add nothing and reset nothing."""
     key = (id(snaps), side)
     hit = _GROW_COUNTS.get(key)
     if hit is not None and hit[0] is snaps:
         return hit[1]
-    counts: dict[OffensivePlayAction, int] = {}
+    counts: dict[str, int] = {}
     for snap in snaps:
-        if snap.team is not side or snap.reversed:
+        if snap.team is not side or snap.reversed or snap.copy_id is None:
             continue
         if OFFENSIVE_PLAY_CATALOG[snap.play.value].effect is not FootballCardEffect.GROWS:
             continue
-        counts[snap.play] = counts.get(snap.play, 0) + 1 if snap.yards > 0 else 0
+        counts[snap.copy_id] = counts.get(snap.copy_id, 0) + 1 if snap.yards > 0 else 0
     result = MappingProxyType(counts)
     if len(_GROW_COUNTS) >= 128:
         _GROW_COUNTS.clear()
@@ -176,11 +178,13 @@ def effect_reading(
     effect: FootballCardEffect | None,
     situation: FootballSnapSituation,
     play: OffensivePlayAction | None = None,
+    copy_id: str | None = None,
 ) -> FootballCardEffectReading:
     """What ``effect`` does on the snap ``situation`` describes. ``play`` is the
-    offense's play: the Grows card itself, or the play a Punishes-repeats call
-    faces (without it, a repeat's yards are left out but the call still reads
-    active once the rival has a previous snap this drive, for its tag)."""
+    offense's play a Punishes-repeats call faces (without it, a repeat's yards are
+    left out but the call still reads active once the rival has a previous snap
+    this drive, for its tag). ``copy_id`` is the exact copy of a Grows play (its
+    count is its own; without one the count is 0)."""
     if effect is None:
         return NO_READING
     if effect is FootballCardEffect.LATER_DOWNS:
@@ -219,7 +223,7 @@ def effect_reading(
     if situation.is_conversion:
         return NO_READING  # plan step 22E: tries count for nothing and get no bonus
     if effect is FootballCardEffect.GROWS:
-        count = situation.grow_counts.get(play, 0) if play is not None else 0
+        count = situation.grow_counts.get(copy_id, 0) if copy_id is not None else 0
         return FootballCardEffectReading(count > 0, yards=count * GROWS_YARDS_PER_RUN)
     if effect is FootballCardEffect.PUNISHES_REPEATS:
         if situation.previous_family is None:
@@ -247,8 +251,40 @@ def card_effect(card_id: str, *, offensive: bool) -> FootballCardEffect | None:
 
 def play_reading(
     play: OffensivePlayAction, situation: FootballSnapSituation,
+    copy: FootballCardCopy | None = None,
 ) -> FootballCardEffectReading:
-    return effect_reading(OFFENSIVE_PLAY_CATALOG[play.value].effect, situation, play)
+    """A play's effect this snap; ``copy`` is the exact copy looked at or played
+    (only Grows reads it)."""
+    return effect_reading(
+        OFFENSIVE_PLAY_CATALOG[play.value].effect, situation, play,
+        copy.copy_id if copy is not None else None,
+    )
+
+
+def hand_play_copy(
+    state: FootballMatchState,
+    play: OffensivePlayAction,
+    side: FootballTeamSide | None = None,
+    *,
+    is_conversion: bool | None = None,
+) -> FootballCardCopy | None:
+    """The copy the engine plays when only ``play`` is named: the best one in
+    ``side``'s hand (``best_copy``; a Grows copy's count is worth nothing on a
+    try). The engine, estimates, and the AI all ask here, so they agree. None
+    when the hand holds no copy of it (the basic-run fallback)."""
+    side = side or state.possession
+    deck = getattr(state, f"{side.value}_offense_deck")
+    if not isinstance(deck, FootballDeckState):
+        return None
+    if is_conversion is None:
+        is_conversion = state.conversion_team is not None
+    grown = None
+    if not is_conversion and OFFENSIVE_PLAY_CATALOG[play.value].effect is FootballCardEffect.GROWS:
+        grown = {
+            copy_id: count * GROWS_YARDS_PER_RUN
+            for copy_id, count in snap_situation(state, side).grow_counts.items()
+        }
+    return best_copy(deck.hand, play, grown)
 
 
 def scheme_reading(

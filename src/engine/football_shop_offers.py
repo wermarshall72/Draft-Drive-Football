@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from src.engine.football_enums import FootballCoachUpgradeKind, FootballPosition
+from src.engine.football_enums import FootballCoachUpgradeKind
 from src.engine.football_player_catalog import roll_transfer_stats
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_shop_models import (
-    PLAY_SCHEME_GROUP_WEIGHTS,
-    RARITY_WEIGHTS,
-    REMOVE_ONE_CARD_CHANCE,
-    CARD_UPGRADE_CHANCES,
     FootballShopCard,
-    FootballShopRarity,
     FootballShopSection,
     FootballShopSectionState,
     FootballShopSlotState,
-    is_cycle_card,
-    unlocked_rarities,
+    rarity_unlocked,
+    shop_item_weight,
 )
 
 
@@ -168,6 +163,12 @@ class ShopOffersMixin:
         *,
         excluded_card_id: str | None = None,
     ) -> FootballShopCard | None:
+        """One offer: a weighted draw over every item this slot could show.
+
+        Each eligible item's chance is its rarity's ``SHOP_ITEM_WEIGHTS`` weight over
+        the items' total (all 1: every item is equally likely). An item is a card,
+        or one position's Transfers of one rarity (its type is then picked evenly).
+        """
         current_ids = {
             card.card_id for card in current_offer if card is not None
         }
@@ -175,102 +176,44 @@ class ShopOffersMixin:
             card.transfer.position for card in current_offer
             if card is not None and card.transfer is not None
         }
-        eligible = [
-            card
-            for card in self._catalogs[section]
-            if card.card_id != excluded_card_id
-            and (
-                section is FootballShopSection.PLAYER_UPGRADES
-                or section is FootballShopSection.PLAYS_SCHEMES
-                or (section, card.card_id) not in self._purchased)
-            and (
-                section is FootballShopSection.PLAYS_SCHEMES
-                or card.card_id not in current_ids
-            )
-            and not (
-                section is FootballShopSection.PLAYS_SCHEMES
-                and card.card_id in self._purchased_play_schemes_today
-            )
+
+        def can_show(card: FootballShopCard) -> bool:
+            if card.card_id == excluded_card_id:
+                return False
+            # Remove One Card alone ignores the weekly rarity unlocks.
+            if not card.is_removal and not rarity_unlocked(card.rarity, self._game_number):
+                return False
+            if section is FootballShopSection.PLAYS_SCHEMES:
+                # A play, call, or bonus card may fill two slots; a service only one.
+                if card.is_card_pick and card.card_id in current_ids:
+                    return False
+                if card.card_id in self._purchased_play_schemes_today:
+                    return False
+            elif card.card_id in current_ids:
+                return False
+            if section is FootballShopSection.COACH_UPGRADES and (
+                (section, card.card_id) in self._purchased
+            ):
+                return False
             # At most one visible Transfer offer per position.
-            and not (card.transfer is not None and card.transfer.position in transfer_positions)
-            and self._card_is_available(card)
-        ]
-        if not eligible:
+            if card.transfer is not None and card.transfer.position in transfer_positions:
+                return False
+            return self._card_is_available(card)
+
+        items: dict[object, list[FootballShopCard]] = {}
+        for card in self._catalogs[section]:
+            if can_show(card):
+                key = (
+                    card.card_id if card.transfer is None
+                    else (card.transfer.position, card.rarity)
+                )
+                items.setdefault(key, []).append(card)
+        choices = list(items.values())
+        weights = [shop_item_weight(cards[0].rarity) for cards in choices]
+        if sum(weights) <= 0:
             return None
-
-        removal = next((card for card in eligible if card.is_removal), None)
-        unlocked = unlocked_rarities(self._game_number)
-        # Card upgrades (plan step 22G): only once their rarity is unlocked, and
-        # never a second slot of one in the same offer.
-        upgrades = [
-            card for card in eligible
-            if card.card_upgrade is not None and card.rarity in unlocked
-            and card.card_id not in current_ids
-        ]
-        # One pre-roll covers Remove One Card and the upgrades together, so each
-        # takes exactly its share of 100 (its weight comes out of its group below).
-        services = ([(removal, REMOVE_ONE_CARD_CHANCE)] if removal is not None else []) + [
-            (upgrade, CARD_UPGRADE_CHANCES[upgrade.card_upgrade]) for upgrade in upgrades
-        ]
-        if services:
-            roll = self._rng.random()
-            for service, chance in services:
-                if roll < chance:
-                    return service
-                roll -= chance
-        by_rarity = {
-            rarity: [
-                card for card in eligible
-                if card.rarity is rarity and not card.is_card_pick
-            ]
-            for rarity in unlocked
-        }
-        if section is not FootballShopSection.PLAYS_SCHEMES:
-            available_rarities = [
-                rarity for rarity, cards in by_rarity.items() if cards
-            ]
-            if not available_rarities:
-                return None
-            total_weight = sum(RARITY_WEIGHTS[rarity] for rarity in available_rarities)
-            roll = self._rng.random() * total_weight
-            for rarity in available_rarities:
-                roll -= RARITY_WEIGHTS[rarity]
-                if roll < 0:
-                    return self._choose_entry(by_rarity[rarity])
-            return self._choose_entry(by_rarity[available_rarities[-1]])
-
-        # Roll over the groups of the unlocked rarities only, so an early shop
-        # always rolls an offered rarity; an unlocked group with an empty pool
-        # still leaves the slot empty, as before.
-        weights = dict(PLAY_SCHEME_GROUP_WEIGHTS)
-        if removal is not None:
-            weights[(FootballShopRarity.RARE, False)] -= round(REMOVE_ONE_CARD_CHANCE * 100)
-        for upgrade in upgrades:
-            weights[(upgrade.rarity, False)] -= round(CARD_UPGRADE_CHANCES[upgrade.card_upgrade] * 100)
-        groups = [group for group in weights if group[0] in unlocked]
-        total_weight = sum(weights[group] for group in groups)
-        roll = self._rng.random() * total_weight
-        for group in groups:
-            roll -= weights[group]
-            if roll < 0:
-                rarity, cycle = group
-                pool = [card for card in by_rarity[rarity] if is_cycle_card(card) is cycle]
-                return self._rng.choice(pool) if pool else None
-        return None
-
-    def _choose_entry(self, cards: list[FootballShopCard]) -> FootballShopCard:
-        """Pick uniformly among entries: each non-Transfer card is one entry and all
-        Transfer cards for one position share one entry (then a second pick chooses
-        the type), so a position's Transfer is as likely as one stat card."""
-        singles: list[FootballShopCard | list[FootballShopCard]] = [
-            card for card in cards if card.transfer is None
-        ]
-        groups: dict[FootballPosition, list[FootballShopCard]] = {}
-        for card in cards:
-            if card.transfer is not None:
-                groups.setdefault(card.transfer.position, []).append(card)
-        entry = self._rng.choice(singles + list(groups.values()))
-        return self._rng.choice(entry) if isinstance(entry, list) else entry
+        cards = self._rng.choices(choices, weights=weights)[0]
+        return self._rng.choice(cards) if len(cards) > 1 else cards[0]
 
     def _card_is_available(self, card: FootballShopCard) -> bool:
         if card.is_removal and (

@@ -1376,16 +1376,16 @@ def test_match_outcome_labels_turnovers_on_downs() -> None:
 def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
     pygame.font.init()
     result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.POWER_TOSS, yards_gained=4.0, clock_seconds_used=18,
+        offensive_play=OffensivePlayAction.TOSS_RUN, yards_gained=4.0, clock_seconds_used=18,
     )
     event = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.POWER_TOSS, team_a_score=0, team_b_score=0,
+        sequence=1, action=OffensivePlayAction.TOSS_RUN, team_a_score=0, team_b_score=0,
         possession=FootballTeamSide.TEAM_A, offense_field_position=25.0, down=1,
         yards_to_go=10.0, game_clock_seconds=882, period=1,
         status=FootballMatchStatus.IN_PROGRESS, clock_seconds_used=18, play_result=result,
     )
     text = outcome(event, None, "Home", "Away")
-    assert text.detail == "POWER TOSS · HOME"
+    assert text.detail == "TOSS RUN · HOME"
     with text_audit() as records:
         draw_outcome_strip(
             _surface(), pygame.Rect(16, 400, 1248, 64), text,
@@ -1556,11 +1556,11 @@ def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: 
     simulator = controller._simulator
     secret_offense = tuple(
         FootballCardCopy(f"ai-off-{index}", card_id)
-        for index, card_id in enumerate(("go_ball", "double_move", "corner_route", "pa_dig"))
+        for index, card_id in enumerate(("hail_mary", "fade_route", "two_minute_bomb", "red_zone_play_action"))
     )
     secret_defense = tuple(
         FootballCardCopy(f"ai-def-{index}", card_id)
-        for index, card_id in enumerate(("prevent_coverage", "robber_coverage"))
+        for index, card_id in enumerate(("opening_shell", "scouted_robber"))
     )
     simulator.state = replace(
         simulator.state,
@@ -1882,12 +1882,12 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
     match = state.match
     offense = tuple(
         FootballCardCopy(f"o{index}", card_id)
-        for index, card_id in enumerate(("rb_run", "offensive_draw", "challenge", "deep_pass", "go_ball",
-                                         "inside_zone", "screen_pass"))
+        for index, card_id in enumerate(("rb_run", "offensive_draw", "challenge", "deep_pass", "fade_route",
+                                         "goal_line_plunge", "screen_pass"))
     )
     defense = tuple(
         FootballCardCopy(f"d{index}", card_id)
-        for index, card_id in enumerate(("rb_run", "deep_pass", "prevent_coverage"))
+        for index, card_id in enumerate(("rb_run", "deep_pass", "opening_shell"))
     )
     match = replace(
         match,
@@ -2187,7 +2187,7 @@ def test_scoreboard_shows_conversion_wording_for_human_and_ai_tries(tmp_path: Pa
         conversion = replace(
             match, possession=side, down=1, yards_to_go=2.0, offense_field_position=98.0,
             awaited_action=FootballAwaitedAction.CONVERSION, conversion_team=side,
-            current_drive_defensive_scheme=DefensiveSchemeAction.GOAL_LINE_FRONT,
+            current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
         )
         with text_audit() as records:
             draw_scoreboard(_surface(), SCOREBOARD_RECT_FOR_TESTS, conversion, desktop.run_screen.theme,
@@ -2477,7 +2477,7 @@ def test_match_screen_uses_kickoff_pending_during_replay_and_keeps_conversion_te
     conversion = replace(state.match, down=1, yards_to_go=2.0, offense_field_position=98.0,
                          awaited_action=FootballAwaitedAction.CONVERSION,
                          conversion_team=FootballTeamSide.TEAM_A,
-                         current_drive_defensive_scheme=DefensiveSchemeAction.GOAL_LINE_FRONT)
+                         current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN)
     match_screen.playback.reset()  # a different history: shown in full
     with text_audit() as records:
         match_screen.draw(_surface(), replace(state, match=conversion,

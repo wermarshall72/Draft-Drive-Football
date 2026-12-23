@@ -160,7 +160,7 @@ def test_hard_without_habits_is_the_old_hard() -> None:
 def test_read_keys_limits_the_guess_to_the_revealed_hand() -> None:
     state = _next_drive(_human_drive((P.DEEP_PASS,) * 6), ("rb_run", "deep_pass"))
     ai = FootballAI(B, DIFF.HARD, 1)
-    ai.revealed_rival_plays = lambda _state: (P.RB_RUN, P.INSIDE_ZONE)
+    ai.revealed_rival_plays = lambda _state: (P.RB_RUN, P.GOAL_LINE_PLUNGE)
     guess = ai.offense_guess(state)
     assert guess[F.INSIDE_RUN] == pytest.approx(1.0)
     assert ai.choose_action(state) is D.RB_RUN
@@ -170,7 +170,7 @@ def test_read_keys_limits_the_guess_to_the_revealed_hand() -> None:
 
 
 def test_only_hard_changes_and_only_after_a_first_down() -> None:
-    sim = _human_drive((P.DEEP_PASS,))  # +11.95 against a run call: a first down
+    sim = _human_drive((P.DEEP_PASS,))  # +12.95 against a run call: a first down
     assert defense_reset_allowed(sim.state)
     assert FootballAI(B, DIFF.STANDARD, 1).choose_defense_reset(sim.state) is None
     assert FootballAI(B, DIFF.EASY, 1).choose_defense_reset(sim.state) is None

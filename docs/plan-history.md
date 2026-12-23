@@ -315,6 +315,38 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22H (2026-12-22)
+
+One card per play type: 12 plain cards, 66 special versions of them named for their family
+(the effect is the tag), Grows counted per copy, ¼ bar for every defense call, one
+per-item rarity weight table for all shop odds, save format 15.
+
+* Copy choice when only an action is named: the copy worth the most yards, then No-Tire,
+  then hand order.
+* Real odds, 6,000 seeded shops with everything unlocked (24,000 Plays & Schemes slots):
+  plain 13.2%, special 73.4%, bonus and energy 10.0%, services 3.5%. Transfers were 7.4% of
+  Player Upgrades slots.
+* Balance, `scripts/measure_football_balance.py`, same seeds before and after; nothing was
+  retuned. `--skip-plays --games 300` (Team A Standard):
+
+  | Opponent | Team A win rate | Points/game A; B | Yards/snap |
+  |---|---|---|---|
+  | Easy | 0.463 → 0.473 | 14.91; 15.58 → 15.09; 15.23 | 6.28 → 6.42 |
+  | Standard | 0.533 → 0.477 | 17.06; 16.52 → 16.43; 17.14 | 6.64 → 6.79 |
+  | Hard | 0.377 → 0.380 | 12.85; 17.02 → 12.94; 16.83 | 6.34 → 6.46 |
+
+  `--season --runs 60` (780 games a row, so about ±2.5 points of noise on a difference):
+
+  | Rival | Greedy stand-in wins | Points proxy; rival | Standard stand-in wins | Points proxy; rival |
+  |---|---|---|---|---|
+  | Easy | 0.718 → 0.758 | 17.4; 10.7 → 19.6; 9.8 | 0.718 → 0.763 | 17.0; 10.7 → 19.2; 9.9 |
+  | Standard | 0.540 → 0.587 | 16.4; 15.6 → 17.9; 15.4 | 0.485 → 0.573 | 15.8; 15.7 → 17.7; 15.3 |
+  | Hard | 0.464 → 0.462 | 14.2; 15.3 → 15.3; 16.8 | 0.472 → 0.442 | 14.1; 15.2 → 14.6; 16.3 |
+
+* Bonus cards played per game by the stand-in: about 4.9 → 1.5. Its cards played with a
+  TIRED player: 14-15% → 21-23% (greedy).
+* Building a week-13 rival (median ms): Easy 24 → 25, Standard 54 → 60, Hard 60 → 75.
+
 ## Player redesign
 
 - [x] Propose and approve six specialized player types per position, plus a

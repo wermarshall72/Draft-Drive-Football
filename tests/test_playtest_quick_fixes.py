@@ -1,7 +1,7 @@
 """Project plan step 8: quick fixes from the first Hard playtest.
 
-1. Card names that contain a stat word (Power Toss, Power Run) never draw a stat
-   icon, wherever the name appears.
+1. Card names that contain a stat word never draw a stat icon, wherever the name
+   appears (no real card has one since plan step 22H: two are renamed here).
 2. Every yardage number on the match screen is a whole number; the shop,
    Playbook, and their inspect panels keep one decimal.
 """
@@ -45,7 +45,7 @@ from tests.test_football_desktop import _assert_text_fits, _surface
 from tests.test_football_perk_ui import _scenario, _select, _show, _texts
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
-POWER_CARDS = ("power_toss", "power_run")
+POWER_CARDS = {"toss_run": "Power Toss", "rb_run": "Power Run"}
 COMMON = FootballShopRarity.COMMON
 CARD_NAME = re.compile(r"power\s+(toss|run)", re.IGNORECASE)
 
@@ -56,7 +56,25 @@ def _fonts() -> None:
 
 
 @pytest.fixture
-def icons_on_names(monkeypatch) -> list[str]:
+def power_names():
+    """The plain Toss Run and Inside Run, renamed to names holding a stat word."""
+    real = {card_id: OFFENSIVE_PLAY_CATALOG[card_id].name for card_id in POWER_CARDS}
+
+    def rename(names) -> None:
+        for card_id, name in names.items():
+            object.__setattr__(OFFENSIVE_PLAY_CATALOG[card_id], "name", name)
+        stat_icons._card_name_pattern.cache_clear()
+
+    pattern = stat_icons._card_name_pattern
+    rename(POWER_CARDS)
+    yield
+    for card_id, name in real.items():
+        object.__setattr__(OFFENSIVE_PLAY_CATALOG[card_id], "name", name)
+    pattern.cache_clear()
+
+
+@pytest.fixture
+def icons_on_names(monkeypatch, power_names) -> list[str]:
     """Every text in which a stat icon was placed on a card name's stat word."""
     drawn: list[str] = []
     original = stat_icons._segments
@@ -121,7 +139,7 @@ def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path,
     joined = " ".join(texts)  # a hand card may wrap its name
     assert "POWER TOSS" in joined and "POWER RUN" in joined
 
-    snap(simulator, "power_toss", yards=4.0)
+    snap(simulator, "toss_run", yards=4.0)
     texts = _texts(_show(desktop))
     assert any(text.startswith("POWER TOSS ·") for text in texts)  # the strip's detail line
 
@@ -183,8 +201,8 @@ def _event(sequence, action, position, *, down=1, yards_to_go=10.0, **fields) ->
 
 def _snap(sequence, yards, position, *, down, yards_to_go, **fields) -> FootballMatchEvent:
     points = fields.pop("points", 0)
-    result = FootballPlayResult(OffensivePlayAction.POWER_RUN, yards, 25, points_scored=points)
-    return _event(sequence, OffensivePlayAction.POWER_RUN, position, down=down, yards_to_go=yards_to_go,
+    result = FootballPlayResult(OffensivePlayAction.RB_RUN, yards, 25, points_scored=points)
+    return _event(sequence, OffensivePlayAction.RB_RUN, position, down=down, yards_to_go=yards_to_go,
                   play_result=result, points_scored=points, clock_seconds_used=25, **fields)
 
 
@@ -203,7 +221,7 @@ def test_outcome_strip_yards_are_whole_numbers() -> None:
     touchdown = _snap(2, 0.4, 25.0, down=1, yards_to_go=10.0, points=6, scoring_team=A,
                       team_a_score=6)
     assert outcome(touchdown, goal, "Home", "Away").detail.endswith("· +1 YARD")
-    failed_try = _event(3, FootballConversionAction.TWO_POINT, 25.0, card_id="power_run",
+    failed_try = _event(3, FootballConversionAction.TWO_POINT, 25.0, card_id="rb_run",
                         gross_yards=1.7, description="Two-point power run failed",
                         possession=B, team_a_score=6)
     assert outcome(failed_try, touchdown, "Home", "Away").detail.endswith("· +1 YARD")
@@ -242,7 +260,7 @@ def test_tooltip_line_keeps_the_tilde_with_a_whole_number(tmp_path: Path) -> Non
 
 def test_shop_playbook_and_inspect_keep_one_decimal() -> None:
     surface = pygame.Surface((1280, 720))
-    definition = OFFENSIVE_PLAY_CATALOG["power_toss"]
+    definition = OFFENSIVE_PLAY_CATALOG["toss_run"]
     with text_audit() as records:
         draw_play_card_face(surface, pygame.Rect(20, 20, 150, 230), definition, COMMON, bottom_gap=40)
         draw_inspect_panel(surface, pygame.Rect(600, 200, 100, 100),

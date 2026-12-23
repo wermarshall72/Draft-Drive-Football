@@ -59,9 +59,9 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 ## Shop
 
 - **Engine:** [football_shop.py](src/engine/football_shop.py) (`FootballShop`), [football_shop_models.py](src/engine/football_shop_models.py) (data types,
-  `RARITY_UNLOCK_WEEKS`, `apply_player_upgrade`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (catalogs),
+  `RARITY_UNLOCK_WEEKS`, `SHOP_ITEM_WEIGHTS`, `apply_player_upgrade`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (catalogs),
   [football_shop_offers.py](src/engine/football_shop_offers.py) (`ShopOffersMixin`, `_draw_card`). Tests: [test_football_shop.py](tests/test_football_shop.py),
-  [test_rarity_unlocks.py](tests/test_rarity_unlocks.py).
+  [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py).
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
   [football_shop_roster.py](src/ui/football_shop_roster.py) (roster strip), [football_player_popup.py](src/ui/football_player_popup.py),
   [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
@@ -89,7 +89,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`, `blind_player_perks`), [football_matchup.py](src/engine/football_matchup.py)
   (`calculate_matchup_power`). Tests: [test_secret_defense.py](tests/test_secret_defense.py).
-- **Card cycles:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); tags in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
+- **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); tags and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
 - **Setups:** [football_setups.py](src/engine/football_setups.py) (`SETUP_RULES`). Tests: [test_setups.py](tests/test_setups.py).
 - **Rival habits:** [football_habits.py](src/engine/football_habits.py), `FootballAI.offense_guess`, `choose_defense_reset`.
   Tests: [test_rival_habits.py](tests/test_rival_habits.py).

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import random
-from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -29,10 +28,7 @@ from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG, TRANSFER_CAT
 from src.engine.football_shop_models import (
     FootballShopRarity,
     FootballShopSection,
-    PLAY_SCHEME_RARITY_WEIGHTS,
     rarity_unlocking_at,
-    RARITY_WEIGHTS,
-    REMOVE_ONE_CARD_CHANCE,
     unlocked_rarities,
 )
 from src.ui.style import RARITY_COLORS
@@ -121,65 +117,6 @@ def test_early_plays_and_schemes_slots_are_never_empty() -> None:
                 assert all(card is not None for card in shop._offers[PLAYS])
                 shop._remaining_ap = 12
                 shop.move_to_next_day()
-
-
-# -- proportions ------------------------------------------------------------------
-
-
-@lru_cache(maxsize=None)
-def _draw_counts(section: S, week: int, draws: int) -> Counter:
-    """Rarity counts of ``draws`` seeded draws (cached: callers only read them)."""
-    counts: Counter = Counter()
-    shop = _shop(1, week)
-    for _ in range(draws):
-        card = shop._draw_card(section, [None])
-        if card is not None:
-            counts["remove" if card.is_removal else card.rarity] += 1
-    return counts
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("week", [3, 5, 7])
-def test_player_upgrade_rarity_shares_keep_rarity_weights(week) -> None:
-    counts = _draw_counts(PLAYERS, week, 12000)
-    unlocked = unlocked_rarities(week)
-    total = sum(RARITY_WEIGHTS[r] for r in unlocked)
-    for rarity in unlocked:
-        share = counts[rarity] / sum(counts.values())
-        assert abs(share - RARITY_WEIGHTS[rarity] / total) < 0.02, (week, rarity, share)
-
-
-@pytest.mark.xdist_group("plays_draws")  # shares the cached draw counts
-@pytest.mark.slow
-@pytest.mark.parametrize("week", [1, 3, 5, 7])
-def test_plays_and_schemes_rarity_shares_keep_their_weights(week) -> None:
-    draws = 20000
-    counts = _draw_counts(PLAYS, week, draws)
-    remove_points = round(REMOVE_ONE_CARD_CHANCE * 100)
-    weights = dict(PLAY_SCHEME_RARITY_WEIGHTS)
-    weights[R.RARE] -= remove_points  # Remove One Card's own pre-roll
-    unlocked = unlocked_rarities(week)
-    total = sum(weights[r] for r in unlocked)
-    rest = 1 - REMOVE_ONE_CARD_CHANCE
-    for rarity in unlocked:
-        assert abs(counts[rarity] / draws - rest * weights[rarity] / total) < 0.012, (week, rarity)
-    if week >= 7:
-        # With everything unlocked the shares are exactly 34/40/20/6 (plan step
-        # 22D's cycle cards inside Uncommon and Rare), Remove One Card counted as Rare.
-        rare = (counts[R.RARE] + counts["remove"]) / draws
-        assert abs(rare - PLAY_SCHEME_RARITY_WEIGHTS[R.RARE] / 100) < 0.01
-
-
-@pytest.mark.xdist_group("plays_draws")  # shares the cached draw counts
-@pytest.mark.slow
-def test_remove_one_card_rate_is_the_same_before_and_after_rare_unlocks() -> None:
-    # Each Plays & Schemes slot draws through _draw_card, so counting draws checks the
-    # per-slot rate without building whole shops (2,500 shops a week before).
-    draws = 20000
-    rates = {week: _draw_counts(PLAYS, week, draws)["remove"] / draws for week in (1, 7)}
-    for rate in rates.values():
-        assert 0.034 < rate < 0.046  # 4% a slot (over 4 sd), as one of three Rare cards before
-    assert abs(rates[1] - rates[7]) < 0.008
 
 
 def test_remove_one_card_is_still_once_per_visit() -> None:

@@ -72,7 +72,7 @@ def match_font(size: int, bold: bool = True) -> StatIconFont:
 
 @lru_cache(maxsize=None)
 def plain_font(size: int, bold: bool = True) -> pygame.font.Font:
-    """A font that never inserts stat icons, for card names like 'Power Toss'."""
+    """A font that never inserts stat icons, for card names."""
     return without_stat_icons(match_font(size, bold))
 
 

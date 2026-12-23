@@ -43,10 +43,10 @@ PLAY = FootballAwaitedAction.OFFENSIVE_PLAY
 FOURTH = FootballAwaitedAction.FOURTH_DOWN_DECISION
 DIFFICULTIES = list(FootballAIDifficulty)
 
-# Plays of 20-30 s (the week-6 hand): Inside Zone 20, Screen Pass 24, PA Crosser 29.
-WEEK_SIX_HAND = ("inside_zone", "screen_pass", "pa_crosser")
-SHORT_HAND = ("jet_sweep", "qb_sneak", "trap_run")  # 17-18 s
-PASS_HAND = ("screen_pass", "pa_crosser", "deep_pass")  # 24-29 s
+# Plays of 20-30 s (the week-6 hand): Inside Run 21, Screen Pass 23, Play-Action Pass 30.
+WEEK_SIX_HAND = ("rb_run", "screen_pass", "pa_pass")
+SHORT_HAND = ("toss_run", "read_option", "rb_run")  # 21-22 s
+PASS_HAND = ("screen_pass", "pa_pass", "deep_pass")  # 23-32 s
 
 # Field positions by try distance (distance = 100 - spot + 10).
 SPOT_35_YARDS = 75.0  # 77% (reliable)
@@ -102,14 +102,14 @@ def test_week_six_case_kicks_with_25_seconds_and_plays_with_3_minutes(difficulty
     down_one = dict(score=(10, 9), down=1)  # 2nd half, down 9-10, 1st and 10 at a 35-yard try
     assert _decide(difficulty, _state(clock=25, **down_one))[0] is FG
     assert isinstance(_decide(difficulty, _state(clock=180, **down_one))[0], OffensivePlayAction)
-    # With only 17-18 s plays, 25 s is not the last snap: it plays on.
+    # With only 21-22 s plays, 25 s is not the last snap: it plays on.
     assert isinstance(
         _decide(difficulty, _state(clock=25, hand=SHORT_HAND, **down_one))[0], OffensivePlayAction)
 
 
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
 def test_the_two_minute_stop_is_not_a_last_chance(difficulty) -> None:
-    # 2:10 left and a 29 s play: the snap stops at 2:00, so the half cannot end.
+    # 2:10 left and a 30 s play: the snap stops at 2:00, so the half cannot end.
     assert isinstance(_decide(difficulty, _state(clock=130, score=(10, 9)))[0], OffensivePlayAction)
     assert isinstance(
         _decide(difficulty, _state(clock=130, period=1, score=(10, 9)))[0], OffensivePlayAction)

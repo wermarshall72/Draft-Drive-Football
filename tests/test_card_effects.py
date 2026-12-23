@@ -50,9 +50,6 @@ from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import PLAYBOOK_CARD_RARITIES
 from src.engine.football_shop_models import (
     FootballShopRarity as R,
-    FootballShopSection,
-    PLAY_SCHEME_GROUP_WEIGHTS,
-    is_cycle_card,
 )
 from src.engine.football_simulator import FootballMatchSimulator
 
@@ -63,21 +60,22 @@ EASY_EFFECTS = frozenset((E.LATER_DOWNS, E.TWO_MINUTE, E.RED_ZONE, E.COMEBACK,
 NEW_PLAYS = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect in EASY_EFFECTS)
 NEW_CALLS = tuple(d for d in DEFENSIVE_SCHEME_CATALOG.values() if d.effect in EASY_EFFECTS)
 
-# (family, later downs, two-minute, red zone, comeback) as the user named them.
+# (family, later downs, two-minute, red zone, comeback): each card's working name,
+# which its id still spells. On screen it has its family's plain name (plan step 22H).
 PLAY_NAMES = {
     FootballCardFamily.TOSS_RUN: ("Third-Down Toss", "Hurry-Up Sweep", "Goal-Line Pitch", "Comeback Sweep"),
     FootballCardFamily.OPTION: ("Short-Yardage Keeper", "Hurry-Up Option", "Goal-Line Option", "Rally Option"),
     FootballCardFamily.INSIDE_RUN: ("Fourth-Down Dive", "Hurry-Up Draw", "Goal-Line Plunge", "Rally Run"),
     FootballCardFamily.SCREEN_PASS: ("Third-Down Screen", "Hurry-Up Screen", "Red-Zone Screen", "Comeback Screen"),
-    FootballCardFamily.PA_PASS: ("Third-Down Play Fake", "Hurry-Up Boot", "Red-Zone Play-Action",
-                                 "Comeback Play Fake"),
+    FootballCardFamily.PA_PASS: ("Third-Down Play-Action", "Hurry-Up Boot", "Red-Zone Play-Action",
+                                 "Comeback Play-Action"),
     FootballCardFamily.DEEP_PASS: ("Third-and-Long Shot", "Two-Minute Bomb", "Fade Route", "Hail Mary"),
 }
 CALL_NAMES = {
     FootballCardFamily.TOSS_RUN: ("Opening Edge", "Third-Down Edge"),
     FootballCardFamily.OPTION: ("Opening Spy", "Third-Down Spy"),
     FootballCardFamily.INSIDE_RUN: ("Opening Front", "Short-Yardage Front"),
-    FootballCardFamily.SCREEN_PASS: ("Opening Screen Jump", "Third-Down Jump"),
+    FootballCardFamily.SCREEN_PASS: ("Opening Screen Jump", "Third-Down Screen Jump"),
     FootballCardFamily.PA_PASS: ("Opening Robber", "Third-Down Robber"),
     FootballCardFamily.DEEP_PASS: ("Opening Shell", "Third-and-Long Shell"),
 }
@@ -85,12 +83,16 @@ PLAY_EFFECTS = (E.LATER_DOWNS, E.TWO_MINUTE, E.RED_ZONE, E.COMEBACK)
 CALL_EFFECTS = (E.STRONG_EARLY, E.THIRD_DOWN)
 
 
+def card_slug(name: str) -> str:
+    return name.lower().replace("-", "_").replace(" ", "_")
+
+
 def _play(name: str) -> P:
-    return next(d.action for d in NEW_PLAYS if d.name == name)
+    return P(card_slug(name))
 
 
 def _call(name: str) -> D:
-    return next(d.action for d in NEW_CALLS if d.name == name)
+    return D(card_slug(name))
 
 
 def _roster(name: str, volatility: float = 0.2) -> FootballRoster:
@@ -111,7 +113,7 @@ def _deck(prefix: str, card_ids) -> FootballDeckState:
 
 
 def _state(**overrides) -> FootballMatchState:
-    """Team A has the ball; every play and call (Common and new) in both teams' hands."""
+    """Team A has the ball; every play and call (plain and special) in both teams' hands."""
     plays = tuple(OFFENSIVE_PLAY_CATALOG)
     calls = tuple(DEFENSIVE_SCHEME_CATALOG)
     values = dict(
@@ -151,24 +153,20 @@ def _at(sim: FootballMatchSimulator, **changes) -> FootballMatchState:
 def test_the_new_cards_are_the_named_cycles_with_new_stable_ids() -> None:
     assert len(NEW_PLAYS) == 24 and len(NEW_CALLS) == 12
     for family, names in PLAY_NAMES.items():
-        cards = {d.effect: d.name for d in NEW_PLAYS if d.family is family}
-        assert cards == dict(zip(PLAY_EFFECTS, names))
+        cards = {d.effect: d.card_id for d in NEW_PLAYS if d.family is family}
+        assert cards == dict(zip(PLAY_EFFECTS, map(card_slug, names)))
     for family, names in CALL_NAMES.items():
-        cards = {d.effect: d.name for d in NEW_CALLS if d.family is family}
-        assert cards == dict(zip(CALL_EFFECTS, names))
-    # New ids only: the Common catalog's ids, names, and values are unchanged.
-    common_ids = {d.card_id for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect is None}
-    assert len(common_ids) == 36 and not common_ids & {d.card_id for d in NEW_PLAYS}
-    assert P("toss_run") is P.TOSS_RUN and P("go_ball") is P.GO_BALL
-    assert D("rb_run") is D.RB_RUN and D("prevent_coverage") is D.PREVENT_COVERAGE
+        cards = {d.effect: d.card_id for d in NEW_CALLS if d.family is family}
+        assert cards == dict(zip(CALL_EFFECTS, map(card_slug, names)))
+    assert P("toss_run") is P.TOSS_RUN and D("rb_run") is D.RB_RUN
     assert _play("Hail Mary").value == "hail_mary"
     assert _call("Opening Shell").value == "opening_shell"
-    # Starting decks don't change.
+    # Starting decks hold only plain cards.
     assert all(OFFENSIVE_PLAY_CATALOG[a.value].effect is None for a in STARTING_OFFENSIVE_ACTIONS)
     assert all(DEFENSIVE_SCHEME_CATALOG[a.value].effect is None for a in STARTING_DEFENSIVE_ACTIONS)
 
 
-def test_each_new_play_uses_its_familys_average_common_yards_and_clock() -> None:
+def test_each_new_play_uses_its_familys_plain_cards_yards_and_clock() -> None:
     for family in FootballCardFamily:
         commons = [d for d in OFFENSIVE_PLAY_CATALOG.values() if d.family is family and d.effect is None]
         yards = round(sum(d.base_yards for d in commons) / len(commons), 1)
@@ -399,7 +397,10 @@ def test_standard_defense_prefers_a_strong_early_call_over_its_common_twin() -> 
 def test_ai_shopping_tells_a_good_buy_from_a_bad_one() -> None:
     from src.engine.football_ai_shop import _TeamValues
 
-    shop = FootballShop(_roster("Rival"), seed=4, game_number=7)
+    from src.engine.football_ai_draft import draft_roster
+
+    # A real draft (a 10-power test roster pins most yards at the -5 floor).
+    shop = FootballShop(draft_roster(random.Random(3), "Rival"), seed=4, game_number=7)
     values = _TeamValues(shop, FootballAIDifficulty.STANDARD)
     assert values.scheme_value[_call("Opening Edge").value] > values.scheme_value[D.SHORT_PASS.value]
     assert values.scheme_value[_call("Third-Down Edge").value] > values.scheme_value[D.SHORT_PASS.value]
@@ -437,63 +438,6 @@ def test_new_card_rarities() -> None:
         R.UNCOMMON: 24, R.RARE: 12}
 
 
-class _GridRNG:
-    """Rolls ``values`` in order from ``random``; ``choice`` takes the first."""
-
-    def __init__(self, values):
-        self.values = list(values)
-
-    def random(self):
-        return self.values.pop(0)
-
-    def choice(self, items):
-        return items[0]
-
-
-def _group_shares(week: int) -> Counter:
-    """Each group's share of a Plays & Schemes slot, from an exact grid of rolls
-    (Remove One Card and both card upgrades already used this visit, so they take no
-    pre-roll)."""
-    shop = FootballShop(_roster("Shop"), seed=1, game_number=week)
-    for service in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]:
-        if service.is_card_pick:
-            shop._purchased[(FootballShopSection.PLAYS_SCHEMES, service.card_id)] = service
-    groups = [g for g in PLAY_SCHEME_GROUP_WEIGHTS if shop._game_number >= {
-        R.COMMON: 1, R.UNCOMMON: 3, R.RARE: 5, R.VERY_RARE: 7}[g[0]]]
-    total = sum(PLAY_SCHEME_GROUP_WEIGHTS[g] for g in groups)
-    counts = Counter()
-    for index in range(total):
-        shop._rng = _GridRNG([(index + 0.5) / total])
-        card = shop._draw_card(FootballShopSection.PLAYS_SCHEMES, [None])
-        kind = "bonus" if card.bonus_card is not None else "cycle" if is_cycle_card(card) else "common"
-        counts[(card.rarity, kind)] += 1
-    return counts
-
-
-def test_shop_odds_with_everything_unlocked_keep_bonus_and_energy_cards_as_today() -> None:
-    counts = _group_shares(13)
-    # Plan step 22E took 3 from Common for its Very Rare calls; 22D and 22E cards
-    # share the Uncommon and Rare cycle groups.
-    assert counts == {
-        (R.COMMON, "common"): 31, (R.UNCOMMON, "cycle"): 16, (R.UNCOMMON, "bonus"): 24,
-        (R.RARE, "cycle"): 8, (R.RARE, "bonus"): 12, (R.VERY_RARE, "cycle"): 3,
-        (R.VERY_RARE, "bonus"): 6,
-    }
-    # Bonus and energy cards: today's 24 / 12 / 6 out of 100 (Remove One Card's 4
-    # inside the Rare 12).
-    assert sum(PLAY_SCHEME_GROUP_WEIGHTS.values()) == 100
-
-
-@pytest.mark.parametrize(("week", "expected"), [
-    (1, {(R.COMMON, "common"): 31}),
-    (3, {(R.COMMON, "common"): 31, (R.UNCOMMON, "cycle"): 16, (R.UNCOMMON, "bonus"): 24}),
-    (5, {(R.COMMON, "common"): 31, (R.UNCOMMON, "cycle"): 16, (R.UNCOMMON, "bonus"): 24,
-         (R.RARE, "cycle"): 8, (R.RARE, "bonus"): 12}),
-])
-def test_locked_groups_drop_out_and_the_rest_keep_their_proportions(week, expected) -> None:
-    assert _group_shares(week) == expected
-
-
 # -- saves ---------------------------------------------------------------------------
 
 
@@ -504,7 +448,7 @@ def test_a_match_holding_the_new_cards_round_trips_and_continues_identically() -
     from src.persistence.migrations import CURRENT_SCHEMA_VERSION
     from tests.football_run_driver import new_controller, step
 
-    assert CURRENT_SCHEMA_VERSION == 14
+    assert CURRENT_SCHEMA_VERSION == 15
     controller = new_controller(3)
     rng = random.Random(3)
     while controller.state.match is None:

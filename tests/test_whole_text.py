@@ -8,6 +8,7 @@ from pathlib import Path
 import pygame
 import pytest
 
+from src.engine.football_card_upgrades import FootballCardCopy, FootballCardUpgrade
 from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -18,6 +19,7 @@ from src.engine.football_player_catalog import PLAYER_TYPES
 from src.engine.football_coaches import FootballCoachPair
 from src.ui import football_match_perks, football_player_draft_view as draft_view
 from src.ui.football_card_faces import (
+    UPGRADE_ROW_HEIGHT,
     SOFT_BREAKS,
     bonus_face,
     card_identity,
@@ -29,6 +31,7 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
+from src.ui.football_match_piles import card_tag
 from src.ui.football_ui_kit import text_audit
 
 from test_football_result_screen import finished  # noqa: F401  (fixture)
@@ -333,6 +336,32 @@ def test_mini_faces_break_names_only_at_spaces_and_hyphens(size) -> None:
         assert all("..." not in line for line in lines), (identity[0], size, lines)
         assert _whole(_rejoin(lines)) == _whole(identity[0].upper()), (identity[0], size, lines)
         assert _rejoin(lines).replace("QUARTER-BACK", "QUARTERBACK") == identity[0].upper()
+
+
+@pytest.mark.parametrize("size", MINI_SIZES)
+def test_a_special_cards_tag_is_whole_under_its_name_on_small_faces(size) -> None:
+    """The tag is all that tells a special card from its plain card (plan step 22H)."""
+    rect = pygame.Rect((10, 10), size)
+    surface = pygame.Surface((200, 220))
+    both = tuple(FootballCardUpgrade)
+    for card_id, offensive in _mini_cards():
+        card = FootballCardCopy("copy", card_id, both if card_id not in BONUS_CARD_CATALOG else ())
+        tag = card_tag(card, offensive)
+        with text_audit() as records:
+            draw_mini_face(surface, rect, card_identity(card_id, offensive), upgrades=card.upgrades, tag=tag)
+        texts = " ".join(text for text, _drawn, _container in records)
+        assert "..." not in texts, (card_id, size, texts)
+        assert tag is None or tag.text in texts, (card_id, size, texts)
+        boxes = [drawn for _text, drawn, _container in records]
+        assert all(rect.contains(box) for box in boxes), (card_id, size, records)
+        # Wrapped lines share the font's empty leading, so compare the letters.
+        letters = [box.inflate(0, -6) for box in boxes]
+        assert not any(box.colliderect(other) for i, box in enumerate(letters) for other in letters[i + 1:]), \
+            (card_id, size, records)
+        if card.upgrades:  # and the letters stay below the marks' row
+            marks = rect.top + 4 + 18 + 1 + UPGRADE_ROW_HEIGHT
+            names = [box for text, box, container in records if container == rect]
+            assert all(box.top + 4 >= marks - 1 for box in names), (card_id, size, marks, records)
 
 
 @pytest.mark.parametrize("count", range(1, 8))

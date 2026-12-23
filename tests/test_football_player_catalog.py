@@ -114,7 +114,7 @@ def test_play_power_has_no_partnership_term() -> None:
     basic = roster({})
     paired = roster({FootballPosition.QB: by_id["qb_rb_mesh_reader"],
                      FootballPosition.RB: by_id["rb_qb_checkdown_back"]})
-    play, scheme = OffensivePlayAction.TOSS_RUN, DefensiveSchemeAction.SPILL_FRONT
+    play, scheme = OffensivePlayAction.TOSS_RUN, DefensiveSchemeAction.RB_RUN
     assert calculate_matchup_power(paired, basic, play, scheme) == calculate_matchup_power(basic, basic, play, scheme)
     assert calculate_matchup_power(paired, basic, play, scheme).offense == pytest.approx(100.0)
 

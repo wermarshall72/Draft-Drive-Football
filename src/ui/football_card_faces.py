@@ -460,13 +460,13 @@ def tag_lines(tag: CardTag | None, width: int) -> list[str]:
 
 
 def _draw_tag(surface: pygame.Surface, rect: pygame.Rect, lines: list[str], bottom: int,
-              tag: CardTag) -> None:
+              tag: CardTag, step: int = NARROW_STEP) -> None:
     """The tag's lines centred in ``rect``, ending at ``bottom``."""
     font = plain_font(CARD_TAG_SIZE)
-    top = bottom - len(lines) * NARROW_STEP - 2
+    top = bottom - len(lines) * step - 2
     for index, line in enumerate(lines):
         blit_text(surface, font, line, tag_color(tag), rect,
-                  midtop=(rect.centerx, top + index * NARROW_STEP - 2))
+                  midtop=(rect.centerx, top + index * step - 2))
 
 
 def draw_card_face(
@@ -524,7 +524,7 @@ def draw_card_face(
         name_top += UPGRADE_ROW_HEIGHT
     name_area = pygame.Rect(0, name_top, rect.width - 2 * thick, max(10, middle.top - name_top - 1))
     name_area.centerx = rect.centerx
-    # A cycle card's tag sits just above the rows; the name keeps the rest.
+    # A special card's tag sits just above the rows; the name keeps the rest.
     tags = tag_lines(face.tag, name_area.width)
     if tags:
         tag_bottom = name_area.bottom
@@ -644,7 +644,7 @@ def draw_shop_card(
             name_area.top += UPGRADE_ROW_HEIGHT
             name_area.height -= UPGRADE_ROW_HEIGHT
         tags = tag_lines(face.tag, inner.width)
-        if tags:  # a cycle card's tag just above the chips
+        if tags:  # a special card's tag just above the chips
             tag_bottom = name_area.bottom
             name_area.height -= len(tags) * NARROW_STEP + 2
             _draw_tag(surface, rect, tags, tag_bottom, face.tag)
@@ -993,10 +993,11 @@ def definition_identity(
 
 def draw_identity_tile(
     surface: pygame.Surface, rect: pygame.Rect, identity: tuple[str, str, pygame.Color, str],
-    upgrades: tuple[FootballCardUpgrade, ...] = (),
+    upgrades: tuple[FootballCardUpgrade, ...] = (), tag: CardTag | None = None,
 ) -> None:
     """A tile in place of the old artwork (inspect panels, popups): the band and the
-    positions big ("QB · OL"), or BONUS / SERVICE, with a copy's upgrade marks."""
+    positions big ("QB · OL"), or BONUS / SERVICE, with a copy's upgrade marks and a
+    special card's ``tag`` along the bottom."""
     _name, band_text, band_color, codes = identity
     pixel.rect(surface, MATCH_PANEL_DEEP, rect, border_radius=RADIUS_7)
     band = pygame.Rect(rect.left, rect.top, rect.width, min(20, rect.height // 3))
@@ -1006,18 +1007,26 @@ def draw_identity_tile(
         draw_upgrade_marks(surface, pygame.Rect(rect.left, top + 2, rect.width, UPGRADE_ROW_HEIGHT), upgrades)
         top += UPGRADE_ROW_HEIGHT + 2
     body = pygame.Rect(rect.left, top, rect.width, rect.bottom - top)
+    tags = tag_lines(tag, rect.width - 8)
+    if tags:
+        _draw_tag(surface, rect, tags, rect.bottom - 2, tag)
+        body.height -= len(tags) * NARROW_STEP + 2
     text = codes or band_text
     font = fitting_font(text, body.width - 8, TEXT_16)
     blit_text(surface, font, text, MATCH_TEXT if codes else band_color, body, center=body.center)
 
 
+MINI_TIGHT_STEP = 12  # the narrow font's letters are 10 px tall
+MINI_CODES_HEIGHT = 12
+
+
 def draw_mini_face(
     surface: pygame.Surface, rect: pygame.Rect, identity: tuple[str, str, pygame.Color, str],
     *, edge: pygame.Color = MATCH_PANEL_EDGE, border: int = 2,
-    upgrades: tuple[FootballCardUpgrade, ...] = (),
+    upgrades: tuple[FootballCardUpgrade, ...] = (), tag: CardTag | None = None,
 ) -> None:
-    """A small card (deck / discard pile top, pile list): band, positions, name, and
-    a copy's upgrade marks."""
+    """A small card (deck / discard pile top, Read Keys): band, positions, name, a
+    special card's ``tag`` under the name, and a copy's upgrade marks."""
     name, band_text, band_color, codes = identity
     fill = CARD_BONUS_FILL if band_text == "BONUS" else MATCH_PANEL_HIGH
     pixel.shadow(surface, rect, 2)
@@ -1030,14 +1039,21 @@ def draw_mini_face(
         draw_upgrade_marks(surface, pygame.Rect(band.left, top + 1, band.width, UPGRADE_ROW_HEIGHT), upgrades)
         top += UPGRADE_ROW_HEIGHT + 1
     name_font, name_lines, step = fit_name(name.upper(), rect.width - 8, rect.height // 2, (TEXT_11,))
-    name_height = len(name_lines) * step
-    middle = pygame.Rect(rect.left, top, rect.width, rect.bottom - 5 - name_height - top)
-    if codes:
+    tags = tag_lines(tag, rect.width - 8)
+    name_bottom = rect.bottom - 5
+    tag_step = NARROW_STEP
+    if name_bottom - top < len(name_lines) * step + len(tags) * tag_step + 2:
+        step = tag_step = MINI_TIGHT_STEP  # upgrade marks over a long name and a long tag
+    if tags:
+        _draw_tag(surface, rect, tags, name_bottom, tag, tag_step)
+        name_bottom -= len(tags) * tag_step + 2
+    middle = pygame.Rect(rect.left, top, rect.width, name_bottom - len(name_lines) * step - top)
+    if codes and middle.height >= MINI_CODES_HEIGHT:  # the name and tag come before the positions
         font = fitting_font(codes, rect.width - 8, TEXT_16)
         blit_text(surface, font, codes, MATCH_TEXT, middle, center=middle.center)
     for index, line in enumerate(reversed(name_lines)):
         blit_text(surface, name_font, line, MATCH_TEXT, rect,
-                  midbottom=(rect.centerx, rect.bottom - 5 - index * step))
+                  midbottom=(rect.centerx, name_bottom - index * step))
 
 
 __all__ = [

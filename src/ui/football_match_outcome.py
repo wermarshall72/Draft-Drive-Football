@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -305,6 +305,14 @@ def draw_outcome_strip(
     # The headline in its smallest pixel size first; the narrow font only when
     # nothing else lets every part stay whole.
     needs = [plain_font(size).size(headline_text)[0] for size in (HEADLINE_SIZES[-1], NARROW_HEIGHT)]
+    if outcome is not None and outcome.team and not any(
+        fits(*layout, need) for need in needs for layout in layouts
+    ):
+        # A special card's tag beside a very long team name: the team gives way (the
+        # scoreboard and the line's color still say whose play it was).
+        outcome = replace(outcome, detail=outcome.detail.replace(f" · {outcome.team}", "", 1))
+        detail_text = outcome.detail + (f" · {outcome.why}" if outcome.why else "")
+        detail_need = plain_font(TEXT_14).size(detail_text)[0]
     buttons, narrow_buttons, place, width, pill_on_top = next(
         (layout for need in needs for layout in layouts if fits(*layout, need)), layouts[-1])
     top_right = detail_right = right
@@ -367,8 +375,8 @@ def draw_outcome_strip(
     blit_text(surface, headline_font, headline, color, headline_box,
               midleft=(left, rect.top + HEADLINE_MIDDLE))
     # The big pixel font when the whole row fits in it, else the narrow one.
-    fits = plain_font(TEXT_16).size(detail_text)[0] <= detail_width
-    detail_font = plain_font(TEXT_16 if fits else TEXT_14)
+    fits_big = plain_font(TEXT_16).size(detail_text)[0] <= detail_width
+    detail_font = plain_font(TEXT_16 if fits_big else TEXT_14)
     _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 25, detail_width)
     return button_rects
 

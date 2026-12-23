@@ -48,7 +48,7 @@ from test_football_desktop import _skip_match_playback
 from test_football_perk_ui import _scenario, _select, _show, _texts
 
 DEEP_CALL = DEFENSIVE_SCHEME_CATALOG["deep_pass"].name.upper()
-RUN_ONLY_SCHEMES = ("rb_run", "goal_line_front", "spill_front", "bear_front")
+RUN_ONLY_SCHEMES = ("rb_run", "opening_front", "short_yardage_front", "scouted_front")
 
 
 def _surface() -> pygame.Surface:
@@ -238,7 +238,7 @@ def test_human_defense_still_shows_its_own_call_and_stops(tmp_path: Path) -> Non
 # -- the blind estimate -----------------------------------------------------------------------
 
 def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call() -> None:
-    owned = ("deep_pass", "deep_pass", "deep_pass", "rb_run", "medium_pass", "goal_line_front")
+    owned = ("deep_pass", "deep_pass", "deep_pass", "rb_run", "medium_pass", "rb_run")
     sim = simulator((K.MOTION_JUMP,), (K.EDGE_SET, K.NICKEL_LOCK), scheme="deep_pass",
                     b_decks={"offense": deck("bo", ("rb_run",) * 6, 3),
                              "defense": deck("bd", owned, 2)})

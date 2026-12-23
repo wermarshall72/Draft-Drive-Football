@@ -111,7 +111,7 @@ def _with_transfers(roster: FootballRoster) -> FootballRoster:
             type_id is None or type_id.startswith("basic_")
         ):
             type_id = next(item.type_id for item in player_types_for_position(position)
-                           if item.partner_position is not None)
+                           if item.specialist)
         players[position] = transfer_player(
             position, tier, type_id, TRANSFER_BASE_STATS[position][tier],
         )
@@ -124,7 +124,7 @@ class Scenario:
     offense_power: float
     defense_power: float
     stamina: float = 0.75
-    coach_and_partnership: bool = False
+    coach_and_specialists: bool = False
 
 
 SCENARIOS = (
@@ -134,7 +134,7 @@ SCENARIOS = (
     Scenario("same edge, countered", 65.0, 55.0),
     Scenario("offense -20% / defense +20%", 40.0, 60.0),
     Scenario("equal, low stamina", 50.0, 50.0, stamina=0.5),
-    Scenario("Ground and Pound + Run Stop + RB/O-line partners", 50.0, 50.0, coach_and_partnership=True),
+    Scenario("Ground and Pound + Run Stop + RB/O-line specialists", 50.0, 50.0, coach_and_specialists=True),
 )
 
 PLAYS = tuple(OffensivePlayAction)
@@ -148,16 +148,10 @@ def _roster(
     coached: bool = False,
     offense: bool = False,
 ) -> FootballRoster:
-    partner_types = {
+    specialists = {
         position: next(
-            player_type
-            for player_type in player_types_for_position(position)
-            if player_type.partner_position
-            is (
-                FootballPosition.O_LINE
-                if position is FootballPosition.RB
-                else FootballPosition.RB
-            )
+            player_type for player_type in player_types_for_position(position)
+            if player_type.specialist
         )
         for position in (FootballPosition.RB, FootballPosition.O_LINE)
     } if coached else {}
@@ -169,8 +163,8 @@ def _roster(
             volatility=0.1,
             stamina=stamina,
             player_type_id=(
-                partner_types[position].type_id
-                if position in partner_types
+                specialists[position].type_id
+                if position in specialists
                 else None
             ),
         )
@@ -238,14 +232,14 @@ def _one_play(
             "Offense",
             scenario.offense_power,
             scenario.stamina,
-            coached=scenario.coach_and_partnership,
+            coached=scenario.coach_and_specialists,
             offense=True,
         ),
         team_b=_roster(
             "Defense",
             scenario.defense_power,
             scenario.stamina,
-            coached=scenario.coach_and_partnership,
+            coached=scenario.coach_and_specialists,
         ),
         random_seed=seed,
         team_a_score=0,
@@ -427,7 +421,7 @@ def legacy_opponent_decks(
         family = rng.choice(scored[:pool_size])[1]
         return rng.choice(by_family[family])
 
-    # The pre-shopping decks held only Common cards (no plan step 22D effects).
+    # The pre-shopping decks held only plain cards (no effects).
     plays = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect is None)
     schemes = tuple(d for d in DEFENSIVE_SCHEME_CATALOG.values() if d.effect is None)
     for index in range(extra_count):

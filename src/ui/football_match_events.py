@@ -37,6 +37,7 @@ from src.engine.football_clock import (
 )
 from src.engine.football_estimates import SCHEME_KEYED_COACH_EFFECT_PREFIXES
 from src.engine.football_rules import BONUS_CARD_CLOCK_SECONDS, NOTHING_TO_DISCARD
+from src.ui.football_card_tags import card_title
 from src.ui.football_player_perks import POSITION_SHORT, activation_callout, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -74,6 +75,8 @@ class Outcome:
     # The end of ``detail`` the strip keeps readable when it must shorten the rest:
     # the clock reason and the period end (" · CLOCK RAN OUT · HALFTIME"), or "".
     tail: str = ""
+    # The offense's name inside ``detail``, which the strip may drop when the row can't fit.
+    team: str = ""
 
 
 def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
@@ -125,7 +128,8 @@ def offense_side(
 
 
 def _play_name(action: OffensivePlayAction) -> str:
-    return OFFENSIVE_PLAY_CATALOG[action.value].name.upper()
+    """The play with its tag ("TOSS RUN · LAST 2:00"): both teams' plays are public."""
+    return card_title(OFFENSIVE_PLAY_CATALOG[action.value]).upper()
 
 
 def outcome(
@@ -357,13 +361,15 @@ def _base_outcome(
         if action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id in DEFENSIVE_SCHEME_CATALOG:
             scheme = DEFENSIVE_SCHEME_CATALOG[event.card_id]
             return Outcome(
-                f"GREEN DOG · {scheme.name.upper()}",
+                f"GREEN DOG · {card_title(scheme).upper()}",
                 f"{defense} · NOW STOPS {scheme.family.label.upper()}",
                 PlayLineKind.OTHER,
             )
         return Outcome("GREEN DOG · SCHEME KEPT", f"{defense} · NO SWAP", PlayLineKind.OTHER)
     if isinstance(action, OffensivePlayAction):
-        return _offensive_outcome(event, previous, team_a, team_b)
+        side = offense_side(event, previous)
+        return replace(_offensive_outcome(event, previous, team_a, team_b),
+                       team=team_name(side, team_a, team_b).upper())
     if isinstance(action, DefensiveSchemeAction):
         scheme = DEFENSIVE_SCHEME_CATALOG[action.value]
         defense_side = opponent(event.possession)
@@ -375,7 +381,7 @@ def _base_outcome(
                 PlayLineKind.OTHER,
             )
         return Outcome(
-            f"DEFENSE SET · {scheme.name.upper()}",
+            f"DEFENSE SET · {card_title(scheme).upper()}",
             f"{defense.upper()} · STOPS {scheme.family.label.upper()}",
             PlayLineKind.OTHER,
         )

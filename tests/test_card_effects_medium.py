@@ -15,11 +15,12 @@ import pytest
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchStatus
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty, expected_call_effect_power
-from src.engine.football_card_effects import SCHEME_KEYED_CARD_EFFECTS, snap_situation
+from src.engine.football_card_effects import SCHEME_KEYED_CARD_EFFECTS, hand_play_copy, snap_situation
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DefensiveSchemeAction as D,
     FootballAwaitedAction,
+    FootballBonusCardAction,
     FootballCardEffect as E,
     FootballCardFamily,
     FootballConversionAction,
@@ -35,9 +36,9 @@ from src.engine.football_fatigue import team_energy
 from src.engine.football_perk_context import scheme_keyed_card_effect
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import PLAYBOOK_CARD_RARITIES
-from src.engine.football_shop_models import FootballShopRarity as R, FootballShopSection, is_cycle_card
+from src.engine.football_shop_models import FootballShopRarity as R
 from src.engine.football_simulator import FootballMatchSimulator
-from tests.test_card_effects import _deck, _group_shares, _power_gain, _roster, _state, _try
+from tests.test_card_effects import _deck, _power_gain, _state, _try, card_slug
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 MEDIUM = (E.GROWS, E.PUNISHES_REPEATS, E.STAYS_UP, E.FIRST_DOWNS, E.TIRES)
@@ -45,6 +46,8 @@ CALL_EFFECTS = (E.PUNISHES_REPEATS, E.STAYS_UP, E.FIRST_DOWNS, E.TIRES)
 NEW_PLAYS = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect in MEDIUM)
 NEW_CALLS = tuple(d for d in DEFENSIVE_SCHEME_CATALOG.values() if d.effect in MEDIUM)
 
+# Working names, which the ids still spell (``card_slug``); on screen each card has its
+# family's plain name (plan step 22H).
 PLAY_NAMES = {
     FootballCardFamily.TOSS_RUN: "Staple Toss",
     FootballCardFamily.OPTION: "Staple Option",
@@ -63,7 +66,8 @@ CALL_PREFIXES = {E.PUNISHES_REPEATS: "Scouted", E.STAYS_UP: "Iron", E.FIRST_DOWN
 
 
 def _card(name: str):
-    return next(d.action for d in (*NEW_PLAYS, *NEW_CALLS) if d.name == name)
+    slug = card_slug(name)
+    return next(d.action for d in (*NEW_PLAYS, *NEW_CALLS) if d.card_id == slug)
 
 
 def _numbered_deck(prefix: str, card_ids) -> FootballDeckState:
@@ -142,18 +146,15 @@ def test_the_new_cards_are_the_named_cycles_with_new_stable_ids() -> None:
     assert len(NEW_PLAYS) == 6 and len(NEW_CALLS) == 24
     for family, name in PLAY_NAMES.items():
         (play,) = [d for d in NEW_PLAYS if d.family is family]
-        assert (play.name, play.effect) == (name, E.GROWS)
-        assert play.card_id == "staple_" + name.split(" ", 1)[1].lower().replace(" ", "_")
+        assert (play.card_id, play.effect) == (card_slug(name), E.GROWS)
     for family, word in CALL_WORDS.items():
         cards = {d.effect: d for d in NEW_CALLS if d.family is family}
-        assert {effect: d.name for effect, d in cards.items()} == {
-            effect: f"{prefix} {word}" for effect, prefix in CALL_PREFIXES.items()}
-        for effect, definition in cards.items():
-            assert definition.card_id == f"{CALL_PREFIXES[effect].lower()}_{word.lower()}"
+        assert {effect: d.card_id for effect, d in cards.items()} == {
+            effect: card_slug(f"{prefix} {word}") for effect, prefix in CALL_PREFIXES.items()}
     assert _card("Staple Play Fake").value == "staple_play_fake"
     assert _card("Grind Shell").value == "grind_shell"
     # Every card id is unique and 22D's are unchanged.
-    assert len(OFFENSIVE_PLAY_CATALOG) == 66 and len(DEFENSIVE_SCHEME_CATALOG) == 60
+    assert len(OFFENSIVE_PLAY_CATALOG) == 36 and len(DEFENSIVE_SCHEME_CATALOG) == 42
     assert OFFENSIVE_PLAY_CATALOG["hail_mary"].effect is E.COMEBACK
     assert DEFENSIVE_SCHEME_CATALOG["opening_shell"].effect is E.STRONG_EARLY
 
@@ -181,26 +182,95 @@ def test_new_card_rarities() -> None:
 # -- Grows ---------------------------------------------------------------------------
 
 
-def _count(drive: _Drive, play: P) -> int:
-    return snap_situation(drive.state, drive.offense).grow_counts.get(play, 0)
+def _count(drive: _Drive, card: P | str) -> int:
+    """A copy id's count, or the count of the copy the engine plays for an action."""
+    copy_id = card if type(card) is str else hand_play_copy(drive.state, card, drive.offense).copy_id
+    return snap_situation(drive.state, drive.offense).grow_counts.get(copy_id, 0)
 
 
-def test_grows_counts_every_copy_with_no_cap_and_its_yards_follow() -> None:
+def test_grows_counts_only_its_own_copy_with_no_cap_and_its_yards_follow() -> None:
     toss = _card("Staple Toss")
-    copies = ("team_a:o:staple_toss:1", "team_a:o:staple_toss:2")
+    first, second = "team_a:o:staple_toss:1", "team_a:o:staple_toss:2"
     # Another family in between, so the repeat penalty never pins the yards at -5.
     drive = _Drive(A, D.SCREEN_PASS, offense_cards=(toss.value, toss.value, P.TOSS_RUN.value,
                                                      P.DEEP_PASS.value))
+    cards = {card.copy_id: card for card in drive.state.team_a_offense_deck.hand}
+
+    def gain(copy_id: str) -> float:
+        with_effects, without = (
+            calculate_match_play_estimate(drive.state, toss, offense_copy=cards[copy_id], **kwargs)
+            for kwargs in ({}, {"card_effects": False})
+        )
+        return with_effects.yards_on_success - without.yards_on_success
+
     for index in range(12):
-        assert _count(drive, toss) == index
-        assert _yards_gain(drive.state, toss) == pytest.approx(index)  # +1 yard per earlier run
-        drive.snap(copies[index % 2], 3.0)  # alternate copies: both count
+        assert (_count(drive, first), _count(drive, second)) == (index, min(index, 1))
+        assert gain(first) == pytest.approx(index)  # +1 yard per earlier run of that copy
+        assert gain(second) == pytest.approx(min(index, 1))
+        # Only the action named: the engine plays the copy that has grown most.
+        assert _yards_gain(drive.state, toss) == pytest.approx(index)
+        drive.snap(first, 3.0)
         drive.snap(P.DEEP_PASS, 4.0)  # another card in between changes nothing
-    assert _count(drive, toss) == 12
+        if index == 0:
+            drive.snap(second, 3.0)
+            drive.snap(P.DEEP_PASS, 4.0)
+    assert (_count(drive, first), _count(drive, second)) == (12, 1)
+    # A bad run resets only its own copy.
+    drive.snap(second, 0.0)
+    assert (_count(drive, first), _count(drive, second)) == (12, 0)
     assert _yards_gain(drive.state, P.TOSS_RUN) == 0.0  # only the Grows card itself
     # It counts across drives: the whole game.
     drive.new_drive(D.SHORT_PASS)
     assert _count(drive, toss) == 12
+
+
+def test_estimate_tag_ai_and_resolution_agree_on_the_copy_played(monkeypatch) -> None:
+    """Two Grows copies with different counts: what the hand shows for a copy is what
+    that copy does, and an action alone means the copy the engine then plays."""
+    from src.engine import football_play_resolution
+    from src.ui.football_card_tags import play_tag
+
+    toss = _card("Staple Toss")
+    first, second = "team_a:o:staple_toss:1", "team_a:o:staple_toss:2"
+    drive = _Drive(A, D.SCREEN_PASS, offense_cards=(toss.value, toss.value, P.DEEP_PASS.value))
+    for _ in range(3):
+        drive.snap(second, 3.0)
+        drive.snap(P.DEEP_PASS, 4.0)
+    drive.snap(first, 3.0)
+    drive.snap(P.DEEP_PASS, 4.0)
+    state = drive.state
+    cards = {card.copy_id: card for card in state.team_a_offense_deck.hand}
+    definition = OFFENSIVE_PLAY_CATALOG[toss.value]
+    assert play_tag(definition, state, cards[first]).text == "GROWS +1"
+    assert play_tag(definition, state, cards[second]).text == "GROWS +3"
+    assert play_tag(definition, state).text == "GROWS +3"
+    used = []
+    real = football_play_resolution.calculate_match_play_estimate
+    monkeypatch.setattr(football_play_resolution, "calculate_match_play_estimate",
+                        lambda *args, **kwargs: used.append(real(*args, **kwargs)) or used[-1])
+    for card, copy_id in ((first, first), (second, second), (toss, second)):
+        drive.sim.state = state
+        shown = calculate_match_play_estimate(state, toss, offense_copy=cards[copy_id])
+        drive.sim.resolve_offensive_play(card)
+        assert drive.sim.state.match_events[-1].card_copy_id == copy_id
+        assert used[-1].yards_on_success == pytest.approx(shown.yards_on_success)
+    ai = FootballAI(A, FootballAIDifficulty.HARD, 1, "Rival")
+    assert ai._own_copy(state, toss).copy_id == second
+
+
+def test_a_challenged_run_never_counts() -> None:
+    """The event stays in the log marked reversed, so the count drops it."""
+    toss = _card("Staple Toss")
+    drive = _Drive(A, D.SCREEN_PASS, offense_cards=(toss.value,))
+    drive.snap(toss, 3.0)
+    drive.snap(toss, 3.0)
+    assert _count(drive, toss) == 2
+    events = drive.state.match_events
+    challenge = replace(events[-1], sequence=events[-1].sequence + 1, play_result=None,
+                        action=FootballBonusCardAction.CHALLENGE, card_id="challenge",
+                        card_copy_id="a:o:challenge", reverses_event_sequences=(events[-1].sequence,))
+    drive.sim.state = replace(drive.state, match_events=(*events, challenge))
+    assert _count(drive, toss) == 1
 
 
 @pytest.mark.parametrize(("name", "yards", "incomplete", "stopped"), [
@@ -246,7 +316,7 @@ def test_tries_add_no_count_reset_nothing_and_get_no_bonus() -> None:
     drive.sim.state = trying
     after = drive.sim.resolve_conversion(FootballConversionAction.TWO_POINT, toss)
     assert any(event.action is FootballConversionAction.TWO_POINT for event in after.match_events)
-    assert snap_situation(after, A).grow_counts[toss] == 3  # not 4, and not reset
+    assert snap_situation(after, A).grow_counts["a:o:staple_toss"] == 3  # not 4, and not reset
 
 
 def test_grows_estimate_equals_resolution(monkeypatch) -> None:
@@ -362,11 +432,11 @@ def test_grind_drains_an_extra_half_bar_never_below_one() -> None:
         return seen
 
     assert bars(_card("Grind Front")) == [(2.5, 2.5, 4.0), (1.0, 1.0, 4.0), (1.0, 1.0, 4.0)]
-    assert bars(D.GOAL_LINE_FRONT) == [(3.0, 3.0, 4.0), (2.0, 2.0, 4.0), (1.0, 1.0, 4.0)]
-    # Its own defenders pay the usual half bar.
+    assert bars(D.RB_RUN) == [(3.0, 3.0, 4.0), (2.0, 2.0, 4.0), (1.0, 1.0, 4.0)]
+    # Its own defenders pay the usual quarter bar.
     drive = _Drive(B, _card("Grind Front"))
     drive.snap(P.RB_RUN, 3.0)
-    assert team_energy(drive.state, A)[FootballPosition.D_LINE] == 3.5
+    assert team_energy(drive.state, A)[FootballPosition.D_LINE] == 3.75
 
 
 def test_grind_drains_nothing_on_a_try() -> None:
@@ -398,12 +468,12 @@ def test_the_rivals_new_calls_are_secret() -> None:
     assert not scheme_keyed_card_effect(E.GROWS)
     staple = OFFENSIVE_PLAY_CATALOG[_card("Staple Dive").value]
     tags = set()
-    for call in (*_all_four(), D.GOAL_LINE_FRONT):
+    for call in (*_all_four(), D.RB_RUN):
         drive = _Drive(A, call)
         drive.snap(P.RB_RUN, 12.0)  # a first down (Grudge)
         drive.snap(P.RB_RUN, 2.0)  # a snap since it (Iron); Inside Run twice (Scouted)
         state = drive.state
-        hidden = replace(state, current_drive_defensive_scheme=D.GOAL_LINE_FRONT)
+        hidden = replace(state, current_drive_defensive_scheme=D.RB_RUN)
         for play in (P.RB_RUN, P.TOSS_RUN, staple.action):
             assert (calculate_blind_play_estimate(state, play).expected_yards
                     == calculate_blind_play_estimate(hidden, play).expected_yards)
@@ -434,7 +504,7 @@ def test_only_grind_shows_and_only_on_the_humans_own_bars() -> None:
 
 def test_ai_offense_is_blind_to_the_humans_new_calls() -> None:
     picks, yards = set(), set()
-    for call in (D.GOAL_LINE_FRONT, *_all_four()):
+    for call in (D.RB_RUN, *_all_four()):
         sim = FootballMatchSimulator(_state(possession=B))
         sim.select_defensive_scheme(call)
         sim.state = replace(sim.state, down=3)
@@ -493,7 +563,7 @@ def test_ai_shopping_tells_a_good_buy_from_a_bad_one() -> None:
     for definition in NEW_PLAYS:
         commons = [values.play_value[d.card_id] for d in OFFENSIVE_PLAY_CATALOG.values()
                    if d.family is definition.family and d.effect is None]
-        # Average Common yards plus its growth: better than the average Common card.
+        # The plain card's yards plus its growth.
         assert values.play_value[definition.card_id] > sum(commons) / len(commons)
 
 
@@ -538,21 +608,6 @@ def test_rivals_play_the_new_cards_in_a_match() -> None:
     assert pick in {d.action for d in NEW_CALLS}
 
 
-# -- the shop ----------------------------------------------------------------------------
-
-
-def test_very_rare_calls_appear_once_very_rare_unlocks_at_3_in_100() -> None:
-    unlocked = _group_shares(13)
-    assert unlocked[(R.VERY_RARE, "cycle")] == 3 and sum(unlocked.values()) == 100
-    assert unlocked[(R.COMMON, "common")] == 31
-    # Before Very Rare unlocks (week 7) the group drops out.
-    assert (R.VERY_RARE, "cycle") not in _group_shares(5)
-    shop = FootballShop(_roster("Shop"), seed=1, game_number=13)
-    pool = {card.football_card.card_id for card in shop._catalogs[FootballShopSection.PLAYS_SCHEMES]
-            if is_cycle_card(card) and card.rarity is R.VERY_RARE}
-    assert pool == {d.card_id for d in NEW_CALLS if d.effect is E.TIRES}
-
-
 # -- saves ---------------------------------------------------------------------------
 
 
@@ -564,7 +619,7 @@ def test_a_mid_match_save_with_the_new_cards_continues_identically() -> None:
     from src.persistence.migrations import CURRENT_SCHEMA_VERSION
     from tests.football_run_driver import new_controller, step
 
-    assert CURRENT_SCHEMA_VERSION == 14  # 22E saved nothing new; 22G added format 14
+    assert CURRENT_SCHEMA_VERSION == 15  # 22E saved nothing new; later steps bumped it
     controller = new_controller(5)
     rng = random.Random(5)
     while controller.state.match is None:

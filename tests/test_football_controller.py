@@ -470,9 +470,9 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
     assert match_view.shop is not None and match_view.shop.finished
 
 
-def test_controller_carries_bought_named_play_and_scheme_into_match_decks() -> None:
-    play = OFFENSIVE_PLAY_CATALOG["wr_screen"]
-    scheme = DEFENSIVE_SCHEME_CATALOG["quarters_coverage"]
+def test_controller_carries_bought_special_play_and_scheme_into_match_decks() -> None:
+    play = OFFENSIVE_PLAY_CATALOG["third_down_screen"]
+    scheme = DEFENSIVE_SCHEME_CATALOG["opening_shell"]
     cards = (
         FootballShopCard(
             card_id=f"play:{play.card_id}",

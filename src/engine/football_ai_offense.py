@@ -19,11 +19,10 @@ from src.engine.football_ai_settings import (
 from src.engine.football_bonus_cards import bonus_card_required, playable_bonus_copy_ids
 from src.engine.football_card_upgrades import (
     NO_TIRE_POWER_EQUIVALENT,
-    best_copy,
     copy_no_tire,
     copy_upgrade_power,
 )
-from src.engine.football_card_effects import play_reading, scaled_play_clock, snap_situation
+from src.engine.football_card_effects import hand_play_copy, play_reading, scaled_play_clock, snap_situation
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -66,7 +65,6 @@ class AIOffenseMixin:
             or state.possession is not self.team_side
         ):
             raise ValueError("AI can choose a card only for its own conversion.")
-        deck = self._deck_for_state(state, offensive=True)
         plays = self._hand_plays(state)
         if not plays:
             return None
@@ -75,12 +73,7 @@ class AIOffenseMixin:
             if self.difficulty is FootballAIDifficulty.EASY
             else self._choose_offensive_play(state, plays)
         )
-        return next(
-            card.copy_id
-            for card in deck.hand
-            if card.card_id in OFFENSIVE_PLAY_CATALOG
-            and OFFENSIVE_PLAY_CATALOG[card.card_id].action is play
-        )
+        return self._own_copy(state, play).copy_id
 
     def choose_bonus_card(self, state: FootballMatchState) -> str | None:
         """A bonus card to play before this AI's offensive play, or None.
@@ -244,14 +237,14 @@ class AIOffenseMixin:
         )
 
     def _own_copy(self, state: FootballMatchState, play: OffensivePlayAction):
-        """The hand copy the AI would play for ``play``: its most upgraded one."""
-        return best_copy(self._deck_for_state(state, offensive=True).hand, play)
+        """The hand copy the AI would play for ``play``: the one the engine picks."""
+        return hand_play_copy(state, play, self.team_side)
 
     def _upgrade_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
         """Easy and Standard's nudge for a copy with card upgrades (plan step 22G):
         the yards its players' extra power is worth this snap (a No-Tire copy's
         saved bars counted as power). Only the AI's own cards."""
-        power = copy_upgrade_power(self._own_copy(state, play))
+        power = copy_upgrade_power(self._own_copy(state, play), offensive=True)
         return STANDARD_CARD_EFFECT_WEIGHT * 2 * POWER_YARDAGE_MULTIPLIER * power if power else 0.0
 
     def _card_effect_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:

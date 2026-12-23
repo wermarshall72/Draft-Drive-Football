@@ -16,8 +16,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   narrow font on up to 3, breaking only at spaces and the name's own hyphens
   (QUARTERBACK alone may break as QUARTER-BACK). It is fitted inside the thick selected
   frame on every card, so selecting a card never changes its name's font or line breaks.
-* The family line only when the name doesn't say it, on two lines if needed; it gives way
-  to a bigger name.
+* The family line (pile popups too) only when the name doesn't say it, on two lines if
+  needed; it gives way to a bigger name.
 * One row per position: its code in the big pixel font with its energy pips on the same
   row in a match ("QB ■■■■", four pips, half pips for half bars) and a gold star at the
   row's corner when its perk is ready (the perk text is in the tooltip).
@@ -37,9 +37,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   active slot, Playbook cards, the discard pile top, and the pile popup's tiles; every
   name and caption stays whole on the narrowest card. Only the human's own copies are
   drawn, so a rival call's upgrades never show.
-* A cycle card's tag (`football_card_tags.py`: 3RD & 4TH DOWN, LAST 2:00, RED ZONE,
+* A special card's tag (`football_card_tags.py`: 3RD & 4TH DOWN, LAST 2:00, RED ZONE,
   WHEN BEHIND, 1ST 3 SNAPS; 22E: GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES) sits at
-  the bottom of the name area in `CARD_TAG_SIZE`, on hand, shop, and Playbook faces. In
+  the bottom of the name area in `CARD_TAG_SIZE`, on hand, shop, and Playbook faces, and
+  on small faces (discard top, pile popup, Read Keys) without counts. In
   a match it is gold (`CARD_TAG_ON`) when the effect applies on the current snap ("WHEN
   BEHIND +7" while trailing by 7) and dim (`CARD_TAG_OFF`) otherwise; a play's tag
   reads the human's own snap or try, a call's the rival's. Counts show once above 0:
@@ -50,7 +51,14 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   Outside a match it is white. The tooltip and inspect panel add the
   effect's one-sentence rule. The field's YOUR DEFENSE tag shows your own call's tag
   under it, in the same colors. A rival call's tag or effect is never shown.
-* Card names are always plain text: a stat word inside one (Power Toss, Power Run) never
+* A special card has its plain card's name, so the tag tells them apart everywhere. Where
+  there is one line (tooltip and inspect titles, strip, Play Log, messages) it reads
+  "TOSS RUN · LAST 2:00" (`card_title`); when the strip's detail row can't hold it beside
+  a very long team name, the team name gives way. The Playbook groups plays by family, the
+  plain card first, then defense calls the same way, then bonus cards. The draw pile lists
+  A-Z by name, tag, upgrades, and copy id, so its order says nothing about the next draw.
+  Read Keys shows the rival's tags but not its upgrades.
+* Card names are always plain text: a stat word inside one never
   gets its stat icon, wherever the name is drawn. `StatIconFont` skips catalog card names;
   stat descriptions keep their icons.
 * Shop and Playbook borders keep the rarity color. The selected hand card has a yellow

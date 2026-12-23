@@ -250,7 +250,7 @@ class KickingMixin:
             state = self._conversion_state(
                 state,
                 receiving_team,
-                DefensiveSchemeAction.GOAL_LINE_FRONT,
+                DefensiveSchemeAction.RB_RUN,
             )
             state = replace(
                 state,
@@ -325,7 +325,7 @@ class KickingMixin:
             state = self._conversion_state(
                 state,
                 return_team,
-                DefensiveSchemeAction.GOAL_LINE_FRONT,
+                DefensiveSchemeAction.RB_RUN,
             )
             state = replace(
                 state,

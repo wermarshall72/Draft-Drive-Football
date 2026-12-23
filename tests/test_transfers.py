@@ -39,7 +39,7 @@ from src.engine.football_player_catalog import (
 )
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG, TRANSFER_CATALOG
-from src.engine.football_shop_models import FootballShopSection, FootballUpgradeDuration
+from src.engine.football_shop_models import FootballShopRarity, FootballShopSection, FootballUpgradeDuration
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
@@ -207,9 +207,17 @@ def test_offer_rate_matches_one_entry_per_position() -> None:
         positions = [card.transfer.position for card in shop._offers[PLAYERS]
                      if card is not None and card.transfer is not None]
         assert len(positions) == len(set(positions))  # one visible Transfer per position
-    # 0.2 x 8/56 + 0.1 x 8/56 = 4.3% of slots, a third of them Very Rare.
-    assert 0.035 < transfers / slots < 0.051
-    assert 0.24 < very_rare / transfers < 0.43
+    # Plan step 22H: every item equally likely, and one position's Transfers of one
+    # rarity are one item, so 8 Rare (when the drafted player is a specialist) and 8
+    # Very Rare entries stand beside the player upgrades.
+    shop = FootballShop(_roster(), 1, game_number=7)
+    eligible = [card for card in shop._catalogs[PLAYERS] if shop._card_is_available(card)]
+    entries = {(card.transfer.position, card.rarity) for card in eligible if card.transfer is not None}
+    upgrades = sum(card.transfer is None for card in eligible)
+    expected = len(entries) / (len(entries) + upgrades)
+    assert transfers / slots == pytest.approx(expected, abs=0.012)  # over 4 sd
+    share = sum(rarity is FootballShopRarity.VERY_RARE for _position, rarity in entries) / len(entries)
+    assert very_rare / transfers == pytest.approx(share, abs=0.08)
 
 
 def test_buying_a_transfer_replaces_the_player_and_drops_their_upgrades() -> None:
@@ -291,7 +299,7 @@ def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
 
 
 def test_version_seven_payload_migrates_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 14
+    assert CURRENT_SCHEMA_VERSION == 15
     payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
     # 7 -> 8 changes nothing; 8 -> 9 only adds the rival builder tag.
     assert migrate_payload(copy.deepcopy(payload), 7) == {

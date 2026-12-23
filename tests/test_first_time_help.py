@@ -128,9 +128,8 @@ def test_no_player_facing_counters_wording_remains_in_ui_strings() -> None:
     offenders = []
     for path in UI_DIR.glob("*.py"):
         for text in _string_literals(path):
-            # Code names in docstrings and the Counter Run play are not player-facing wording.
-            cleaned = re.sub(r"counter run", "", text, flags=re.IGNORECASE)
-            if pattern.search(cleaned) and "\n" not in text.strip():
+            # Code names in docstrings are not player-facing wording.
+            if pattern.search(text) and "\n" not in text.strip():
                 offenders.append((path.name, text))
     assert offenders == []
 
@@ -272,7 +271,7 @@ def _scouting_match(card_ids: list[str], name: str = "Hounds"):
 def test_scouting_line_uses_the_whole_owned_deck() -> None:
     assert scouting_line(_scouting_match(["deep_pass", "deep_pass", "rb_run"])) == \
         "SCOUTING · HOUNDS LEAN DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "inside_zone", "pa_pass"])) == \
+    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "goal_line_plunge", "pa_pass"])) == \
         "SCOUTING · HOUNDS LEAN INSIDE RUN"
     tie = scouting_line(_scouting_match(["deep_pass", "rb_run"]))
     assert tie == "SCOUTING · HOUNDS LEAN INSIDE RUN OR DEEP PASS"

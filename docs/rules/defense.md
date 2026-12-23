@@ -10,9 +10,9 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
 * One perk exception: Read Keys (L4) shows its owner the rival's offensive hand while
   choosing a scheme. (Green Dog, which swapped the call after a rival conversion, was
   removed in plan step 22G; matches saved before it keep their old swap events.)
-* One card exception (plan step 22E): while the rival's Tires call (a Grind call) is in
+* One card exception (plan step 22E): while the rival's Tires call is in
   force, the human's own energy bars show its real extra drain (and YDS LIVE uses those
-  bars, like any lost energy). Nothing else hints at it, and since there is one Grind
+  bars, like any lost energy). Nothing else hints at it, and since there is one Tires
   call per family, it never reveals which play the call stops
   ([energy.md](energy.md)).
 
@@ -48,18 +48,20 @@ The human does see:
   the end of the strip detail and Play Log line (`why_line` in
   `football_match_events.py`);
 * with Read Keys (L4), the deliberate exception, the rival's offensive hand;
-* their own bars, which show a rival Grind call's extra drain (the one card
+* their own bars, which show a rival Tires call's extra drain (the one card
   exception above).
 
-## Call cycles (plan step 22D)
+## Special calls (plan step 22D)
 
-Two Uncommon calls per family stopped, each a normal call of its family (same
-contributors, same stops) with one effect (`football_card_effects.py`):
+The six plain calls: Edge Force (stops Toss Run), QB Spy (Option), Run Fit (Inside Run),
+Screen Read (Screen), Play-Action Read (Play-Action), Deep Coverage (Deep). A special
+call has its plain call's name, contributors, stops, and energy cost, plus one effect
+shown as a tag. Two Uncommon ones per family (`football_card_effects.py`):
 
-| Effect | Tag | Rule | Toss / Option / Inside / Screen / Play-Action / Deep |
-|---|---|---|---|
-| Strong early | 1ST 3 SNAPS | Both players +3 power on the rival's first three snaps of the drive | Opening Edge / Opening Spy / Opening Front / Opening Screen Jump / Opening Robber / Opening Shell |
-| 3rd down | 3RD & 4TH DOWN | Both players +3 power on 3rd and 4th down | Third-Down Edge / Third-Down Spy / Short-Yardage Front / Third-Down Jump / Third-Down Robber / Third-and-Long Shell |
+| Effect | Tag | Rule |
+|---|---|---|
+| Strong early | 1ST 3 SNAPS | Both players +3 power on the rival's first three snaps of the drive |
+| 3rd down | 3RD & 4TH DOWN | Both players +3 power on 3rd and 4th down |
 
 * Tries are not snaps: neither effect applies on a two-point try. The snap count is
   the offense's non-reversed snaps of the drive (`perk_history`), so Hard's mid-drive
@@ -73,26 +75,26 @@ contributors, same stops) with one effect (`football_card_effects.py`):
   call's effect fired. `scheme_keyed_card_effect` in `football_perk_context.py`
   classes both effects as revealing the call. Tags show only on the human's own calls.
 
-## Medium call cycles (plan step 22E)
+## More special calls (plan step 22E)
 
-Four more calls per family stopped, each a normal call of its family. Counts are the
+Four more per family stopped. Counts are the
 rival offense's non-reversed snaps of the drive (`perk_history`, so Hard's change keeps
 counting), rebuilt from events; nothing is saved. Tries count for
 nothing: they add no count, reset nothing, and get no bonus.
 
-| Effect | Rarity | Tag | Rule | Toss / Option / Inside / Screen / Play-Action / Deep |
-|---|---|---|---|---|
-| Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same family as their previous snap this drive; every repeat in a row (2nd, 3rd, 4th...) gets −4 | Scouted Edge / Spy / Front / Screen / Robber / Shell |
-| Stays up | Rare | STAYS UP +N | Both players +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 | Iron Edge / Spy / Front / Screen / Robber / Shell |
-| Stronger when they convert | Rare | 1ST DOWNS +N | Both players +1 power per rival first down this drive, no cap | Grudge Edge / Spy / Front / Screen / Robber / Shell |
-| Tires the rival | Very Rare | TIRES | While it is the call in force, the rival's two contributors lose 1½ bars a snap instead of 1, never below 1 bar | Grind Edge / Spy / Front / Screen / Robber / Shell |
+| Effect | Rarity | Tag | Rule |
+|---|---|---|---|
+| Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same family as their previous snap this drive; every repeat in a row (2nd, 3rd, 4th...) gets −4 |
+| Stays up | Rare | STAYS UP +N | Both players +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 |
+| Stronger when they convert | Rare | 1ST DOWNS +N | Both players +1 power per rival first down this drive, no cap |
+| Tires the rival | Very Rare | TIRES | While it is the call in force, the rival's two contributors lose 1½ bars a snap instead of 1, never below 1 bar |
 
 * A first down is a snap that reaches the line to gain without a turnover or touchdown
   (`FootballSnapRecord.first_down`).
 * Applied only with the real call, like 22D's (resolution and the defense's own
   reasoning); the blind estimate leaves them out. Their effects add no perk activation,
   so no callout, strip text, Play Log line, replay, or tooltip hint shows them, and all
-  four are in `SCHEME_KEYED_CARD_EFFECTS`. The one exception is Grind's drain on the
+  four are in `SCHEME_KEYED_CARD_EFFECTS`. The one exception is the Tires drain on the
   human's own bars (above).
 
 ## The rival learns the human's habits (save format 10)

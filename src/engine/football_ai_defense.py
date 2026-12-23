@@ -104,7 +104,7 @@ class AIDefenseMixin:
         """
         family = DEFENSIVE_SCHEME_FAMILIES[scheme]
         # The AI's own copy's card upgrades (plan step 22G), as power per defender.
-        upgrade = copy_upgrade_power(copy)
+        upgrade = copy_upgrade_power(copy, offensive=False)
         if self.difficulty is not FootballAIDifficulty.HARD:
             # A call's own effect (plan step 22D) breaks near-ties: strong early
             # always helps a drive's first snaps, 3rd down only on those downs.
@@ -213,7 +213,7 @@ class AIDefenseMixin:
         if likely is None:
             likely = self._likely_offensive_play_score(state, scheme)
         _, counters = matchup_for_scheme(scheme)
-        # The likely play is a Common card of the family (the cycle cards add
+        # The likely play is the family's plain play (the special versions add
         # their own effects, which would change this guess for every call).
         counters = frozenset(
             play for play in counters if OFFENSIVE_PLAY_CATALOG[play.value].effect is None
@@ -250,6 +250,7 @@ class AIDefenseMixin:
             play,
             scheme=scheme,
             offense_side=self._opponent(self.team_side),
+            from_hand=False,  # the rival's hand is hidden: a plain copy of the play
         )
         return (
             likely

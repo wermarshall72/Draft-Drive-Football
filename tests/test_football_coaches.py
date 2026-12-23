@@ -351,7 +351,7 @@ def test_ground_and_pound_triggers_only_on_first_rb_run_family_attempt() -> None
         offense_assignment=_assignment("ground_and_pound"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
     )
-    first = simulator.resolve_offensive_play(OffensivePlayAction.JET_SWEEP)
+    first = simulator.resolve_offensive_play(OffensivePlayAction.TOSS_RUN)
     result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert first.match_events[-1].play_result is not None
     assert any(
@@ -365,7 +365,7 @@ def test_ground_and_pound_triggers_only_on_first_rb_run_family_attempt() -> None
         offense_assignment=_assignment("ground_and_pound"),
         scheme=DefensiveSchemeAction.DEEP_PASS,
     )
-    result = other_run.resolve_offensive_play(OffensivePlayAction.JET_SWEEP)
+    result = other_run.resolve_offensive_play(OffensivePlayAction.TOSS_RUN)
     assert result.match_events[-1].play_result is not None
     assert any(
         "Ground and Pound" in item
@@ -486,7 +486,7 @@ def test_contextual_pass_estimate_matches_defensive_completion_and_turnover(
 def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks() -> None:
     ground = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.GOAL_LINE_FRONT,
+        scheme=DefensiveSchemeAction.RB_RUN,
         uniforms=(0.0,),
     )
     ground_state = replace(
@@ -689,7 +689,7 @@ def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score()
     no_perk.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     failed = no_perk.resolve_offensive_play(OffensivePlayAction.RB_RUN)
     assert failed.match_events[-1].play_result is not None
-    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(13.05)  # 5.8 + 0.25 open + 7
+    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(13.45)  # 6.2 + 0.25 open + 7
     assert failed.match_events[-1].play_result.turnover_on_downs
 
 

@@ -32,7 +32,8 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.ui.football_card_faces import card_identity, draw_mini_face
+from src.ui.football_card_faces import card_identity, draw_mini_face, family_subtitle
+from src.ui.football_card_tags import CardTag, plain_tag
 from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.widgets import Button
 
@@ -56,24 +57,37 @@ def pile_counts(deck: FootballDeckState) -> PileCounts:
 
 
 def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str, tuple]:
-    """(name, family/kind label, card identity for the new faces) for one owned copy."""
+    """(name, family/kind label, card identity for the new faces) for one owned copy; a
+    play's family is empty when its name already says it."""
     identity = card_identity(card.card_id, offensive)
     if offensive and card.card_id in BONUS_CARD_CATALOG:
         return BONUS_CARD_CATALOG[card.card_id].name, "BONUS CARD", identity
     if offensive:
         play = OFFENSIVE_PLAY_CATALOG[card.card_id]
-        return play.name, play.family.label.upper(), identity
+        return play.name, family_subtitle(play.name, play.family) or "", identity
     scheme = DEFENSIVE_SCHEME_CATALOG[card.card_id]
     return scheme.name, f"STOPS {scheme.family.label.upper()}", identity
+
+
+def card_tag(card: FootballCardCopy, offensive: bool) -> CardTag | None:
+    """A special card's tag, which tells it from its family's plain card."""
+    catalog = OFFENSIVE_PLAY_CATALOG if offensive else DEFENSIVE_SCHEME_CATALOG
+    return plain_tag(catalog.get(card.card_id))
 
 
 def pile_cards(
     deck: FootballDeckState, pile_id: str, *, offensive: bool
 ) -> tuple[FootballCardCopy, ...]:
-    """Draw piles list alphabetically so the popup never reveals the draw order;
+    """Draw piles list alphabetically (a name's plain card first, then its versions by
+    tag, then by upgrades and copy id) so the popup never reveals the draw order;
     discard piles list the most recent card first."""
+    def order(card: FootballCardCopy) -> tuple:
+        tag = card_tag(card, offensive)
+        return (card_label(card, offensive)[0], tag.text if tag is not None else "",
+                tuple(upgrade.value for upgrade in card.upgrades), card.copy_id)
+
     if pile_id.endswith("_draw"):
-        return tuple(sorted(deck.draw_pile, key=lambda card: card_label(card, offensive)[0]))
+        return tuple(sorted(deck.draw_pile, key=order))
     return tuple(reversed(deck.discard_pile))
 
 
@@ -179,4 +193,4 @@ def _draw_discard_top(
         pixel.rect(surface, MATCH_PANEL_HIGH, top.move(4, 3), border_radius=RADIUS_8)
     card = deck.discard_pile[-1]
     _name, _, identity = card_label(card, offensive)
-    draw_mini_face(surface, top, identity, upgrades=card.upgrades)
+    draw_mini_face(surface, top, identity, upgrades=card.upgrades, tag=card_tag(card, offensive))

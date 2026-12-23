@@ -989,9 +989,9 @@ def test_card_perks_work_for_either_team(offense, kind, owner_is_offense, play, 
 # The first seed whose all-Basic game fires the perk (seeds_first style; each game is cheap).
 FORMER_PARTNER_PERK_SEEDS = {
     K.CHECKDOWN: 0, K.ORBIT_BREAKAWAY: 4,
-    K.OUTLET_REPEAT: 0, K.DOWNHILL: 0, K.FALL_FORWARD: 7, K.CONTESTED_CATCH: 0,
+    K.OUTLET_REPEAT: 0, K.DOWNHILL: 0, K.FALL_FORWARD: 1, K.CONTESTED_CATCH: 0,
     K.MOVE_THE_STICKS: 0, K.RELEASE_READ: 0, K.PASS_PRO: 4, K.TEMPO_READ: 0,
-    K.FOUR_MINUTE_DRILL: 0, K.SCREEN_WALL: 0, K.DEEP_LOCK: 0, K.SAFETY_BLITZ: 6,
+    K.FOUR_MINUTE_DRILL: 2, K.SCREEN_WALL: 0, K.DEEP_LOCK: 0, K.SAFETY_BLITZ: 3,
 }
 # Their values after step 22B (the measured fire rates did not change; see FUTURE_WORK.md).
 FORMER_PARTNER_PERK_VALUES = {
@@ -1224,22 +1224,22 @@ def test_fresh_legs_powers_the_dline_at_three_or_more_bars(bars, fires, defense,
 
 
 def test_fresh_legs_follows_the_real_energy_of_the_dline() -> None:
-    """A full-cost D-line call: 4 -> 3.5 -> 3 bars still fire; 2.5 does not."""
+    """A D-line call costs a quarter bar a snap: 4 down to 3 bars still fire; 2.75 does not."""
     from tests.perk_helpers import deck
 
     sim = simulator((), (K.FRESH_LEGS,), scheme=None,
                     b_decks={"offense": deck("bo", ("rb_run",) * 6, 3),
-                             "defense": deck("bd", ("bear_front",) * 4, 2)})
-    sim.select_defensive_scheme(S.BEAR_FRONT)
+                             "defense": deck("bd", ("rb_run",) * 4, 2)})
+    sim.select_defensive_scheme(S.RB_RUN)
     seen = []
-    for _ in range(3):
+    for _ in range(5):
         bars = team_energy(sim.state, B)[DL]
         seen.append((bars, bool(_inputs(sim, "pa_pass").activations)))
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=40.0)
         snap(sim, "pa_pass", yards=3.0)
     bars = team_energy(sim.state, B)[DL]
     seen.append((bars, bool(_inputs(sim, "pa_pass").activations)))
-    assert seen == [(4.0, True), (3.5, True), (3.0, True), (2.5, False)]
+    assert seen == [(4.0, True), (3.75, True), (3.5, True), (3.25, True), (3.0, True), (2.75, False)]
 
 
 @pytest.mark.parametrize("defense", (A, B))

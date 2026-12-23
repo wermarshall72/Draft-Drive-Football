@@ -28,7 +28,6 @@ from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_player_catalog import player_type_for_id
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import (
-    _play_scheme_catalog,
     _player_upgrade_catalog,
     COACH_UPGRADE_CATALOG,
     PLAYER_UPGRADE_CATALOG,
@@ -46,9 +45,6 @@ from src.engine.football_shop_models import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
     MIN_PLAYBOOK_DECK_SIZE,
-    PLAY_SCHEME_RARITY_WEIGHTS,
-    RARITY_WEIGHTS,
-    is_cycle_card,
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS
 from src.engine.football_estimates import calculate_play_estimate
@@ -724,8 +720,8 @@ def test_three_sections_start_with_requested_slots_and_playbook_cards() -> None:
 @pytest.mark.parametrize(
     ("kind", "definition", "starting_size"),
     [
-        ("play", OFFENSIVE_PLAY_CATALOG["qb_sneak"], 6),
-        ("scheme", DEFENSIVE_SCHEME_CATALOG["cover_two_shell"], 6),
+        ("play", OFFENSIVE_PLAY_CATALOG["read_option"], 6),
+        ("scheme", DEFENSIVE_SCHEME_CATALOG["opening_shell"], 6),
     ],
 )
 def test_buying_a_play_or_scheme_adds_one_owned_copy(
@@ -758,7 +754,7 @@ def test_buying_a_play_or_scheme_adds_one_owned_copy(
 
 
 def test_play_ownership_persists_across_shop_visits_and_upgrade_history_is_run_wide() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["qb_sneak"]
+    definition = OFFENSIVE_PLAY_CATALOG["read_option"]
     card = FootballShopCard(
         card_id=f"play:{definition.card_id}",
         name=definition.name,
@@ -787,8 +783,7 @@ def test_play_ownership_persists_across_shop_visits_and_upgrade_history_is_run_w
         owned for owned in shop.offensive_deck
         if owned.card_id == definition.card_id
     ]
-    assert len(copies) == 2
-    assert copies[0].copy_id != copies[1].copy_id
+    assert len({owned.copy_id for owned in copies}) == 3  # the starter and both bought copies
     assert first_copy in copies
     assert shop.state.purchased_upgrades == (upgrade,)
 
@@ -859,9 +854,8 @@ def test_used_removal_is_not_rerolled_by_next_day_until_the_next_visit() -> None
     shop = FootballShop(
         _roster(),
         rng=_FixedShopRng(0.01),
-        # A 0.01 roll wins Remove One Card's own 4% pre-roll whenever it is
-        # eligible; otherwise the rarity roll lands on Common.
-        catalogs={FootballShopSection.PLAYS_SCHEMES: (other_card, removal)},
+        # A 0.01 roll takes the first eligible item: Remove One Card whenever it can show.
+        catalogs={FootballShopSection.PLAYS_SCHEMES: (removal, other_card)},
     )
     section = FootballShopSection.PLAYS_SCHEMES
     shop._offers[section] = [removal, None, None, None]
@@ -1078,33 +1072,7 @@ def test_coach_slot_unlock_is_available_after_game_three_and_can_be_deferred() -
 
 
 @pytest.mark.slow
-def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected() -> None:
-    assert dict(RARITY_WEIGHTS) == {
-        FootballShopRarity.COMMON: 40,
-        FootballShopRarity.UNCOMMON: 30,
-        FootballShopRarity.RARE: 20,
-        FootballShopRarity.VERY_RARE: 10,
-    }
-    # Plan steps 22D-22E: the old Common 58 is split into the Common plays and calls
-    # (31) and the Uncommon (16), Rare (8), and Very Rare (3) cycle cards; bonus and
-    # energy cards keep 24 / 12 / 6 (tests/test_card_effects.py checks each group).
-    assert dict(PLAY_SCHEME_RARITY_WEIGHTS) == {
-        FootballShopRarity.COMMON: 31,
-        FootballShopRarity.UNCOMMON: 40,
-        FootballShopRarity.RARE: 20,
-        FootballShopRarity.VERY_RARE: 9,
-    }
-    # One card per rarity, plus one Uncommon, Rare, and Very Rare cycle card (plan
-    # steps 22D-22E) so every group has a pool.
-    cycle_cards = tuple(
-        next(
-            card
-            for card in _play_scheme_catalog()
-            if card.rarity is rarity and is_cycle_card(card)
-        )
-        for rarity in (FootballShopRarity.UNCOMMON, FootballShopRarity.RARE,
-                       FootballShopRarity.VERY_RARE)
-    )
+def test_play_scheme_offer_pools_are_respected() -> None:
     all_rarities = tuple(
         _future_catalog_card(
             f"rarity-{rarity.value}",
@@ -1112,9 +1080,8 @@ def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected(
             rarity,
         )
         for rarity in FootballShopRarity
-    ) + cycle_cards
-    # The rarity shares themselves are measured in test_rarity_unlocks.py
-    # (test_plays_and_schemes_rarity_shares_keep_their_weights).
+    )
+    # The odds themselves are checked in tests/test_shop_odds.py.
     for seed in range(20):
         shop = FootballShop(
             _roster(),
@@ -1153,7 +1120,7 @@ def test_play_scheme_rarity_rolls_are_independent_and_offer_pools_are_respected(
     assert all(slot.card is only_rare for slot in slots[1:4])
 
 
-def test_each_play_scheme_offer_slot_rolls_its_own_rarity() -> None:
+def test_each_play_scheme_offer_slot_is_its_own_draw() -> None:
     cards = tuple(
         _future_catalog_card(
             f"slot-{rarity.value}-{index}",
@@ -1169,7 +1136,8 @@ def test_each_play_scheme_offer_slot_rolls_its_own_rarity() -> None:
         catalogs={FootballShopSection.PLAYS_SCHEMES: cards},
         game_number=ALL_RARITIES_WEEK,
     )
-    shop._rng = _SequenceShopRng((0.25, 0.7, 0.88, 0.97))
+    # 16 equally likely cards, four of each rarity in order.
+    shop._rng = _SequenceShopRng((0.1, 0.3, 0.6, 0.9))
     offer = []
     for _ in range(4):
         card = shop._draw_card(FootballShopSection.PLAYS_SCHEMES, offer)

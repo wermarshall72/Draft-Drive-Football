@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from src.engine.football import FootballCardCopy, FootballMatchState, FootballPerkActivation
+from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
@@ -157,7 +158,7 @@ class ConversionsMixin:
             elif not incomplete and not turnover and gross_yards >= 2.0:
                 scoring_team = team
                 points = 2
-                description = f"Two-point {play.value.replace('_', ' ')} successful"
+                description = f"Two-point {OFFENSIVE_PLAY_CATALOG[play.value].name.lower()} successful"
             else:
                 result = (
                     "intercepted"
@@ -169,7 +170,7 @@ class ConversionsMixin:
                     else f"stopped at {gross_yards:.1f} yards"
                 )
                 description = (
-                    f"Two-point {play.value.replace('_', ' ')} {result}"
+                    f"Two-point {OFFENSIVE_PLAY_CATALOG[play.value].name.lower()} {result}"
                 )
             perk_effects = _play_perk_effect_messages(
                 estimate,

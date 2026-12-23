@@ -39,7 +39,7 @@ def test_splits_rushing_and_passing_by_family_for_the_snapping_team() -> None:
     events = (
         _scheme(1, A),
         _snap(2, RUN, A, 6.0),
-        _snap(3, OffensivePlayAction.POWER_TOSS, A, -2.0),
+        _snap(3, OffensivePlayAction.HURRY_UP_SWEEP, A, -2.0),
         _snap(4, PASS, A, 11.4),
         _snap(5, OffensivePlayAction.DEEP_PASS, A, 0.0, incomplete=True),
         _event(6, FootballFourthDownAction.PUNT, B),

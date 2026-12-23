@@ -142,7 +142,10 @@ def _check(outcomes) -> None:
                     assert "..." not in text and "\u2026" not in text, where
                     assert STRIP_RECT.contains(drawn), (where, text, drawn)
                 joined = " ".join(texts)
-                assert shown.headline in texts and shown.detail in joined, where
+                # The longest team name gives way when a special card's tag needs the room.
+                short = shown.detail.replace(f" · {shown.team}", "", 1)
+                assert shown.headline in texts, where
+                assert shown.detail in joined or short in joined, where
                 if shown.why:
                     assert shown.why in texts, where
                 if with_callout:

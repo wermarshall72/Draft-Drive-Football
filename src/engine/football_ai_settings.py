@@ -137,7 +137,8 @@ STANDARD_CALL_EFFECT_WEIGHT = 0.01
 
 # Plan step 22E, the same way (first guesses for step 23): the share of rival
 # snaps that convert a first down, and that repeat the family of their previous
-# snap this drive; the Grows count a Grows card averages when it is called; and
+# snap this drive; the count a Grows copy (its own, plan step 22H) averages when
+# it is called; and
 # the typical rival contributor a Tires call drains.
 AI_FIRST_DOWN_SHARE = 0.30
 AI_REPEAT_SHARE = 0.10

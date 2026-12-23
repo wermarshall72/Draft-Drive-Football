@@ -23,7 +23,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 14
+CURRENT_SCHEMA_VERSION = 15
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -733,12 +733,142 @@ def _migrate_13_to_14(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+# Version 15 (plan step 22H): one plain card per play type. Each removed plain play
+# or defense call becomes its family's plain card. Plays and calls share some ids
+# ("rb_run"), so each side has its own map.
+_V15_PLAYS = {
+    **dict.fromkeys(("power_toss", "jet_sweep", "pitch_sweep", "stretch_toss", "crack_toss"),
+                    "toss_run"),
+    **dict.fromkeys(("zone_read", "speed_option", "qb_sneak", "bootleg_keeper", "qb_keeper_pa"),
+                    "read_option"),
+    **dict.fromkeys(("inside_zone", "counter_run", "power_run", "trap_run", "draw_play"), "rb_run"),
+    **dict.fromkeys(("bubble_screen", "tunnel_screen", "rb_screen", "wr_screen", "delay_screen"),
+                    "screen_pass"),
+    **dict.fromkeys(("boot_flood", "post_wheel", "pa_crosser", "pa_dig", "max_protect_shot"),
+                    "pa_pass"),
+    **dict.fromkeys(("go_route", "post_route", "corner_route", "double_move", "go_ball"),
+                    "deep_pass"),
+}
+_V15_CALLS = {
+    **dict.fromkeys(("nickel_under", "two_man_under", "hot_blitz"), "short_pass"),
+    **dict.fromkeys(("fire_zone_blitz", "two_high_pressure", "three_deep_blitz"), "medium_pass"),
+    **dict.fromkeys(("goal_line_front", "spill_front", "bear_front"), "rb_run"),
+    **dict.fromkeys(("perimeter_check", "man_press", "screen_blitz"), "screen_pass"),
+    **dict.fromkeys(("read_react", "robber_coverage", "sinking_zone"), "pa_pass"),
+    **dict.fromkeys(("cover_two_shell", "quarters_coverage", "prevent_coverage"), "deep_pass"),
+}
+
+
+def _v15_id(card_id: Any, ids: dict[str, str]) -> Any:
+    return ids.get(card_id, card_id) if isinstance(card_id, str) else card_id
+
+
+def _v15_key(container: Any, key: Any, ids: dict[str, str]) -> None:
+    """Rewrite one stored card id in place, when it is there."""
+    if isinstance(container, dict) and key in container:
+        container[key] = _v15_id(container[key], ids)
+    elif isinstance(container, list) and isinstance(key, int) and len(container) > key:
+        container[key] = _v15_id(container[key], ids)
+
+
+def _v15_shop_id(card_id: Any) -> Any:
+    if isinstance(card_id, str):
+        for prefix, ids in (("play:", _V15_PLAYS), ("scheme:", _V15_CALLS)):
+            if card_id.startswith(prefix):
+                return prefix + _v15_id(card_id[len(prefix):], ids)
+    return card_id
+
+
+def _v15_deck(deck: Any, ids: dict[str, str]) -> None:
+    """A deck's owned copies: the card id changes; the copy id and upgrades stay."""
+    owned = deck.get("owned") if isinstance(deck, dict) else deck
+    if isinstance(owned, list):
+        for card in owned:
+            if isinstance(card, list):
+                _v15_key(card, 1, ids)
+
+
+def _v15_match(match: Any) -> None:
+    if not isinstance(match, dict):
+        return
+    for team in ("team_a", "team_b"):
+        _v15_deck(match.get(f"{team}_offense_deck"), _V15_PLAYS)
+        _v15_deck(match.get(f"{team}_defense_deck"), _V15_CALLS)
+    _v15_key(match, "current_drive_defensive_scheme", _V15_CALLS)
+    events = match.get("match_events")
+    if not isinstance(events, list):
+        return  # a Challenge snapshot may store only a history prefix
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        action = event.get("action")
+        kind = action[0] if isinstance(action, list) and len(action) == 2 else None
+        if kind in ("play", "conversion"):  # a two-point try's card is a play
+            ids = _V15_PLAYS
+        elif kind in ("scheme", "perk"):  # an old Green Dog swap's card is a call
+            ids = _V15_CALLS
+        else:
+            ids = {}
+        if kind in ("play", "scheme"):
+            _v15_key(action, 1, ids)
+        _v15_key(event, "card_id", ids)
+        _v15_key(event.get("defense_reset"), 0, _V15_CALLS)
+        result = event.get("play_result")
+        _v15_key(result, "offensive_play", _V15_PLAYS)
+        _v15_key(result, "defensive_scheme", _V15_CALLS)
+
+
+def _migrate_14_to_15(payload: dict[str, Any]) -> dict[str, Any]:
+    """One plain card per play type (version 15, plan step 22H).
+
+    The 30 other plain plays and 18 other plain calls became their family's plain
+    card everywhere they were stored: the shop's decks, offers, purchases, and
+    pending pick; both teams' match decks (hands and piles list copy ids, so they
+    follow); the call in force; match events; and the Challenge snapshot. Copy
+    ids, card upgrades, special cards, and an old event's text stay. Two cards
+    bought today that became the same card are one entry in the purchase lists;
+    two offer slots may show the same card.
+    """
+    run = payload.get("run")
+    if not isinstance(run, dict):
+        return payload
+    shop = run.get("shop")
+    if isinstance(shop, dict):
+        _v15_deck(shop.get("offensive_deck"), _V15_PLAYS)
+        _v15_deck(shop.get("defensive_deck"), _V15_CALLS)
+        offers = shop.get("offers")
+        if isinstance(offers, dict):
+            for section, cards in offers.items():
+                if isinstance(cards, list):
+                    offers[section] = [_v15_shop_id(card) for card in cards]
+        purchased = shop.get("purchased")
+        if isinstance(purchased, list):
+            unique: list[Any] = []
+            for entry in purchased:
+                if isinstance(entry, list) and len(entry) == 2:
+                    entry = [entry[0], _v15_shop_id(entry[1])]
+                if entry not in unique:
+                    unique.append(entry)
+            shop["purchased"] = unique
+        today = shop.get("purchased_play_schemes_today")
+        if isinstance(today, list):
+            shop["purchased_play_schemes_today"] = sorted({_v15_shop_id(card) for card in today})
+        if "pending_removal" in shop:
+            shop["pending_removal"] = _v15_shop_id(shop["pending_removal"])
+    simulator = run.get("simulator")
+    if isinstance(simulator, dict):
+        _v15_match(simulator.get("state"))
+        _v15_match(simulator.get("challenge_snapshot"))
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
 MIGRATIONS: MutableMapping[int, Migration] = {
     1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5,
     5: _migrate_5_to_6, 6: _migrate_6_to_7, 7: _migrate_7_to_8,
     8: _migrate_8_to_9, 9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
     12: _migrate_12_to_13, 13: _migrate_13_to_14,
+    14: _migrate_14_to_15,
 }
 
 

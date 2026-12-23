@@ -17,6 +17,7 @@ from src.engine.football import (
 )
 from src.engine.football_card_effects import (
     NO_READING,
+    hand_play_copy,
     play_reading,
     scheme_reading,
     snap_situation,
@@ -556,6 +557,7 @@ def calculate_match_play_estimate(
     card_effects: bool = True,
     offense_copy: FootballCardCopy | None = None,
     defense_copy: FootballCardCopy | None = None,
+    from_hand: bool = True,
 ) -> FootballPlayEstimate:
     """The estimate for ``play`` against ``scheme`` (default: the call in force),
     with every player's real energy and both cards' situational effects;
@@ -564,8 +566,11 @@ def calculate_match_play_estimate(
     (it would reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 
-    Card upgrades (plan step 22G): ``offense_copy`` is the copy being played (its
-    Power Upgrade counts). ``defense_copy`` is the call's copy; when left out and
+    ``offense_copy`` is the copy looked at or played: its Power Upgrade and its own
+    Grows count are in. When only ``play`` is named, it is the copy the engine
+    would play from the offense's hand (``hand_play_copy``); ``from_hand=False``
+    leaves that out, for a defense guessing a play without seeing the hand.
+    ``defense_copy`` is the call's copy; when left out and
     the estimate is not blind, the copy of the call in force is used whenever
     ``scheme`` is that call. A blind estimate never reads the call's copy."""
     if not isinstance(state, FootballMatchState):
@@ -581,7 +586,9 @@ def calculate_match_play_estimate(
     energy = match_energy(state)
     defending = _opponent(side)
     situation = snap_situation(state, side, is_conversion=is_conversion)
-    offense_effect = play_reading(play, situation) if card_effects else NO_READING
+    if offense_copy is None and from_hand:
+        offense_copy = hand_play_copy(state, play, side, is_conversion=is_conversion)
+    offense_effect = play_reading(play, situation, offense_copy) if card_effects else NO_READING
     defense_effect = (
         None if rested_defense or not card_effects
         else scheme_reading(active_scheme, situation, play)
@@ -730,8 +737,9 @@ def calculate_blind_play_estimate(
     result unchanged. The offense's own players use their real energy; the
     defenders count as fully rested, because their real energy depends on their
     past calls. Previews and AI offense use this; resolution uses the real call
-    and everyone's real energy. ``offense_copy`` is the copy to be played: its own
-    card upgrades are public to its owner, the call's never are.
+    and everyone's real energy. ``offense_copy`` is the copy to be played (the one
+    the engine would play when left out): its own card upgrades and Grows count are
+    known to its owner, the call's upgrades never are.
     """
     if not isinstance(state, FootballMatchState):
         raise ValueError("Play estimate requires a FootballMatchState.")

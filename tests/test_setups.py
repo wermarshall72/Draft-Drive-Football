@@ -123,7 +123,7 @@ def test_only_the_previous_snap_counts() -> None:
 def test_the_repeat_penalty_grows_without_a_cap() -> None:
     for count, expected in ((1, -1.5), (2, -3.0), (3, -4.5), (4, -6.0)):
         sim = _after((P.DEEP_PASS,) * count)
-        effect = setup_effect(current_drive_events(sim.state, A), P.GO_ROUTE)
+        effect = setup_effect(current_drive_events(sim.state, A), P.FADE_ROUTE)
         assert effect.repeats == count and effect.yards == pytest.approx(expected)
     # A different family breaks the streak.
     sim = _after((P.DEEP_PASS, P.DEEP_PASS, P.SCREEN_PASS, P.DEEP_PASS))
@@ -146,7 +146,7 @@ def test_setups_end_with_the_drive() -> None:
 
 def test_setups_are_in_yds_live_and_never_depend_on_the_call() -> None:
     state = _after((P.RB_RUN,)).state
-    # Every Common call (a step 22D call's own power would move the yards too).
+    # Every plain call (a step 22D call's own power would move the yards too).
     for scheme in (scheme for scheme in D if DEFENSIVE_SCHEME_CATALOG[scheme.value].effect is None):
         delta = (
             calculate_match_play_estimate(state, P.PA_PASS, scheme=scheme).yards_on_success
@@ -177,10 +177,10 @@ def test_resolution_uses_the_setup() -> None:
     sim = _after((P.RB_RUN,), power=10.0)
     before = sim.state.offense_field_position
     after = sim.resolve_offensive_play(P.PA_PASS)
-    # base 6.7 + 0.5 open + 2 setup, every roll at the centre; the O-line ran the
+    # base 8.0 + 0.5 open + 2 setup, every roll at the centre; the O-line ran the
     # first snap, so it plays a bar down (a tenth of a yard at this power).
     gained = after.match_events[-1].play_result.yards_gained
-    assert gained == pytest.approx(9.1, abs=0.05)
+    assert gained == pytest.approx(10.4, abs=0.05)
     assert after.offense_field_position == pytest.approx(before + gained)
 
 

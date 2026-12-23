@@ -1,6 +1,7 @@
-"""Situation tags and effect sentences for plan steps 22D and 22E's card cycles.
+"""Situation tags and effect sentences for the special cards (plan steps 22D, 22E).
 
-Each cycle card shows a tag on its face (hand, shop, Playbook, the active-call
+A special card has its family's plain name (plan step 22H), so its tag is what tells
+it apart; ``card_title`` joins the two where there is one line. Each shows a tag on its face (hand, shop, Playbook, the active-call
 slot): gold while its effect applies on the current snap, dim while it doesn't,
 plain outside a match. Comeback, Grows, Stays up, and Stronger when they convert
 add the current count ("WHEN BEHIND +7", "GROWS +2", "STAYS UP +3", "1ST DOWNS
@@ -13,8 +14,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.engine.football import FootballMatchState
-from src.engine.football_card_effects import STAYS_UP_CAP, effect_reading, snap_situation
+from src.engine.football import FootballCardCopy, FootballMatchState
+from src.engine.football_card_effects import (
+    STAYS_UP_CAP,
+    effect_reading,
+    hand_play_copy,
+    snap_situation,
+)
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
 from src.engine.football_enums import FootballCardEffect, FootballTeamSide
 from src.ui.style import CARD_TAG_OFF, CARD_TAG_ON, CARD_TAG_PLAIN
@@ -58,8 +64,8 @@ EFFECT_TEXT = {
     ),
     FootballCardEffect.THIRD_DOWN: "Both its players get +3 power on 3rd and 4th down.",
     FootballCardEffect.GROWS: (
-        "It gains +1 yard for each earlier time you ran it this game; a run of it that gains 0 "
-        "yards or less resets that to 0."
+        "This copy gains +1 yard for each earlier time you ran it this game (other copies count "
+        "on their own); a run of it that gains 0 yards or less resets that to 0."
     ),
     FootballCardEffect.PUNISHES_REPEATS: (
         "The rival loses 4 yards on any play of the same kind as their previous snap this drive."
@@ -93,15 +99,22 @@ def tag_color(tag: CardTag):
 
 
 def plain_tag(definition: FootballPlayDefinition | FootballSchemeDefinition | None) -> CardTag | None:
-    """The tag outside a match (shop, Playbook), or None for a Common card."""
+    """The tag outside a match (shop, Playbook), or None for a plain card."""
     effect = getattr(definition, "effect", None)
     return CardTag(TAG_TEXT[effect], PLAIN) if effect is not None else None
 
 
-def _count(effect: FootballCardEffect, situation, play) -> int:
-    """The count a counted tag shows (0 for none)."""
+def card_title(definition) -> str:
+    """A card's name on one line, with its tag: "Toss Run · LAST 2:00" (a plain card
+    or a bonus card is just its name)."""
+    tag = plain_tag(definition)
+    return definition.name if tag is None else f"{definition.name} · {tag.text}"
+
+
+def _count(effect: FootballCardEffect, situation, copy_id) -> int:
+    """The count a counted tag shows (0 for none); ``copy_id`` is a Grows copy's."""
     if effect is FootballCardEffect.GROWS:
-        return situation.grow_counts.get(play, 0)
+        return situation.grow_counts.get(copy_id, 0)
     if effect is FootballCardEffect.STAYS_UP:
         return min(STAYS_UP_CAP, situation.snaps_since_first_down)
     if effect is FootballCardEffect.FIRST_DOWNS:
@@ -112,34 +125,41 @@ def _count(effect: FootballCardEffect, situation, play) -> int:
 
 
 def _match_tag(effect: FootballCardEffect, match: FootballMatchState,
-               offense: FootballTeamSide, live: bool, play=None) -> CardTag:
+               offense: FootballTeamSide, live: bool, play=None,
+               copy_id: str | None = None) -> CardTag:
     text = TAG_TEXT[effect]
     if effect is FootballCardEffect.GROWS:
         # Your own runs are public, so the count shows whoever has the ball.
-        count = _count(effect, snap_situation(match, offense), play)
+        count = _count(effect, snap_situation(match, offense), copy_id)
         if count:
             text = f"{text} +{count}"
     if not live:
         return CardTag(text, OFF)
     conversion = match.conversion_team is not None
     situation = snap_situation(match, offense, is_conversion=conversion)
-    reading = effect_reading(effect, situation, play)
+    reading = effect_reading(effect, situation, play, copy_id)
     if effect in COUNTED_TAGS and effect is not FootballCardEffect.GROWS and reading.active:
-        text = f"{text} +{_count(effect, situation, play)}"
+        text = f"{text} +{_count(effect, situation, copy_id)}"
     return CardTag(text, ON if reading.active else OFF)
 
 
-def play_tag(definition: FootballPlayDefinition, match: FootballMatchState) -> CardTag | None:
-    """The human's play card's tag in a match: live on their own snaps and tries."""
+def play_tag(definition: FootballPlayDefinition, match: FootballMatchState,
+             copy: FootballCardCopy | None = None) -> CardTag | None:
+    """The human's play card's tag in a match: live on their own snaps and tries.
+    ``copy`` is the exact copy shown (a Grows count is its own); without one, the
+    copy the engine would play."""
     if definition.effect is None:
         return None
+    if copy is None:
+        copy = hand_play_copy(match, definition.action, HUMAN_SIDE)
     in_progress = match.status.value != "completed"
     live = in_progress and match.current_drive_defensive_scheme is not None and (
         match.conversion_team is HUMAN_SIDE
         if match.conversion_team is not None
         else match.possession is HUMAN_SIDE
     )
-    return _match_tag(definition.effect, match, HUMAN_SIDE, live, definition.action)
+    return _match_tag(definition.effect, match, HUMAN_SIDE, live, definition.action,
+                      copy.copy_id if copy is not None else None)
 
 
 def scheme_tag(definition: FootballSchemeDefinition, match: FootballMatchState, *,

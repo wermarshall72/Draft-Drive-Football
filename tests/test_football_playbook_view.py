@@ -8,7 +8,7 @@ import pygame
 import pytest
 
 from src.engine.football import FootballCardCopy
-from src.engine.football_enums import FootballPosition
+from src.engine.football_enums import FootballCardFamily, FootballPosition
 from src.engine.football_roster import (
     FootballCoach,
     FootballPlayer,
@@ -113,13 +113,18 @@ def _shop_with_copies():
     )
 
 
-def _interleaved_copies(shop) -> tuple[FootballCardCopy, ...]:
+def _grouped_copies(shop) -> tuple[FootballCardCopy, ...]:
+    """Plays then defense calls, by play type with the plain card first, then bonus."""
     result: list[FootballCardCopy] = []
-    for index in range(max(len(shop.offensive_deck), len(shop.defensive_deck))):
-        if index < len(shop.offensive_deck):
-            result.append(shop.offensive_deck[index])
-        if index < len(shop.defensive_deck):
-            result.append(shop.defensive_deck[index])
+    for deck, catalog in ((shop.offensive_deck, OFFENSIVE_PLAY_CATALOG),
+                          (shop.defensive_deck, DEFENSIVE_SCHEME_CATALOG)):
+        for family in FootballCardFamily:
+            versions = [d.card_id for d in catalog.values() if d.family is family]
+            versions.sort(key=lambda card_id: catalog[card_id].effect is not None)
+            for card_id in versions:
+                result += [card for card in deck if card.card_id == card_id]
+    for card_id in BONUS_CARD_CATALOG:
+        result += [card for card in shop.offensive_deck if card.card_id == card_id]
     return tuple(result)
 
 
@@ -166,7 +171,7 @@ def test_playbook_presents_every_owned_copy_with_catalog_rarities() -> None:
     interaction = ShopReviewInteraction(mode="playbook")
     view = _view(_theme(), interaction)
     ids = _all_ids(view, shop, interaction)
-    assert ids == [copy.copy_id for copy in _interleaved_copies(shop)]
+    assert ids == [copy.copy_id for copy in _grouped_copies(shop)]
     labels = []
     original = review_module.blit_text
 

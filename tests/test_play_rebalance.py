@@ -75,11 +75,12 @@ def test_starter_decks_hold_one_basic_card_per_family() -> None:
     }
 
 
-def test_run_cards_are_five_seconds_shorter_than_before() -> None:
-    assert OFFENSIVE_PLAY_CATALOG["rb_run"].clock_seconds == 21
-    assert OFFENSIVE_PLAY_CATALOG["power_toss"].clock_seconds == 24
-    assert OFFENSIVE_PLAY_CATALOG["qb_sneak"].clock_seconds == 17
-    assert OFFENSIVE_PLAY_CATALOG["deep_pass"].clock_seconds == 28  # passes unchanged
+def test_every_card_of_a_family_has_its_plain_cards_yards_and_clock() -> None:
+    plain = {"toss_run": (6.7, 22), "read_option": (6.8, 22), "rb_run": (6.2, 21),
+             "screen_pass": (6.2, 23), "pa_pass": (8.0, 30), "deep_pass": (12.2, 32)}
+    by_family = {OFFENSIVE_PLAY_CATALOG[card_id].family: numbers for card_id, numbers in plain.items()}
+    for definition in OFFENSIVE_PLAY_CATALOG.values():
+        assert (definition.base_yards, definition.clock_seconds) == by_family[definition.family]
 
 
 # -- the big-play roll -----------------------------------------------------------------
@@ -115,13 +116,13 @@ def test_a_breakaway_passes_the_25_yard_cap_and_stops_at_the_goal_line() -> None
 def test_a_breakaway_keeps_the_larger_of_the_normal_gain_and_its_roll() -> None:
     sim = _sim_with_scheme(scheme=DefensiveSchemeAction.RB_RUN, rng=SequenceRNG((0.99, 0.0), (5.0, 10.0)))
     state = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
-    assert state.match_events[-1].play_result.yards_gained == pytest.approx(16.95)  # 11.2 + 0.75 open + 5
+    assert state.match_events[-1].play_result.yards_gained == pytest.approx(17.95)  # 12.2 + 0.75 open + 5
 
 
 def test_a_high_roll_leaves_the_normal_gain() -> None:
     sim = _sim_with_scheme(scheme=DefensiveSchemeAction.RB_RUN, rng=SequenceRNG((0.99, 0.99), (0.0,)))
     result = sim.resolve_offensive_play(OffensivePlayAction.DEEP_PASS).match_events[-1].play_result
-    assert result.yards_gained == pytest.approx(11.95) and not result.breakaway  # 11.2 + 0.75 open
+    assert result.yards_gained == pytest.approx(12.95) and not result.breakaway  # 12.2 + 0.75 open
 
 
 def test_incompletions_and_fumbles_take_no_big_play_roll() -> None:
@@ -183,12 +184,10 @@ def test_the_breakaway_headline() -> None:
 
 # -- save format 7 ---------------------------------------------------------------------
 
-# New id -> one retired id that converts to it (an injective subset of the v7 table).
+# New id -> one retired id that converts to it (the v7 table's
+# other targets became plain cards in version 15: the shop test below).
 _OLD_FOR = {
-    "toss_run": "short_pass", "read_option": "medium_pass", "zone_read": "dig_route",
-    "bubble_screen": "quick_out", "wr_screen": "slot_slant", "tunnel_screen": "stick_concept",
-    "rb_screen": "rb_angle", "delay_screen": "quick_hitch", "qb_keeper_pa": "curl_comeback",
-    "bootleg_keeper": "seam_pass", "speed_option": "deep_dig",
+    "toss_run": "short_pass", "read_option": "medium_pass",
 }
 
 
@@ -246,7 +245,7 @@ def _mid_match_controller() -> FootballGameController:
 
 @pytest.mark.slow
 def test_version_6_saves_convert_retired_plays_and_keep_playing() -> None:
-    assert CURRENT_SCHEMA_VERSION == 14  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder; 10 -> 11 keeps a saved toss_rng; 11 -> 12, 12 -> 13 and 13 -> 14 change nothing here
+    assert CURRENT_SCHEMA_VERSION == 15  # 7 -> 8 and 9 -> 10 rewrite nothing; 8 -> 9 adds rival_builder; 10 -> 11 keeps a saved toss_rng; 11 -> 12, 12 -> 13, 13 -> 14 and 14 -> 15 change nothing here
     controller = _mid_match_controller()
     current = {"run": json.loads(json.dumps(controller.to_save_data()))}
     old = copy.deepcopy(current)
@@ -279,8 +278,8 @@ def test_version_6_shop_purchases_and_offers_convert() -> None:
     }}
     shop = migrate_payload(payload, 6)["run"]["shop"]
     assert shop["offensive_deck"] == [
-        ["human:purchased:1", "bootleg_keeper"], ["human:offense:short_pass:1", "toss_run"],
+        ["human:purchased:1", "read_option"], ["human:offense:short_pass:1", "toss_run"],
     ]
-    assert shop["offers"]["plays_schemes"] == ["play:bubble_screen", "scheme:short_pass", None]
-    assert shop["purchased"] == [["plays_schemes", "play:speed_option"]]
-    assert shop["purchased_play_schemes_today"] == ["play:speed_option", "scheme:medium_pass"]
+    assert shop["offers"]["plays_schemes"] == ["play:screen_pass", "scheme:short_pass", None]
+    assert shop["purchased"] == [["plays_schemes", "play:read_option"]]
+    assert shop["purchased_play_schemes_today"] == ["play:read_option", "scheme:medium_pass"]

@@ -11,7 +11,7 @@ estimates (YDS LIVE, every AI offensive choice) never read the call in force.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_enums import (
@@ -20,12 +20,15 @@ from src.engine.football_enums import (
     OffensivePlayAction,
     DefensiveSchemeAction,
 )
+from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
 CARD_UPGRADE_POWER = 3.0
 # For the AI only: what a No-Tire copy's saved bars are worth, as flat power for
-# each of its two players on the snaps it is played or in force (a first guess;
-# step 23 tunes it).
+# each of its two players on the snaps it is played or in force (first guesses;
+# step 23 tunes them). A call saves less: its defenders lose only a quarter bar a
+# snap, whatever the call (plan step 22H).
 NO_TIRE_POWER_EQUIVALENT = 1.5
+NO_TIRE_CALL_POWER_EQUIVALENT = 0.75
 CARD_UPGRADE_NAMES = {
     FootballCardUpgrade.POWER: "Power Upgrade",
     FootballCardUpgrade.NO_TIRE: "No-Tire Upgrade",
@@ -43,9 +46,11 @@ def copy_no_tire(card: FootballCardCopy | None) -> bool:
     return card is not None and FootballCardUpgrade.NO_TIRE in card.upgrades
 
 
-def copy_upgrade_power(card: FootballCardCopy | None) -> float:
-    """The AI's value of a copy's upgrades, in power for each of its players."""
-    return copy_power_bonus(card) + (NO_TIRE_POWER_EQUIVALENT if copy_no_tire(card) else 0.0)
+def copy_upgrade_power(card: FootballCardCopy | None, *, offensive: bool) -> float:
+    """The AI's value of a play (``offensive``) or call copy's upgrades, in power
+    for each of its players."""
+    no_tire = NO_TIRE_POWER_EQUIVALENT if offensive else NO_TIRE_CALL_POWER_EQUIVALENT
+    return copy_power_bonus(card) + (no_tire if copy_no_tire(card) else 0.0)
 
 
 def upgradable(card: FootballCardCopy, upgrade: FootballCardUpgrade) -> bool:
@@ -99,16 +104,21 @@ def no_tire_copy_ids(state: FootballMatchState) -> frozenset[str]:
     return frozenset(found)
 
 
-def upgrade_rank(card: FootballCardCopy) -> tuple[float, bool]:
-    """Sort key for copies of one card: the most upgraded first."""
-    return (copy_power_bonus(card), copy_no_tire(card))
-
-
 def best_copy(
     cards: Iterable[FootballCardCopy],
     action: OffensivePlayAction | DefensiveSchemeAction,
+    grow_yards: Mapping[str, float] | None = None,
 ) -> FootballCardCopy | None:
-    """The most upgraded copy of ``action`` among ``cards`` (the first on a tie)."""
+    """The copy of ``action`` among ``cards`` to use when only the action is named:
+    the one worth the most yards (its Power Upgrade's, plus the copy's own
+    ``grow_yards`` by copy id for a Grows play), then a No-Tire one, then the
+    first. Offensive callers use ``football_card_effects.hand_play_copy``."""
+    grown = grow_yards or {}
+
+    def rank(card: FootballCardCopy) -> tuple[float, bool]:
+        yards = 2 * POWER_YARDAGE_MULTIPLIER * copy_power_bonus(card)
+        return (yards + grown.get(card.copy_id, 0.0), copy_no_tire(card))
+
     from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 
     catalog = OFFENSIVE_PLAY_CATALOG if isinstance(action, OffensivePlayAction) else DEFENSIVE_SCHEME_CATALOG
@@ -117,6 +127,6 @@ def best_copy(
         definition = catalog.get(card.card_id)
         if definition is None or definition.action is not action:
             continue
-        if best is None or upgrade_rank(card) > upgrade_rank(best):
+        if best is None or rank(card) > rank(best):
             best = card
     return best

@@ -306,43 +306,13 @@ class FootballCoachUpgradeEffect:
 
 class OffensivePlayAction(str, Enum):
     TOSS_RUN = "toss_run"
-    POWER_TOSS = "power_toss"
-    JET_SWEEP = "jet_sweep"
-    PITCH_SWEEP = "pitch_sweep"
-    STRETCH_TOSS = "stretch_toss"
-    CRACK_TOSS = "crack_toss"
     READ_OPTION = "read_option"
-    ZONE_READ = "zone_read"
-    SPEED_OPTION = "speed_option"
-    QB_SNEAK = "qb_sneak"
-    BOOTLEG_KEEPER = "bootleg_keeper"
-    QB_KEEPER_PA = "qb_keeper_pa"
     RB_RUN = "rb_run"
-    INSIDE_ZONE = "inside_zone"
-    COUNTER_RUN = "counter_run"
-    POWER_RUN = "power_run"
-    TRAP_RUN = "trap_run"
-    DRAW_PLAY = "draw_play"
     SCREEN_PASS = "screen_pass"
-    BUBBLE_SCREEN = "bubble_screen"
-    TUNNEL_SCREEN = "tunnel_screen"
-    RB_SCREEN = "rb_screen"
-    WR_SCREEN = "wr_screen"
-    DELAY_SCREEN = "delay_screen"
     PA_PASS = "pa_pass"
-    BOOT_FLOOD = "boot_flood"
-    POST_WHEEL = "post_wheel"
-    PA_CROSSER = "pa_crosser"
-    PA_DIG = "pa_dig"
-    MAX_PROTECT_SHOT = "max_protect_shot"
     DEEP_PASS = "deep_pass"
-    GO_ROUTE = "go_route"
-    POST_ROUTE = "post_route"
-    CORNER_ROUTE = "corner_route"
-    DOUBLE_MOVE = "double_move"
-    GO_BALL = "go_ball"
-    # Plan step 22D card cycles (Uncommon later downs and red zone, Rare two-minute
-    # and comeback), one per family; ``FootballCardEffect`` names each effect.
+    # The special versions (plan steps 22D-E): each is its family's plain play above
+    # with one built-in ``FootballCardEffect``, and shares its name (step 22H).
     THIRD_DOWN_TOSS = "third_down_toss"
     HURRY_UP_SWEEP = "hurry_up_sweep"
     GOAL_LINE_PITCH = "goal_line_pitch"
@@ -383,25 +353,8 @@ class DefensiveSchemeAction(str, Enum):
     SHORT_PASS = "short_pass"
     MEDIUM_PASS = "medium_pass"
     DEEP_PASS = "deep_pass"
-    GOAL_LINE_FRONT = "goal_line_front"
-    COVER_TWO_SHELL = "cover_two_shell"
-    FIRE_ZONE_BLITZ = "fire_zone_blitz"
-    SPILL_FRONT = "spill_front"
-    PERIMETER_CHECK = "perimeter_check"
-    READ_REACT = "read_react"
-    NICKEL_UNDER = "nickel_under"
-    TWO_HIGH_PRESSURE = "two_high_pressure"
-    QUARTERS_COVERAGE = "quarters_coverage"
-    BEAR_FRONT = "bear_front"
-    MAN_PRESS = "man_press"
-    SCREEN_BLITZ = "screen_blitz"
-    ROBBER_COVERAGE = "robber_coverage"
-    SINKING_ZONE = "sinking_zone"
-    TWO_MAN_UNDER = "two_man_under"
-    HOT_BLITZ = "hot_blitz"
-    THREE_DEEP_BLITZ = "three_deep_blitz"
-    PREVENT_COVERAGE = "prevent_coverage"
-    # Plan step 22D call cycles (both Uncommon), one per family stopped.
+    # The special versions of the six calls above (plan steps 22D-E), sharing their
+    # names. 22D's two cycles (both Uncommon), one per family stopped.
     OPENING_EDGE = "opening_edge"
     THIRD_DOWN_EDGE = "third_down_edge"
     OPENING_SPY = "opening_spy"
@@ -444,7 +397,7 @@ class DefensiveSchemeAction(str, Enum):
 
 
 class FootballCardEffect(str, Enum):
-    """A play's or defense call's situational effect (plan step 22D). Common cards
+    """A play's or defense call's situational effect (plan step 22D). Plain cards
     have none. Rules: ``football_card_effects``; docs/rules/plays.md and defense.md."""
 
     LATER_DOWNS = "later_downs"
@@ -493,41 +446,11 @@ class FootballFourthDownAction(str, Enum):
 OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
     {
         OffensivePlayAction.TOSS_RUN: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.POWER_TOSS: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.JET_SWEEP: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.PITCH_SWEEP: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.STRETCH_TOSS: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.CRACK_TOSS: FootballCardFamily.TOSS_RUN,
         OffensivePlayAction.READ_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.ZONE_READ: FootballCardFamily.OPTION,
-        OffensivePlayAction.SPEED_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.QB_SNEAK: FootballCardFamily.OPTION,
-        OffensivePlayAction.BOOTLEG_KEEPER: FootballCardFamily.OPTION,
-        OffensivePlayAction.QB_KEEPER_PA: FootballCardFamily.OPTION,
         OffensivePlayAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.INSIDE_ZONE: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.COUNTER_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.POWER_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.TRAP_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.DRAW_PLAY: FootballCardFamily.INSIDE_RUN,
         OffensivePlayAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.BUBBLE_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.TUNNEL_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.RB_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.WR_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.DELAY_SCREEN: FootballCardFamily.SCREEN_PASS,
         OffensivePlayAction.PA_PASS: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.BOOT_FLOOD: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.POST_WHEEL: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.PA_CROSSER: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.PA_DIG: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.MAX_PROTECT_SHOT: FootballCardFamily.PA_PASS,
         OffensivePlayAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.GO_ROUTE: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.POST_ROUTE: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.CORNER_ROUTE: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.DOUBLE_MOVE: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.GO_BALL: FootballCardFamily.DEEP_PASS,
         OffensivePlayAction.THIRD_DOWN_TOSS: FootballCardFamily.TOSS_RUN,
         OffensivePlayAction.HURRY_UP_SWEEP: FootballCardFamily.TOSS_RUN,
         OffensivePlayAction.GOAL_LINE_PITCH: FootballCardFamily.TOSS_RUN,
@@ -564,29 +487,11 @@ OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
 DEFENSIVE_SCHEME_FAMILIES = MappingProxyType(
     {
         DefensiveSchemeAction.SHORT_PASS: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.NICKEL_UNDER: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.TWO_MAN_UNDER: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.HOT_BLITZ: FootballCardFamily.TOSS_RUN,
         DefensiveSchemeAction.MEDIUM_PASS: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.FIRE_ZONE_BLITZ: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.TWO_HIGH_PRESSURE: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.THREE_DEEP_BLITZ: FootballCardFamily.OPTION,
         DefensiveSchemeAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.GOAL_LINE_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.SPILL_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.BEAR_FRONT: FootballCardFamily.INSIDE_RUN,
         DefensiveSchemeAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.PERIMETER_CHECK: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.MAN_PRESS: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.SCREEN_BLITZ: FootballCardFamily.SCREEN_PASS,
         DefensiveSchemeAction.PA_PASS: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.READ_REACT: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.ROBBER_COVERAGE: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.SINKING_ZONE: FootballCardFamily.PA_PASS,
         DefensiveSchemeAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.COVER_TWO_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.QUARTERS_COVERAGE: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.PREVENT_COVERAGE: FootballCardFamily.DEEP_PASS,
         DefensiveSchemeAction.OPENING_EDGE: FootballCardFamily.TOSS_RUN,
         DefensiveSchemeAction.THIRD_DOWN_EDGE: FootballCardFamily.TOSS_RUN,
         DefensiveSchemeAction.OPENING_SPY: FootballCardFamily.OPTION,

@@ -50,7 +50,7 @@ from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.ui.football_coach_perks import (
     coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
 )
-from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
+from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT, card_title
 from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
@@ -389,7 +389,7 @@ def _effect_rows(definition) -> tuple[tuple[str, str], ...]:
 def play_inspect(definition: FootballPlayDefinition, rarity: object | None, cost: int | None,
                  art: ArtPainter | None = None, extra: tuple[tuple[str, str], ...] = ()) -> InspectContent:
     yards = calculate_standardized_play_estimate(definition.action).expected_yards
-    return InspectContent(definition.name, rarity, cost, (
+    return InspectContent(card_title(definition), rarity, cost, (
         ("Play", definition.description),
         ("Contributors", _contributors(definition)),
         ("Expected yards", f"~{yards:.1f} yards (standardized neutral estimate)"),
@@ -401,7 +401,7 @@ def play_inspect(definition: FootballPlayDefinition, rarity: object | None, cost
 
 def scheme_inspect(definition: FootballSchemeDefinition, rarity: object | None, cost: int | None,
                    art: ArtPainter | None = None, extra: tuple[tuple[str, str], ...] = ()) -> InspectContent:
-    return InspectContent(definition.name, rarity, cost, (
+    return InspectContent(card_title(definition), rarity, cost, (
         ("Defense call", definition.description),
         ("Stops", f"{definition.family.label} plays"),
         ("Contributors", _contributors(definition)),

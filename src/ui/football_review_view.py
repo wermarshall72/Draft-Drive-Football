@@ -9,7 +9,7 @@ import pygame
 
 from src.engine.football import FootballCardCopy
 from src.engine.football_card_upgrades import upgradable
-from src.engine.football_enums import FootballPosition
+from src.engine.football_enums import FootballCardFamily, FootballPosition
 from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -32,6 +32,7 @@ from src.ui.football_card_faces import (
     draw_play_card_face,
     upgrade_sentences,
 )
+from src.ui.football_card_tags import card_title
 from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
 from src.ui.football_ui_kit import (
     fitted,
@@ -97,6 +98,8 @@ class _PlaybookEntry:
 
 
 def _playbook_entries(shop: FootballShopState) -> list[_PlaybookEntry]:
+    """Every owned copy, grouped by play type: plays, then defense calls, each family's
+    plain card first and then its versions in catalog order, then bonus cards."""
     offense_entries: list[_PlaybookEntry] = []
     for card in shop.offensive_deck:
         if card.card_id in BONUS_CARD_CATALOG:
@@ -129,13 +132,20 @@ def _playbook_entries(shop: FootballShopState) -> list[_PlaybookEntry]:
             )
         )
 
-    entries: list[_PlaybookEntry] = []
-    for index in range(max(len(offense_entries), len(defense_entries))):
-        if index < len(offense_entries):
-            entries.append(offense_entries[index])
-        if index < len(defense_entries):
-            entries.append(defense_entries[index])
-    return entries
+    groups = {"offense": tuple(OFFENSIVE_PLAY_CATALOG), "defense": tuple(DEFENSIVE_SCHEME_CATALOG),
+              "special": tuple(BONUS_CARD_CATALOG)}
+    families = tuple(FootballCardFamily)
+
+    def order(entry: _PlaybookEntry) -> tuple:
+        family = getattr(entry.definition, "family", None)
+        return (
+            tuple(groups).index(entry.category),
+            families.index(family) if family is not None else 0,
+            getattr(entry.definition, "effect", None) is not None,
+            groups[entry.category].index(entry.copy.card_id),
+        )
+
+    return sorted(offense_entries + defense_entries, key=order)  # copies keep deck order
 
 
 class FootballReviewView:
@@ -304,7 +314,7 @@ class FootballReviewView:
             remove_rect = hit_rect(pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30))
             buttons.append(PaintedButton(
                 ("UPGRADE" if upgrade is not None else "REMOVE") if pending
-                else entry.definition.name.upper(),
+                else card_title(entry.definition).upper(),
                 (lambda copy_id=entry.copy.copy_id, allowed=can_remove:
                  self.remove(copy_id) if allowed else None),
                 hit_rect(rect),

@@ -219,7 +219,7 @@ def snapshot_state(
     )
     scheme = None if completed else active_scheme(events)
     if awaiting_conversion and scheme is None:
-        scheme = DefensiveSchemeAction.GOAL_LINE_FRONT
+        scheme = DefensiveSchemeAction.RB_RUN
     kicking = None if awaiting_conversion else kickoff_pending(match, shown_events)
     possession, position = event.possession, event.offense_field_position
     down, yards_to_go = event.down, event.yards_to_go

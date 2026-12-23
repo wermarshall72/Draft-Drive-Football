@@ -45,21 +45,29 @@ tackle-for-loss chance, breakaway chance and gain range, and stop penalties are 
 
 ## Cards
 
-* Named cards in a family share contributors, counters, coach interactions, and
-  resolution rules. Offensive variants differ only by name and
-  flavor, base yardage, clock duration, and (cycle cards) one situational effect.
-* The 36 plays and 24 defense calls of the base set are Common and have no effect.
-  The cycle cards below are Uncommon, Rare, or Very Rare ([shop.md](shop.md)). Bonus
-  and energy cards have their own rarities. Starting decks hold only base cards.
+* One plain play per family (plan step 22H), Common, on the starting card's id:
+
+  | Plain play | Id | Yards | Clock |
+  |---|---|---|---|
+  | Toss Run | `toss_run` | 6.7 | 22 |
+  | Read Option | `read_option` | 6.8 | 22 |
+  | Inside Run | `rb_run` | 6.2 | 21 |
+  | Screen Pass | `screen_pass` | 6.2 | 23 |
+  | Play-Action Pass | `pa_pass` | 8.0 | 30 |
+  | Deep Pass | `deep_pass` | 12.2 | 32 |
+
+* A special play (below) is a version of its family's plain play: same name, players,
+  yards, clock, and resolution rules, plus one effect shown as a tag. Bonus and energy
+  cards have their own rarities. Starting decks hold only plain cards.
 * Keep card IDs stable. Preserve each owned copy's `card_id` and `copy_id` through
   hand, AI, simulation, and event history.
 
-## Card cycles (plan step 22D)
+## Special plays (plan step 22D)
 
 `FootballCardEffect` on the definition; the rules are in `football_card_effects.py`.
-One play per family for each effect; each uses its family's average Common base
-yards and clock (rounded: yards to 0.1, clock half up), so the effect is the only
-difference. Defense-call cycles: [defense.md](defense.md#call-cycles-plan-step-22d).
+One play per family for each effect; the effect is the only difference from the plain
+play. The ids keep the cards' old names (`hurry_up_sweep` is Toss Run · LAST 2:00).
+Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 
 | Effect | Rarity | Tag | Rule |
 |---|---|---|---|
@@ -67,15 +75,6 @@ difference. Defense-call cycles: [defense.md](defense.md#call-cycles-plan-step-2
 | Two-minute | Rare | LAST 2:00 | In the last 2:00 of either half (clock ≤ 120, periods 1-2, never overtime) the play uses half its clock, rounded up |
 | Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line (tries included): its players' volatility ×0.5; anywhere else ×1.25 |
 | Comeback | Rare | WHEN BEHIND | Both players +1 power per point the offense trails by at the snap, no cap; nothing when tied or ahead |
-
-| Family | Later downs | Two-minute | Red zone | Comeback |
-|---|---|---|---|---|
-| Toss Run | Third-Down Toss | Hurry-Up Sweep | Goal-Line Pitch | Comeback Sweep |
-| Option | Short-Yardage Keeper | Hurry-Up Option | Goal-Line Option | Rally Option |
-| Inside Run | Fourth-Down Dive | Hurry-Up Draw | Goal-Line Plunge | Rally Run |
-| Screen | Third-Down Screen | Hurry-Up Screen | Red-Zone Screen | Comeback Screen |
-| Play-Action | Third-Down Play Fake | Hurry-Up Boot | Red-Zone Play-Action | Comeback Play Fake |
-| Deep | Third-and-Long Shot | Two-Minute Bomb | Fade Route | Hail Mary |
 
 * Power is flat power on each of the card's two players, added with the perks' before
   energy (`calculate_matchup_power`'s `offense_card_power`). Volatility multiplies the
@@ -93,12 +92,10 @@ difference. Defense-call cycles: [defense.md](defense.md#call-cycles-plan-step-2
 
 ## Grows each time you run it (plan step 22E)
 
-Rare, tag GROWS ("GROWS +N" once N > 0), one per family: Staple Toss, Staple Option,
-Staple Dive (Inside Run), Staple Screen, Staple Play Fake, Staple Shot (Deep). Each uses
-its family's average Common yards and clock.
+Rare, tag GROWS ("GROWS +N" once N > 0), one per family (ids `staple_*`).
 
-* +1 yard (`GROWS_YARDS_PER_RUN`) for each earlier time this team ran this card (any
-  copy; the card id) this game, no cap. The yards join the additive yards, before the
+* +1 yard (`GROWS_YARDS_PER_RUN`) for each earlier time this exact copy was run this
+  game, no cap (plan step 22H: two Grows copies count separately). The yards join the additive yards, before the
   coach family multiplier and the −5 / 25 clamp.
 * A run of it that gains 0 yards or less resets its count to 0: an incompletion, a
   sack, a turnover, or a stopped play that lost ground. A stopped play that still
@@ -106,7 +103,9 @@ its family's average Common yards and clock.
   secret call stopped them.
 * Tries add no count, reset nothing, and get no bonus. Snaps a Challenge overturned
   don't count. The count is rebuilt from match events (`snap_situation`'s
-  `grow_counts`, from `perk_history`); nothing is saved.
+  `grow_counts` by copy id, from `perk_history`); nothing is saved. The estimate, tooltip,
+  tag, AI, and resolution all read the copy looked at or played (`hand_play_copy` when only
+  an action is named).
 * It reads only what both teams know, so it is in the blind estimate (YDS LIVE, every
   AI offensive choice) and resolution alike: estimate = resolution.
 
@@ -178,7 +177,7 @@ tries, kicks, and bonus cards are not snaps.
   call. AI defense (scheme choice) is unchanged by this.
 * Card upgrades (plan step 22G): the played copy's Power Upgrade (both players +3,
   flat, before energy) is in the offense's own estimate: YDS LIVE and the tooltip for
-  the human's copy, Hard's play score for the AI's (it plays its most upgraded copy of
+  the human's copy, Hard's play score for the AI's (it plays the best copy of
   an action, `best_copy`). The defense call's copy upgrades are in resolution only
   (`active_call_copy`); `rested_defense` leaves them out ([cards-and-hands.md](cards-and-hands.md)).
 * The blind estimate includes the play's own effect but never a defense call's

@@ -9,9 +9,15 @@ import pytest
 
 from src.engine.football import FootballCardCopy, FootballDeckState
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
-from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
-from src.ui import pixel
+from src.engine.football_card_upgrades import FootballCardUpgrade
+from src.engine.football_decks import (
+    BONUS_CARD_CATALOG,
+    DEFENSIVE_SCHEME_CATALOG,
+    OFFENSIVE_PLAY_CATALOG,
+)
+from src.ui import football_match_popups, pixel
 from src.ui.football_card_faces import (
+    NARROW_STEP,
     STOPS_SIZE,
     draw_card_face,
     draw_shop_card,
@@ -23,10 +29,11 @@ from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_match_field import END_ZONE_NAME_MARGIN, _end_zone, end_zone_name, field_geometry
 from src.ui.football_match_hand import MIN_CARD_WIDTH, MAX_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
+from src.ui.football_match_piles import card_tag, pile_cards
 from src.ui.football_match_popups import PopupState, draw_pile_popup
 from src.ui.football_shop_card_paint import position_name_font
 from src.ui.football_ui_kit import plain_font, text_audit
-from src.ui.style import TEXT_16
+from src.ui.style import STROKE_2, TEXT_16
 
 LONG_NAMES = (
     "Northern Saskatchewan Polytechnic Huskies",
@@ -116,6 +123,86 @@ def test_stops_labels_are_one_size_on_every_defense_face() -> None:
             assert any(text in pieces for text in drawn), (definition.name, rect.size, drawn)
             assert _stops_heights(records, pieces) == {expected}, (definition.name, rect.size)
             assert not any("..." in text for text in drawn)
+
+
+def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[str, tuple]:
+    """Each card of a pile popup by copy id (all rows): its box and its (text, rect)s."""
+    monkeypatch.setattr(football_match_popups, "used_bonus_copies", lambda *_args: used)
+    pile = "draw_pile" if pile_id.endswith("_draw") else "discard_pile"
+    deck = FootballDeckState(cards, **{pile: cards})
+    offensive = pile_id.startswith("offense")
+    match = SimpleNamespace(team_a_offense_deck=deck if offensive else None,
+                            team_a_defense_deck=None if offensive else deck)
+    order = pile_cards(deck, pile_id, offensive=offensive)
+    popup = PopupState()
+    popup.show("pile", pile_id)
+    tiles: dict[str, tuple] = {}
+    row = 0
+    while True:
+        popup.pile_scroll = row
+        with text_audit() as records:
+            draw_pile_popup(pygame.Surface((1280, 720)), match, popup, lambda: None)
+        # A card's name line is drawn in the card's own box; the tile lies inside it.
+        boxes = sorted({tuple(box) for _text, _rect, box in records if box.height == 170},
+                       key=lambda box: (box[1], box[0]))
+        for index, box in enumerate(boxes):
+            card_box = pygame.Rect(box)
+            tiles[order[row * 6 + index].copy_id] = (card_box, [
+                (text, drawn) for text, drawn, _box in records if card_box.colliderect(drawn)])
+        if row >= popup.pile_max_scroll:
+            return tiles
+        row += 1
+
+
+def _pile_tiles(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[str, list[str]]:
+    """Every text drawn on each card of a pile popup, by copy id (all rows)."""
+    return {copy_id: [text for text, _rect in texts]
+            for copy_id, (_box, texts) in _pile_records(monkeypatch, pile_id, cards, used).items()}
+
+
+@pytest.mark.parametrize("pile_id", ("offense_draw", "offense_discard"))
+def test_pile_popups_never_repeat_a_plays_name(monkeypatch, pile_id: str) -> None:
+    both = tuple(FootballCardUpgrade)
+    cards = tuple(FootballCardCopy(card_id, card_id, both) for card_id in OFFENSIVE_PLAY_CATALOG) \
+        + tuple(FootballCardCopy(card_id, card_id) for card_id in BONUS_CARD_CATALOG)
+    used_id = next(iter(BONUS_CARD_CATALOG))
+    draw = pile_id.endswith("_draw")
+    tiles = _pile_tiles(monkeypatch, pile_id, cards, frozenset() if draw else frozenset({used_id}))
+    assert set(tiles) == {card.copy_id for card in cards}
+    for card_id, play in OFFENSIVE_PLAY_CATALOG.items():
+        texts = tiles[card_id]
+        assert texts.count(play.name.upper()) == 1, (card_id, texts)
+        assert play.name.upper() == play.family.label.upper() or play.family.label.upper() not in texts
+        tag = card_tag(FootballCardCopy("copy", card_id), True)
+        assert tag is None or tag.text in " ".join(texts), (card_id, texts)
+        assert "+3" in texts, (card_id, texts)  # its upgrade marks
+    for card_id in BONUS_CARD_CATALOG:
+        used = card_id == used_id and not draw
+        assert ("BACK AT HALFTIME" in tiles[card_id]) is used, (card_id, tiles[card_id])
+        assert ("BONUS CARD" in tiles[card_id]) is not used, (card_id, tiles[card_id])
+
+
+@pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
+def test_pile_popups_keep_every_stops_line(monkeypatch, pile_id: str) -> None:
+    cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
+    tiles = _pile_tiles(monkeypatch, pile_id, cards)
+    for card_id, scheme in DEFENSIVE_SCHEME_CATALOG.items():
+        after = " ".join(tiles[card_id][tiles[card_id].index("STOPS") + 1:])
+        assert after.replace("- ", "-") == scheme.family.label.upper(), (card_id, tiles[card_id])
+
+
+@pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
+def test_pile_popup_stops_lines_are_close_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
+    cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
+    records = _pile_records(monkeypatch, pile_id, cards)
+    assert set(records) == set(DEFENSIVE_SCHEME_CATALOG)
+    for card_id, (box, texts) in records.items():
+        start = [text for text, _rect in texts].index("STOPS")
+        under = [rect for _text, rect in texts[start:]]
+        assert len(under) >= 2, (card_id, texts)
+        steps = {below.top - above.top for above, below in zip(under, under[1:])}
+        assert steps == {NARROW_STEP}, (card_id, texts)
+        assert under[-1].bottom <= box.bottom - 2 * STROKE_2, (card_id, box, texts)
 
 
 def test_pile_popup_says_stops_in_the_one_stops_size() -> None:

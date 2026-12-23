@@ -11,9 +11,9 @@ saved (no format bump).
 
 * Every player on both teams has four bars of energy. Nobody drops below 1 bar or
   goes over 4.
-* Each snap: the played card's two contributors lose 1 bar (1½ while a Tires call, plan
-  step 22E's Grind calls, is in force: `TIRES_EXTRA_BARS`). The two defenders of the
-  call in force lose ½ bar (¼ on the six basic calls of the opening playbook). Every
+* Each snap: the played card's two contributors lose 1 bar (1½ while a Tires call,
+  plan step 22E, is in force: `TIRES_EXTRA_BARS`). The two defenders of the
+  call in force lose ¼ bar, whichever call it is (`DEFENSE_BAR_COST`, plan step 22H). Every
   other player on each side gets ½ bar back.
 * Every drive, halftime, and each overtime round start everyone at 4 bars.
 * Kicks, two-point tries, and Challenge-overturned snaps cost nothing and are not
@@ -57,9 +57,9 @@ saved (no format bump).
 Labels: FRESH at 4 bars, TIRED at 1½ bars or fewer. The human sees only their own
 players' energy; a rival defender's is never shown.
 
-The human's bars are always real, so under the rival's secret Grind call they show its
+The human's bars are always real, so under the rival's secret Tires call they show its
 extra ½-bar drain: the one deliberate exception to the secret call
-([defense.md](defense.md)). Nothing else hints at it, and with one Grind call per
+([defense.md](defense.md)). Nothing else hints at it, and with one Tires call per
 family it never reveals which play the call stops.
 
 * Four energy pips beside each position on every offense and defense-call hand card. A
