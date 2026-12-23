@@ -18,12 +18,8 @@ from src.engine.football_run_state import (
 from src.ui.football_match_interaction import HandEventKind, MatchInteraction
 from src.ui.football_match_kick import KICK_POPUPS
 from src.ui.football_match_layout import STRIP_RECT, MatchActions
-from src.ui.football_match_outcome import STRIP_HEIGHT
 from src.ui.football_tips import TIP_DEFENSE, TIP_FOURTH_DOWN, TIP_OFFENSE, TIP_TWO_POINT
-from src.ui.widgets import Button
 
-MATCH_TIP_LEFT = 20
-MATCH_TIP_MIN_WIDTH = 300
 MATCH_TIPS = {
     FootballHumanDecision.OFFENSIVE_PLAY: TIP_OFFENSE,
     FootballHumanDecision.DEFENSIVE_SCHEME: TIP_DEFENSE,
@@ -107,21 +103,11 @@ class RunMatchMixin:
             self.tips.update(MATCH_TIPS.get(state.human_decision), key)
         screen.suppress_card_tip = self.tips.current is not None
 
-    def _draw_match_tip(self, surface: pygame.Surface, buttons: list[Button],
-                        prompt_width: int) -> None:
+    def _draw_match_tip(self, surface: pygame.Surface) -> None:
         """Over the outcome strip's headline area, clear of its prompt and buttons."""
-        if (
-            self.tips.current is None or self.match_screen.popup.open
-            or self.match_screen.toss_showing()
-        ):
+        rect = self.match_screen.strip_tip_rect
+        if self.tips.current is None or rect is None or self.match_screen.popup.open:
             return
-        strip_lefts = [b.rect.left for b in buttons if b.variant.startswith("strip")]
-        right = min(strip_lefts, default=STRIP_RECT.right - 10) - 14
-        if prompt_width:
-            right -= prompt_width + 18
-        # Cover the whole headline area so no half-hidden headline peeks out.
-        width = max(MATCH_TIP_MIN_WIDTH, right - MATCH_TIP_LEFT)
-        rect = pygame.Rect(MATCH_TIP_LEFT, STRIP_RECT.top + 4, width, STRIP_HEIGHT - 8)
         self.tips.draw(surface, rect)
 
     def _draw_match_screen(
@@ -165,7 +151,7 @@ class RunMatchMixin:
             pressed_index=self.pressed_index, error=self.last_error,
         )
         self._set_buttons(buttons)
-        self._draw_match_tip(surface, buttons, self.match_screen.strip_prompt_width)
+        self._draw_match_tip(surface)
 
     def _submit_match_hand_card(self, copy_id: str) -> None:
         state = self._current_state()

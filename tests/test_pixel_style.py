@@ -105,31 +105,81 @@ def test_every_team_color_gives_visible_frames_that_never_look_selected(color) -
     assert low - 0.01 <= luminance(team.dark) <= high + 0.01
     assert _contrast(team.dark, style.YELLOW) >= 4.5  # nothing like the selected frame
     assert _contrast(team.dark, style.WHITE) >= 4.5  # the title on the strip
-    assert _contrast(team.dark, style.BG0) >= 1.5  # the frame against the night
+    assert _contrast(team.base, team.dark) >= 1.5  # the box's outline shows on its fill
     for panel in (style.PANEL, style.PANEL_LO, style.BG0):
         assert _contrast(team.light, panel) >= 4.5
         assert _contrast(team.base, panel) >= 2.0
 
 
 def test_text_colors_are_readable_and_dim_is_not_one_of_them() -> None:
-    for color in (style.WHITE, style.YELLOW, style.MUTED, style.GREEN, style.RED, style.ORANGE,
+    for color in (style.WHITE, style.YELLOW, style.MUTED, style.GREEN, style.RED_TEXT, style.ORANGE,
                   style.BLUE, style.CYAN):
         for panel in (style.PANEL, style.PANEL_LO, style.BG0):
             assert _contrast(color, panel) >= 4.5, (color, panel)
-    assert _contrast(style.YELLOW, style.INK) >= 4.5  # the main button's label
     assert style.MATCH_MUTED != style.DIM
+    for color in (style.WHITE, style.YELLOW, style.TURF_BACK_TEXT):  # text right on the turf
+        for turf in (*style.TURF_BACK, style.TURF_BACK_LINE, style.TURF_BACK_HASH):
+            assert _contrast(color, turf) >= 4.5, (color, turf)
+
+
+def test_button_roles_are_five_different_colors_with_a_visible_focus() -> None:
+    assert set(style.BUTTON_ROLES) == {"go", "spend", "open", "back", "danger"}
+    fills = [tuple(color[:3]) for color in style.BUTTON_ROLES.values()]
+    assert len(set(fills)) == 5
+    hue = {role: pygame.Color(color).hsva for role, color in style.BUTTON_ROLES.items()}
+    assert 90 <= hue["go"][0] <= 170 and 20 <= hue["spend"][0] <= 45 and 195 <= hue["open"][0] <= 230
+    assert hue["back"][1] < 25 and (hue["danger"][0] <= 12 or hue["danger"][0] >= 348)
+    for role, color in style.BUTTON_ROLES.items():
+        off = pixel.button_fill(role, enabled=False)
+        assert luminance(off) < 0.6 * luminance(color), role  # disabled is clearly dimmer
+        # A focused button's ring is yellow between ink lines, so it shows by any color.
+        surface = pygame.Surface((200, 80))
+        surface.fill(color)
+        box = pygame.Rect(40, 20, 120, 40)
+        pixel.focus_ring(surface, box)
+        column = [tuple(surface.get_at((x, box.centery)))[:3] for x in range(20, 40)]
+        yellow = [x for x, value in enumerate(column) if value == tuple(style.YELLOW[:3])]
+        assert len(yellow) >= 2 and column[yellow[0] - 1] == tuple(style.INK[:3]), role
+    assert _contrast(style.YELLOW, style.INK) >= 4.5
+
+
+def test_every_button_variant_has_a_role() -> None:
+    from src.ui.widgets import VARIANT_ROLES, Button
+
+    assert set(VARIANT_ROLES.values()) <= set(style.BUTTON_ROLES)
+    box = pygame.Rect(0, 0, 100, 30)
+    assert Button("PAUSE", lambda: None, box).job == "back"
+    assert Button("HIRE", lambda: None, box, variant="coach-select").job == "go"
+    assert Button("NEXT DAY", lambda: None, box, variant="kit", role="spend").job == "spend"
 
 
 # -- shapes ------------------------------------------------------------------------
 
-def test_panels_have_square_corners_with_one_notch() -> None:
+def test_panels_are_flat_with_stepped_corners_and_a_small_shadow() -> None:
     surface = pygame.Surface((200, 120), pygame.SRCALPHA)
     box = pygame.Rect(20, 20, 120, 60)
-    pixel.panel(surface, box, strip=30)
-    for corner in (box.topleft, (box.right - 1, box.top)):
-        assert surface.get_at(corner).a == 0
-    assert surface.get_at((box.left + pixel.DOT, box.top + pixel.DOT)).a == 255
-    assert surface.get_at((box.centerx, box.bottom + pixel.SHADOW - 1)).a == 255  # the hard shadow
+    pixel.panel(surface, box)
+    # Each corner steps in by whole dots: three rows of 6, 4, and 2 pixels.
+    for row, amount in enumerate((6, 4, 2)):
+        y = box.top + row * pixel.DOT
+        for x in (box.left + amount - 1, box.right - amount):
+            assert surface.get_at((x, y)).a == 0
+        assert surface.get_at((box.left + amount, y))[:3] == style.PANEL[:3]
+    # No bevel or shading: everything inside is one color.
+    inside = {tuple(surface.get_at((x, y))) for x in range(box.left + 6, box.right - 6)
+              for y in range(box.top, box.bottom)}
+    assert inside == {tuple(style.PANEL)}
+    assert surface.get_at((box.centerx, box.bottom + pixel.SHADOW - 1))[:3] == style.INK[:3]
+    assert surface.get_at((box.centerx, box.bottom + pixel.SHADOW)).a == 0
+
+
+def test_the_turf_is_still_muted_and_cached() -> None:
+    turf = pixel.turf_field((1280, 720))
+    assert turf is pixel.turf_field((1280, 720))
+    colors = {tuple(turf.get_at((x, y)))[:3] for x in range(0, 1280, 2) for y in range(0, 720, 6)}
+    assert len(colors) <= 4  # flat: no glow, scanlines, or stars
+    lights = sorted(luminance(pygame.Color(*color)) for color in colors)
+    assert (lights[-1] + 0.05) / (lights[0] + 0.05) < 1.6  # the yard lines are faint
 
 
 # -- window scaling ----------------------------------------------------------------

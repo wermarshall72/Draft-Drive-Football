@@ -38,6 +38,7 @@ from src.ui.style import (
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_TEXT,
+    TURF_BACK_TEXT,
 )
 from src.ui import frame_clock
 from src.engine.football_ai_teams import FootballAITeam
@@ -55,7 +56,7 @@ from src.ui.football_ui_kit import (
     match_font,
     mix,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
 from src.ui.team_helmet import draw_team_helmet
@@ -153,24 +154,6 @@ def _snap(value: float) -> int:
     return int(value) // DOT * DOT
 
 
-@lru_cache(maxsize=2)
-def _glow(size: tuple[int, int], center: tuple[int, int]) -> pygame.Surface:
-    """Dithered gold rings behind the trophy: the outer ring every fourth dot, the
-    inner every other one (drawn once)."""
-    glow = pygame.Surface(size, pygame.SRCALPHA)
-    shades = ((300, 4, mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.86)),
-              (220, 2, mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.8)),
-              (150, 2, mix(MATCH_GOLD, MATCH_PANEL_DEEP, 0.7)))
-    cx, cy = center
-    for radius, step, color in shades:
-        for y in range(_snap(cy - radius), cy + radius, DOT):
-            row = (y // DOT) % 2
-            for x in range(_snap(cx - radius) + row * DOT * (step // 2), cx + radius, DOT * step):
-                if (x - cx) ** 2 + (y - cy) ** 2 < radius * radius:
-                    glow.fill(color, (x, y, DOT, DOT))
-    return glow
-
-
 class FootballChampionView:
     """Draw the celebration and return its buttons (RETURN TO MAIN MENU, VIEW BRACKET)."""
 
@@ -207,10 +190,7 @@ class FootballChampionView:
         frame_clock.keep_drawing()  # the confetti and streamers never stop
         elapsed = self._elapsed()
         accent = team_accent(theme.primary_accent)
-        surface.blit(night_field(surface.get_size()), (0, 0))
-        # Before the glow and confetti, so the stars hold still; none near the title.
-        pixel.draw_stars(surface, avoid=(TITLE_RECT,))
-        self._draw_glow(surface)
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         self._draw_streamers(surface, elapsed, theme)
         # Confetti falls behind the panels and trophy so every line stays readable.
         self._draw_confetti(surface, elapsed, theme)
@@ -225,11 +205,6 @@ class FootballChampionView:
         ]
 
     # -- backdrop and animation ---------------------------------------------------
-
-    @staticmethod
-    def _draw_glow(surface) -> None:
-        center = (TROPHY_RECT.centerx, TROPHY_RECT.centery - 20)
-        surface.blit(_glow(surface.get_size(), center), (0, 0))
 
     @staticmethod
     def _palette(theme: Theme) -> tuple[pygame.Color, ...]:
@@ -276,7 +251,7 @@ class FootballChampionView:
         line = "CHAMPIONSHIP GAME WON"
         if final is not None:
             line = f"CHAMPIONSHIP GAME  ·  {final.score} OVER {final.opponent}"
-        blit_text(surface, *fitted(match_font(TEXT_16), line, TITLE_RECT.width), MATCH_MUTED,
+        blit_text(surface, *fitted(match_font(TEXT_16), line, TITLE_RECT.width), TURF_BACK_TEXT,
                   TITLE_RECT, midtop=(TITLE_RECT.centerx, TITLE_RECT.top + 82))
 
     # -- panels --------------------------------------------------------------------

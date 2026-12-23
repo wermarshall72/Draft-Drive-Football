@@ -15,23 +15,24 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
+from src.engine.football_enums import FootballCardEffect
 from src.engine.football_player_catalog import PLAYER_TYPES
 from src.engine.football_coaches import FootballCoachPair
 from src.ui import football_match_perks, football_player_draft_view as draft_view
 from src.ui.football_card_faces import (
-    UPGRADE_ROW_HEIGHT,
     SOFT_BREAKS,
+    STOPS_SHORT,
     bonus_face,
-    card_identity,
+    copy_face,
     draw_card_face,
     draw_mini_face,
     play_face,
     scheme_face,
     shop_face,
 )
+from src.ui.football_card_tags import ON, CardTag
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
-from src.ui.football_match_piles import card_tag
 from src.ui.football_ui_kit import text_audit
 
 from test_football_result_screen import finished  # noqa: F401  (fixture)
@@ -54,47 +55,82 @@ def _whole(text: str) -> str:
     return text.replace(" ", "")
 
 
-def _face_records(face, rect, *, border=2, bottom_gap=6):
+WHITE = pygame.Color("white")
+BOTH = tuple(FootballCardUpgrade)
+
+
+def _drawn(face, rect, **options):
     surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
     with text_audit() as records:
-        layout = draw_card_face(surface, rect, face, border=border, bottom_gap=bottom_gap)
-    return list(records), layout
+        layout = draw_card_face(surface, rect, face, edge=WHITE, **options)
+    return list(records), layout, rect
 
 
-def _hand_faces():
+def _hand_records(face, width: int, *, selected: bool = False):
+    """(text records, layout, rect) of a hand card."""
+    return _drawn(face, pygame.Rect(10, 10, width, _hand_height()), selected=selected)
+
+
+def _shop_records(face, size, *, selected: bool = False):
+    """The same for a shop or Playbook card, ``size`` with its bottom gap."""
+    width, height, gap = size
+    return _drawn(face, pygame.Rect(10, 10, width, height), selected=selected, bottom_gap=gap)
+
+
+def _hand_faces(tag=None, upgrades=()):
+    """Every card as the hand draws it, with ``tag`` and ``upgrades`` on plays and calls."""
     for definition in OFFENSIVE_PLAY_CATALOG.values():
         bars = {position: 4.0 for position in definition.contributors}
-        yield "live", play_face(definition, cells=(("7", "EST YDS"), ("22s", "CLOCK")), bars=bars)
-        yield "base", play_face(definition, cells=(("7", "BASE YDS"), ("22s", "BASE CLOCK")), bars=bars)
+        yield play_face(definition, clock="22S", bars=bars, perk_positions=frozenset(definition.contributors),
+                        tag=tag, upgrades=upgrades, live=True)
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
-        yield "scheme", scheme_face(definition, bars={position: 4.0 for position in definition.contributors})
+        yield scheme_face(definition, bars={position: 4.0 for position in definition.contributors},
+                          tag=tag, upgrades=upgrades, live=True)
     for definition in BONUS_CARD_CATALOG.values():
-        yield "bonus", bonus_face(definition)
+        yield bonus_face(definition)
 
 
-def _assert_face_whole(kind, face, records, rect) -> None:
+def _letters(box: pygame.Rect) -> pygame.Rect:
+    """A line's letters: the fonts leave empty leading above and below them."""
+    return box.inflate(0, -7)
+
+
+def _assert_face_whole(face, records, layout, rect) -> None:
+    """Every text whole, inside the card, and clear of the others and of the variants."""
+    where = (face.name, rect.size)
     texts = [text for text, _rect, _container in records]
     for text, drawn, _container in records:
-        assert "..." not in text and "…" not in text, (face.name, rect.size, text)
-        assert rect.left <= drawn.left and drawn.right <= rect.right, (face.name, rect.size, text, drawn)
+        assert "..." not in text and "…" not in text, (where, text)
+        assert rect.left <= drawn.left and drawn.right <= rect.right, (where, text, drawn)
     joined = _whole("".join(texts))
-    assert _whole(face.name) in joined, (face.name, rect.size, texts)
+    assert _whole(face.name) in joined, (where, texts)
     if face.stops is not None:
-        assert _whole(face.stops[0]) in joined, (face.name, rect.size, texts)
-    if kind == "base":
-        assert any("BASE" in text for text in texts), (face.name, rect.size, texts)
-    if kind == "live":
-        assert "EST YDS" in " ".join(texts), (face.name, rect.size, texts)
+        assert any(_whole(f"STOPS {stops}") in joined
+                   for stops in (face.stops, STOPS_SHORT.get(face.stops, face.stops))), (where, texts)
+    if face.clock is not None:
+        assert face.clock in " ".join(texts), (where, texts)
+    for line in face.short:
+        assert _whole(line) in joined, (where, texts)
+    boxes = [(text, _letters(drawn)) for text, drawn, _container in records]
+    for index, (text, box) in enumerate(boxes):
+        for other, against in boxes[index + 1:]:
+            assert not box.colliderect(against), (where, text, box, other, against)
+    assert len(layout.variants) == len(face.variants), where
+    for variant in layout.variants:
+        assert rect.inflate(-4, -4).contains(variant), (where, variant)
+        for text, box in boxes:
+            assert text.startswith("+") or not variant.colliderect(box), (where, text, box, variant)
+    lefts = [variant.left for variant in layout.variants]
+    assert all(b - a >= layout.variants[0].width - 1 for a, b in zip(lefts, lefts[1:])), (where, lefts)
 
 
 def _check_hand_widths(widths) -> None:
-    height = _hand_height()
-    for width in widths:
-        for kind, face in _hand_faces():
-            for border in (2, 4):  # normal, then selected or active
-                rect = pygame.Rect(10, 10, width, height)
-                records, _layout = _face_records(face, rect, border=border)
-                _assert_face_whole(kind, face, records, rect)
+    three = CardTag("GROWS +12", ON, FootballCardEffect.GROWS, 12)
+    for tag, upgrades in ((None, ()), (three, BOTH)):  # plain, then three variants
+        for face in _hand_faces(tag, upgrades):
+            for width in widths:
+                for selected in (False, True):
+                    _assert_face_whole(face, *_hand_records(face, width, selected=selected))
 
 
 def test_hand_cards_show_names_stops_and_captions_whole_quick() -> None:
@@ -107,20 +143,13 @@ def test_hand_cards_show_names_stops_and_captions_whole_at_every_width() -> None
 
 
 def test_shop_and_playbook_faces_are_whole() -> None:
-    from src.ui.football_card_faces import draw_shop_card
-
     catalog = (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values(),
                *BONUS_CARD_CATALOG.values())
-    for width, height, gap in SHOP_SIZES:
+    for size in SHOP_SIZES:
         for definition in catalog:
-            face = shop_face(definition)
-            rect = pygame.Rect(10, 10, width, height)
-            for selected in (False, True):
-                surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
-                with text_audit() as records:
-                    draw_shop_card(surface, rect, face, edge=pygame.Color("white"),
-                                   selected=selected, bottom_gap=gap)
-                _assert_face_whole("shop", face, list(records), rect)
+            for face in (shop_face(definition), shop_face(definition, upgrades=BOTH)):
+                for selected in (False, True):
+                    _assert_face_whole(face, *_shop_records(face, size, selected=selected))
 
 
 def _assert_records_whole(records, where) -> list[str]:
@@ -291,19 +320,13 @@ def test_unlock_and_player_popups_are_whole(tmp_path: Path) -> None:
         _assert_records_whole(records, position)
 
 
-def _name_lines(records, layout, rect):
-    return [(text, drawn.size, drawn.left - rect.left) for text, drawn, _container in records
-            if layout.name.top <= drawn.top and drawn.bottom <= layout.middle.top + 4]
-
-
 @pytest.mark.parametrize("width", QUICK_WIDTHS)
-def test_selecting_a_hand_card_keeps_its_name_font_and_lines(width: int) -> None:
-    rect = pygame.Rect(10, 10, width, _hand_height())
-    for _kind, face in _hand_faces():
-        normal, layout = _face_records(face, rect, border=2)
-        selected, selected_layout = _face_records(face, rect, border=4)
-        assert layout.name == selected_layout.name
-        assert _name_lines(normal, layout, rect) == _name_lines(selected, selected_layout, rect), face.name
+def test_selecting_a_hand_card_moves_nothing_in_it(width: int) -> None:
+    for face in _hand_faces():
+        normal, layout, _rect = _hand_records(face, width)
+        selected, selected_layout, _rect = _hand_records(face, width, selected=True)
+        assert layout == selected_layout, face.name
+        assert [record[:2] for record in normal] == [record[:2] for record in selected], face.name
 
 
 def _rejoin(lines: list[str]) -> str:
@@ -314,7 +337,7 @@ def _rejoin(lines: list[str]) -> str:
     return text
 
 
-MINI_SIZES = ((79, 108), (108, 160), (112, 166))  # a pile top; Read Keys cards
+MINI_SIZES = ((71, 95), (79, 108), (112, 166))  # a pile top; Read Keys cards
 
 
 def _mini_cards():
@@ -329,40 +352,31 @@ def test_mini_faces_break_names_only_at_spaces_and_hyphens(size) -> None:
     rect = pygame.Rect((10, 10), size)
     surface = pygame.Surface((200, 220))
     for card_id, offensive in _mini_cards():
-        identity = card_identity(card_id, offensive)
+        face = copy_face(FootballCardCopy("copy", card_id), offensive)
         with text_audit() as records:
-            draw_mini_face(surface, rect, identity)
-        lines = [text for _top, text in sorted((drawn.top, text) for text, drawn, container in records
-                                                if container == rect)]
-        assert all("..." not in line for line in lines), (identity[0], size, lines)
-        assert _whole(_rejoin(lines)) == _whole(identity[0].upper()), (identity[0], size, lines)
-        assert _rejoin(lines).replace("QUARTER-BACK", "QUARTERBACK") == identity[0].upper()
+            layout = draw_mini_face(surface, rect, face, edge=WHITE)
+        lines = [text for text, _drawn, _container in records]
+        assert all("..." not in line for line in lines), (face.name, size, lines)
+        assert _rejoin(lines).replace("QUARTER-BACK", "QUARTERBACK") == face.name, (size, lines)
+        assert surface.get_at((layout.art.left + 3, layout.art.top + 3))[:3] == face.art[:3]
 
 
 @pytest.mark.parametrize("size", MINI_SIZES)
-def test_a_special_cards_tag_is_whole_under_its_name_on_small_faces(size) -> None:
-    """The tag is all that tells a special card from its plain card (plan step 22H)."""
+def test_a_special_cards_variants_are_whole_under_its_name_on_small_faces(size) -> None:
+    """The effect is all that tells a special card from its plain card (plan step 22H)."""
     rect = pygame.Rect((10, 10), size)
     surface = pygame.Surface((200, 220))
-    both = tuple(FootballCardUpgrade)
     for card_id, offensive in _mini_cards():
-        card = FootballCardCopy("copy", card_id, both if card_id not in BONUS_CARD_CATALOG else ())
-        tag = card_tag(card, offensive)
+        face = copy_face(FootballCardCopy("copy", card_id, BOTH if card_id not in BONUS_CARD_CATALOG else ()),
+                         offensive)
         with text_audit() as records:
-            draw_mini_face(surface, rect, card_identity(card_id, offensive), upgrades=card.upgrades, tag=tag)
-        texts = " ".join(text for text, _drawn, _container in records)
-        assert "..." not in texts, (card_id, size, texts)
-        assert tag is None or tag.text in texts, (card_id, size, texts)
-        boxes = [drawn for _text, drawn, _container in records]
+            layout = draw_mini_face(surface, rect, face, edge=WHITE)
+        assert len(layout.variants) == len(face.variants)
+        assert all(rect.contains(box) for box in layout.variants), (card_id, size)
+        boxes = [_letters(drawn) for _text, drawn, _container in records]
         assert all(rect.contains(box) for box in boxes), (card_id, size, records)
-        # Wrapped lines share the font's empty leading, so compare the letters.
-        letters = [box.inflate(0, -6) for box in boxes]
-        assert not any(box.colliderect(other) for i, box in enumerate(letters) for other in letters[i + 1:]), \
-            (card_id, size, records)
-        if card.upgrades:  # and the letters stay below the marks' row
-            marks = rect.top + 4 + 18 + 1 + UPGRADE_ROW_HEIGHT
-            names = [box for text, box, container in records if container == rect]
-            assert all(box.top + 4 >= marks - 1 for box in names), (card_id, size, marks, records)
+        assert not any(box.colliderect(other) for i, box in enumerate(boxes) for other in boxes[i + 1:])
+        assert not any(box.colliderect(mark) for box in boxes for mark in layout.variants), (card_id, size)
 
 
 @pytest.mark.parametrize("count", range(1, 8))
@@ -595,66 +609,6 @@ def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
                     assert bar.width >= 120, bar
                 assert layout.tag_text == f"{draft_view.modifier_text(modifier)} COACH"
 
-
-
-def _star_check(canvas, records, avoid=()):
-    """No drawn star comes within the clearance of any text; returns the stars drawn."""
-    from src.ui import pixel
-    from src.ui.style import MUTED, STAR_CLEARANCE
-
-    drawn = [star for star in pixel.star_rects(canvas.get_size()) if canvas.get_at(star.center) == MUTED
-             and canvas.get_at((star.left, star.centery))[:3] == pixel.DIM[:3]]
-    for star in drawn:
-        room = star.inflate(2 * STAR_CLEARANCE, 2 * STAR_CLEARANCE)
-        for text, rect, _ in records:
-            assert not room.colliderect(rect), (text, rect, star)
-        assert room.collidelist(list(avoid)) == -1, star
-    return drawn
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("team_name", ["Owls", "The Extraordinarily Long Named Northern State University Fighting Owls"])
-def test_no_star_touches_the_title_subtitle_or_tracker(tmp_path: Path, team_name: str) -> None:
-    """The coach pick, draft, and shop headers, at short and long names: every drawn
-    star keeps clear of every text (titles, subtitles, the tracker's label)."""
-    from tests.test_football_desktop import _activate, _new_desktop, _start_run
-    from src.ui.football_run_screen import TRACKER_POS, TRACKER_SIZE
-
-    desktop = _new_desktop(tmp_path)
-    desktop.run_screen.team_name = team_name
-    _start_run(desktop)
-    seen = 0
-    for step in ("coach", "draft"):
-        canvas = pygame.Surface((1280, 720))
-        with text_audit() as records:
-            desktop.router.draw(canvas)
-        tracker = pygame.Rect(TRACKER_POS, TRACKER_SIZE)
-        seen += len(_star_check(canvas, records, avoid=(tracker,)))
-        if step == "coach":
-            _activate(desktop, "CHOOSE STAFF 01")
-    assert seen >= 6  # most stars still shine
-
-
-def test_stars_skip_anything_drawn_near_them() -> None:
-    from src.ui import pixel
-    from src.ui.style import STAR_CLEARANCE
-
-    size = (1280, 720)
-    canvas = pygame.Surface(size)
-    canvas.blit(pixel.night_field(size), (0, 0))
-    stars = pixel.star_rects(size)
-    assert len(pixel.draw_stars(canvas.copy())) == len(stars)
-    # Text one pixel inside the clearance, beside the first star: that star is skipped.
-    near = pygame.Rect(stars[0].right + STAR_CLEARANCE - 1, stars[0].top, 40, 10)
-    canvas.fill((255, 255, 0), near)
-    drawn = pixel.draw_stars(canvas.copy())
-    assert stars[0] not in drawn and len(drawn) == len(stars) - 1
-    # Just outside it, the star shines; an avoid rect skips it too.
-    canvas = pygame.Surface(size)
-    canvas.blit(pixel.night_field(size), (0, 0))
-    canvas.fill((255, 255, 0), near.move(1, 0))
-    assert stars[0] in pixel.draw_stars(canvas.copy())
-    assert stars[0] not in pixel.draw_stars(canvas.copy(), avoid=(stars[0].move(0, 12),))
 
 
 # -- menu, settings, How to Play, result, bracket, champion (plan step 22) ------------

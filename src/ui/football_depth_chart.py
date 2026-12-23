@@ -17,7 +17,6 @@ from src.engine.football_shop_models import (
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
-from src.ui.team_colors import team_colors
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area, coach_upgrade_detail_sections, coach_upgrade_short_line,
@@ -48,13 +47,11 @@ from src.ui.football_ui_kit import (
     draw_popup_button,
     draw_popup_panel,
     draw_stat_value,
-    draw_title_panel,
     draw_veil,
     fit_wrapped,
     fitting_font,
     narrow_font,
     match_font,
-    mix,
     PaintedButton,
     plain_font,
     rarity_color,
@@ -62,6 +59,9 @@ from src.ui.football_ui_kit import (
     smooth_icon,
 )
 from src.ui.style import (
+    MODIFIER_NEGATIVE as _NEGATIVE,
+    MODIFIER_NEUTRAL as _NEUTRAL,
+    MODIFIER_POSITIVE as _POSITIVE,
     CYAN,
     DIM,
     GREEN,
@@ -78,17 +78,11 @@ from src.ui.style import (
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
-    MODIFIER_NEGATIVE as _NEGATIVE,
-    MODIFIER_NEUTRAL as _NEUTRAL,
-    MODIFIER_POSITIVE as _POSITIVE,
     RADIUS_2,
     RADIUS_6,
     RADIUS_7,
     RADIUS_8,
-    RADIUS_13,
-    RADIUS_16,
     STROKE_1,
     STROKE_2,
     TEXT_10,
@@ -100,6 +94,8 @@ from src.ui.style import (
     TEXT_16,
     TEXT_17,
     TEXT_30,
+    MATCH_PANEL,
+    TURF_BACK_TEXT,
 )
 from src.ui.stat_icons import stat_icon
 from src.ui.football_match_energy import draw_energy_row, human_energy
@@ -129,7 +125,7 @@ def _comparison(value: float, base: float, *, lower_is_better: bool, percentage:
 
 def _kit_panel(surface: pygame.Surface, rect: pygame.Rect, title: str,
                note: str | None = None) -> None:
-    pixel.panel(surface, rect, strip=34)
+    pixel.panel(surface, rect)
     title_rect = blit_text(surface, plain_font(TEXT_17), title, MATCH_TEXT, rect, midleft=(rect.left + 14, rect.top + 20))
     if note:
         font = plain_font(TEXT_12)
@@ -139,7 +135,7 @@ def _kit_panel(surface: pygame.Surface, rect: pygame.Rect, title: str,
 
 
 def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, theme: Theme) -> None:
-    pixel.small_panel(surface, rect, MATCH_PANEL_HIGH, MATCH_PANEL_EDGE, 2)
+    pixel.bevel(surface, rect, MATCH_PANEL, MATCH_PANEL_EDGE, edge=2)
     inner = rect.inflate(-20, -16)
     offense = side == "OFFENSE"
     mark = pixel.draw_icon(surface, "sword" if offense else "shield", midleft=(inner.left, inner.top + 8))
@@ -313,8 +309,7 @@ def _name_strip(surface: pygame.Surface, card: pygame.Rect, name: str, tag_text:
     tag_font = plain_font(TEXT_16)
     tag = pygame.Rect(0, 0, tag_font.size(tag_text)[0] + 8, 22)
     tag.midright = (card.right - CARD_INSET, middle)
-    pygame.draw.rect(surface, MATCH_INK, tag)
-    pygame.draw.rect(surface, MATCH_PANEL_DEEP, tag.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+    pixel.rect(surface, MATCH_PANEL_DEEP, tag, border_radius=RADIUS_7)
     blit_text(surface, tag_font, tag_text, MATCH_TEXT, tag, center=(tag.centerx, tag.centery + 1))
     room = pygame.Rect(card.left + CARD_INSET, card.top, tag.left - 6 - card.left - CARD_INSET, CARD_STRIP + 4)
     blit_text(surface, fitting_font(name, room.width, size), name, MATCH_TEXT, room,
@@ -374,7 +369,7 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     portrait, the stat box, and the perk with its whole card line."""
     shop = state.shop
     player = shop.roster.players[position]
-    draw_title_panel(surface, card, "", sizes=(TEXT_16,), drop=True)
+    pixel.bevel(surface, card, MATCH_PANEL, MATCH_PANEL_EDGE, edge=2)
     _name_strip(surface, card, player.name.upper(), POSITION_SHORT[position],
                 roster_name_size(state, card.width) if name_size is None else name_size)
     inner = card.inflate(-2 * CARD_INSET, 0)
@@ -553,8 +548,7 @@ def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInte
         target = button.rect.move(0, 1) if pressed else button.rect
         if button.focused:
             pixel.focus_ring(surface, target, 0)
-        pixel.rect(surface, MATCH_INK, target)
-        pixel.rect(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target, STROKE_2)
+        pixel.rect(surface, pixel.button_fill("open", lit=lit), target, border_radius=RADIUS_7)
         icon = smooth_icon("flip_arrows.png", FLIP_SIZE - 10)
         surface.blit(icon, icon.get_rect(center=target.center))
 
@@ -564,7 +558,7 @@ def _flip_button(label: str, key, card: pygame.Rect, interaction: ShopReviewInte
 # -- card backs ----------------------------------------------------------------------
 
 def _back_frame(surface: pygame.Surface, rect: pygame.Rect, eyebrow: str, title: str) -> pygame.Rect:
-    pixel.small_panel(surface, rect, mix(MATCH_PANEL_HIGH, MATCH_PANEL_DEEP, 0.55), MATCH_GOLD, 2)
+    pixel.small_panel(surface, rect, MATCH_PANEL, MATCH_GOLD, 2)
     inner = rect.inflate(-16, -16)
     blit_text(surface, plain_font(TEXT_10), eyebrow, MATCH_GOLD, inner, topleft=inner.topleft)
     font = plain_font(TEXT_14)
@@ -773,12 +767,9 @@ def team_upgrades(shop) -> list:
 
 def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteraction) -> Button:
     def paint(surface: pygame.Surface, button: Button, hovered: bool, pressed: bool) -> None:
-        lit = hovered or button.focused
-        target = button.rect.move(0, 1) if pressed else button.rect
         if button.focused:
-            pixel.rect(surface, MATCH_TEXT, target.inflate(6, 6), STROKE_2, border_radius=RADIUS_16)
-        pixel.rect(surface, MATCH_PANEL_HIGH if lit else MATCH_PANEL_DEEP, target, border_radius=RADIUS_13)
-        pixel.rect(surface, MATCH_GOLD if lit else MATCH_PANEL_EDGE, target, STROKE_2, border_radius=RADIUS_13)
+            pixel.focus_ring(surface, button.rect)
+        target = pixel.button_face(surface, button.rect, button.job, lit=hovered, pressed=pressed)
         icon = smooth_icon("info_badge.png", target.height - 8)
         surface.blit(icon, icon.get_rect(midleft=(target.left + 5, target.centery)))
         font = plain_font(TEXT_12)
@@ -791,7 +782,7 @@ def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteracti
         blit_text(surface, chip_font, str(count), MATCH_INK, chip.inflate(2, 2), center=chip.center)
 
     return DepthChartButton("TEAM UPGRADES", interaction.open_team_upgrades, rect, variant="depth-info",
-                            painter=paint)
+                            painter=paint, role="open")
 
 
 def _team_rows(cards: list, width: int, size: int) -> list[tuple[pygame.font.Font, str, pygame.Color, int]]:
@@ -840,7 +831,7 @@ def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
         y += font.get_height()
     close_rect = pygame.Rect(rect.right - 20 - 170, rect.bottom - 16 - 40, 170, 40)
     close = DepthChartButton(
-        "CLOSE [ESC]", interaction.close_team_upgrades, close_rect, variant="popup-primary",
+        "CLOSE [ESC]", interaction.close_team_upgrades, close_rect, variant="popup",
         painter=lambda target, button, hovered, pressed: draw_popup_button(
             target, button, focused=button.focused, hovered=hovered, pressed=pressed),
     )
@@ -863,11 +854,8 @@ def draw_depth_chart(
     sub_font = plain_font(TEXT_13)
     team = fit_text(shop.roster.team_name.upper(), sub_font, 360)
     middle = content.top + 47
-    swatch = pygame.Rect(content.left, middle - 6, 14, 14)
-    pixel.rect(surface, MATCH_INK, swatch)
-    pixel.rect(surface, team_colors(theme.primary).base, swatch.inflate(-4, -4))
-    team_rect = blit_text(surface, sub_font, team, team_colors(theme.primary).light, content,
-                          midleft=(content.left + 22, middle))
+    team_rect = blit_text(surface, sub_font, team, MATCH_TEXT, content,
+                          midleft=(content.left, middle))
     chip_font = plain_font(TEXT_11)
     chip = pygame.Rect(0, 0, chip_font.size(subtitle)[0] + 16, 20)
     chip.midleft = (team_rect.right + 10, middle)
@@ -916,7 +904,7 @@ def draw_depth_chart(
         DepthChartButton("MODIFIED STATS", show(True), pygame.Rect(content.left + 166, footer_y, 160, 42),
                          variant="kit-toggle-on" if interaction.modified_stats else "kit"),
         DepthChartButton(back_label, leave, pygame.Rect(content.right - back_width, footer_y, back_width, 42),
-                         variant="kit-primary" if in_match else "kit"),
+                         variant="kit", role="back"),
         _team_button(team_rect_button, len(team_upgrades(shop)), interaction),
         *(button for button in flips if body.contains(button.rect)),
     ]
@@ -927,7 +915,7 @@ def draw_depth_chart(
     if error:
         hint = f"CHECK: {error}"
     blit_text(surface, *fitted(hint_font, hint, hint_box.width),
-              MATCH_DANGER if error else MATCH_MUTED, hint_box, center=hint_box.center)
+              MATCH_DANGER if error else TURF_BACK_TEXT, hint_box, center=hint_box.center)
     if interaction.team_popup:
         return _draw_team_popup(surface, content, shop, interaction)
     return buttons

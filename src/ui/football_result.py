@@ -27,7 +27,6 @@ from src.ui.style import (
     RADIUS_6,
     RADIUS_8,
     RADIUS_10,
-    RADIUS_11,
     STROKE_1,
     STROKE_2,
     STROKE_3,
@@ -45,7 +44,6 @@ from src.ui.style import (
     TEXT_50,
     TEXT_56,
     TEXT_66,
-    TEXT_78,
     TEXT_104,
     MATCH_DIM,
     MATCH_GOLD,
@@ -58,6 +56,7 @@ from src.ui.style import (
     MATCH_TEXT,
     TEXT_20,
     TEXT_26,
+    TURF_BACK_TEXT,
 )
 from src.ui import frame_clock
 from src.engine.football import FootballMatchState
@@ -90,10 +89,11 @@ from src.ui.football_ui_kit import (
     match_font,
     mix,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
-from src.ui.theme import Theme, readable_ink
+from src.ui.team_helmet import draw_team_helmet
+from src.ui.theme import Theme
 from src.ui.widgets import Button
 
 HEADER = pygame.Rect(20, 16, 1240, 52)
@@ -233,7 +233,7 @@ class FootballResultView:
             if match is None or match.final_result is None:
                 raise RuntimeError("A season result requires the completed match result.")
         accent = team_accent(theme.primary_accent)
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         self._draw_header(surface, state, variant, match)
         if match is None:
             self._draw_bye_hero(surface, state, theme)
@@ -253,7 +253,6 @@ class FootballResultView:
                                 error, danger=True)
         else:
             self._draw_key_hint(surface)
-        pixel.draw_stars(surface)
 
         if variant in (ResultVariant.REGULAR, ResultVariant.REGULAR_BYE):
             buttons: list[Button] = [
@@ -316,7 +315,7 @@ class FootballResultView:
             ResultVariant.ELIMINATED: "PLAYOFFS",
             ResultVariant.CHAMPION: "PLAYOFFS",
         }[variant]
-        blit_text(surface, plain_font(TEXT_13), stage, MATCH_MUTED, HEADER,
+        blit_text(surface, plain_font(TEXT_13), stage, TURF_BACK_TEXT, HEADER,
                   topleft=(HEADER.left + 2, HEADER.top + 35))
 
     # -- hero ----------------------------------------------------------------------
@@ -325,12 +324,8 @@ class FootballResultView:
         pixel.panel(surface, HERO, border=edge)
 
     def _draw_badge(self, surface, rect: pygame.Rect, name: str, theme: Theme) -> None:
-        pixel.small_panel(surface, rect, theme.primary, team_accent(theme.primary_accent))
-        pixel.rect(surface, mix(theme.primary, MATCH_INK, 0.35), rect.inflate(-14, -14), STROKE_1,
-                         border_radius=RADIUS_11)
-        initial = (name.strip()[:1] or "?").upper()
-        letter = plain_font(TEXT_78).render(initial, True, readable_ink(theme.primary))
-        surface.blit(letter, letter.get_rect(center=(rect.centerx, rect.centery + 2)))
+        """The team's helmet, facing the rival's across the board."""
+        draw_team_helmet(surface, rect, name, theme.primary, theme.secondary, height=104)
 
     def _team_block(self) -> tuple[pygame.Rect, pygame.Rect]:
         badge = pygame.Rect(HERO.left + 26, HERO.top + 34, 120, 120)
@@ -383,7 +378,7 @@ class FootballResultView:
         banner.midtop = (center.centerx, center.top + 32)
         if won:
             pixel.shadow(surface, banner)
-            pixel.button_face(surface, banner, main=True)
+            pixel.bevel(surface, banner, MATCH_GOLD)
             ink = MATCH_INK
         else:
             pixel.panel(surface, banner, fill=MATCH_PANEL_DEEP, border=RESULT_LOSS_TONE)
@@ -492,7 +487,7 @@ class FootballResultView:
 
     @staticmethod
     def _panel(surface, rect: pygame.Rect) -> None:
-        pixel.panel(surface, rect, strip=PANEL_STRIP)
+        pixel.panel(surface, rect)
 
     def _draw_stats(self, surface, match: FootballMatchState, team: TeamGameStats,
                     opponent: TeamGameStats, accent: pygame.Color,

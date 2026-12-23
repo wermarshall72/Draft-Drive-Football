@@ -23,19 +23,21 @@ from src.engine.football_enums import (
     FootballTeamSide,
     OffensivePlayAction,
 )
+from src.engine.football import FootballCardCopy
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_shop_models import FootballShopRarity
 from src.engine.football_estimates import calculate_blind_play_estimate
 from src.ui import stat_icons
 from src.ui.football_card_faces import (
-    card_identity,
+    card_edge,
+    copy_face,
     draw_card_face,
     draw_mini_face,
     draw_play_card_face,
     play_face,
     shop_face,
 )
-from src.ui.football_inspect import draw_inspect_panel, play_inspect
+from src.ui.football_card_boxes import card_boxes, draw_card_boxes
 from src.ui.football_match_events import format_yards, outcome, whole_yards
 from src.ui.football_match_hand import tooltip_lines
 from src.ui.football_ui_kit import match_font, text_audit
@@ -114,16 +116,17 @@ def test_power_card_names_are_plain_text_on_every_card_face(icons_on_names) -> N
         name = definition.name.upper()
         with text_audit() as records:
             # Match hand face (with energy bars), shop and Playbook face, mini faces
-            # (deck / discard pile top, pile list, Read Keys), and the inspect panel.
+            # (deck / discard pile top, pile list, Read Keys), and the hover boxes.
             draw_card_face(surface, pygame.Rect(20, 20, 120, 190), play_face(
-                definition, cells=(("4", "EST YDS"), ("25s", "CLOCK")),
+                definition, clock="25S",
                 bars={position: 2.0 for position in definition.contributors},
-            ))
-            draw_card_face(surface, pygame.Rect(160, 20, 84, 150), shop_face(definition))
+            ), edge=card_edge(card_id))
+            draw_card_face(surface, pygame.Rect(160, 20, 84, 150), shop_face(definition),
+                           edge=card_edge(card_id))
             draw_play_card_face(surface, pygame.Rect(260, 20, 150, 230), definition, COMMON, bottom_gap=40)
-            draw_mini_face(surface, pygame.Rect(440, 20, 70, 96), card_identity(card_id, True))
-            draw_inspect_panel(surface, pygame.Rect(600, 200, 100, 100),
-                               play_inspect(definition, None, None), pygame.Rect(12, 12, 1256, 696))
+            draw_mini_face(surface, pygame.Rect(440, 20, 70, 96), copy_face(FootballCardCopy("copy", card_id), True),
+                           edge=card_edge(card_id))
+            draw_card_boxes(surface, card_boxes(definition), pygame.Rect(600, 200, 100, 100))
         texts = _texts(records)
         assert sum(name in text or text in name for text in texts) >= 3
     assert icons_on_names == []
@@ -238,9 +241,8 @@ def test_hand_cards_and_tooltip_show_whole_yards_in_a_match(tmp_path: Path) -> N
         estimate = calculate_blind_play_estimate(match, OFFENSIVE_PLAY_CATALOG[card_id].action)
         preview = hand.card_preview(match, card_id)
         assert preview.live and preview.yards == str(whole_yards(estimate.expected_yards))
-        assert preview.yards in texts
         assert preview.tooltip[0] == f"~{whole_yards(estimate.expected_yards)} yds expected"
-    assert "EST YDS" in texts
+    assert not any("YDS" in text for text in texts)  # the hover box has them
     assert not any(re.fullmatch(r"-?\d+\.\d", text) for text in texts)
 
     # Off the ball the printed base yards are whole numbers too.
@@ -263,9 +265,8 @@ def test_shop_playbook_and_inspect_keep_one_decimal() -> None:
     definition = OFFENSIVE_PLAY_CATALOG["toss_run"]
     with text_audit() as records:
         draw_play_card_face(surface, pygame.Rect(20, 20, 150, 230), definition, COMMON, bottom_gap=40)
-        draw_inspect_panel(surface, pygame.Rect(600, 200, 100, 100),
-                           play_inspect(definition, None, None), pygame.Rect(12, 12, 1256, 696))
+        draw_card_boxes(surface, card_boxes(definition), pygame.Rect(600, 200, 100, 100))
     _assert_text_fits(records)
     texts = _texts(records)
-    assert any(re.fullmatch(r"-?\d+\.\d", text) for text in texts)  # the face's EST YDS cell
-    assert any(re.search(r"~-?\d+\.\d yards", text) for text in texts)  # the inspect row
+    assert any(re.search(r"\d+\.\d YDS", text) for text in texts)  # the face
+    assert any(re.search(r"about -?\d+\.\d yards", text) for text in texts)  # the hover box

@@ -9,7 +9,6 @@ import pygame
 
 from src.ui import pixel
 from src.ui.style import (
-    RED_DK,
     YELLOW,
     SCOREBOARD_OPPONENT_FOOTBALL,
     SCOREBOARD_TEAM_FOOTBALL,
@@ -19,14 +18,10 @@ from src.ui.style import (
     TEXT_13,
     TEXT_16,
     TEXT_20,
-    TEXT_46,
     TEXT_56,
     TEXT_66,
-    MATCH_INK,
     MATCH_MUTED,
-    MATCH_PANEL,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
 )
@@ -39,7 +34,8 @@ from src.ui.football_match_events import whole_yards
 from src.ui.football_match_replay import period_label
 from src.ui.football_ui_kit import fitted, blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.team_colors import team_colors
-from src.ui.theme import Theme, readable_ink
+from src.ui.team_helmet import draw_team_helmet
+from src.ui.theme import Theme
 
 _LOG = logging.getLogger(__name__)
 
@@ -132,18 +128,17 @@ def draw_scoreboard(
     opponent: OpponentColors = NEUTRAL_OPPONENT,
 ) -> pygame.Rect:
     """Draw everything except the PAUSE button; returns the opponent hand-count area."""
-    # Three panels: ours in the team color, the clock, and the rival's in red. The
-    # rail along a team's panel glows brighter while it has the ball.
+    # Three boxes: each team's in its own color, brightly outlined while it has the
+    # ball, and the clock between them.
     ours = pygame.Rect(rect.left, rect.top, (rect.width - CENTER_WIDTH) // 2 - 4, rect.height)
     theirs = ours.copy()
     theirs.right = rect.right
-    for side, box, accent, border in (
-        (FootballTeamSide.TEAM_A, ours, theme.primary_accent, None),
-        (FootballTeamSide.TEAM_B, theirs, opponent.accent, RED_DK),
+    for side, box, color in (
+        (FootballTeamSide.TEAM_A, ours, theme.primary), (FootballTeamSide.TEAM_B, theirs, opponent.primary),
     ):
-        inside = pixel.panel(surface, box, border=border)
-        color = accent if match.possession is side else mix(accent, MATCH_PANEL, 0.55)
-        pygame.draw.rect(surface, color, (inside.left, inside.bottom - 4, inside.width, 4))
+        shades = team_colors(color)
+        edge = shades.base if match.possession is side else mix(shades.base, shades.dark, 0.6)
+        pixel.panel(surface, box, fill=shades.dark, border=edge)
 
     _draw_team_block(surface, rect, match, theme)
     opponent_hand = _draw_opponent_block(surface, rect, match, opponent)
@@ -155,19 +150,14 @@ def _draw_team_block(
     surface: pygame.Surface, rect: pygame.Rect, match: FootballMatchState, theme: Theme
 ) -> None:
     badge = pygame.Rect(rect.left + 14, rect.top + 13, 64, 64)
-    pixel.bevel(surface, badge, theme.primary, theme.primary_accent, edge=2,
-                high=mix(theme.primary, pygame.Color("white"), 0.3), low=mix(theme.primary, MATCH_INK, 0.35))
-    initial = (match.team_a.team_name.strip()[:1] or "?").upper()
-    ink = readable_ink(theme.primary)
-    letter = plain_font(TEXT_46).render(initial, True, ink)
-    surface.blit(letter, letter.get_rect(center=(badge.centerx, badge.centery + 1)))
+    draw_team_helmet(surface, badge, match.team_a.team_name, theme.primary, theme.secondary, height=60)
 
     name_left = badge.right + 14
     name_width = rect.width // 2 - 190 - (name_left - rect.left)
     name_font = plain_font(TEXT_20)
     name_font, name = fitted(name_font, match.team_a.team_name.upper(), max(40, name_width))
     block = pygame.Rect(rect.left, rect.top, rect.width // 2 - 180, rect.height)
-    blit_text(surface, name_font, name, team_colors(theme.primary).light, block,
+    blit_text(surface, name_font, name, MATCH_TEXT, block,
               topleft=(name_left, rect.top + 10))
     score_font = plain_font(SCORE_SIZE)
     score = blit_text(surface, score_font, str(match.team_a_score), MATCH_TEXT, block,
@@ -199,7 +189,7 @@ def _draw_opponent_block(
     name_width = rect.width // 2 - 190 - (rect.right - right)
     name_font, name = fitted(name_font, match.team_b.team_name.upper(), max(40, name_width))
     block = pygame.Rect(rect.centerx + 180, rect.top, rect.right - rect.centerx - 180, rect.height)
-    blit_text(surface, name_font, name, team_colors(opponent.primary).light, block,
+    blit_text(surface, name_font, name, MATCH_TEXT, block,
               topright=(right, rect.top + 10))
     score_font = plain_font(SCORE_SIZE)
     score_rect = blit_text(surface, score_font, str(match.team_b_score), MATCH_TEXT, block,
@@ -259,7 +249,7 @@ def _draw_center(
 ) -> None:
     center = pygame.Rect(0, 0, CENTER_WIDTH - 8, rect.height)
     center.midtop = rect.midtop
-    pixel.panel(surface, center, fill=MATCH_PANEL_DEEP, border=MATCH_PANEL_EDGE)
+    pixel.panel(surface, center, fill=MATCH_PANEL_DEEP)
     # Overtime has no clock: the round ("OT1") and whose drive it is instead.
     overtime = match.period >= 3
     big = f"OT{match.period - 2}" if overtime else clock_text(match.game_clock_seconds)

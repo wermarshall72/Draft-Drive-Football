@@ -57,13 +57,12 @@ from src.ui.football_match_outcome import (
     prompt_lines,
     status_prompt,
 )
-from src.ui.football_ui_kit import draw_kit_button, match_font, plain_font, night_field
+from src.ui.football_ui_kit import draw_kit_button, match_font
 from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DANGER,
     MATCH_INK,
     RADIUS_8,
-    TEXT_12,
     TEXT_14,
 )
 from src.ui.football_match_kick import (
@@ -99,7 +98,6 @@ from src.ui.football_match_layout import (
 from src.ui.football_match_overlays import MatchOverlaysMixin
 
 
-_backdrop = night_field
 
 
 class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
@@ -228,6 +226,10 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
     # -- input -------------------------------------------------------------------
 
     def handle_event(self, event: pygame.event.Event) -> HandEvent:
+        if event.type == pygame.MOUSEMOTION:
+            self.pointer = event.pos
+        elif event.type == pygame.WINDOWLEAVE:
+            self.pointer = None
         escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
         perk_popup = self._handle_perk_popup_event(event)
         if perk_popup is not None:
@@ -337,7 +339,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         if blocked or self.popup.open:
             self.interaction.cancel_drag()
 
-        surface.blit(_backdrop(surface.get_size()), (0, 0))
+        surface.fill(MATCH_CANVAS)  # plain gray: the field is the only green
         opponent = opponent_colors(state.opponent_team)
         opponent_hand_rect = draw_scoreboard(
             surface, SCOREBOARD_RECT, display, self.theme,
@@ -447,14 +449,15 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         )
         kick_rect = kick_button_rect(STRIP_RECT)
         reserve = STRIP_RECT.right - kick_rect.left - 10 if self.kick_shown else 0
-        self.strip_prompt_width = max(
-            [match_font(TEXT_14).size(prompt)[0] if prompt else 0]
-            + [plain_font(TEXT_12).size(line)[0] for line in sub_lines]
-        ) + (reserve + 14 if reserve else 0)
+        # An open one-time tip takes the headline's place; the strip sets where it ends.
+        self.strip_tip_rect = (
+            pygame.Rect(STRIP_RECT.left + 8, STRIP_RECT.top + 4, 0, STRIP_RECT.height - 8)
+            if self.suppress_card_tip and not self.popup.open and not self.toss_showing() else None
+        )
         rects = draw_outcome_strip(
             surface, STRIP_RECT, current_outcome, prompt=prompt, actions=strip_actions,
             playback_label=playback_label, elapsed_ms=elapsed, sub_lines=sub_lines,
-            reserve_right=reserve,
+            reserve_right=reserve, tip=self.strip_tip_rect,
         )
         buttons: list[Button] = [
             Button(action.label, action.callback, rect, enabled=action.enabled, variant=action.variant)
@@ -483,6 +486,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             choose_card=actions.play_card,
             choose_fallback=actions.fallback,
             now=self.clock(),
+            hover_point=self.pointer if not self.popup.open else None,
         )
         self._selectable_cards = [
             button for button in hand_buttons if button.variant in ("hand-card", "hand-fallback")
@@ -552,7 +556,8 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         if error:
             self._draw_error(surface, error)
         self.card_tip_rect = None
-        if not blocked and not self.popup.open and not self.suppress_card_tip:
+        self.card_tip_rects = ()
+        if not box_open and not self.popup.open and not self.suppress_card_tip:
             self._draw_card_tooltip(surface, display, buttons, focus_index, hover_index)
         else:
             self.card_tip.reset()
@@ -590,8 +595,10 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             elapsed = max(0, now - playback.step_started)
             frame_clock.wake_in(CALLOUT_CYCLE_MS - elapsed % CALLOUT_CYCLE_MS)
 
+    pointer: tuple[int, int] | None = None  # the mouse, for cards that aren't buttons
+    card_tip_rects: tuple[pygame.Rect, ...] = ()  # this frame's hover boxes
     suppress_card_tip = False  # set while a one-time tip occupies the strip
-    strip_prompt_width = 0  # this frame's strip prompt width (one-time tips stay clear)
+    strip_tip_rect: pygame.Rect | None = None  # this frame's place for that tip
 
     @staticmethod
     def _dim_hands_and_piles(surface: pygame.Surface, opponent_hand: pygame.Rect) -> None:

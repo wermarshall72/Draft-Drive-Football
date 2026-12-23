@@ -27,7 +27,7 @@ from src.ui.football_shop_card_paint import RAISE, ShopCardButton, price_rect
 from src.ui.football_shop_view import NOTE_RECT, WALLET_RECT
 from src.ui.football_tips import TIP_SHOP, TIP_TEXT
 from src.ui.football_ui_kit import ap_audit, rarity_color, text_audit
-from src.ui.style import PANEL, YELLOW
+from src.ui.style import BUTTON_OFF, BUTTON_ROLES, YELLOW
 
 from test_football_desktop import _activate, _surface
 from test_football_shop_screens import (
@@ -138,6 +138,8 @@ def test_the_inspect_panel_price_has_the_whistle(tmp_path: Path) -> None:
     view = desktop.run_screen._shop_view()
     _draw(desktop)
     for key, (content, anchor) in view._inspect_contents.items():
+        if isinstance(content, tuple):
+            continue  # a card's hover boxes: its price is on its button
         with text_audit() as texts, ap_audit() as amounts:
             draw_inspect_panel(_surface(), anchor, content, pygame.Rect(12, 12, 1256, 696))
         assert f"{content.cost} AP" in {text for text, _m, _r in amounts}, key
@@ -164,16 +166,16 @@ def test_unaffordable_price_buttons_are_gray_and_the_card_stays_whole(tmp_path: 
     expensive = cards[_player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
                                    FootballShopRarity.RARE).card_id]
     coach = cards["vertical_threat"]
-    assert affordable.purchasable and _face_color(surface, affordable) == YELLOW[:3]
+    assert affordable.purchasable and _face_color(surface, affordable) == BUTTON_ROLES["spend"][:3]
     for button in (expensive, coach):
         assert not button.purchasable
-        assert _face_color(surface, button) == PANEL[:3]  # gray, like a locked slot's
+        assert _face_color(surface, button) == BUTTON_OFF[:3]  # gray, like a locked slot's
         # The card keeps its full art and text.
         inside = [text for text, rect, _c in texts if button.card_rect.contains(rect)]
         assert len(inside) >= 2, inside
     locked = next(button for button in desktop.run_screen.buttons
                   if isinstance(button, ShopCardButton) and button.card_id is None and not button.enabled)
-    assert _face_color(surface, locked) == PANEL[:3]
+    assert _face_color(surface, locked) == BUTTON_OFF[:3]
     assert "LINEBACKERS" in [text for text, rect, _c in texts if expensive.card_rect.contains(rect)]
     # Hover details still work on a card you can't afford.
     view = desktop.run_screen._shop_view()

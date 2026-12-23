@@ -49,7 +49,7 @@ def draw_alert_frame(
     draw_veil(surface)
     rect = pygame.Rect((0, 0), size)
     rect.center = (surface.get_width() // 2, surface.get_height() // 2)
-    pixel.panel(surface, rect, strip=POPUP_STRIP)
+    pixel.panel(surface, rect)
     title_box = pygame.Rect(rect.left + 24, rect.top + 4, rect.width - 48, POPUP_STRIP - 4)
     draw_centered_line(surface, title_box, title, (TEXT_30, TEXT_26, TEXT_22), MATCH_FOCUS)
     return rect, title_box

@@ -103,7 +103,7 @@ class DesktopApplication:
             self.controller.main_menu_state() if self.profile is not None else None
         )
         self.theme = Theme.from_profile(self.profile)
-        use_team_color(self.theme.primary)
+        use_team_color(self.theme.primary, self.theme.secondary)
         self.router = ScreenManager()
         self._transition_started: int | None = None
         team_name = self.profile.team_name if self.profile is not None else "NEW TEAM"
@@ -356,7 +356,7 @@ class DesktopApplication:
         self.profile_error = None
         self.menu_state = self.controller.main_menu_state()
         self.theme = Theme.from_profile(profile)
-        use_team_color(self.theme.primary)
+        use_team_color(self.theme.primary, self.theme.secondary)
         self.menu_screen.menu_state = self.menu_state
         self.menu_screen.profile_error = None
         self.menu_screen.theme = self.theme
@@ -478,8 +478,7 @@ class DesktopApplication:
 
                 if not self.running:
                     break
-                if frame_clock.due(pygame.time.get_ticks()):
-                    frames_owed = 2
+                frames_owed = max(frames_owed, frame_clock.frames_due(pygame.time.get_ticks()))
                 if not frames_owed:
                     # Nothing changed since the last frame (frame_clock.py): skip it.
                     self.playtest_frame()
@@ -559,7 +558,7 @@ class DesktopApplication:
             else:
                 color = _mix_color(
                     self.theme.canvas,
-                    self.theme.primary_dark,
+                    self.theme.canvas_lift,
                     (position - 0.5) * 2,
                 )
             pygame.draw.line(curtain, color, (0, y), (cover_width, y), STROKE_4)
@@ -591,14 +590,14 @@ class DesktopApplication:
             alpha = round(50 * (1 - distance / 10))
             pygame.draw.line(
                 canvas,
-                (*self.theme.primary_accent[:3], alpha),
+                (*self.theme.border[:3], alpha),
                 (edge - distance, 0),
                 (edge - distance, height),
                 STROKE_1,
             )
         pygame.draw.line(
             canvas,
-            self.theme.secondary_accent,
+            self.theme.border,
             (edge, 0),
             (edge, height),
             STROKE_1,

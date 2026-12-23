@@ -71,6 +71,9 @@ from src.ui.style import (
     TEXT_15,
     TEXT_13,
     TEXT_16,
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
+    RADIUS_7,
 )
 
 RAISE = 3 * pixel.DOT  # a hovered or focused card sits this much higher, as on the draft
@@ -120,27 +123,13 @@ def hit_rect(rect: pygame.Rect) -> pygame.Rect:
 
 def draw_price_button(surface: pygame.Surface, rect: pygame.Rect, label: str, state: str, *,
                       pressed: bool = False) -> None:
-    """A price button: ``buy`` yellow (affordable), ``unlock`` a yellow outline (a slot
-    you can unlock), ``off`` gray (can't afford it, or not yet), ``done`` PURCHASED.
-    An AP amount always follows the gold whistle."""
+    """A price button: orange when it can be bought (``buy``) or unlocked (``unlock``),
+    dim when it can't be afforded yet (``off``) or is PURCHASED (``done``). An AP amount
+    always follows the whistle."""
     font = plain_font(TEXT_16)
-    if state == "buy":
-        face = pixel.button_face(surface, rect, main=True, pressed=pressed)
-        ink = MATCH_INK
-    elif state == "unlock":
-        pygame.draw.rect(surface, MATCH_INK, rect)
-        pygame.draw.rect(surface, MATCH_GOLD, rect.inflate(-pixel.DOT, -pixel.DOT))
-        face = rect.inflate(-3 * pixel.DOT, -3 * pixel.DOT)
-        pygame.draw.rect(surface, MATCH_PANEL_HIGH if pressed else MATCH_PANEL, face)
-        ink = MATCH_GOLD
-    elif state == "done":
-        face = pixel.button_face(surface, rect, fill=MATCH_PANEL, top=MATCH_PANEL_HIGH)
-        ink = MATCH_MUTED
-    else:
-        pygame.draw.rect(surface, MATCH_INK, rect)
-        face = rect.inflate(-pixel.DOT, -pixel.DOT)
-        pygame.draw.rect(surface, MATCH_PANEL, face)
-        ink = MATCH_DIM
+    live = state in ("buy", "unlock")
+    face = pixel.button_face(surface, rect, "spend", enabled=live, pressed=pressed and live)
+    ink = BUTTON_TEXT if live else MATCH_MUTED if state == "done" else BUTTON_OFF_TEXT
     if label.endswith(" AP"):
         draw_ap_amount(surface, font, label, ink, rect, center=face.center)
     else:
@@ -215,7 +204,8 @@ class ShopCardPaintMixin:
         edge = rarity_color(card.rarity)
         if highlighted:
             inside = pixel.selected_panel(surface, rect)
-            pygame.draw.rect(surface, edge, inside.inflate(2 * pixel.DOT, 2 * pixel.DOT), pixel.DOT)
+            pixel.rect(surface, edge, rect.inflate(-4 * pixel.DOT, -4 * pixel.DOT), pixel.DOT,
+                       border_radius=RADIUS_7)
             pixel.selection_arrow(surface, rect)
             return inside
         pixel.shadow(surface, rect, 2 * pixel.DOT)
@@ -354,7 +344,7 @@ class ShopCardPaintMixin:
         cell = pygame.Rect(inside.left + pixel.DOT, price.top - 6 - 40, inside.width - 2 * pixel.DOT, 40)
         side = min(80, cell.top - 6 - inside.top - pixel.DOT)
         portrait = pygame.Rect(inside.left + pixel.DOT, inside.top + pixel.DOT, side, side)
-        pixel.portrait_box(surface, portrait, base=False)
+        pixel.portrait_box(surface, portrait)
         self._coach_art(surface, portrait.inflate(-6, -4), card)
         text_box = pygame.Rect(portrait.right + 10, portrait.top + 2, inside.right - portrait.right - 14,
                                portrait.height - 2)

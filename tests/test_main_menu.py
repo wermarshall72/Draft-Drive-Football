@@ -14,9 +14,11 @@ from src.engine.football_ai_settings import FootballAIDifficulty
 from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui import main_menu, main_menu_art
-from src.ui.main_menu_art import MENU_BACKDROP, draw_menu_stadium
+from src.ui.main_menu_art import draw_menu_field
 from src.ui.football_ui_kit import text_audit
+from src.ui.style import TURF_BACK
 
+MENU_CONTROLS = pygame.Rect(0, 0, 576, 720)  # left of the helmet
 HELMET_POINT = (950, 480)  # on the helmet's shell, clear of every control
 from src.ui.theme import readable_ink, relative_luminance
 
@@ -54,8 +56,8 @@ def test_difficulty_selection_survives_redraw_and_reaches_controller(
     _click(desktop, difficulty.value.upper())
     _draw(desktop)
     assert desktop.menu_screen.difficulty is difficulty
-    assert _button(desktop, difficulty.value.upper()).variant == "primary"
-    assert sum(button.variant == "primary" for button in desktop.menu_screen.buttons) == 1
+    assert _button(desktop, difficulty.value.upper()).variant == "toggle-on"
+    assert sum(button.variant == "toggle-on" for button in desktop.menu_screen.buttons) == 1
     _click(desktop, "START RUN")
     assert desktop.football_controller is not None
     assert desktop.football_controller.state.opponent_difficulty is difficulty
@@ -169,7 +171,7 @@ def test_art_color_contrast_and_bounds_without_randomness(primary: str, secondar
     assert (luminances[1] + 0.05) / (luminances[0] + 0.05) >= 4.5
     surface = pygame.Surface(LOGICAL_SIZE)
     state = random.getstate()
-    draw_menu_stadium(surface, primary_color, pygame.Color(secondary))
+    draw_menu_field(surface, primary_color, pygame.Color(secondary))
     assert random.getstate() == state
     sprite = main_menu_art._tinted_helmet(tuple(primary_color[:3]))
     _, shell = main_menu_art._helmet_layers()
@@ -178,44 +180,41 @@ def test_art_color_contrast_and_bounds_without_randomness(primary: str, secondar
     assert len(colors) > 10
 
 
-def test_stadium_details_and_team_colors_are_independent() -> None:
+def test_menu_field_and_team_colors_are_independent() -> None:
     primary = pygame.Color("#8700ff")
     secondary = pygame.Color("#ffd700")
     base = pygame.Surface(LOGICAL_SIZE)
     changed_primary = pygame.Surface(LOGICAL_SIZE)
     changed_secondary = pygame.Surface(LOGICAL_SIZE)
-    draw_menu_stadium(base, primary, secondary, "T")
-    draw_menu_stadium(changed_primary, pygame.Color("#00d700"), secondary, "T")
-    draw_menu_stadium(changed_secondary, primary, pygame.Color("#0000ff"), "T")
+    draw_menu_field(base, primary, secondary, "T")
+    draw_menu_field(changed_primary, pygame.Color("#00d700"), secondary, "T")
+    draw_menu_field(changed_secondary, primary, pygame.Color("#0000ff"), "T")
     assert base.get_at(HELMET_POINT) != changed_primary.get_at(HELMET_POINT)
     assert base.get_at(HELMET_POINT) == changed_secondary.get_at(HELMET_POINT)
-    # The secondary color is on the flags and the helmet's initial.
-    flag = (2 * (main_menu_art.FLAGS[1] + 5), 2 * (main_menu_art.ROOF_Y - 13))
-    assert base.get_at(flag) != changed_secondary.get_at(flag)
-    assert base.get_at(flag) == changed_primary.get_at(flag)
+    # The secondary color is on the helmet's initial, the wall's stripe, and the crowd;
+    # the sky and the field keep no team color.
+    assert pygame.image.tobytes(base, "RGB") != pygame.image.tobytes(changed_secondary, "RGB")
+    wall = (700, (main_menu_art.WALL_TOP + 7) * main_menu_art.DOT)
+    assert base.get_at(wall) == changed_primary.get_at(wall) != changed_secondary.get_at(wall)
+    for point in ((600, 100), (40, 700), (700, 600)):
+        assert base.get_at(point) == changed_primary.get_at(point) == changed_secondary.get_at(point)
+    assert base.get_at((700, 600)) in TURF_BACK
     letter = pygame.Surface(LOGICAL_SIZE)
-    draw_menu_stadium(letter, primary, secondary, "")
+    draw_menu_field(letter, primary, secondary, "")
     assert pygame.image.tobytes(letter, "RGB") != pygame.image.tobytes(base, "RGB")
-    # The scene has lit lamps, a crowd in the stands, and the field.
-    for region, least in (((620, 120, 100, 70), 5), ((580, 320, 190, 150), 6), ((0, 500, 500, 210), 3)):
-        area = base.subsurface(region)
-        colors = {area.get_at((x, y))[:3]
-                  for y in range(0, area.get_height(), 2)
-                  for x in range(0, area.get_width(), 2)}
-        assert len(colors) >= least, region
 
 
 def test_the_backdrop_is_crisp_pixel_art_and_cached() -> None:
     """Every dot is a whole 2x2 block (no smoothing), and a second draw reuses it."""
     surface = pygame.Surface(LOGICAL_SIZE)
-    draw_menu_stadium(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
+    draw_menu_field(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
     for x, y in ((40, 40), (668, 150), (700, 400), (950, 480), (300, 600), (1100, 560)):
         x, y = x // 2 * 2, y // 2 * 2
         dot = surface.get_at((x, y))
         assert surface.get_at((x + 1, y)) == surface.get_at((x, y + 1)) == surface.get_at((x + 1, y + 1)) == dot
-    hits = main_menu_art._stadium.cache_info().hits
-    draw_menu_stadium(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
-    assert main_menu_art._stadium.cache_info().hits == hits + 1
+    hits = main_menu_art._menu_field.cache_info().hits
+    draw_menu_field(surface, pygame.Color("#8700ff"), pygame.Color("#ffd700"), "T")
+    assert main_menu_art._menu_field.cache_info().hits == hits + 1
 
 
 def test_helmet_layers_recolor_only_shell_and_remove_green() -> None:
@@ -264,7 +263,7 @@ def test_long_names_show_whole_in_the_badge_and_controls_fit(tmp_path: Path, mon
     menu = desktop.menu_screen
     canvas = pygame.Rect((0, 0), LOGICAL_SIZE)
     assert all(canvas.contains(button.rect) for button in menu.buttons)
-    assert all(MENU_BACKDROP.contains(button.rect.move(0, 2).inflate(8, 8))
+    assert all(MENU_CONTROLS.contains(button.rect.move(0, 2).inflate(8, 8))
                for button in menu.buttons)
     assert all(not first.rect.colliderect(second.rect)
                for i, first in enumerate(menu.buttons) for second in menu.buttons[i + 1:])

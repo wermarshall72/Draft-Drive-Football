@@ -352,6 +352,35 @@ Nothing new is saved (still format 15): the price comes from the day.
   steadily to 61.8, Standard 0.2-1.3, Hard 0.5-2.5 (most after week 3).
 * Building a week-13 rival (median ms): Easy 27 → 31, Standard 63 → 73, Hard 74 → 91.
 
+## Main menu stadium and the cut-off tip prompt (2026-12-22)
+
+After step 22J, from the approved `menu-c-endzone.png` in
+[docs/mockups/balatro/](mockups/balatro/). No rule or save change.
+
+* The menu's turf became an end zone scene with a slightly moving crowd and ribbons. Menu
+  draw 0.85 -> 0.48 ms (median). Sitting idle for 10 s in a real window: 0 -> 40 frames,
+  1.3% -> 4.4% of one core. It was 8.2% at 5 steps a second with a settle frame after
+  each, so `frame_clock.wake_at` gained `settle=False`.
+* A one-time tip on the outcome strip covered the start of the prompt: its width was
+  figured from a smaller font than the prompt's. The strip now places the tip itself.
+
+## Plan step 22J (2026-12-22)
+
+The new look and card art on every screen. A visual change only: no rule, price, random
+stream, or save change (still format 15). The mockups in
+[docs/mockups/balatro/](mockups/balatro/) were the contract; screenshots of the result are in
+[step22j/](mockups/balatro/step22j/).
+
+* Button roles live in `style.BUTTON_ROLES`. Buttons the plan didn't name got the closest
+  role: Yes, OK, and the coin toss are green; kicks, Challenge, filters, and toggles blue;
+  difficulty buttons, No, Decline, and Skip gray; Start New Run (it replaces a saved run)
+  and the Playbook's Remove red; the Playbook's Upgrade orange.
+* Players take the profile's colors when drawn, so old saves need nothing.
+* Expected yards left the hand card; the hover box has the same blind estimate.
+* Draw time, one core, best / median ms, same scenes before and after: shop 3.12 / 3.25 ->
+  2.55 / 2.63, match 1.85 / 1.89 -> 1.83 / 1.86. Rounded boxes are cached as plain
+  rectangles; without that the match took 2.45.
+
 ## Plan step 22H (2026-12-22)
 
 One card per play type: 12 plain cards, 66 special versions of them named for their family

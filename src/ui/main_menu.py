@@ -1,6 +1,6 @@
-"""The desktop main menu: the pixel stadium backdrop, the DRAFT DRIVE FOOTBALL logo,
-a framed side panel of buttons (the selected one yellow with the play arrow), the
-YOUR PROGRAM badge, save and profile notices, and the help bar that describes the
+"""The desktop main menu: the stadium backdrop, whose crowd and ribbons move, the DRAFT DRIVE FOOTBALL logo,
+a side panel of buttons (the selected one with a yellow ring and the play arrow), the
+YOUR PROGRAM badge (the stadium's big screen), save and profile notices, and the help bar that describes the
 selected button."""
 
 from collections.abc import Callable
@@ -9,9 +9,7 @@ from dataclasses import dataclass
 import pygame
 
 from src.ui import pixel
-from src.ui.team_colors import team
 from src.ui.style import (
-    DIM,
     INK,
     MENU_MUTED,
     MENU_TEXT,
@@ -24,14 +22,16 @@ from src.ui.style import (
     TEXT_27,
     TEXT_66,
     YELLOW,
-    YEL_DK,
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
+    TURF_BACK_TEXT,
 )
 from src.ui import frame_clock
 from src.profile import MainMenuState
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.ui.football_pause_menu import MenuEntry, draw_menu_panel
 from src.ui.football_ui_kit import CARD_STRIP, blit_text, draw_title_panel, narrow_font, plain_font
-from src.ui.main_menu_art import draw_menu_stadium
+from src.ui.main_menu_art import STEP_MS, draw_menu_field, draw_menu_motion
 from src.ui.screens import GAME_NAME, Navigate, Quit, Screen
 from src.ui.team_helmet import team_initial
 from src.ui.text import wrap_text_lines
@@ -205,7 +205,11 @@ class FootballMainMenuScreen(Screen):
 
     def draw(self, surface: pygame.Surface) -> None:
         letter = team_initial(self.menu_state.profile.team_name) if self.menu_state else ""
-        draw_menu_stadium(surface, self.theme.primary, self.theme.secondary, letter)
+        draw_menu_field(surface, self.theme.primary, self.theme.secondary, letter)
+        step = frame_clock.now() // STEP_MS
+        draw_menu_motion(surface, self.theme.primary, self.theme.secondary, letter, step)
+        if pygame.display.get_active():  # not minimized or hidden
+            frame_clock.wake_at((step + 1) * STEP_MS, settle=False)
         self._draw_logo(surface)
         self._draw_badge(surface)
 
@@ -275,7 +279,7 @@ class FootballMainMenuScreen(Screen):
             self._draw_notice(surface, notice_rect, "COLOR FALLBACK", self.theme.warning)
 
         pixel.panel(surface, HELP_BAR)
-        pixel.rect(surface, team().base, (HELP_BAR.left + 16, HELP_BAR.centery - 6, 12, 12))
+        pixel.draw_icon(surface, "play", MENU_MUTED, midleft=(HELP_BAR.left + 18, HELP_BAR.centery))
         active_button = (
             buttons[selected] if selected is not None and 0 <= selected < len(buttons) else None
         )
@@ -316,7 +320,7 @@ class FootballMainMenuScreen(Screen):
         if continuing:
             buttons.append(Button(CONTINUE_RUN, self.on_continue_run, row(), variant="continue"))
         buttons.append(Button(START_RUN, self._start_run_pressed, row(),
-                              enabled=self.menu_state is not None))
+                              enabled=self.menu_state is not None, role="go"))
         y += self.small_font.get_height() + 8  # OPPONENT DIFFICULTY
         first_difficulty = len(buttons)
         line = row(DIFFICULTY_HEIGHT)
@@ -329,15 +333,15 @@ class FootballMainMenuScreen(Screen):
                 difficulty.value.upper(),
                 lambda choice=difficulty: self._select_difficulty(choice),
                 box,
-                variant="primary" if difficulty is self.difficulty else "quiet",
+                variant="toggle-on" if difficulty is self.difficulty else "quiet",
             ))
         y += 6
         buttons.extend((
             Button("SETTINGS" if self.menu_state else "CREATE PROFILE",
                    lambda: self.navigate("settings"), row(),
-                   enabled=self.profile_error is None),
-            Button(HOW_TO_PLAY, lambda: self.navigate("how_to_play"), row()),
-            Button("QUIT", self.quit_application, row()),
+                   enabled=self.profile_error is None, role="open"),
+            Button(HOW_TO_PLAY, lambda: self.navigate("how_to_play"), row(), role="open"),
+            Button("QUIT", self.quit_application, row(), role="danger"),
         ))
         panel = pygame.Rect(SIDE_PANEL.left, SIDE_PANEL.top, SIDE_PANEL.width,
                             y - BUTTON_GAP + PANEL_PAD - SIDE_PANEL.top)
@@ -355,7 +359,7 @@ class FootballMainMenuScreen(Screen):
             y = last.bottom + 4
         ball = pixel.football(tuple(pygame.Color(MENU_LOGO_FOOTBALL))[:3], 5)
         surface.blit(ball, ball.get_rect(midleft=(last.right + 8, last.top + 21)))
-        blit_text(surface, self.small_font, TAGLINE, MENU_MUTED, page,
+        blit_text(surface, self.small_font, TAGLINE, TURF_BACK_TEXT, page,
                   topleft=(MARGIN + 2, TAGLINE_TOP))
 
     def _draw_badge(self, surface: pygame.Surface) -> None:
@@ -409,7 +413,7 @@ class FootballMainMenuScreen(Screen):
 
     def _draw_replace_confirmation(self, surface: pygame.Surface, message: str) -> None:
         entries = (
-            MenuEntry(CANCEL, self._cancel_replace, "popup-primary"),
+            MenuEntry(CANCEL, self._cancel_replace),
             MenuEntry(START_NEW_RUN, self._confirm_replace, "popup-danger"),
         )
         buttons = draw_menu_panel(
@@ -422,25 +426,17 @@ class FootballMainMenuScreen(Screen):
 
     def _draw_button(self, surface: pygame.Surface, button: Button, selected: bool,
                      pressed: bool, *, small: bool = False) -> None:
-        """A kit button: the selected one is yellow with the play arrow; a chosen
-        difficulty keeps the toggle's yellow edge and letters; the rest are plain."""
+        """A kit button: the selected one has the yellow ring and the play arrow; a chosen
+        difficulty keeps the toggle's yellow edge and letters."""
         rect = button.rect
-        chosen = button.variant == "primary"
-        if not button.enabled:
-            face = pixel.button_face(surface, rect, fill=PANEL_LO, top=PANEL_LO)
-            ink = pygame.Color(DIM)
-        elif selected:
-            pixel.shadow(surface, rect, pixel.DOT)
-            face = pixel.button_face(surface, rect, main=True, pressed=pressed)
-            ink = pygame.Color(INK)
-        else:
-            face = pixel.button_face(surface, rect, pressed=pressed,
-                                     top=YELLOW if chosen else None,
-                                     low=YEL_DK if chosen else None)
-            ink = pygame.Color(YELLOW if chosen else RED_TEXT if button.variant == "abandon"
-                               else MENU_TEXT)
+        chosen = button.variant == "toggle-on"
+        if selected and button.enabled:
+            pixel.focus_ring(surface, rect, 0)
+        face = pixel.button_face(surface, rect, button.job, enabled=button.enabled,
+                                 lit=selected, on=chosen, pressed=pressed and button.enabled)
+        ink = YELLOW if chosen else BUTTON_TEXT if button.enabled else BUTTON_OFF_TEXT
         font = self.small_font if small else self.menu_font
-        arrow = pixel.icon("play", INK, pixel.DOT if small else 3)
+        arrow = pixel.icon("play", BUTTON_TEXT, pixel.DOT if small else 3)
         if small:
             width = font.size(button.label)[0] + (arrow.get_width() + 8 if selected else 0)
             left = face.centerx - width // 2

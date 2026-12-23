@@ -6,6 +6,7 @@ from src.engine.football_appearance import FootballPlayerAppearance, POSITION_AR
 from src.ui import player_art
 from src.ui.player_art import _player_layers, _tinted_player
 from src.ui.style import SKIN_TONES
+from src.ui.team_colors import uniform_colors
 
 
 def test_position_art_mapping() -> None:
@@ -77,7 +78,7 @@ def test_hover_pose_uses_supplied_heisman_without_changing_appearance(
     player_art.draw_draft_player(surface, surface.get_rect(), appearance)
     player_art.draw_draft_player(surface, surface.get_rect(), appearance, True)
     assert calls == [
-        (appearance.primary, appearance.secondary, appearance.skin, appearance.asset_key),
-        (appearance.primary, appearance.secondary, appearance.skin, "heisman"),
+        (*uniform_colors(appearance.primary, appearance.secondary), appearance.skin, appearance.asset_key),
+        (*uniform_colors(appearance.primary, appearance.secondary), appearance.skin, "heisman"),
     ]
 

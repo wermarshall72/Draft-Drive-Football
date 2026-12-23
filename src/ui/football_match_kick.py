@@ -15,12 +15,7 @@ import pygame
 from src.ui import pixel
 from src.ui.style import (
     KICK_MENU_PAD,
-    STROKE_2,
     TEXT_15,
-    MATCH_FOCUS,
-    MATCH_PANEL,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
 )
 from src.engine.football import FootballMatchState
@@ -39,6 +34,7 @@ from src.ui.football_ui_kit import (
     draw_popup_panel,
     draw_veil,
     match_font,
+    narrow_shadow,
 )
 from src.ui.widgets import Button
 
@@ -124,12 +120,13 @@ def draw_kick_button(
     label = Button("", button.action, button.rect, enabled=button.enabled,
                    variant="kit-toggle-on" if open_ else "kit")
     draw_kit_button(surface, label, focused=focused, hovered=hovered, pressed=pressed)
-    rect = button.rect.move(0, 2) if pressed else button.rect
+    rect = button.rect.move(0, 0 if pressed else -2)
     font = match_font(TEXT_15)
     text = font.size(button.label)[0]
     caret = 10
     left = rect.centerx - (text + 8 + caret) // 2
-    blit_text(surface, font, button.label, MATCH_TEXT, rect, midleft=(left, rect.centery))
+    narrow_shadow(surface, font, button.label, midleft=(left, rect.centery))
+    blit_text(surface, font, button.label, MATCH_TEXT, button.rect, midleft=(left, rect.centery))
     x = left + text + 8
     y = rect.centery - 2
     pygame.draw.polygon(surface, MATCH_TEXT, ((x, y), (x + caret, y), (x + caret // 2, y + 5)))
@@ -157,15 +154,15 @@ def draw_kick_menu(
     for index, (label, action) in enumerate(options):
         row = pygame.Rect(rect.left + KICK_MENU_PAD, rect.top + KICK_MENU_PAD + index * (OPTION_HEIGHT + 6),
                           rect.width - KICK_MENU_PAD * 2, OPTION_HEIGHT)
-        button = Button(label, lambda action=action: choose(action), row, variant=KICK_OPTION_VARIANT)
+        button = Button(label, lambda action=action: choose(action), row, variant=KICK_OPTION_VARIANT, role="open")
         buttons.append(button)
-        focused, hovered = focus_index == index, hover_index == index
-        drawn = row.move(0, 1) if pressed_index == index else row
-        fill = MATCH_PANEL_HIGH if focused or hovered else MATCH_PANEL
-        pixel.rect(surface, fill, drawn)
-        pixel.rect(surface, MATCH_FOCUS if focused else MATCH_PANEL_EDGE, drawn, STROKE_2)
-        blit_text(surface, *fitted(font, label, drawn.width - 28), MATCH_TEXT, drawn,
-                  midleft=(drawn.left + 14, drawn.centery))
+        if focus_index == index:
+            pixel.focus_ring(surface, row, 0)
+        face = pixel.button_face(surface, row, button.job, lit=hover_index == index,
+                                 pressed=pressed_index == index)
+        shown_font, shown = fitted(font, label, face.width - 28)
+        narrow_shadow(surface, shown_font, shown, midleft=(face.left + 14, face.centery))
+        blit_text(surface, shown_font, shown, MATCH_TEXT, row, midleft=(face.left + 14, face.centery))
     return buttons, rect
 
 

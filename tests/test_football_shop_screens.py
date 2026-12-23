@@ -512,7 +512,7 @@ def test_card_border_and_inspect_rarity_text_share_the_rarity_color(
     _set_slots(desktop, [_slot(P, 1, _player_card(rarity=rarity))], [], [_slot(S, 1, play)])
     surface = _draw(desktop)
     for button in _cards(desktop):
-        x, y = button.rect.left + 3, button.rect.centery  # inside the ink outline
+        x, y = button.rect.left + 1, button.rect.centery
         assert surface.get_at((x, y))[:3] == tuple(rarity_color(button_rarity(button, desktop))[:3]), button.card_id
     colors = []
     original = inspect_module.blit_text
@@ -586,8 +586,8 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
                      FootballUpgradeDuration.TEMPORARY).card_id: ("next completed match", "capped at 100%"),
         _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
                      FootballShopRarity.RARE).card_id: ("rest of the run", "cannot drop below 0%"),
-        PLAY_CARDS[0].card_id: ("standardized neutral estimate", "Contributors", PLAY_CARDS[0].description[:20]),
-        SCHEME_CARDS[5].card_id: ("Stops", SCHEME_CARDS[5].description[:20]),
+        PLAY_CARDS[0].card_id: ("yards, ", "seconds", PLAY_CARDS[0].description[:20]),
+        SCHEME_CARDS[5].card_id: ("stops ", SCHEME_CARDS[5].description[:20]),
         BONUS_CARDS[5].card_id: (BONUS_CARDS[5].description[:20],),
         REMOVAL.card_id: ("exact copy", "at least 4"),
     }
@@ -599,10 +599,14 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
         joined = " ".join(text for text, _r, _c in records)
         # Panel lines wrap, so check each phrase on the unwrapped content too.
         content = view.inspect.overlay[0]
-        full = " ".join([content.title, *(f"{h} {t}" for h, t in content.sections)])
+        if isinstance(content, tuple):  # a card's hover boxes
+            title, full = content[0].title, " ".join(box.text for box in content)
+        else:
+            title = content.title
+            full = " ".join([title, *(f"{h} {t}" for h, t in content.sections)])
         for phrase in expected[button.card_id]:
             assert phrase in full, (button.card_id, phrase)
-        assert content.title.upper().split()[0] in joined
+        assert title.upper().split()[0] in joined
         _move(desktop, (640, 6))
         _draw(desktop)
 

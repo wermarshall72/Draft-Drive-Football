@@ -484,7 +484,7 @@ def test_tags_show_gold_when_the_effect_applies_and_dim_when_not() -> None:
     assert play_tag(late, sim.state).state == ON
     assert play_tag(late, _at(sim, down=1)).state == OFF
     assert play_tag(comeback, _at(sim, team_b_score=7)).text == "WHEN BEHIND +7"
-    assert play_tag(comeback, sim.state) == play_tag(comeback, sim.state).__class__("WHEN BEHIND", OFF)
+    assert play_tag(comeback, sim.state) == play_tag(comeback, sim.state).__class__("WHEN BEHIND", OFF, E.COMEBACK)
     assert plain_tag(late).state == PLAIN and plain_tag(OFFENSIVE_PLAY_CATALOG["toss_run"]) is None
     # Your own call while you defend: strong early is gold on the rival's first snap.
     rival = _rival_drive(_call("Opening Edge"), 0)
@@ -499,63 +499,58 @@ def _tagged_faces():
     from src.ui.football_card_tags import ON, TAG_TEXT, CardTag
 
     for definition in (*NEW_PLAYS, *NEW_CALLS):
-        texts = [TAG_TEXT[definition.effect]]
-        if definition.effect is E.COMEBACK:
-            texts.append("WHEN BEHIND +21")
+        counts = (0, 21) if definition.effect is E.COMEBACK else (0,)
         bars = {position: 4.0 for position in definition.contributors}
-        for text in texts:
-            tag = CardTag(text, ON)
+        for count in counts:
+            tag = CardTag(TAG_TEXT[definition.effect], ON, definition.effect, count)
             if definition in NEW_PLAYS:
-                yield text, play_face(definition, cells=(("7", "EST YDS"), ("22s", "CLOCK")),
-                                      bars=bars, tag=tag)
+                yield count, play_face(definition, clock="22S", bars=bars, tag=tag, live=True)
             else:
-                yield text, scheme_face(definition, bars=bars, tag=tag)
+                yield count, scheme_face(definition, bars=bars, tag=tag, live=True)
 
 
 def test_tagged_hand_shop_and_playbook_faces_are_whole() -> None:
-    """Names, tags, and captions drawn whole (no cut text) at the real 1280x720 hand
-    card widths, normal and selected, and on shop and Playbook cards."""
+    """Names, the variant with its count, and captions drawn whole at the real 1280x720
+    hand card widths, normal and selected, and on shop and Playbook cards."""
     from test_whole_text import (
         QUICK_WIDTHS,
         SHOP_SIZES,
         _assert_face_whole,
-        _face_records,
-        _hand_height,
-        _whole,
+        _hand_records,
     )
-    from src.ui.football_card_faces import draw_shop_card, shop_face
-    from src.ui.football_ui_kit import text_audit
+    from src.ui.football_card_faces import shop_face
+    from test_whole_text import _shop_records
 
-    height = _hand_height()
-    for text, face in _tagged_faces():
+    for count, face in _tagged_faces():
+        assert len(face.variants) == 1 and face.variants[0].active
         for width in QUICK_WIDTHS:
-            for border in (2, 4):
-                rect = pygame.Rect(10, 10, width, height)
-                records, _layout = _face_records(face, rect, border=border)
-                _assert_face_whole("live" if face.cells else "scheme", face, records, rect)
-                assert _whole(text) in _whole("".join(t for t, _r, _c in records)), (face.name, width)
+            for selected in (False, True):
+                records, layout, rect = _hand_records(face, width, selected=selected)
+                _assert_face_whole(face, records, layout, rect)
+                texts = [text for text, _rect, _container in records]
+                assert (f"+{count}" in texts) is bool(count), (face.name, width)
     for definition in (*NEW_PLAYS, *NEW_CALLS):
         face = shop_face(definition)
-        assert face.tag is not None
-        for width, card_height, gap in SHOP_SIZES:
-            rect = pygame.Rect(10, 10, width, card_height)
-            surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
-            with text_audit() as records:
-                draw_shop_card(surface, rect, face, edge=pygame.Color("white"), bottom_gap=gap)
-            drawn = list(records)
-            _assert_face_whole("shop", face, drawn, rect)
-            assert _whole(face.tag.text) in _whole("".join(t for t, _r, _c in drawn))
+        assert len(face.variants) == 1 and not face.variants[0].active
+        for size in SHOP_SIZES:
+            records, layout, rect = _shop_records(face, size)
+            _assert_face_whole(face, records, layout, rect)
+            assert len(layout.variants) == 1
 
 
 def test_inspect_and_tooltip_explain_the_effect_in_one_sentence() -> None:
     from src.ui.football_card_tags import EFFECT_TEXT
-    from src.ui.football_inspect import play_inspect, scheme_inspect
+    from src.ui.football_card_boxes import card_boxes
+    from src.ui.football_card_tags import plain_tag
+    from src.ui.football_card_variants import card_variants
 
     for effect, sentence in EFFECT_TEXT.items():
         assert sentence.count(".") == 1 and sentence.endswith(".")
         for word in ("counter", "scheme"):
             assert word not in sentence.lower()
-    content = play_inspect(OFFENSIVE_PLAY_CATALOG[_play("Hail Mary").value], R.RARE, 2)
-    assert ("WHEN BEHIND", EFFECT_TEXT[E.COMEBACK]) in content.sections
-    content = scheme_inspect(DEFENSIVE_SCHEME_CATALOG[_call("Opening Shell").value], R.UNCOMMON, 2)
-    assert ("1ST 3 SNAPS", EFFECT_TEXT[E.STRONG_EARLY]) in content.sections
+    for definition, title, effect in (
+        (OFFENSIVE_PLAY_CATALOG[_play("Hail Mary").value], "WHEN BEHIND", E.COMEBACK),
+        (DEFENSIVE_SCHEME_CATALOG[_call("Opening Shell").value], "1ST 3 SNAPS", E.STRONG_EARLY),
+    ):
+        _card, box = card_boxes(definition, card_variants(plain_tag(definition)))
+        assert (box.title, box.lines) == (title, ((EFFECT_TEXT[effect], "text"),))

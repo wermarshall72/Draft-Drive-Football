@@ -7,6 +7,7 @@ import pygame
 
 from src.ui.style import TRANSFER_GOLD, TRANSFER_VISOR
 from src.engine.football_appearance import FootballPlayerAppearance
+from src.ui.team_colors import uniform
 
 _ASSET_DIR = Path(__file__).parent / "assets" / "draft_players"
 
@@ -104,6 +105,12 @@ def _transfer_sprite(
     return sprite
 
 
+def jersey_colors(appearance: FootballPlayerAppearance):
+    """The two colors a player wears: the user's current team's (whatever was saved with
+    the player), else the appearance's own."""
+    return uniform() or (appearance.primary, appearance.secondary)
+
+
 def draw_draft_player(
     surface: pygame.Surface,
     rect: pygame.Rect,
@@ -114,7 +121,7 @@ def draw_draft_player(
     """The pixel player; ``transfer`` adds the Transfer gear (visor, gold trim)."""
     asset_key = "heisman" if active else appearance.asset_key
     sprite = (_transfer_sprite if transfer else _tinted_player)(
-        appearance.primary, appearance.secondary, appearance.skin, asset_key,
+        *jersey_colors(appearance), appearance.skin, asset_key,
     )
     scale = min(rect.width / sprite.get_width(), rect.height / sprite.get_height())
     size = (max(1, round(sprite.get_width() * scale)),
@@ -126,7 +133,7 @@ def draw_draft_player(
 def player_head(appearance: FootballPlayerAppearance, width: int, transfer: bool = False) -> pygame.Surface:
     """The player's helmet and shoulders cropped from the full sprite, ``width`` wide
     (the shop's position tiles). ``transfer`` adds the Transfer gear."""
-    return _player_head(appearance.primary, appearance.secondary, appearance.skin,
+    return _player_head(*jersey_colors(appearance), appearance.skin,
                         appearance.asset_key, max(1, width), transfer)
 
 

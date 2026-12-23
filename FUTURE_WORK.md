@@ -254,16 +254,11 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - Left over for step 23: Hard is clearly stronger (the greedy stand-in wins 40%, was
       48%; 34% in weeks 11-13, was 45%); its dials are `HARD_SAVE_VALUE` and
       `HARD_SAVE_LIMIT`. Easy ends a season holding about 60 AP it never spends.
-22J. [ ] New look on every screen (large). Dark gray boxes; flat rounded
-    buttons with no border or shading, only a small drop shadow; a still,
-    muted green turf with faint yard lines behind them; no old-TV effect.
-    Cards keep their text and price buttons; plays and calls get one big
-    symbol per type. Rarity outlines stay.
-    - Team colors stay on end zones, uniforms and helmets, coach clothing,
-      scoreboard team boxes, card backs, the main menu helmet, and the
-      champion screen. They leave shop frames and title bars, popups and
-      menus, the match deck boxes, card backgrounds, buttons, and the Depth
-      Chart and Playbook frames.
+22J. [x] New look and card art on every screen (large; done 2026-12-22). Dark gray boxes,
+    still turf, buttons colored by job, team colors only where they belong, X's and O's
+    card art, variant symbols, and hover boxes. Rules:
+    [screens.md](docs/rules/screens.md), [match-screen.md](docs/rules/match-screen.md);
+    details in [plan-history.md](docs/plan-history.md).
 22K. [ ] TEAM and PLAYBOOK shop (large; after 22H-22J). Two sections of 4
     slots, a 5th and 6th to unlock. TEAM mixes player upgrades, coach
     upgrades, and Transfers, every item equally likely (the user chose this
@@ -283,7 +278,8 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     drift slightly on every screen, with no off switch; the turf stays still.
     SHOP is spelled in scoreboard bulbs. Each shop opens with the last result
     on the tracker, the week changing, and the next opponent revealed (about
-    2 seconds, a click skips it).
+    2 seconds, a click skips it). The main menu's crowd and goalpost ribbons
+    already move (2026-12-22).
 22M. [ ] Match popups (medium). The yards pop up over the play's arrow (run
     red, pass blue), with turnovers and touchdowns there too. The play box
     shows the perk that changed the play, never one that would reveal the

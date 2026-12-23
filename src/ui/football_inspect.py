@@ -50,7 +50,7 @@ from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.ui.football_coach_perks import (
     coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
 )
-from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT, card_title
+from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.football_coach_upgrade_details import coach_upgrade_detail_sections
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
@@ -97,6 +97,7 @@ class InspectState:
         self.shown_key: Hashable | None = None
         self.panel_rect: pygame.Rect | None = None
         self.overlay: tuple | None = None
+        self.box_rects: tuple[pygame.Rect, ...] = ()  # a card's hover boxes, when shown
         self._active_key: Hashable | None = None
         self._since = 0
         self._dismissed: Hashable | None = None
@@ -129,6 +130,7 @@ class InspectState:
         self.overlay = None
         self.shown_key = None
         self.panel_rect = None
+        self.box_rects = ()
         key = self.update(hover_key, focus_key)
         if key is None:
             return
@@ -144,6 +146,10 @@ class InspectState:
         if self.overlay is None:
             return
         content, anchor = self.overlay
+        if isinstance(content, tuple):  # a play, call, bonus card, or service: its hover boxes
+            self.box_rects = draw_card_boxes(surface, content, anchor)
+            self.panel_rect = self.box_rects[0]
+            return
         bounds = pygame.Rect(12, 12, surface.get_width() - 24, surface.get_height() - 24)
         self.panel_rect = draw_inspect_panel(surface, anchor, content, bounds)
 
@@ -373,62 +379,6 @@ def coach_upgrade_inspect(card: FootballShopCard, art: ArtPainter | None = None)
 def position_name(position) -> str:
     label = _POSITION_LABELS[position]
     return label if len(label) <= 2 else label.title()
-
-
-def _contributors(definition: FootballPlayDefinition | FootballSchemeDefinition) -> str:
-    return ", ".join(position_name(p) for p in definition.contributors)
-
-
-def _effect_rows(definition) -> tuple[tuple[str, str], ...]:
-    """A plan step 22D card's tag and its effect in one plain sentence."""
-    if definition.effect is None:
-        return ()
-    return ((TAG_TEXT[definition.effect], EFFECT_TEXT[definition.effect]),)
-
-
-def play_inspect(definition: FootballPlayDefinition, rarity: object | None, cost: int | None,
-                 art: ArtPainter | None = None, extra: tuple[tuple[str, str], ...] = ()) -> InspectContent:
-    yards = calculate_standardized_play_estimate(definition.action).expected_yards
-    return InspectContent(card_title(definition), rarity, cost, (
-        ("Play", definition.description),
-        ("Contributors", _contributors(definition)),
-        ("Expected yards", f"~{yards:.1f} yards (standardized neutral estimate)"),
-        ("Clock", f"{definition.clock_seconds} seconds (incomplete passes use 5)"),
-        *_effect_rows(definition),
-        *extra,
-    ), art, tag=f"Offensive play / {definition.family.label}")
-
-
-def scheme_inspect(definition: FootballSchemeDefinition, rarity: object | None, cost: int | None,
-                   art: ArtPainter | None = None, extra: tuple[tuple[str, str], ...] = ()) -> InspectContent:
-    return InspectContent(card_title(definition), rarity, cost, (
-        ("Defense call", definition.description),
-        ("Stops", f"{definition.family.label} plays"),
-        ("Contributors", _contributors(definition)),
-        *_effect_rows(definition),
-        *extra,
-    ), art, tag="Defense call")
-
-
-def bonus_inspect(definition: FootballBonusCardDefinition, rarity: object | None, cost: int | None,
-                  art: ArtPainter | None = None, extra: tuple[tuple[str, str], ...] = ()) -> InspectContent:
-    return InspectContent(definition.name, rarity, cost, (("Effect", definition.description), *extra),
-                          art, tag="Bonus card")
-
-
-def removal_inspect(card: FootballShopCard, reason: str | None,
-                    art: ArtPainter | None = None) -> InspectContent:
-    """Remove One Card, or a card upgrade (plan step 22G): both pick one owned copy."""
-    if card.card_upgrade is not None:
-        how = ("Buy it to open your Playbook, then pick the exact copy to upgrade "
-               "(any play or defense call). AP is spent when you pick; cancel to keep it.")
-    else:
-        how = ("Pay to open your Playbook, then pick the exact copy to remove. "
-               "Each deck keeps at least 4 cards.")
-    rows = [("Service", card.description), ("How it works", how)]
-    if reason:
-        rows.append(("Unavailable", reason))
-    return InspectContent(card.name, card.rarity, card.cost, tuple(rows), art, tag="Shop service")
 
 
 def coach_modifier_line(coach: FootballCoachProfile) -> str:

@@ -1,0 +1,191 @@
+"""The hover boxes of a card (plan step 22J): one for the card and one for each of its
+variants, with the variant's symbol, its name with any count, and one plain sentence.
+
+The same boxes open for a card in the hand, the active call slot, the shop, the
+Playbook, and the pile popups. They stand beside the card, never over it, and stay
+inside the window; when one column would be too tall the variants take a second one.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+
+import pygame
+
+from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES
+from src.engine.football_decks import FootballBonusCardDefinition, FootballPlayDefinition
+from src.engine.football_enums import FootballCardUpgrade
+from src.engine.football_estimates import calculate_standardized_play_estimate
+from src.ui import pixel
+from src.ui.football_card_faces import CardDefinition, position_code
+from src.ui.football_card_variants import BIG_SIDE, Variant, big_symbol
+from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, rarity_color, rarity_label
+from src.ui.style import (
+    MATCH_FOCUS,
+    MATCH_GOLD,
+    MATCH_MUTED,
+    MATCH_PANEL_DEEP,
+    MATCH_PANEL_EDGE,
+    MATCH_TEXT,
+    TEXT_13,
+    TEXT_16,
+)
+from src.ui.text import wrap_text_lines
+
+BOX_WIDTH = 280
+BOX_PAD = 8
+BOX_GAP = 4  # between boxes
+CARD_GAP = 10  # between the card and its boxes
+LINE_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
+TITLE_STEP = 18
+WINDOW_MARGIN = 6
+
+TEXT, QUIET, GOLD = "text", "quiet", "gold"
+_TONES = {TEXT: MATCH_TEXT, QUIET: MATCH_MUTED, GOLD: MATCH_FOCUS}
+
+
+@dataclass(frozen=True)
+class CardBox:
+    """One box: a title, its lines as (text, tone), and a variant's symbol."""
+
+    title: str
+    lines: tuple[tuple[str, str], ...]
+    symbol: str | None = None
+    active: bool = False  # the variant applies on this snap: its title is gold
+    rarity: object | None = None  # the card's, named under its title
+
+    @property
+    def text(self) -> str:
+        return " ".join((self.title, *(line for line, _tone in self.lines)))
+
+
+def variant_boxes(variants: tuple[Variant, ...]) -> tuple[CardBox, ...]:
+    return tuple(CardBox(variant.title, ((variant.sentence, TEXT),), variant.symbol, variant.active)
+                 for variant in variants)
+
+
+def card_boxes(
+    definition: CardDefinition, variants: tuple[Variant, ...] = (), *, rarity: object | None = None,
+    estimate: tuple[str, ...] = (), extra: tuple[str, ...] = (),
+) -> tuple[CardBox, ...]:
+    """The card's box, then one per variant. ``estimate`` is the live estimate's lines
+    (the last one says the rival's call is secret) in place of the card's standard
+    yards and clock; ``extra`` lines follow in the quiet color ("Copy 1 of 2")."""
+    lines = [(definition.description, TEXT)]
+    if not isinstance(definition, FootballBonusCardDefinition):
+        players = " + ".join(position_code(position) for position in definition.contributors)
+        if isinstance(definition, FootballPlayDefinition):
+            if estimate:
+                lines += [(line, TEXT) for line in estimate[:-1]]
+                lines.append((estimate[-1], QUIET))
+            else:
+                yards = calculate_standardized_play_estimate(definition.action).expected_yards
+                lines.append((f"{players} · about {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
+        else:
+            lines.append((f"{players} · stops {definition.family.label}", TEXT))
+    lines += [(line, QUIET) for line in extra]
+    return (CardBox(definition.name.upper(), tuple(lines), rarity=rarity), *variant_boxes(variants))
+
+
+def service_boxes(name: str, description: str, upgrade: FootballCardUpgrade | None, *, rarity: object,
+                  reason: str | None = None) -> tuple[CardBox, ...]:
+    """Remove One Card, or a card upgrade: both pick one owned copy."""
+    if upgrade is not None:
+        how = ("Buy it to open your Playbook, then pick the exact copy to upgrade "
+               "(any play or defense call). AP is spent when you pick; cancel to keep it.")
+        name = CARD_UPGRADE_NAMES[upgrade]
+    else:
+        how = ("Pay to open your Playbook, then pick the exact copy to remove. "
+               "Each deck keeps at least 4 cards.")
+    lines = [(description, TEXT), (how, QUIET)]
+    if reason:
+        lines.append((reason, GOLD))
+    return (CardBox(name.upper(), tuple(lines), rarity=rarity),)
+
+
+# -- drawing --------------------------------------------------------------------------
+
+
+@lru_cache(maxsize=256)
+def _layout(box: CardBox) -> tuple[pygame.font.Font, tuple[str, ...], tuple[tuple[str, str], ...], int]:
+    """(title font, title lines, (line, tone) rows, height) of a box."""
+    width = BOX_WIDTH - 2 * BOX_PAD - (BIG_SIDE + 8 if box.symbol else 0)
+    title_font, title = fit_wrapped(box.title, width, (TEXT_16, TEXT_13), 2)
+    font = plain_font(TEXT_13, False)
+    rows = tuple((line, tone) for text, tone in box.lines for line in wrap_text_lines(text, font, width))
+    height = (len(title) * TITLE_STEP + (LINE_STEP if box.rarity is not None else 0)
+              + len(rows) * LINE_STEP + 4)
+    return title_font, tuple(title), rows, max(height, BIG_SIDE if box.symbol else 0) + 2 * BOX_PAD
+
+
+def place_boxes(
+    boxes: tuple[CardBox, ...], anchor: pygame.Rect, window: pygame.Rect, *,
+    area: pygame.Rect | None = None,
+) -> tuple[pygame.Rect, ...]:
+    """Where each box goes: a column beside ``anchor`` (to the right when it fits, else
+    the left), or two when one is taller than ``area``. The columns keep inside
+    ``area``'s height when they can (the hand's rows, so the outcome strip stays
+    clear) and inside ``window`` always."""
+    room = window.inflate(-2 * WINDOW_MARGIN, -2 * WINDOW_MARGIN)
+    area = room if area is None else area.clip(room)
+    heights = [_layout(box)[3] for box in boxes]
+
+    def column_height(rows: list[int]) -> int:
+        return sum(rows) + BOX_GAP * (len(rows) - 1)
+
+    def side(columns: int) -> int | None:
+        """1 to the right of the card, -1 to the left, None when neither has room."""
+        width = columns * BOX_WIDTH + (columns - 1) * BOX_GAP + CARD_GAP
+        if anchor.right + width <= room.right:
+            return 1
+        return -1 if anchor.left - width >= room.left else None
+
+    groups = [list(range(len(boxes)))]
+    if len(boxes) > 1 and column_height(heights) > area.height and side(2) is not None:
+        groups = [[0], list(range(1, len(boxes)))]
+    direction = side(len(groups)) or (1 if room.right - anchor.right >= anchor.left - room.left else -1)
+    rects: list[pygame.Rect] = []
+    for column, group in enumerate(groups):
+        height = column_height([heights[index] for index in group])
+        limits = area if height <= area.height else room
+        top = max(limits.top, min(anchor.top, limits.bottom - height))
+        offset = CARD_GAP + column * (BOX_WIDTH + BOX_GAP)
+        left = anchor.right + offset if direction > 0 else anchor.left - offset - BOX_WIDTH
+        for index in group:
+            rects.append(pygame.Rect(left, top, BOX_WIDTH, heights[index]))
+            top += heights[index] + BOX_GAP
+    return tuple(rects)
+
+
+def draw_card_boxes(
+    surface: pygame.Surface, boxes: tuple[CardBox, ...], anchor: pygame.Rect, *,
+    area: pygame.Rect | None = None,
+) -> tuple[pygame.Rect, ...]:
+    """Draw ``boxes`` beside the card at ``anchor``; they never take clicks."""
+    rects = place_boxes(boxes, anchor, surface.get_rect(), area=area)
+    font = plain_font(TEXT_13, False)
+    for box, rect in zip(boxes, rects):
+        title_font, title, rows, _height = _layout(box)
+        pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
+        x, y = rect.left + BOX_PAD, rect.top + BOX_PAD
+        if box.symbol is not None:
+            symbol = big_symbol(box.symbol)
+            surface.blit(symbol, (x, rect.centery - symbol.get_height() // 2))
+            x += BIG_SIDE + 8
+        inside = pygame.Rect(x - 1, rect.top, rect.right - BOX_PAD - x + 2, rect.height)
+        for line in title:
+            blit_text(surface, title_font, line, MATCH_GOLD if box.active else MATCH_TEXT, inside,
+                      topleft=(x, y - 1))
+            y += TITLE_STEP
+        if box.rarity is not None:
+            blit_text(surface, font, rarity_label(box.rarity), rarity_color(box.rarity), inside,
+                      topleft=(x, y - 2))
+            y += LINE_STEP
+        for line, tone in rows:
+            blit_text(surface, font, line, _TONES[tone], inside, topleft=(x, y - 1))
+            y += LINE_STEP
+    return rects
+
+
+__all__ = ["CardBox", "card_boxes", "draw_card_boxes", "place_boxes", "service_boxes", "variant_boxes"]

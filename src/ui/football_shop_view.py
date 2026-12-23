@@ -12,26 +12,21 @@ import pygame
 
 from src.ui import pixel
 from src.ui.style import (
-    RED_DK,
     SHOP_COLUMN_GAP,
     SHOP_SECTION_GAP,
     ROSTER_STRIP_GAP_BELOW,
-    MATCH_DIM,
-    MATCH_FOCUS,
-    MATCH_GOLD,
     MATCH_GOOD,
     MATCH_INK,
     MATCH_PANEL,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     MATCH_MUTED,
     RADIUS_6,
-    SELECTED_FILL,
     TEXT_16,
     TEXT_27,
     YELLOW,
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
 )
 from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
@@ -48,17 +43,15 @@ from src.engine.football_playoffs import game_label
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_ai_team_colors import opponent_colors
 from src.ui.football_match_scoreboard import _helmet_sprite
-from src.ui.football_card_faces import definition_identity, draw_identity_tile
+from src.ui.football_card_boxes import CardBox, card_boxes, service_boxes
+from src.ui.football_card_tags import plain_tag
+from src.ui.football_card_variants import card_variants
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_inspect import (
     InspectContent,
     InspectState,
-    bonus_inspect,
     coach_upgrade_inspect,
-    play_inspect,
     player_upgrade_inspect,
-    removal_inspect,
-    scheme_inspect,
     transfer_inspect,
 )
 from src.ui.football_player_popup import PlayerPopup, draw_player_popup
@@ -83,7 +76,6 @@ from src.ui.football_ui_kit import (
     ap_amount_width,
     blit_text,
     draw_ap_amount,
-    draw_card_button_label,
     record_ap,
     draw_screen_header,
     draw_title_panel,
@@ -94,7 +86,8 @@ from src.ui.football_ui_kit import (
     narrow_font,
     PaintedButton,
     plain_font,
-    night_field,
+    turf_field,
+    paint_main_button,
 )
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -212,11 +205,8 @@ def section_panels(content: pygame.Rect) -> dict[FootballShopSection, pygame.Rec
 
 
 def _paint_finish(surface: pygame.Surface, button: PaintedButton, hovered: bool, pressed: bool) -> None:
-    """The yellow main button with the play arrow."""
-    if button.focused:
-        pixel.focus_ring(surface, button.rect)
-    face = pixel.button_face(surface, button.rect, main=True, pressed=pressed)
-    draw_card_button_label(surface, face, button.label, True)
+    """The main button with the play arrow."""
+    paint_main_button(surface, button, hovered, pressed)
 
 
 class FootballShopView(ShopCardPaintMixin):
@@ -449,7 +439,7 @@ class FootballShopView(ShopCardPaintMixin):
         self._tip_showing = tip_showing
         self.price_flash.update(shop)
         self._sync_unlock(shop)
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         self._draw_header(surface, content, shop, team_name)
         if run_state is not None:
             draw_run_tracker(surface, run_state, SHOP_TRACKER_POS, big=True)
@@ -555,17 +545,17 @@ class FootballShopView(ShopCardPaintMixin):
     def _draw_header(self, surface: pygame.Surface, content: pygame.Rect, shop: FootballShopState,
                      team_name: str) -> None:
         tail = f"{game_label(shop.game_number, padded=False)} · DAY {shop.day}"
-        draw_screen_header(surface, "SHOP", team_name, tail, self.theme.primary,
+        draw_screen_header(surface, "SHOP", team_name, tail,
                            left=content.left, top=TITLE_TOP, max_name=SUBLINE_MAX_NAME)
         self._draw_next_game(surface, shop)
         self._draw_wallet(surface, shop)
 
     def _draw_wallet(self, surface: pygame.Surface, shop: FootballShopState) -> None:
-        """The AP wallet: a yellow frame, the whistle, the amount, and AP; a future-shop
+        """The AP wallet: the whistle, the amount, and AP; a future-shop
         AP bonus adds its line under them."""
         box = WALLET_RECT
         pixel.shadow(surface, box)
-        inside = pixel.bevel(surface, box, SELECTED_FILL, YELLOW)
+        inside = pixel.bevel(surface, box, MATCH_PANEL_DEEP)
         number_font, unit_font = plain_font(TEXT_27), plain_font(TEXT_16)
         number = str(shop.remaining_ap)
         whistle = pixel.icon("whistle")
@@ -595,7 +585,7 @@ class FootballShopView(ShopCardPaintMixin):
         the next stop."""
         card = RIVAL_RECT
         pixel.shadow(surface, card)
-        inside = pixel.bevel(surface, card, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
+        inside = pixel.bevel(surface, card, MATCH_PANEL)
         text_box = inside.inflate(-20, 0)
         for line, color, y in zip(bye_rival_lines(shop.game_number), (MATCH_TEXT, MATCH_MUTED),
                                   (inside.top + 13, inside.bottom - 13)):
@@ -604,7 +594,7 @@ class FootballShopView(ShopCardPaintMixin):
         return card
 
     def _draw_next_game(self, surface: pygame.Surface, shop: FootballShopState) -> pygame.Rect | None:
-        """The rival box: the rival's helmet in a red frame, "NEXT UP · WEEK 01" over
+        """The rival box: the rival's helmet, "NEXT UP · WEEK 01" over
         "VS <RIVAL>" (or the Bye Week box)."""
         if self._bye_pending():
             return self._draw_bye_box(surface, shop)
@@ -614,10 +604,9 @@ class FootballShopView(ShopCardPaintMixin):
         colors = opponent_colors(rival)
         card = RIVAL_RECT
         pixel.shadow(surface, card)
-        inside = pixel.bevel(surface, card, MATCH_PANEL, RED_DK)
+        inside = pixel.bevel(surface, card, MATCH_PANEL)
         helmet = pygame.Rect(inside.left + 4, inside.top + 4, 60, inside.height - 8)
-        pygame.draw.rect(surface, MATCH_INK, helmet)
-        pygame.draw.rect(surface, MATCH_PANEL_DEEP, helmet.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+        pixel.portrait_box(surface, helmet)
         sprite = _helmet_sprite(tuple(colors.primary[:3]), 34)
         if sprite is not None:
             surface.blit(sprite, sprite.get_rect(center=helmet.center))
@@ -645,7 +634,7 @@ class FootballShopView(ShopCardPaintMixin):
         buttons = [
             PaintedButton(
                 next_day_label(shop.next_day_price), self.move_next_day, pygame.Rect(NEXT_DAY_RECT),
-                enabled=next_day_enabled, variant="kit",
+                enabled=next_day_enabled, variant="kit", role="spend",
                 painter=lambda surface, button, hovered, pressed: self._paint_next_day(
                     surface, button, shop.next_day_price, hovered, pressed),
             ),
@@ -666,15 +655,10 @@ class FootballShopView(ShopCardPaintMixin):
                         hovered: bool, pressed: bool) -> None:
         """NEXT DAY, then its price after the whistle; a price that just rose flashes."""
         enabled = button.enabled
-        lit = enabled and (hovered or button.focused)
         if button.focused and enabled:
             pixel.focus_ring(surface, button.rect)
-        if enabled:
-            face = pixel.button_face(surface, button.rect, pressed=pressed,
-                                     fill=MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
-                                     top=MATCH_FOCUS if lit else None)
-        else:
-            face = pixel.button_face(surface, button.rect, fill=MATCH_PANEL_DEEP, top=MATCH_PANEL)
+        face = pixel.button_face(surface, button.rect, button.job, enabled=enabled,
+                                 lit=enabled and hovered, pressed=pressed and enabled)
         label, price = "NEXT DAY", f"{amount} AP"
         font = plain_font(TEXT_16)
         width = font.size(label)[0] + 14 + ap_amount_width(font, price)
@@ -682,17 +666,17 @@ class FootballShopView(ShopCardPaintMixin):
             font = narrow_font()
             width = font.size(label)[0] + 14 + ap_amount_width(font, price)
         left = face.centerx - width // 2
-        blit_text(surface, font, label, MATCH_TEXT if enabled else MATCH_DIM, button.rect,
+        blit_text(surface, font, label, BUTTON_TEXT if enabled else BUTTON_OFF_TEXT, button.rect,
                   midleft=(left, face.centery + 1))
         price_left = left + font.size(label)[0] + 14
-        color = YELLOW if enabled else MATCH_DIM
+        color = BUTTON_TEXT if enabled else BUTTON_OFF_TEXT
         strength = self.price_flash.strength()
         if strength:
-            # Like a roster tile's power flash: a gold box and dark text, fading back.
+            # Like a roster tile's power flash: a white box and dark text, fading back.
             chip = pygame.Rect(0, 0, ap_amount_width(font, price) + 8, face.height - 12)
             chip.midleft = (price_left - 4, face.centery)
             layer = pygame.Surface(chip.size, pygame.SRCALPHA)
-            pixel.rect(layer, (*MATCH_GOLD[:3], round(255 * strength)), layer.get_rect(),
+            pixel.rect(layer, (*MATCH_TEXT[:3], round(255 * strength)), layer.get_rect(),
                        border_radius=RADIUS_6)
             surface.blit(layer, chip.topleft)
             color = mix(color, MATCH_INK, strength)
@@ -746,7 +730,7 @@ class FootballShopView(ShopCardPaintMixin):
             purchasable=purchasable, inspect_key=key, card_rect=card_rect,
         )
 
-    def _inspect_content(self, slot: FootballShopSlotState, shop: FootballShopState) -> InspectContent:
+    def _inspect_content(self, slot: FootballShopSlotState, shop: FootballShopState) -> InspectContent | tuple[CardBox, ...]:
         card = slot.card
         assert card is not None
         if card.transfer is not None:
@@ -756,19 +740,11 @@ class FootballShopView(ShopCardPaintMixin):
             return player_upgrade_inspect(card, shop, self._player_art_painter(card))
         if card.coach_upgrade_effect is not None:
             return coach_upgrade_inspect(card, lambda surface, rect, c=card: self._coach_art(surface, rect, c))
-        identity = definition_identity(
-            None if card.is_card_pick else (card.bonus_card or card.football_card), card.card_upgrade,
-        )
-        painter = lambda surface, rect, ident=identity: draw_identity_tile(surface, rect, ident)  # noqa: E731
-        definition = card.football_card
         if card.is_card_pick:
-            return removal_inspect(card, slot.disabled_reason, painter)
-        if card.bonus_card is not None:
-            return bonus_inspect(card.bonus_card, card.rarity, card.cost, painter)
-        if isinstance(definition, FootballPlayDefinition):
-            return play_inspect(definition, card.rarity, card.cost, painter)
-        assert isinstance(definition, FootballSchemeDefinition)
-        return scheme_inspect(definition, card.rarity, card.cost, painter)
+            return service_boxes(card.name, card.description, card.card_upgrade, rarity=card.rarity,
+                                 reason=slot.disabled_reason)
+        definition = card.bonus_card or card.football_card
+        return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity)
 
     # -- painters ------------------------------------------------------------------
 

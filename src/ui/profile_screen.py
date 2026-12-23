@@ -28,7 +28,6 @@ from src.ui.style import (
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_6,
     RADIUS_8,
@@ -39,6 +38,7 @@ from src.ui.style import (
     TEXT_15,
     TEXT_16,
     TEXT_18,
+    TURF_BACK_TEXT,
 )
 from src.ui import frame_clock
 from src.profile import COLOR_BY_ID, COLOR_CHOICES, ProfileError, TeamProfile
@@ -52,7 +52,7 @@ from src.ui.football_ui_kit import (
     mix,
     PaintedButton,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
 from src.ui.screens import Navigate, Quit, Screen
@@ -247,12 +247,11 @@ class ProfileScreen(Screen):
     # -- drawing -----------------------------------------------------------------
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
         primary = pygame.Color(COLOR_BY_ID[self.primary_color_id].hex_value)
         accent = team_accent(primary)
         self._draw_header(surface, page, primary, accent)
-        pixel.draw_stars(surface)
 
         footer_top = page.bottom - PROFILE_FOOTER_BOTTOM_GAP - FOOTER_HEIGHT
         cards_bottom = footer_top - PROFILE_GAP + 4
@@ -286,9 +285,9 @@ class ProfileScreen(Screen):
         cancel = pygame.Rect(save.left - 12 - 150, footer_top, 150, FOOTER_HEIGHT)
         hint_font = plain_font(TEXT_12)
         hint_box = pygame.Rect(PROFILE_MARGIN, footer_top, cancel.left - 16 - PROFILE_MARGIN, FOOTER_HEIGHT)
-        blit_text(surface, *fitted(hint_font, FOOTER_HINT, hint_box.width), MATCH_MUTED,
+        blit_text(surface, *fitted(hint_font, FOOTER_HINT, hint_box.width), TURF_BACK_TEXT,
                   hint_box, midright=(hint_box.right, hint_box.centery))
-        buttons.append(kit_button(CANCEL, lambda: self.navigate("main_menu"), cancel))
+        buttons.append(kit_button(CANCEL, lambda: self.navigate("main_menu"), cancel, role="back"))
         buttons.append(kit_button(SAVE_PROFILE, self._save, save, variant="kit-primary"))
         self._set_buttons(buttons)
         self._draw_buttons(surface)
@@ -301,16 +300,13 @@ class ProfileScreen(Screen):
                           topleft=header.topleft)
         pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
         middle = title.bottom + 18
-        swatch = pygame.Rect(header.left, middle - 6, 14, 14)
-        pixel.rect(surface, MATCH_INK, swatch)
-        pixel.rect(surface, primary, swatch.inflate(-4, -4))
         font = plain_font(TEXT_14)
         # The whole name, as long as the header allows (only an absurd one is shortened).
-        room = header.right - swatch.right - 8 - font.size(HEADER_TAIL)[0]
+        room = header.right - header.left - font.size(HEADER_TAIL)[0]
         name = fit_text((self.name.strip() or "NEW TEAM").upper(), font, room)
         name_rect = blit_text(surface, font, name, MATCH_TEXT, header,
-                              midleft=(swatch.right + 8, middle))
-        blit_text(surface, font, HEADER_TAIL, MATCH_MUTED, header,
+                              midleft=(header.left, middle))
+        blit_text(surface, font, HEADER_TAIL, TURF_BACK_TEXT, header,
                   midleft=(name_rect.right, middle))
 
     @property
@@ -466,18 +462,13 @@ class ProfileScreen(Screen):
             pygame.draw.rect(surface, MATCH_TEXT, (caret_x, rect.centery - 11, pixel.DOT, 22))
 
     def _paint_toggle(self, surface, button, hovered, side: str, color_id: str) -> None:
-        """PRIMARY / SECONDARY: the chosen side is the kit's toggle (yellow top line
+        """PRIMARY / SECONDARY: the chosen side is the kit's toggle (yellow edge
         and letters); the other is a plain button, lit on hover."""
         rect = button.rect
         chosen = self.selected_side == side
-        lit = hovered or button.focused
         if button.focused:
             pixel.focus_ring(surface, rect, 0)
-        face = pixel.button_face(
-            surface, rect,
-            fill=MATCH_PANEL_EDGE if lit and not chosen else MATCH_PANEL_HIGH,
-            top=MATCH_FOCUS if chosen else None, low=YEL_DK if chosen else None,
-        )
+        face = pixel.button_face(surface, rect, button.job, lit=hovered, on=chosen)
         font = match_font(TEXT_15)
         text = fit_text(button.label, font, face.width - 40)
         total = 12 + 9 + font.size(text)[0]

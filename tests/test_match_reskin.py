@@ -17,23 +17,24 @@ from src.engine.football_decks import (
 )
 from src.ui import football_match_popups, pixel
 from src.ui.football_card_faces import (
-    NARROW_STEP,
-    STOPS_SIZE,
+    ROW_STEP,
+    STOPS_SHORT,
+    FACT,
     draw_card_face,
-    draw_shop_card,
     scheme_face,
     shop_face,
 )
+from src.ui.football_card_variants import SIDE
 from src.ui.football_coin_toss import COIN_RADIUS, SPIN_MS, SPIN_STEPS, coin_sprite, draw_coin
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_match_field import END_ZONE_NAME_MARGIN, _end_zone, end_zone_name, field_geometry
 from src.ui.football_match_hand import MIN_CARD_WIDTH, MAX_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
-from src.ui.football_match_piles import card_tag, pile_cards
+from src.ui.football_match_piles import pile_cards
 from src.ui.football_match_popups import PopupState, draw_pile_popup
 from src.ui.football_shop_card_paint import position_name_font
 from src.ui.football_ui_kit import plain_font, text_audit
-from src.ui.style import STROKE_2, TEXT_16
+from src.ui.style import STROKE_2
 
 LONG_NAMES = (
     "Northern Saskatchewan Polytechnic Huskies",
@@ -100,25 +101,27 @@ def _family_words(family: str) -> list[str]:
 
 
 def test_stops_labels_are_one_size_on_every_defense_face() -> None:
-    expected = plain_font(STOPS_SIZE).get_height()
+    expected = plain_font(FACT).get_height()
     height = _hand_height()
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
         family = definition.family.label.upper()
         pieces = _family_words(family)
         faces = []
         for width in WIDTHS:
-            for border in (2, 4):
-                faces.append((pygame.Rect(10, 10, width, height), border, None))
+            for selected in (False, True):
+                faces.append((pygame.Rect(10, 10, width, height), selected, 0))
         for width, card_height, gap in ((196, 194, 40), (198, 243, 44)):
-            faces.append((pygame.Rect(10, 10, width, card_height), None, gap))
-        for rect, border, gap in faces:
+            faces.append((pygame.Rect(10, 10, width, card_height), False, gap))
+        for rect, selected, gap in faces:
             surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
             with text_audit() as records:
-                if border is not None:
-                    draw_card_face(surface, rect, scheme_face(definition), border=border)
-                else:
-                    draw_shop_card(surface, rect, shop_face(definition), bottom_gap=gap)
+                bars = {position: 4.0 for position in definition.contributors}
+                draw_card_face(surface, rect, shop_face(definition) if gap else scheme_face(definition, bars=bars),
+                               edge=pygame.Color("white"), selected=selected, bottom_gap=gap)
             drawn = [text for text, _rect, _container in records]
+            if gap:  # one line on a wide card
+                assert any(text in (f"STOPS {family}", "STOPS PLAY-ACTION") for text in drawn), (definition.name, drawn)
+                continue
             assert "STOPS" in drawn, (definition.name, rect.size)
             assert any(text in pieces for text in drawn), (definition.name, rect.size, drawn)
             assert _stops_heights(records, pieces) == {expected}, (definition.name, rect.size)
@@ -141,14 +144,10 @@ def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[st
     while True:
         popup.pile_scroll = row
         with text_audit() as records:
-            draw_pile_popup(pygame.Surface((1280, 720)), match, popup, lambda: None)
-        # A card's name line is drawn in the card's own box; the tile lies inside it.
-        boxes = sorted({tuple(box) for _text, _rect, box in records if box.height == 170},
-                       key=lambda box: (box[1], box[0]))
-        for index, box in enumerate(boxes):
-            card_box = pygame.Rect(box)
-            tiles[order[row * 6 + index].copy_id] = (card_box, [
-                (text, drawn) for text, drawn, _box in records if card_box.colliderect(drawn)])
+            buttons = draw_pile_popup(pygame.Surface((1280, 720)), match, popup, lambda: None)
+        for index, button in enumerate(buttons[1:]):  # after CLOSE, one per card shown
+            tiles[order[row * 6 + index].copy_id] = (button.rect, [
+                (text, drawn) for text, drawn, _box in records if button.rect.colliderect(drawn)])
         if row >= popup.pile_max_scroll:
             return tiles
         row += 1
@@ -171,15 +170,12 @@ def test_pile_popups_never_repeat_a_plays_name(monkeypatch, pile_id: str) -> Non
     assert set(tiles) == {card.copy_id for card in cards}
     for card_id, play in OFFENSIVE_PLAY_CATALOG.items():
         texts = tiles[card_id]
-        assert texts.count(play.name.upper()) == 1, (card_id, texts)
-        assert play.name.upper() == play.family.label.upper() or play.family.label.upper() not in texts
-        tag = card_tag(FootballCardCopy("copy", card_id), True)
-        assert tag is None or tag.text in " ".join(texts), (card_id, texts)
-        assert "+3" in texts, (card_id, texts)  # its upgrade marks
+        name = play.name.upper().replace("-", "- ").replace(" ", "")
+        assert "".join(texts).replace(" ", "").count(name) == 1, (card_id, texts)
+        assert f"{play.clock_seconds}S" in " ".join(texts), (card_id, texts)
     for card_id in BONUS_CARD_CATALOG:
         used = card_id == used_id and not draw
         assert ("BACK AT HALFTIME" in tiles[card_id]) is used, (card_id, tiles[card_id])
-        assert ("BONUS CARD" in tiles[card_id]) is not used, (card_id, tiles[card_id])
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
@@ -187,47 +183,34 @@ def test_pile_popups_keep_every_stops_line(monkeypatch, pile_id: str) -> None:
     cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
     tiles = _pile_tiles(monkeypatch, pile_id, cards)
     for card_id, scheme in DEFENSIVE_SCHEME_CATALOG.items():
-        after = " ".join(tiles[card_id][tiles[card_id].index("STOPS") + 1:])
-        assert after.replace("- ", "-") == scheme.family.label.upper(), (card_id, tiles[card_id])
+        family = scheme.family.label.upper()
+        after = " ".join(tiles[card_id]).split("STOPS ", 1)[1]
+        assert after == STOPS_SHORT.get(family, family), (card_id, tiles[card_id])
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
 def test_pile_popup_stops_lines_are_close_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
-    cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
+    both = tuple(FootballCardUpgrade)
+    cards = tuple(FootballCardCopy(card_id, card_id, both) for card_id in DEFENSIVE_SCHEME_CATALOG)
     records = _pile_records(monkeypatch, pile_id, cards)
     assert set(records) == set(DEFENSIVE_SCHEME_CATALOG)
     for card_id, (box, texts) in records.items():
-        start = [text for text, _rect in texts].index("STOPS")
-        under = [rect for _text, rect in texts[start:]]
-        assert len(under) >= 2, (card_id, texts)
+        start = next(i for i, (text, _rect) in enumerate(texts) if text.startswith("STOPS"))
+        under = [rect for text, rect in texts[start:] if not text.startswith("+")]
         steps = {below.top - above.top for above, below in zip(under, under[1:])}
-        assert steps == {NARROW_STEP}, (card_id, texts)
-        assert under[-1].bottom <= box.bottom - 2 * STROKE_2, (card_id, box, texts)
+        assert steps <= {ROW_STEP}, (card_id, texts)
+        # Clear of the variants under them, which are clear of the frame.
+        assert under[-1].bottom <= box.bottom - SIDE - 2 * STROKE_2, (card_id, box, texts)
 
 
-def test_pile_popup_says_stops_in_the_one_stops_size() -> None:
+def test_pile_popup_says_stops_in_the_one_stops_size(monkeypatch) -> None:
     cards = tuple(FootballCardCopy(f"d{index}", card_id)
                   for index, card_id in enumerate(DEFENSIVE_SCHEME_CATALOG))
-    match = SimpleNamespace(team_a_offense_deck=None,
-                            team_a_defense_deck=FootballDeckState(cards, draw_pile=cards))
-    popup = PopupState()
-    popup.show("pile", "defense_draw")
-    expected = plain_font(STOPS_SIZE).get_height()
-    seen: set[str] = set()
-    for scroll in range(3):
-        popup.pile_scroll = scroll
-        with text_audit() as records:
-            draw_pile_popup(pygame.Surface((1280, 720)), match, popup, lambda: None)
-        texts = [text for text, _rect, _container in records]
-        assert not any(text.startswith("VS ") for text in texts)
-        for _text, stops, card in records:
-            if _text != "STOPS":
-                continue
-            under = [(text, drawn) for text, drawn, container in records
-                     if container == card and drawn.top >= stops.top]
-            assert {drawn.height for _t, drawn in under} == {expected}, under
-            seen |= {text for text, _drawn in under}
-    assert "STOPS" in seen and seen & set(FAMILIES)
+    expected = plain_font(FACT).get_height()
+    for copy_id, (_box, texts) in _pile_records(monkeypatch, "defense_draw", cards).items():
+        assert not any(text.startswith("VS ") for text, _rect in texts)
+        start = next(i for i, (text, _rect) in enumerate(texts) if text.startswith("STOPS"))
+        assert {rect.height for _text, rect in texts[start:]} == {expected}, (copy_id, texts)
 
 
 # -- hand cards -----------------------------------------------------------------------------
@@ -238,13 +221,13 @@ def test_selecting_a_hand_card_changes_no_text_size_or_line() -> None:
     height = _hand_height()
     for width in WIDTHS:
         rect = pygame.Rect(10, 10, width, height)
-        for _kind, face in _hand_faces():
+        for face in _hand_faces():
             drawn = []
-            for border in (2, 4):
+            for selected in (False, True):
                 surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
                 with text_audit() as records:
-                    draw_card_face(surface, rect, face, border=border)
-                drawn.append([(text, box.size) for text, box, _container in records])
+                    draw_card_face(surface, rect, face, edge=pygame.Color("white"), selected=selected)
+                drawn.append([(text, box) for text, box, _container in records])
             assert drawn[0] == drawn[1], (face.name, width)
 
 
@@ -252,15 +235,15 @@ def test_hand_card_rows_show_the_position_beside_its_pips() -> None:
     from test_whole_text import _hand_faces
 
     rect = pygame.Rect(10, 10, MIN_CARD_WIDTH, _hand_height())
-    for _kind, face in _hand_faces():
+    for face in _hand_faces():
         if not face.rows:
             continue
         surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
         with text_audit() as records:
-            layout = draw_card_face(surface, rect, face)
+            layout = draw_card_face(surface, rect, face, edge=pygame.Color("white"))
         for row, box in zip(face.rows, layout.rows):
-            code = next(drawn for text, drawn, _c in records if text == row.code and box.contains(drawn))
-            assert code.height == plain_font(TEXT_16).get_height()  # the big pixel font
+            code = next(drawn for text, drawn, _c in records if text == row.code and box.inflate(0, 6).contains(drawn))
+            assert code.height == plain_font(FACT).get_height()
             assert box.left < code.left and code.right < box.centerx
 
 

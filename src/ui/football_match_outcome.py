@@ -24,19 +24,21 @@ from src.ui.football_match_events import Outcome, OutcomeEmphasis, whole_yards
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_ui_kit import (
-    fitted, blit_text, draw_button_label, fitting_font, match_font, mix, plain_font,
+    fitted,
+    blit_text,
+    fitting_font,
+    match_font,
+    mix,
+    plain_font,
+    draw_kit_button,
 )
 from src.ui.style import (
     MATCH_DANGER,
-    MATCH_DIM,
     MATCH_FOCUS,
     MATCH_GOLD,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     OUTCOME_OTHER,
     OUTCOME_PASS,
@@ -70,7 +72,7 @@ HEADLINE_SIZES = (TEXT_40, TEXT_28, TEXT_20)  # the mockup's 4x headline, then 3
 class StripAction:
     label: str
     callback: Callable[[], None]
-    variant: str = "strip"  # "strip", "strip-primary", "strip-challenge"
+    variant: str = "strip"  # "strip", "strip-primary", "strip-back", ...
     enabled: bool = True
 
 
@@ -133,7 +135,7 @@ def decision_actions(
     if decision is FootballHumanDecision.CHALLENGE:
         return "CHALLENGE THE LAST PLAY?", [
             StripAction("CHALLENGE", lambda: callbacks.challenge(True), "strip-challenge"),
-            StripAction("DECLINE", lambda: callbacks.challenge(False)),
+            StripAction("DECLINE", lambda: callbacks.challenge(False), "strip-back"),
         ]
     return "", []
 
@@ -157,6 +159,16 @@ def status_prompt(state: FootballGameControllerState) -> str:
 DEFENSE_PROMPT = "PICK ONE DEFENSE FOR THIS DRIVE"
 # No play card in hand, but a bonus card that can be played (plan step 13).
 BONUS_REQUIRED_PROMPT = "PLAY A BONUS CARD TO DRAW A PLAY"
+# Beside an open one-time tip, when the whole prompt has no room.
+SHORT_PROMPTS = {
+    "4TH DOWN · MAKE THE CALL": "MAKE THE CALL",
+    "KICK FOR 1, OR PLAY A CARD TO GO FOR 2": "PLAY A CARD FOR 2",
+    "TOUCHDOWN · CHOOSE THE CONVERSION": "CHOOSE ONE",
+    "YOUR BALL · PLAY AN OFFENSE CARD": "PLAY AN OFFENSE CARD",
+    DEFENSE_PROMPT: "PICK ONE DEFENSE",
+    BONUS_REQUIRED_PROMPT: "PLAY A BONUS CARD",
+}
+TIP_MIN_WIDTH = 420  # an open tip's text is comfortable from here
 DEFENSE_SUBLINE = "It stays until they score, punt, or turn it over"
 
 
@@ -217,17 +229,20 @@ def draw_outcome_strip(
     elapsed_ms: int,
     sub_lines: tuple[str, ...] = (),
     reserve_right: int = 0,
+    tip: pygame.Rect | None = None,
 ) -> list[pygame.Rect]:
     """Draw the strip and return one rect per entry in ``actions``.
 
     ``sub_lines`` stack under the prompt (smaller, right-aligned); the second one is
     skipped when it would not fit. ``reserve_right`` keeps that many pixels free at
-    the right end (the KICK button) left of nothing else.
+    the right end (the KICK button) left of nothing else. ``tip`` is the room an open
+    one-time tip may take, from its left edge: it takes the place of the headline and
+    detail, and its width is set here so it ends before the prompt and buttons.
     """
     emphasis = outcome.emphasis if outcome is not None else OutcomeEmphasis.NORMAL
     color = OUTCOME_COLORS[outcome.kind] if outcome is not None else OUTCOME_OTHER
     edge = {
-        OutcomeEmphasis.NORMAL: MATCH_PANEL_EDGE,
+        OutcomeEmphasis.NORMAL: None,
         OutcomeEmphasis.SCORE: MATCH_GOLD,
         OutcomeEmphasis.TURNOVER: MATCH_DANGER,
     }[emphasis]
@@ -329,6 +344,9 @@ def draw_outcome_strip(
         right = top_right = right - total - 14
         if buttons == "side" or place == "column":
             detail_right = right
+    if tip is not None:
+        tip.width = _draw_beside_tip(surface, rect, label, label_color, sub_lines, tip.left, right) - tip.left
+        return button_rects
     if place == "column":
         top_right = detail_right = _draw_column(surface, rect, label, label_color, sub_lines, right,
                                                 width, bool(playback_label)) - 18
@@ -379,6 +397,25 @@ def draw_outcome_strip(
     detail_font = plain_font(TEXT_16 if fits_big else TEXT_14)
     _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 25, detail_width)
     return button_rects
+
+
+def _draw_beside_tip(
+    surface: pygame.Surface, rect: pygame.Rect, prompt: str, color: pygame.Color,
+    sub_lines: tuple[str, ...], left: int, right: int,
+) -> int:
+    """The prompt right of an open tip, whole or not at all: the full prompt with as many
+    sub-lines as fit, then its short version, each in the big font before the narrow
+    one. Returns where the tip ends."""
+    room = right - left - TIP_MIN_WIDTH - 18
+    short = SHORT_PROMPTS.get(prompt)
+    choices = [(prompt, sub_lines[:count]) for count in range(len(sub_lines), -1, -1)]
+    choices += [(short, ())] if short else []
+    for text, lines in choices if prompt else ():
+        for size in (TEXT_16, NARROW_HEIGHT):
+            width = max([match_font(size).size(text)[0], *(plain_font(size).size(line)[0] for line in lines)])
+            if width <= room:
+                return _draw_column(surface, rect, text, color, lines, right, width, False) - 18
+    return right
 
 
 def _draw_column(
@@ -479,25 +516,8 @@ def draw_strip_button(
     pressed: bool,
 ) -> None:
     rect = button.rect
-    primary = button.variant == "strip-primary"
-    lit = focused or hovered
-    if focused and button.enabled:
-        pixel.focus_ring(surface, rect)
-    if not button.enabled:
-        ink = MATCH_DIM
-        face = pixel.button_face(surface, rect, fill=MATCH_PANEL_DEEP, top=MATCH_PANEL)
-    elif primary:
-        ink = MATCH_INK
-        face = pixel.button_face(surface, rect, main=True, pressed=pressed)
-    else:
-        # A challenge button wears the bonus card's gold.
-        ink = MATCH_GOLD if button.variant == "strip-challenge" else MATCH_TEXT
-        face = pixel.button_face(
-            surface, rect, pressed=pressed, fill=MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
-            top=MATCH_GOLD if lit or button.variant == "strip-challenge" else None,
-        )
-    draw_button_label(surface, face, button.label, ink, TEXT_16, container=rect)
+    draw_kit_button(surface, button, focused=focused, hovered=hovered, pressed=pressed)
     if shortcut is not None and button.enabled:
-        blit_text(surface, match_font(TEXT_10), str(shortcut), ink if primary else MATCH_MUTED, rect,
+        blit_text(surface, match_font(TEXT_10), str(shortcut), MATCH_TEXT, rect,
                   topright=(rect.right - 4, rect.top + 1))
 

@@ -50,7 +50,7 @@ from src.ui.football_ui_kit import (
     draw_title_panel,
     fit_wrapped,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
 from src.ui.theme import Theme
@@ -173,8 +173,8 @@ class FootballCoachView:
     # -- header ------------------------------------------------------------------
 
     def draw_backdrop(self, surface: pygame.Surface) -> None:
-        surface.blit(night_field(surface.get_size()), (0, 0))
-        draw_screen_header(surface, TITLE, self.team_name, SUBTITLE, self.theme.primary,
+        surface.blit(turf_field(surface.get_size()), (0, 0))
+        draw_screen_header(surface, TITLE, self.team_name, SUBTITLE,
                            top=HEADER_TOP, max_name=760, font=TEXT_40)
 
     # -- body --------------------------------------------------------------------
@@ -280,7 +280,7 @@ class FootballCoachView:
                            coach: FootballCoachProfile, hovered: bool) -> None:
         top = column.top - _PORTRAIT_TOP
         portrait = pygame.Rect(column.left, column.top, column.width, _PORTRAIT_HEIGHT)
-        pixel.portrait_box(surface, portrait, base=False)
+        pixel.portrait_box(surface, portrait)
         if hovered:
             pixel.rect(surface, MATCH_FOCUS, portrait, STROKE_2)
         draw_coach_portrait(surface, portrait.inflate(-8, -8), coach.coach_id, self.theme.primary)
@@ -321,5 +321,6 @@ class FootballCoachView:
         active = self.inspection.active_index(self.focus_index) == index
         if self.inspection.keyboard and button.focused:
             pixel.focus_ring(surface, button.rect)
-        face = pixel.button_face(surface, button.rect, main=active, pressed=pressed and button.enabled)
+        face = pixel.button_face(surface, button.rect, button.job, pressed=pressed and button.enabled,
+                                 enabled=button.enabled, lit=active)
         draw_card_button_label(surface, face, HIRE_LABEL, active)

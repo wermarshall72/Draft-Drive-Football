@@ -101,6 +101,15 @@ def isolated_data_folders(tmp_path_factory: pytest.TempPathFactory,
     return data_dir
 
 
+@pytest.fixture(autouse=True)
+def no_leftover_uniform():
+    """The user's jersey colors are a drawing setting of the running desktop: start each
+    test without the last one's."""
+    from src.ui.team_colors import use_team_color
+
+    use_team_color(None)
+
+
 @pytest.fixture
 def tips_seen(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start desktops with every one-time tip already seen.

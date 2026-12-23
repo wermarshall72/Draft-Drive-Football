@@ -9,20 +9,44 @@ Desktop UI styles live only in `src/ui/style.py`: typefaces, `TEXT_n` font sizes
 `RADIUS_n`, `STROKE_n`, named spacing, every color. Screens import names, never raw
 values. Geometry inside a layout stays local.
 
-The look is the retro kit ([mockups](../mockups/retro/README.md); 1 mockup pixel = 2 game
-pixels):
+The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mockup pixel
+= 2 game pixels:
 
 * **Two pixel fonts**, drawn unsmoothed. A `TEXT_n` value is a line height that picks the
   font: multiples of 9 are the 5x7 mockup font (`pixel_font.py`, with its hard shadow
   counted in the size), multiples of 17 the narrow font (Jersey 10, for long text). Never
   pass a raw size. Text that doesn't fit uses the narrow font (`fitted`) before it is
   shortened.
-* **Yellow** means title, selection, or main button. Frames and title strips use the
-  player's team color (`team_colors.py`), which keeps every profile color visible; a gold
-  team's frames are darkened so they never look selected.
+* **Boxes** are dark gray with corners rounded in whole 2-pixel steps (`pixel.rect`, which
+  caches each shape): no bevel, inner shading, or gloss.
+* **Background:** every screen but the match and the main menu draws `pixel.turf_field`, a still, muted green
+  turf with faint yard lines. The match is plain dark gray, so the football field is the
+  only green; the main menu has its own stadium scene (below). No stars, scanlines, or glow. Text right on the turf must stay easy to read.
+* **Buttons** are flat and rounded with only a small drop shadow (`pixel.button_face`).
+  Their color says their job (`style.BUTTON_ROLES`; `widgets.VARIANT_ROLES` gives each
+  button variant its role):
+
+  | Role | Color | Job |
+  |---|---|---|
+  | `go` | green | Moves you forward: Start Match, Draft, Hire, Continue, Got It, Yes |
+  | `spend` | orange | Spends AP: every price button, slot unlocks, Next Day |
+  | `open` | blue | Opens or changes a view: Playbook, Depth Chart, Kick, Settings, filters |
+  | `back` | gray | Pause, Back, Close, Cancel, No, Return to Menu from the pause menu |
+  | `danger` | red | Only quits, abandons, or deletes |
+
+  A disabled button is clearly dimmer (`BUTTON_OFF`), whatever its role.
+* **Yellow** means title, selection, or keyboard focus. The focus ring has a dark gap, so
+  it shows on every button color.
+* **Team colors** (`team_colors.py`) stay on end zones, uniforms, helmets, coach clothing,
+  scoreboard team boxes, card backs, the main menu's stadium scene, and the champion screen. Result
+  stat bars and the small team marks on results and the bracket keep them too, since they
+  say which team is which. Never on frames, title bars, popups, menus, match deck boxes,
+  card backgrounds, or buttons.
+* **The user's own players** wear the profile's two colors everywhere (draft, shop, roster
+  strip, Depth Chart, player popup), picked when drawn (`player_art.jersey_colors`), so
+  saves store no colors. `team_colors.uniform_colors` keeps two dark or alike colors
+  readable. Skin tones and Transfer gear are the player's own.
 * Normal text needs 4.5:1 contrast. `DIM` is only for disabled items and decoration.
-* Shapes come from `pixel.py`: square corners with one notched pixel, bevel edges, hard
-  shadows. Run screens draw the dithered `night_field`; nothing on it moves.
 * Sword = offense, shield = defense; stats keep the power, volatility, and stamina icons.
 * Player power shows at most one decimal on every screen (halves round up, whole numbers
   stay whole: "53.6", "66"), always through `format_power` in `stat_text.py`; power
@@ -43,7 +67,7 @@ Code: `football_coach_view.py`, `football_player_draft_view.py`. Both follow the
 sample text, RISK/STAM, or pair style tags.
 
 * **Selected card:** the selected pair or candidate is raised 6 game pixels with a yellow
-  frame and the still arrow above it; its button is the yellow main button with the play
+  frame and the still arrow above it; its green button has the play
   arrow (HIRE PAIR, DRAFT <POSITION>). Its pointer area covers both heights, so it never
   flickers. Nothing animates: an idle screen draws no frames.
 * **One card is always selected:** the first when the screen opens and after each draft
@@ -78,15 +102,15 @@ sample text, RISK/STAM, or pair style tags.
 
 Code: `football_shop_view.py`, `football_shop_card_paint.py`, `football_depth_chart.py`,
 `football_review_view.py`. The shop follows its mockup at the grid doubled, with the
-README's differences (rarity colors on cards, run red / pass blue, defense calls in the
-color of the family they stop, full words, no sample data).
+README's differences (rarity colors on cards, full words, no sample data). Cards use
+the shared faces ([match-screen.md](match-screen.md)).
 
 * **Header:** SHOP and "<TEAM> · WEEK N · DAY N" left; the big run tracker (`big=True`)
-  centered; the rival box (helmet, red frame, "NEXT UP · WEEK 01" over "VS <RIVAL>"); the
+  centered; the rival box (helmet, "NEXT UP · WEEK 01" over "VS <RIVAL>"); the
   yellow AP wallet; PAUSE [ESC] top right. While a Bye Week is pending the rival box is
-  gray with no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK 08" ("NEXT: PLAYOFFS"
+  has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK 08" ("NEXT: PLAYOFFS"
   in week 10).
-* **Bottom bar:** NEXT DAY with its whistle price, PLAYBOOK, the note spot, and the yellow
+* **Bottom bar:** NEXT DAY with its whistle price, PLAYBOOK, the note spot, and the green
   FINISH SHOP / START MATCH with the play arrow. NEXT DAY shows only its current price
   ("NEXT DAY 2 AP") and is disabled when that is more than the AP on hand; its label
   (keyboard focus, tests) is "NEXT DAY · 2 AP". A price that just rose flashes in a gold
@@ -103,7 +127,7 @@ color of the family they stop, full words, no sample data).
 * The wallet, NEXT DAY, and the hint fit 3-digit AP totals.
 * **Cards:** the hovered or keyboard-focused shop or Playbook card is raised 6 game pixels
   with a yellow frame and the still arrow; its pointer area covers both heights. Other
-  cards keep their rarity frame. A price button is yellow when you can buy, gray (like a
+  cards keep their rarity frame. A price button is orange when you can buy, dim (like a
   locked slot's) when you can't; the card keeps its art and text and its hover details.
   Locked slots are dashed with a lock and their unlock price.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
@@ -113,14 +137,6 @@ color of the family they stop, full words, no sample data).
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
   longest real names (`tests/test_whole_text.py`).
 
-## Background stars
-
-The night field (`pixel.night_field`) has no stars; each screen draws them with
-`pixel.draw_stars` once its title, subtitle, and tracker are down. A star is skipped
-unless bare sky surrounds it for `STAR_CLEARANCE` pixels and it is clear of any `avoid`
-rect (the draft tracker's box, the champion title), so no star touches text at any title
-length. The champion screen draws them before its glow and confetti, so they hold still.
-
 ## Redrawing
 
 * The run loop skips frames when nothing changed. Input draws a frame plus one "settle"
@@ -128,6 +144,9 @@ length. The champion screen draws them before its glow and confetti, so they hol
 * Drawing that changes without input (an animation, timer, or hover delay) must ask
   `src/ui/frame_clock.py` for frames itself (`keep_drawing`, `wake_at`), whatever clock it
   was given, or the screen keeps its old picture.
+* A small movement that can't change focus or buttons uses `wake_at(ms, settle=False)`:
+  one frame, no settle frame. Only the main menu does. Every other idle screen draws no
+  frames, apart from a celebration or text that is still scrolling or blinking.
 * The window shows the 1280x720 canvas. At that size it is copied; otherwise it is
   enlarged by a whole number without smoothing, then smoothed down, so pixels stay crisp
   and even.
@@ -144,16 +163,24 @@ length. The champion screen draws them before its glow and confetti, so they hol
   presses within 3 seconds. Esc/BACK in AUDIO return to the list with focus on AUDIO.
 * Inner popups, visible inspect panels, and a pending removal take Esc first.
 * Ended runs (FIRED, ELIMINATED, CHAMPION) have no pause menu; leaving discards them.
-* The main menu (`main_menu.py`) draws its night stadium into the canvas like any screen
-  (`main_menu_art.py`: pixel art at the mockup grid, the team helmet in profile colors with
-  its initial, scaled by a whole number and cached per team). A framed side panel holds
+* The main menu (`main_menu.py`) stands in a night stadium (`main_menu_art.py`: pixel art
+  at the mockup grid, scaled by a whole number, the still scene cached per team): light
+  towers, a crowd in both team colors, the wall, the end zone in the main color,
+  goalposts, the shared turf greens in perspective, and the team helmet with its initial.
+  Dark colors are lifted, a second color too close to the first is lightened, and a
+  yellow, gold, or orange team gets white goalposts. The steel legs start behind the YOUR
+  PROGRAM box, so they meet it at any height. A side panel holds
   the buttons in one column (difficulty is three small buttons on one row); the selected
-  one is yellow with the still play arrow. Descriptions show only in the bottom help bar,
+  one has the yellow ring and the still play arrow. Descriptions show only in the bottom help bar,
   which names the saved run when nothing is selected. YOUR PROGRAM shows the whole team
-  name. An idle menu draws no frames.
+  name.
+* The menu's movement: a few groups of fans bob up one dot in turn and the goalposts'
+  ribbons wave, in a fixed pattern (no random stream). The picture changes 4 times a
+  second (`STEP_MS`), one frame each; nothing else moves. It stops on any other screen
+  and while the window is minimized or hidden.
 * With an unfinished run the main menu leads with CONTINUE RUN, and START RUN asks before
   replacing it. An unloadable save adds ABANDON SAVE and makes START RUN confirm first.
-* How to Play shows every section whole, in a kit panel with its title strip, with the
+* How to Play shows every section whole, in a kit panel, with the
   sword, shield, and gold whistle icons beside offense, defense, and AP ideas.
 * Profile name and colors change only on SAVE PROFILE. Volumes and the playtest switch
   save at once. A remembered run keeps its own team name.
@@ -163,8 +190,13 @@ length. The champion screen draws them before its glow and confetti, so they hol
 * Tips never block input. GOT IT, Esc, or making the decision hides one; only one shows at
   a time; none during replays. Shown tip ids are remembered in `profile.json`
   (`seen_tips`; missing or malformed means none seen).
+* A match tip takes the place of the outcome strip's headline. Text beside it is whole or
+  not shown: the full prompt, else its short version (`SHORT_PROMPTS`), else none. The
+  strip sets the tip's width, and its buttons stay where they are.
 * An inspect panel appears after a short hover or focus delay, sits beside its card, hides
-  when the pointer or focus moves away or on Esc, and never takes clicks.
+  when the pointer or focus moves away or on Esc, and never takes clicks. A play, call,
+  or bonus card (shop, Playbook, pile popup) shows the hand's hover boxes instead: one
+  for the card and one per variant.
 
 ## Other screens
 
@@ -179,7 +211,7 @@ length. The champion screen draws them before its glow and confetti, so they hol
 * Result stat bars use each team's color only: yours on your side, the rival's on theirs
   (no run/pass colors). Team names on the result, bracket, and champion screens wrap
   whole, never shortened.
-* The main button on the result, bracket, and champion screens is the raised yellow kit
+* The main button on the result, bracket, and champion screens is the green kit
   button with the still play arrow.
 * Result team stats count offensive snaps only, leaving out Challenge-overturned plays and
   two-point tries.

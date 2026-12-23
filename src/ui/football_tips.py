@@ -14,11 +14,9 @@ from collections.abc import Callable, Hashable, Iterable
 import pygame
 
 from src.ui import pixel
-from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font
+from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, narrow_shadow
 from src.ui.style import (
     MATCH_FOCUS,
-    STROKE_2,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_TEXT,
@@ -158,10 +156,9 @@ def draw_tip(
     button = pygame.Rect(0, 0, button_font.size(GOT_IT)[0] + 22, min(26, rect.height - 14))
     hint = rect.height >= 50
     button.midright = (rect.right - 10, rect.centery - (8 if hint else 0))
-    if hovered:
-        pixel.rect(surface, MATCH_TEXT, button.inflate(4, 4), STROKE_2)
-    face = pixel.button_face(surface, button, main=True, pressed=pressed)
-    blit_text(surface, button_font, GOT_IT, MATCH_INK, button, center=face.center)
+    face = pixel.button_face(surface, button, "go", lit=hovered, pressed=pressed)
+    narrow_shadow(surface, button_font, GOT_IT, center=face.center)
+    blit_text(surface, button_font, GOT_IT, MATCH_TEXT, button, center=face.center)
     hint_font = plain_font(TEXT_9)
     if hint:
         blit_text(surface, hint_font, "OR ESC", MATCH_MUTED, rect,

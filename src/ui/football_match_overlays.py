@@ -9,7 +9,7 @@ from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballFourthDownAction
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_faces import upgrade_sentences
+from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.football_match_interaction import HandEvent, HandEventKind
 from src.ui.football_match_kick import (
     KICK_CONFIRM,
@@ -37,6 +37,7 @@ from src.ui.football_match_popups import (
     LOG,
     PAUSE,
     PILE,
+    PILE_CARD_VARIANT,
     draw_depth_popup,
     draw_log_popup,
     draw_pile_popup,
@@ -48,106 +49,8 @@ from src.ui.football_pause_menu import (
     draw_pause_audio,
     draw_pause_menu,
 )
-from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-from src.ui.football_ui_kit import fitted, fit_wrapped, blit_text, draw_popup_button, plain_font
-from src.ui.text import wrap_text_lines
-from src.ui.style import (
-    MATCH_FOCUS,
-    TEXT_16,
-    MATCH_MUTED,
-    MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_TEXT,
-    TEXT_13,
-)
-from src.ui.football_card_tags import card_title, effect_text
+from src.ui.football_ui_kit import draw_popup_button
 from src.ui.widgets import Button
-
-TOOLTIP_FONT_SIZE = TEXT_13
-
-
-TOOLTIP_WIDTH = 236
-TOOLTIP_PAD = 8
-TOOLTIP_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
-
-
-def tooltip_content(
-    lines: tuple[str, ...], title: str | None, body: str | None, width: int, height: int,
-) -> tuple[pygame.font.Font, list[str], list[str], list[str]]:
-    """(title font, title lines, body lines, stat lines) that fit ``height``.
-
-    The card's name, what it does, and the last line ("Rival call: secret") always
-    stay; when the box would be too tall the stat lines go first, from the end (the
-    perk and energy lines, then the clock, the risk, and the yards)."""
-    title_font = plain_font(TEXT_16)
-    title_lines: list[str] = []
-    if title:
-        title_font, title_lines = fit_wrapped(title.upper(), width, (TEXT_16, TEXT_13), 2)
-        title_lines = list(title_lines)
-    narrow = plain_font(TOOLTIP_FONT_SIZE, False)
-    body_lines = list(wrap_text_lines(body, narrow, width)) if body else []
-    stats, last = list(lines[:-1]), list(lines[-1:])
-
-    def needed() -> int:
-        top = len(title_lines) * (title_font.get_height() - 1)
-        return (2 * TOOLTIP_PAD + top + (4 if title_lines else 0)
-                + (len(body_lines) * TOOLTIP_STEP + 4 if body_lines else 0)
-                + (len(stats) + len(last)) * TOOLTIP_STEP)
-
-    while stats and needed() > height:
-        stats.pop()
-    return title_font, title_lines, body_lines, stats + last
-
-
-def draw_card_tooltip(
-    surface: pygame.Surface,
-    lines: tuple[str, ...],
-    anchor: pygame.Rect,
-    *,
-    right_limit: int = 1272,
-    title: str | None = None,
-    body: str | None = None,
-    area: pygame.Rect = HAND_RECT,
-) -> pygame.Rect:
-    """A small tooltip beside the hovered card: the name, what the card does, the
-    estimate lines, and the muted last line (the rival's call is secret).
-
-    It sits to the right of the card (the left when there is no room), inside the
-    hand's rows: its top never rises above the hand (``area``), so it never covers
-    the outcome strip, and it never takes clicks."""
-    width = TOOLTIP_WIDTH
-    inner = width - 2 * TOOLTIP_PAD
-    title_font, title_lines, body_lines, stat_lines = tooltip_content(
-        lines, title, body, inner, area.height)
-    narrow = plain_font(TOOLTIP_FONT_SIZE, False)
-    height = (2 * TOOLTIP_PAD + len(title_lines) * (title_font.get_height() - 1)
-              + (4 if title_lines else 0) + (len(body_lines) * TOOLTIP_STEP + 4 if body_lines else 0)
-              + len(stat_lines) * TOOLTIP_STEP)
-    rect = pygame.Rect(0, 0, width, height)
-    rect.left = anchor.right + 8
-    if rect.right > right_limit:
-        rect.right = anchor.left - 8
-    rect.left = max(rect.left, 4)
-    rect.bottom = min(anchor.bottom, area.bottom)
-    rect.top = max(rect.top, area.top)
-    pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
-    x, y = rect.left + TOOLTIP_PAD, rect.top + TOOLTIP_PAD
-    box = rect.inflate(-TOOLTIP_PAD, 0)
-    for line in title_lines:
-        blit_text(surface, title_font, line, MATCH_FOCUS, box, topleft=(x, y))
-        y += title_font.get_height() - 1
-    y += 4 if title_lines else 0
-    for line in body_lines:
-        blit_text(surface, narrow, line, MATCH_TEXT, box, topleft=(x, y - 3))
-        y += TOOLTIP_STEP
-    y += 4 if body_lines else 0
-    last = len(stat_lines) - 1
-    for index, line in enumerate(stat_lines):
-        blit_text(surface, *fitted(narrow, line, inner), MATCH_MUTED if index == last else MATCH_TEXT,
-                  box, topleft=(x, y - 3))
-        y += TOOLTIP_STEP
-    return rect
-
 
 class MatchOverlaysMixin:
     """Popups, the kick menu, the perk tray, and tooltips for ``FootballMatchScreen``."""
@@ -331,8 +234,8 @@ class MatchOverlaysMixin:
                 keep_playing=self.close_popups,
                 return_to_menu=actions.return_to_menu,
                 quit_run=actions.quit_run,
-                extra=(MenuEntry(DEPTH_CHART, self.open_depth_chart),
-                       MenuEntry(PLAY_LOG, self.open_play_log)),
+                extra=(MenuEntry(DEPTH_CHART, self.open_depth_chart, "kit"),
+                       MenuEntry(PLAY_LOG, self.open_play_log, "kit")),
             )
             return draw_pause_menu(
                 surface, self.pause_menu, entries, focus_index=focus_index,
@@ -351,8 +254,11 @@ class MatchOverlaysMixin:
         elif kind == LOG:
             buttons = draw_log_popup(surface, display, self.popup, self.back_from_popup)
         else:
-            buttons = draw_pile_popup(surface, match, self.popup, self.back_from_popup)
+            buttons = draw_pile_popup(surface, match, self.popup, self.back_from_popup,
+                                      focus_index=focus_index, hover_index=hover_index)
         for index, button in enumerate(buttons):
+            if button.variant == PILE_CARD_VARIANT:
+                continue  # drawn with its pile
             draw_popup_button(surface, button, focused=focus_index == index,
                               hovered=hover_index == index, pressed=pressed_index == index)
         return buttons
@@ -426,29 +332,24 @@ class MatchOverlaysMixin:
         focus_index: int,
         hover_index: int | None,
     ) -> None:
-        targets = self.hand.tooltip_targets or {}
-
-        def key(index: int | None):
-            target = targets.get(index) if index is not None else None
-            return target[0] if target is not None else None
-
-        shown = self.card_tip.update(key(hover_index), key(focus_index))
+        """The hovered or keyboard-focused card's boxes, beside it in the hand's rows."""
+        point = self.pointer
+        cards = self.hand.hover_cards
+        if self.interaction.dragging:
+            self.card_tip.reset()
+            return
+        hovered = next((card.key for card in cards if (card.button == hover_index and hover_index is not None)
+                        or (hover_index is None and point is not None and card.rect.collidepoint(point))), None)
+        focused = next((card.key for card in cards if card.button == focus_index), None)
+        if self.playback.blocking():  # a replay's hands are already past it: only the call in force
+            cards = tuple(card for card in cards if card.in_force)
+            hovered = hovered if hovered in {card.key for card in cards} else None
+            focused = None
+        shown = self.card_tip.update(hovered, focused)
         self.card_tip.shown_key = shown
-        if shown is None:
+        card = next((card for card in cards if card.key == shown), None)
+        if card is None:
             return
-        copy_id, card_id, anchor = next(
-            target for target in targets.values() if target[0] == shown
-        )
-        lines = self.hand.card_tooltip(display, card_id, copy_id)
-        if not lines:
-            return
-        definition = OFFENSIVE_PLAY_CATALOG[card_id]
-        effect = effect_text(definition)  # a plan step 22D card's effect, one sentence
-        copy = self.hand.hand_copy(display, copy_id)
-        # Plan step 22G: one sentence for each of the copy's card upgrades.
-        body = " ".join((definition.description, *((effect,) if effect else ()),
-                         *upgrade_sentences(copy.upgrades if copy is not None else ())))
-        self.card_tip_rect = draw_card_tooltip(
-            surface, lines, anchor, right_limit=surface.get_width() - 8,
-            title=card_title(definition), body=body,
-        )
+        self.card_tip_rects = draw_card_boxes(
+            surface, self.hand.hover_boxes(display, card), card.rect, area=HAND_RECT)
+        self.card_tip_rect = self.card_tip_rects[0]

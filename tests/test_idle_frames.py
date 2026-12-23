@@ -103,6 +103,7 @@ def _motion(pos) -> pygame.event.Event:
 def test_an_idle_screen_stops_drawing_and_input_draws_again(tmp_path: Path, monkeypatch) -> None:
     pygame.init()
     desktop = _new_desktop(tmp_path)
+    desktop.navigate("how_to_play")  # the main menu's crowd moves (test_menu_scene.py)
     loop = _run(desktop, {12: [_motion((5, 5))]}, 40, monkeypatch)
     # The first frame and its settle frame, then nothing until the mouse moves:
     # again a frame and its settle frame, then quiet.

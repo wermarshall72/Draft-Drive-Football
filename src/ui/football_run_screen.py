@@ -21,7 +21,7 @@ from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
 from src.ui.football_review_view import FootballReviewView
-from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, SHOP_TRACKER_POS, FootballShopView
+from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
 from src.ui.football_coach_view import FootballCoachView
 from src.ui.football_match_screen import FootballMatchScreen
@@ -34,9 +34,9 @@ from src.ui.football_pause_menu import (
 from src.ui.football_tips import (
     TIP_SHOP, TipState,
 )
-from src.ui.football_ui_kit import draw_message_banner, night_field
+from src.ui.football_ui_kit import draw_message_banner, turf_field
 from src.ui.layout import Layout
-from src.ui.run_tracker import TRACKER_BIG_SIZE, TRACKER_SIZE, draw_run_tracker
+from src.ui.run_tracker import TRACKER_SIZE, draw_run_tracker
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.theme import Theme
 from src.ui.widgets import Button, draw_text
@@ -400,7 +400,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
         )
         if depth_review or playbook_review:
             layout = Layout.from_surface(surface)
-            surface.blit(night_field(surface.get_size()), (0, 0))
+            surface.blit(turf_field(surface.get_size()), (0, 0))
             content = pygame.Rect(20, 15, surface.get_width() - 40, surface.get_height() - 30)
         elif state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
             layout = Layout.from_surface(surface)
@@ -463,13 +463,8 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 )
                 self.buttons = shop_buttons
 
-        tracker: tuple[pygame.Rect, ...] = ()
         if state.phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
             draw_run_tracker(surface, state, TRACKER_POS)
-            tracker = (pygame.Rect(TRACKER_POS, TRACKER_SIZE),)
-        elif state.phase is FootballRunPhase.PRE_MATCH_SHOP and self.shop_review.mode is None:
-            tracker = (pygame.Rect(SHOP_TRACKER_POS, TRACKER_BIG_SIZE),)
-        pixel.draw_stars(surface, avoid=tracker)  # on the night-field screens, after their text
 
         pause_rect = (
             pygame.Rect(1140, 20, 120, 36)

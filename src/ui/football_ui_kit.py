@@ -1,4 +1,4 @@
-"""Shared retro look for the match, shop, Depth Chart, and Playbook screens.
+"""Shared look for the match, shop, Depth Chart, and Playbook screens.
 
 Colors, fonts, the fit-audited ``blit_text``, popup panels and
 buttons, rarity colors, and the portrait card shell used by match hands and shop
@@ -16,20 +16,19 @@ import pygame
 
 from src.ui import pixel
 from src.ui.coach_fonts import staff_font
-from src.ui.pixel import night_field  # noqa: F401  (every run screen's backdrop)
+from src.ui.pixel import turf_field  # noqa: F401  (every run screen's backdrop)
 from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.stat_icons import StatIconFont, stat_icon, without_stat_icons
 from src.ui.style import (
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
     MATCH_CANVAS,
+    TURF_BACK_TEXT,
     MATCH_DANGER,
-    MATCH_DIM,
     MATCH_FOCUS,
     MATCH_INK,
     MATCH_MUTED,
-    MATCH_PANEL,
     MATCH_PANEL_DEEP,
-    MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     YEL_DK,
     CYAN,
@@ -37,8 +36,6 @@ from src.ui.style import (
     TEXT_40,
     RARITY_COLORS,
     RADIUS_9,
-    RADIUS_10,
-    STROKE_2,
     TEXT_13,
     TEXT_16,
     TEXT_17,
@@ -312,48 +309,43 @@ def draw_lock(surface: pygame.Surface, center: tuple[int, int], size: int,
 # -- panels and popups ----------------------------------------------------------------
 
 def draw_screen_header(
-    surface: pygame.Surface, title: str, team_name: str, tail: str, primary: pygame.Color,
+    surface: pygame.Surface, title: str, team_name: str, tail: str,
     *, accent: str = "", left: int = 20, top: int = 14, max_name: int = 420, font: int = TEXT_40,
 ) -> pygame.Rect:
-    """A run screen's header: the yellow title (``accent`` follows in the team color)
-    over its underline, then the team's swatch, name, and ``tail``. Returns the title."""
+    """A run screen's header, right on the turf: the yellow title (``accent`` follows in
+    white) over its underline, then the team's name and ``tail``. Returns the title."""
     area = pygame.Rect(left, top, surface.get_width() - left - 20, 70)
     title_font = plain_font(font)
     rect = blit_text(surface, title_font, title, MATCH_FOCUS, area, topleft=(left, top))
     if accent:
-        rect = rect.union(blit_text(surface, title_font, accent, team_colors(primary).light, area,
+        rect = rect.union(blit_text(surface, title_font, accent, MATCH_TEXT, area,
                                     topleft=(rect.right, top)))
     pixel.rect(surface, YEL_DK, (left, rect.bottom, rect.width - 4, 4))
     middle = rect.bottom + 18
-    swatch = pygame.Rect(left, middle - 6, 14, 14)
-    pixel.rect(surface, MATCH_INK, swatch)
-    pixel.rect(surface, team_colors(primary).base, swatch.inflate(-4, -4))
     name = (team_name or "Your team").upper()
     tail = f" · {tail}"
     sub = plain_font(TEXT_16)
     if sub.size(name)[0] > max_name or sub.size(name + tail)[0] > max_name + 200:
         sub = narrow_font()
-    name_rect = blit_text(surface, sub, fit_text(name, sub, max_name), team_colors(primary).light, area,
-                          midleft=(swatch.right + 8, middle))
-    blit_text(surface, sub, tail, MATCH_MUTED, area, midleft=(name_rect.right, middle))
+    name_rect = blit_text(surface, sub, fit_text(name, sub, max_name), MATCH_TEXT, area,
+                          midleft=(left, middle))
+    blit_text(surface, sub, tail, TURF_BACK_TEXT, area, midleft=(name_rect.right, middle))
     return rect
 
 
 def draw_title_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, *, active: bool = False,
                      sizes: tuple[int, ...] = (TEXT_17,), drop: bool = True,
                      strip: int | None = None) -> None:
-    """A card or panel with its title on a strip across the top: framed in the team
-    color, or in yellow (with the arrow above) when it is the selected one. A given
-    ``strip`` height (default ``CARD_STRIP``) centers the title on the visible band:
-    the frame's border and the strip, under the one-dot ink outline."""
+    """A flat card or panel with its title across the top, framed in yellow (its title
+    too) when it is the selected one. The title centers in the ``strip`` pixels at the
+    top (default ``CARD_STRIP``)."""
     middle = CARD_STRIP // 2 + 3 if strip is None else (pixel.DOT + strip) // 2
-    strip = CARD_STRIP if strip is None else strip
     if active:
-        pixel.selected_panel(surface, rect, strip=strip)
+        pixel.selected_panel(surface, rect)
     else:
-        pixel.panel(surface, rect, strip=strip, drop=drop)
+        pixel.panel(surface, rect, drop=drop)
     font = fitting_font(title, rect.width - 24, *sizes)
-    blit_text(surface, font, title, MATCH_INK if active else MATCH_TEXT, rect,
+    blit_text(surface, font, title, MATCH_FOCUS if active else MATCH_TEXT, rect,
               midleft=(rect.left + 12, rect.top + middle))
 
 
@@ -366,7 +358,7 @@ def draw_offense_label(surface: pygame.Surface, text: str, offense: bool, contai
                      midleft=(midleft[0] + 26, mark.centery))
 
 
-CARD_STRIP = 34  # the title strip of a ``draw_card`` panel
+CARD_STRIP = 34  # the title row of a ``draw_card`` panel
 
 
 def draw_card(surface: pygame.Surface, rect: pygame.Rect, heading: str,
@@ -381,11 +373,11 @@ def draw_veil(surface: pygame.Surface) -> None:
     surface.blit(overlay, (0, 0))
 
 
-POPUP_STRIP = 48  # the title strip of a popup
+POPUP_STRIP = 48  # the title row of a popup
 
 
 def draw_popup_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, subtitle: str) -> pygame.Rect:
-    pixel.panel(surface, rect, strip=POPUP_STRIP)
+    pixel.panel(surface, rect)
     font = fitting_font(title, rect.width - 40, TEXT_28, TEXT_19)
     blit_text(surface, font, title, MATCH_TEXT, rect, midleft=(rect.left + 20, rect.top + 28))
     if subtitle:
@@ -397,19 +389,7 @@ def draw_popup_panel(surface: pygame.Surface, rect: pygame.Rect, title: str, sub
 def draw_popup_button(
     surface: pygame.Surface, button, *, focused: bool, hovered: bool, pressed: bool
 ) -> None:
-    rect = button.rect
-    main = button.variant == "popup-primary"
-    danger = button.variant == "popup-danger"
-    lit = focused or hovered
-    if focused:
-        pixel.focus_ring(surface, rect)
-    face = pixel.button_face(
-        surface, rect, main=main, pressed=pressed,
-        fill=None if main else MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
-        top=None if main or not lit else MATCH_FOCUS,
-    )
-    ink = MATCH_INK if main else MATCH_DANGER if danger and not lit else MATCH_TEXT
-    draw_button_label(surface, face, button.label, ink, TEXT_17, container=rect)
+    draw_kit_button(surface, button, focused=focused, hovered=hovered, pressed=pressed, font_size=TEXT_17)
 
 
 def draw_button_label(surface: pygame.Surface, face: pygame.Rect, label: str,
@@ -418,21 +398,32 @@ def draw_button_label(surface: pygame.Surface, face: pygame.Rect, label: str,
     """A button's label centered on its face, in the narrow font when it is too long."""
     font = fitting_font(label, face.width - 12, size, icons=icons)
     font, text = fitted(font, label, face.width - 8)
-    blit_text(surface, font, text, ink, face if container is None else container, center=face.center)
+    box = face if container is None else container
+    if ink != BUTTON_OFF_TEXT:
+        narrow_shadow(surface, font, text, center=face.center)
+    blit_text(surface, font, text, ink, box, center=face.center)
+
+
+def narrow_shadow(surface: pygame.Surface, font, text: str, **anchor) -> None:
+    """The ink shadow the 5x7 font already has, for a narrow-font label that sits on a
+    button's or a card's color."""
+    if font.get_height() % NARROW_HEIGHT == 0:
+        shade = font.render(text, True, MATCH_INK)
+        surface.blit(shade, shade.get_rect(**anchor).move(1, 1))
 
 
 def draw_card_button_label(surface: pygame.Surface, face: pygame.Rect, label: str, main: bool) -> None:
-    """A pick card's button label (HIRE PAIR, DRAFT QB); the main, yellow one leads with
-    the play arrow."""
+    """A pick card's button label (HIRE PAIR, DRAFT QB); the main one leads with the
+    play arrow."""
     font = plain_font(TEXT_18)
     if not main:
-        blit_text(surface, font, label, MATCH_MUTED, face, center=face.center)
+        blit_text(surface, font, label, BUTTON_TEXT, face, center=face.center)
         return
-    arrow = pixel.icon("play", MATCH_INK)
+    arrow = pixel.icon("play", BUTTON_TEXT)
     width = arrow.get_width() + 10 + font.size(label)[0]
     left = face.centerx - width // 2
     surface.blit(arrow, arrow.get_rect(midleft=(left, face.centery)))
-    blit_text(surface, font, label, MATCH_INK, face, midleft=(left + arrow.get_width() + 10, face.centery))
+    blit_text(surface, font, label, BUTTON_TEXT, face, midleft=(left + arrow.get_width() + 10, face.centery))
 
 
 def draw_kit_button(
@@ -444,28 +435,17 @@ def draw_kit_button(
     pressed: bool,
     font_size: int = TEXT_16,
 ) -> None:
-    """Footer, toolbar, and match-strip buttons."""
+    """Every labeled button: its role's color, a yellow ring when focused, and a yellow
+    edge when it is a toggle that is on."""
     rect = button.rect
-    variant = button.variant
-    lit = button.enabled and (focused or hovered)
-    size = TEXT_13 if variant == "kit-small" else font_size
+    size = TEXT_13 if button.variant == "kit-small" else font_size
     if focused and button.enabled:
         pixel.focus_ring(surface, rect)
-    if not button.enabled:
-        face = pixel.button_face(surface, rect, fill=MATCH_PANEL_DEEP, top=MATCH_PANEL)
-        ink = MATCH_DIM
-    elif variant == "kit-primary":
-        face = pixel.button_face(surface, rect, main=True, pressed=pressed)
-        ink = MATCH_INK
-    else:
-        on = variant == "kit-toggle-on"
-        face = pixel.button_face(
-            surface, rect, pressed=pressed,
-            fill=MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
-            top=MATCH_FOCUS if lit or on else None, low=YEL_DK if on else None,
-        )
-        ink = MATCH_FOCUS if on else MATCH_DANGER if variant == "kit-danger" and not lit else MATCH_TEXT
-    draw_button_label(surface, face, button.label, ink, size, container=rect)
+    face = pixel.button_face(surface, rect, button.job, enabled=button.enabled,
+                             lit=button.enabled and hovered, on=button.variant == "kit-toggle-on",
+                             pressed=pressed and button.enabled)
+    draw_button_label(surface, face, button.label, BUTTON_TEXT if button.enabled else BUTTON_OFF_TEXT,
+                      size, container=rect)
 
 
 # -- portrait card shell -------------------------------------------------------------
@@ -499,26 +479,22 @@ class PaintedButton(Button):
 
 
 def kit_button(label: str, action: Callable[[], None], rect: pygame.Rect, *,
-               variant: str = "kit", enabled: bool = True) -> PaintedButton:
-    return PaintedButton(label, action, pygame.Rect(rect), enabled=enabled, variant=variant)
+               variant: str = "kit", enabled: bool = True, role: str | None = None) -> PaintedButton:
+    return PaintedButton(label, action, pygame.Rect(rect), enabled=enabled, variant=variant, role=role)
 
 
 def paint_main_button(surface: pygame.Surface, button: PaintedButton, hovered: bool,
                       pressed: bool) -> None:
-    """A screen's raised main button: yellow over a hard shadow, with the still play
-    arrow before its label (result, bracket, and champion screens)."""
-    rect = button.rect
-    if not pressed:
-        pixel.shadow(surface, rect, 2 * pixel.DOT)
+    """A screen's main button, with the still play arrow before its label (shop, result,
+    bracket, and champion screens)."""
     if button.focused:
-        pixel.focus_ring(surface, rect)
-    face = pixel.button_face(surface, rect.move(0, pixel.DOT) if pressed else rect, main=True,
-                             pressed=pressed)
+        pixel.focus_ring(surface, button.rect)
+    face = pixel.button_face(surface, button.rect, button.job, lit=hovered, pressed=pressed)
     draw_card_button_label(surface, face, button.label, True)
 
 
 def main_button(label: str, action: Callable[[], None], rect: pygame.Rect) -> PaintedButton:
-    """The raised main button (``paint_main_button``); its variant stays kit-primary."""
+    """The main button (``paint_main_button``); its variant stays kit-primary."""
     return PaintedButton(label, action, pygame.Rect(rect), variant="kit-primary",
                          painter=paint_main_button)
 
@@ -531,9 +507,7 @@ def draw_message_banner(surface: pygame.Surface, rect: pygame.Rect, text: str, *
                         danger: bool = False) -> None:
     """A 2-line pill for transition and error messages."""
     accent = MATCH_DANGER if danger else MATCH_FOCUS
-    pixel.rect(surface, MATCH_INK, rect, border_radius=RADIUS_10)
-    pixel.rect(surface, mix(accent, MATCH_PANEL_DEEP, 0.35), rect.inflate(-4, -4), STROKE_2)
-    pixel.rect(surface, MATCH_PANEL_DEEP, rect.inflate(-8, -8))
+    pixel.bevel(surface, rect, MATCH_PANEL_DEEP, mix(accent, MATCH_PANEL_DEEP, 0.35), edge=2)
     pixel.rect(surface, accent, (rect.left + 8, rect.top + 8, 4, rect.height - 16))
     box = pygame.Rect(rect.left + 18, rect.top + 4, rect.width - 26, rect.height - 8)
     font, lines = fit_wrapped(text, box.width, (TEXT_15, TEXT_14, TEXT_13, TEXT_12, TEXT_11), 2)

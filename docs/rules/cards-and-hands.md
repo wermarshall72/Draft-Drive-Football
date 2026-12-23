@@ -27,10 +27,9 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
   engine plays the hand's copy worth the most yards (`best_copy`: +1 for each Grows run
   counted, a little under +1 for Power), then a No-Tire one, then hand order; estimates
   and the AI use the same copy.
-* An upgraded copy shows its marks under the band, everywhere it is drawn (hand,
-  active slot, Playbook, discard pile top and pile popup): a gold "+3" and three full
-  green pips for No-Tire. The hand tooltip and the Playbook inspect panel add one
-  sentence per upgrade. The rival's call upgrades are never shown
+* An upgraded copy shows each upgrade as a variant symbol, everywhere it is drawn (hand,
+  active slot, Playbook, discard pile top and pile popup); its hover box says what it
+  does ([match-screen.md](match-screen.md)). The rival's call upgrades are never shown
   ([defense.md](defense.md)).
 * UI calls use copy IDs, two-point selections included.
 
@@ -115,9 +114,9 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 
 ## Bonus card text
 
-Each bonus card's middle box shows its short effect with its stamina
-(`bonus_box_text`): "+1 EXTRA PLAY · BOTH +1 STA", "YOU +2 STA · RIVAL +1 STA". The
-full text is its catalog description (shop and inspect panels).
+Each bonus card shows its short effect with its stamina under its picture
+(`bonus_short_text`): "+1 EXTRA PLAY · BOTH +1 STA", "YOU +2 STA · RIVAL +1 STA". The
+full text is its catalog description (hover boxes).
 
 ## When the AI plays them (`FootballAI.choose_bonus_card`)
 

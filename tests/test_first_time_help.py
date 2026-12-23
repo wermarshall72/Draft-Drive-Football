@@ -32,10 +32,13 @@ from src.engine.football_clock import adjusted_offensive_play_clock_seconds
 from src.engine.football_estimates import calculate_blind_play_estimate
 from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
+from src.ui.football_card_boxes import card_boxes
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
     DEFENSE_SUBLINE,
+    SHORT_PROMPTS,
+    draw_outcome_strip,
     prompt_lines,
     scouting_line,
     status_prompt,
@@ -48,6 +51,7 @@ from src.ui.football_tips import (
     TIP_IDS,
     TIP_OFFENSE,
     TIP_SHOP,
+    TIP_TEXT,
     TIP_TWO_POINT,
     TipState,
 )
@@ -141,12 +145,12 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
     shop_texts = _texts(_draw(desktop))
     _activate(desktop, "PLAYBOOK")
     playbook_texts = _texts(_draw(desktop))
-    assert "STOPS" in playbook_texts and "DEFENSE CALL" in playbook_texts
+    assert any(text.startswith("STOPS ") for text in playbook_texts)
     desktop.run_screen._leave_shop_review()
     _activate(desktop, "FINISH SHOP / START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     match_texts = _texts(_draw(desktop))
-    assert "STOPS" in match_texts and "DEFENSE CALL" in match_texts
+    assert "STOPS" in match_texts
     # The rival's defense call is secret: the strip never says what it stops.
     assert not any("· STOPS " in text for text in match_texts)
     for texts in (shop_texts, playbook_texts, match_texts):
@@ -154,11 +158,8 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
 
 
 def test_shop_scheme_cards_say_stops() -> None:
-    from src.ui.football_inspect import scheme_inspect
-    definition = next(iter(DEFENSIVE_SCHEME_CATALOG.values()))
-    content = scheme_inspect(definition, None, 2)
-    headings = [section[0] for section in content.sections]
-    assert "Stops" in headings and content.tag == "Defense call"
+    for definition in DEFENSIVE_SCHEME_CATALOG.values():
+        assert f"stops {definition.family.label}" in card_boxes(definition)[0].text
 
 
 # -- the card tooltip ---------------------------------------------------------------
@@ -181,7 +182,26 @@ def test_no_stopped_tag_on_offense_cards_and_none_during_replays(tmp_path: Path)
             choose_card=lambda _copy_id: None, choose_fallback=lambda _offensive: None,
         )
     assert "STOPPED" not in _texts(records)
-    assert screen.hand.tooltip_targets == {}
+    assert all(card.button is None for card in screen.hand.hover_cards)
+
+
+def test_blocked_hands_open_no_boxes_except_the_call_in_force(tmp_path: Path) -> None:
+    """A replay's hands are already past the play it shows, so they open nothing."""
+    desktop = _new_desktop(tmp_path)
+    _start_match(desktop)
+    _mark_all_seen(desktop)
+    _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
+    screen = desktop.run_screen.match_screen
+    now = [10_000]
+    screen.clock = lambda: now[0]
+    screen.playback.blocking = lambda: True
+    _draw(desktop)
+    card = screen.hand.hover_cards[0]
+    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=card.rect.center))
+    _draw(desktop)
+    now[0] += 500
+    _draw(desktop)
+    assert screen.card_tip_rects == ()
 
 
 def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
@@ -197,7 +217,7 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
         estimate = calculate_blind_play_estimate(match, definition.action)
         seconds = adjusted_offensive_play_clock_seconds(
             definition.clock_seconds, match.team_a_coach_upgrades)
-        lines = hand.card_tooltip(match, card_id)
+        lines = hand.card_preview(match, card_id).tooltip
         assert lines[0] == f"~{whole_yards(estimate.expected_yards)} yds expected"
         if definition.family is FootballCardFamily.INSIDE_RUN:
             assert lines[1].endswith("fumble")
@@ -207,6 +227,9 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
             assert lines[1] == f"~{estimate.incomplete_probability * 100:.0f}% incomplete"
         assert lines[2] == f"{seconds}s clock"
         assert lines[3] == SECRET_DEFENSE_LINE
+        hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
+        box = hand.hover_boxes(match, hovered)[0]
+        assert [line for line, _tone in box.lines] == [definition.description, *lines]
 
 
 def test_card_tooltip_appears_after_a_short_hover_beside_the_card_in_the_hand(tmp_path: Path) -> None:
@@ -257,7 +280,14 @@ def test_two_point_cards_keep_live_yards(tmp_path: Path) -> None:
                               offense_field_position=98.0, down=1, yards_to_go=2.0)
     desktop.run_screen.state = desktop.football_controller.state
     texts = _texts(_draw(desktop))
-    assert "EST YDS" in texts and "BASE YDS" not in texts
+    assert not any("YDS" in text for text in texts)  # only the hover box has them
+    screen = desktop.run_screen.match_screen
+    plays = [card for card in screen.hand.hover_cards if card.group == "offense"
+             and card.card.card_id in OFFENSIVE_PLAY_CATALOG]
+    assert plays
+    for card in plays:
+        box = screen.hand.hover_boxes(simulator.state, card)[0].text
+        assert "yds expected" in box and box.endswith(SECRET_DEFENSE_LINE)
 
 
 # -- the defense call -------------------------------------------------------------
@@ -410,6 +440,77 @@ def test_tips_wait_out_replays(tmp_path: Path) -> None:
     assert state.update(TIP_TWO_POINT, 1, hold=True) is None and TIP_TWO_POINT not in state.seen
 
 
+STRIP_CASES = {
+    TIP_OFFENSE: ({}, "YOUR BALL · PLAY AN OFFENSE CARD"),
+    TIP_DEFENSE: (None, DEFENSE_PROMPT),
+    TIP_FOURTH_DOWN: (dict(down=4, awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION),
+                      "4TH DOWN · MAKE THE CALL"),
+    TIP_TWO_POINT: (dict(awaited_action=FootballAwaitedAction.CONVERSION,
+                         conversion_team=FootballTeamSide.TEAM_A, down=1, yards_to_go=2.0,
+                         offense_field_position=98.0),
+                    "KICK FOR 1, OR PLAY A CARD TO GO FOR 2"),
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["Molly", "The Northern State University Fighting Owls"])
+@pytest.mark.parametrize("tip_id", list(STRIP_CASES))
+def test_nothing_beside_a_strip_tip_is_covered_or_cut(tmp_path: Path, tip_id: str, name: str) -> None:
+    desktop = _new_desktop(tmp_path, team_name=name)
+    _start_match(desktop)
+    changes, prompt = STRIP_CASES[tip_id]
+    screen, tips = desktop.run_screen, desktop.run_screen.tips
+    _drive_to(desktop, FootballHumanDecision.DEFENSIVE_SCHEME if changes is None
+              else FootballHumanDecision.OFFENSIVE_PLAY)
+    controller = desktop.football_controller
+    if changes:
+        controller._simulator.state = replace(controller._simulator.state, **changes)
+    base = controller.state
+    states = [base]
+    if tip_id == TIP_TWO_POINT:
+        no_plays = replace(base.match, team_a_offense_deck=replace(
+            base.match.team_a_offense_deck, owned=(), draw_pile=(), hand=(), discard_pile=()))
+        states += [replace(base, challenge_available=True), replace(base, match=no_plays),
+                   replace(base, match=no_plays, challenge_available=True)]
+    for state in states:
+        screen.state = state
+        tips.seen.clear()
+        tips.dismiss()
+        opened = _draw(desktop)
+        assert tips.current == tip_id
+        tip = tips.rect
+        assert STRIP_RECT.contains(tip)
+        inside = [record for record in opened if record[2].colliderect(tip) and tip.contains(record[1])]
+        assert TIP_TEXT[tip_id] in " ".join(_texts(inside))  # the tip itself is whole
+        beside = [(text, rect) for text, rect, _box in opened
+                  if rect.colliderect(STRIP_RECT) and not tip.contains(rect)]
+        for text, rect in beside:
+            assert not rect.colliderect(tip), text
+            assert STRIP_RECT.contains(rect) and "..." not in text
+        words = {text for text, _rect in beside}
+        labels = [b for b in screen.buttons if b.rect.colliderect(STRIP_RECT)]
+        for button in labels:
+            assert not button.rect.colliderect(tip) and any(button.label.startswith(w) for w in words)
+        assert prompt in words or SHORT_PROMPTS[prompt] in words or state is not base
+        # Closed, the whole prompt is back and the buttons never moved.
+        tips.dismiss()
+        closed = _texts(_draw(desktop))
+        assert state is not base or prompt in closed
+        assert [b.rect for b in screen.buttons if b.rect.colliderect(STRIP_RECT)] == [b.rect for b in labels]
+
+
+def test_a_crowded_strip_beside_a_tip_shows_the_short_prompt_or_none() -> None:
+    prompt = "KICK FOR 1, OR PLAY A CARD TO GO FOR 2"
+    for width, shown in ((1256, prompt), (640, SHORT_PROMPTS[prompt]), (520, None)):
+        strip = pygame.Rect(0, 0, width, STRIP_RECT.height)
+        tip = pygame.Rect(8, 4, 0, STRIP_RECT.height - 8)
+        with text_audit() as records:
+            draw_outcome_strip(pygame.Surface(strip.size), strip, None, prompt=prompt, actions=[],
+                               playback_label=None, elapsed_ms=0, tip=tip)
+        assert _texts(records) == ([shown] if shown else [])
+        assert all(rect.left >= tip.right and strip.contains(rect) for _text, rect, _box in records)
+
+
 def test_tips_never_show_during_a_real_replay(tmp_path: Path) -> None:
     from src.ui.football_run_match import MATCH_TIPS
     desktop = _new_desktop(tmp_path)
@@ -474,44 +575,31 @@ def test_old_profile_without_seen_tips_loads_and_saves_other_fields(tmp_path: Pa
 # -- How to Play --------------------------------------------------------------------
 
 @pytest.mark.parametrize("primary", ["navy", "yellow"])
-def test_how_to_play_headings_sit_inside_their_title_strips(tmp_path: Path, primary: str) -> None:
-    """Each heading, its ink shadow included, lies inside its team-color strip (measured
-    from the drawn pixels), centered with room above and below, and in the 5x7 pixel
-    font bigger than the body text."""
+def test_how_to_play_headings_sit_at_the_top_of_their_boxes(tmp_path: Path, primary: str) -> None:
+    """Each heading, its ink shadow included, lies in its box above the body, in a font
+    bigger than the body text, and no box takes the team's color."""
     from src.ui.football_ui_kit import plain_font
-    from src.ui.pixel import INK
     from src.ui.pixel_font import PixelFont
-    from src.ui.team_colors import team
+    from src.ui.style import PANEL
 
     desktop = _new_desktop(tmp_path, primary=primary)
     desktop.navigate("how_to_play")
     canvas = _surface()
-    desktop.router.draw(canvas)
     with text_audit() as records:
         desktop.router.draw(canvas)
-    strip_color = tuple(team().dark)[:3]
-    body_height = max(rect.height for text, rect, _c in records
-                      if any(text in " ".join(p) for _h, p in SECTIONS) and text.strip())
+    body = [(rect, panel) for text, rect, panel in records
+            if any(text in " ".join(p) for _h, p in SECTIONS) and text.strip()]
     headings = {heading.upper() for heading, _paragraphs in SECTIONS}
     found = 0
     for text, rect, panel in records:
         if text not in headings:
             continue
         found += 1
-        # The strip: the run of strip-colored rows down the panel's left inside edge.
-        x = panel.left + 8
-        top = next(y for y in range(panel.top, panel.bottom) if canvas.get_at((x, y))[:3] == strip_color)
-        bottom = next(y for y in range(top, panel.bottom) if canvas.get_at((x, y))[:3] != strip_color)
-        strip = pygame.Rect(panel.left, top, panel.width, bottom - top)
-        assert strip.contains(rect), (text, rect, strip)
-        above, below = rect.top - strip.top, strip.bottom - rect.bottom
-        assert above >= 2 and below >= 2 and abs(above - below) <= 2, (text, above, below)
-        # No letter or shadow pixel spills into the panel just under the strip.
-        ink = tuple(pygame.Color(INK))[:3]
-        assert not any(canvas.get_at((column, y))[:3] == ink
-                       for y in range(strip.bottom, strip.bottom + 6)
-                       for column in range(rect.left, rect.right)), text
-        assert rect.height > body_height, (text, rect.height, body_height)
+        assert panel.contains(rect), (text, rect, panel)
+        assert canvas.get_at((panel.left + 8, rect.centery))[:3] == PANEL[:3]
+        own = [other for other, box in body if panel.contains(box)]
+        assert own and min(other.top for other in own) >= rect.bottom, text
+        assert rect.height > max(other.height for other in own), text
     assert found == len(SECTIONS)
     from src.ui import how_to_play
 

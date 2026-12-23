@@ -214,7 +214,7 @@ def test_all_bonus_types_render_as_tactical_cards_in_the_offensive_hand(
             assert [button.label for button in buttons] == [definition.name.upper()]
         art_rect = next(
             rect for face, rect in rendered_art
-            if face.band_text == "BONUS" and face.name == definition.name.upper()
+            if face.kind == "BONUS" and face.name == definition.name.upper()
         )
         assert buttons[0].rect.contains(art_rect)
         assert buttons[0].enabled

@@ -26,45 +26,41 @@ from src.engine.football_shop_models import (
     MIN_PLAYBOOK_DECK_SIZE,
 )
 from src.ui import pixel
-from src.ui.football_card_faces import (
-    definition_identity,
-    draw_identity_tile,
-    draw_play_card_face,
-    upgrade_sentences,
-)
-from src.ui.football_card_tags import card_title
-from src.ui.football_inspect import bonus_inspect, play_inspect, scheme_inspect
+from src.ui.football_card_boxes import card_boxes
+from src.ui.football_card_faces import draw_play_card_face
+from src.ui.football_card_tags import card_title, plain_tag
+from src.ui.football_card_variants import card_variants
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
     draw_message_banner,
     kit_button,
-    mix,
     PaintedButton,
     plain_font,
     rarity_color,
+    draw_button_label,
 )
 from src.ui.style import (
     MATCH_FOCUS,
-    MATCH_GOLD,
     STROKE_2,
     YEL_DK,
     MATCH_DANGER,
-    MATCH_DIM,
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
-    MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
     RADIUS_7,
     RADIUS_10,
     TEXT_11,
     TEXT_12,
     TEXT_13,
-    TEXT_15,
     TEXT_20,
     TEXT_30,
+    BUTTON_OFF_TEXT,
+    BUTTON_TEXT,
+    TEXT_16,
+    TURF_BACK_TEXT,
 )
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_shop_card_paint import RAISE, hit_rect
@@ -283,7 +279,7 @@ class FootballReviewView:
                 f"{min(total_rows, self.interaction.playbook_scroll + visible_rows)} OF {total_rows}"
                 if self.interaction.playbook_max_scroll else ""
             ),
-            MATCH_MUTED, content, midright=(content.right, toolbar_top + 19),
+            TURF_BACK_TEXT, content, midright=(content.right, toolbar_top + 19),
         )
 
         contents: dict[object, tuple] = {}
@@ -299,18 +295,9 @@ class FootballReviewView:
             else:
                 can_remove = pending and deck_sizes[entry.category] > MIN_PLAYBOOK_DECK_SIZE
             key = ("playbook", entry.copy.copy_id)
-            identity = definition_identity(entry.definition)
-            painter = lambda target, r, ident=identity: draw_identity_tile(target, r, ident)  # noqa: E731
             copy_text = f"Copy {copy_numbers[entry.copy.copy_id]} of {counts[(entry.category, entry.copy.card_id)]}"
-            extra = (("Copy", copy_text),)
-            if entry.copy.upgrades:
-                extra += (("Upgrades", " ".join(upgrade_sentences(entry.copy.upgrades))),)
-            if isinstance(entry.definition, FootballPlayDefinition):
-                contents[key] = (play_inspect(entry.definition, entry.rarity, None, painter, extra), rect)
-            elif isinstance(entry.definition, FootballSchemeDefinition):
-                contents[key] = (scheme_inspect(entry.definition, entry.rarity, None, painter, extra), rect)
-            else:
-                contents[key] = (bonus_inspect(entry.definition, entry.rarity, None, painter, extra), rect)
+            variants = card_variants(plain_tag(entry.definition), entry.copy.upgrades)
+            contents[key] = (card_boxes(entry.definition, variants, rarity=entry.rarity, extra=(copy_text,)), rect)
             remove_rect = hit_rect(pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30))
             buttons.append(PaintedButton(
                 ("UPGRADE" if upgrade is not None else "REMOVE") if pending
@@ -344,7 +331,7 @@ class FootballReviewView:
         buttons.extend(filter_buttons)
         buttons.append(kit_button(
             "CANCEL SELECTION" if pending else "BACK TO SHOP", self.leave,
-            pygame.Rect(content.right - 212, footer_top, 212, 42), variant="kit-primary",
+            pygame.Rect(content.right - 212, footer_top, 212, 42), role="back",
         ))
         hint = "WHEEL / PAGE UP / PAGE DOWN TO BROWSE  ·  HOVER FOR DETAILS"
         if upgrade is not None:
@@ -356,7 +343,7 @@ class FootballReviewView:
         if self.error:
             hint, hint_color = f"CHECK: {self.error}", MATCH_DANGER
         else:
-            hint_color = MATCH_MUTED
+            hint_color = TURF_BACK_TEXT
         blit_text(surface, *fitted(hint_font, hint, hint_box.width), hint_color, hint_box,
                   midleft=(hint_box.left + 2, hint_box.centery))
         self.interaction.inspect.prepare(contents, hover_key, focus_key)
@@ -378,7 +365,7 @@ class FootballReviewView:
             badge_font = plain_font(TEXT_11)
             text = f"{number}/{total}"
             badge = pygame.Rect(0, 0, badge_font.size(text)[0] + 12, 18)
-            badge.topleft = (rect.left + 8, rect.top + 12)
+            badge.bottomright = (rect.right - 10, footer.top - 10)  # clear of the title and variants
             pixel.rect(surface, MATCH_INK, badge, border_radius=RADIUS_7)
             blit_text(surface, badge_font, text, MATCH_TEXT, badge.inflate(2, 2), center=badge.center)
         if not pending:
@@ -389,20 +376,14 @@ class FootballReviewView:
             blit_text(surface, copy_font, f"COPY {number} OF {total}", MATCH_MUTED, footer,
                       midright=(footer.right - 2, footer.centery))
             return
-        draw_rect = footer.move(0, 2) if pressed and removable else footer
-        accent = MATCH_GOLD if upgrade is not None else MATCH_DANGER
-        if removable:
-            fill = mix(accent, MATCH_PANEL_DEEP, 0.15 if highlighted else 0.3)
-            edge, ink = accent, MATCH_INK
-        else:
-            fill, edge, ink = MATCH_PANEL_DEEP, MATCH_PANEL_EDGE_SOFT, MATCH_DIM
-        pixel.rect(surface, fill, draw_rect, border_radius=RADIUS_7)
-        pixel.rect(surface, edge, draw_rect, STROKE_2, border_radius=RADIUS_7)
+        # An upgrade spends AP; a removal deletes the card.
+        face = pixel.button_face(surface, footer, "spend" if upgrade is not None else "danger",
+                                 enabled=removable, lit=highlighted, pressed=pressed and removable)
         if upgrade is not None:
             # A bonus or energy card can't take an upgrade; a copy takes each once.
             label = "UPGRADE" if removable else (
                 "UPGRADED" if upgrade in entry.copy.upgrades else "PLAYS ONLY")
         else:
             label = "REMOVE" if removable else "DECK AT MIN"
-        blit_text(surface, *fitted(plain_font(TEXT_15), label, draw_rect.width - 4), ink, draw_rect,
-                  center=draw_rect.center)
+        draw_button_label(surface, face, label, BUTTON_TEXT if removable else BUTTON_OFF_TEXT, TEXT_16,
+                          container=footer)

@@ -409,34 +409,41 @@ def test_the_in_match_depth_chart_draws_energy() -> None:
 
 
 
-def test_a_five_line_tooltip_sits_beside_the_card_and_keeps_name_text_and_secret() -> None:
-    """The longest tooltip, beside a card anywhere in the hand (the narrowest card
-    too): inside the hand, off the strip and the card, with the card's name, what it
-    does, and the secret line always drawn whole."""
+def test_a_five_line_hover_box_sits_beside_the_card_and_keeps_name_text_and_secret() -> None:
+    """The longest play box with three variant boxes, beside a card anywhere in the hand
+    (the narrowest card too): inside the hand, off the strip and the card, with the
+    card's name, what it does, and the secret line always drawn whole."""
     from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
+    from src.engine.football_enums import FootballCardUpgrade
+    from src.ui.football_card_boxes import card_boxes, draw_card_boxes
+    from src.ui.football_card_tags import plain_tag
+    from src.ui.football_card_variants import card_variants
     from src.ui.football_match_layout import HAND_RECT, STRIP_RECT
-    from src.ui.football_match_overlays import draw_card_tooltip
     from src.ui.football_ui_kit import text_audit
 
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
-    play = max(OFFENSIVE_PLAY_CATALOG.values(), key=lambda definition: len(definition.description))
+    play = max((definition for definition in OFFENSIVE_PLAY_CATALOG.values() if definition.effect),
+               key=lambda definition: len(definition.description))
     lines = ("~2 yds expected", "~1.6% fumble", "21s clock",
              "RB tired (41%): −18% power", "Rival call: secret")
+    boxes = card_boxes(play, card_variants(plain_tag(play), tuple(FootballCardUpgrade)), estimate=lines)
     for left, width in ((HAND_RECT.left, 72), (600, 116), (HAND_RECT.right - 72, 72)):
         card = pygame.Rect(left, HAND_RECT.top + 24, width, 202)
         with text_audit() as records:
-            rect = draw_card_tooltip(surface, lines, card, right_limit=1272,
-                                     title=play.name, body=play.description)
-        assert HAND_RECT.contains(rect), (left, rect)
-        assert not rect.colliderect(STRIP_RECT) and not rect.colliderect(card), (left, rect)
-        texts = [text for text, _rect, _container in records]
+            rects = draw_card_boxes(surface, boxes, card, area=HAND_RECT)
+        assert len(rects) == 4
+        for rect in rects:
+            assert HAND_RECT.top <= rect.top and rect.bottom <= HAND_RECT.bottom, (left, rect)
+            assert surface.get_rect().contains(rect), (left, rect)
+            assert not rect.colliderect(STRIP_RECT) and not rect.colliderect(card), (left, rect)
+        texts = [text for text, drawn, _container in records if rects[0].contains(drawn)]
         joined = " ".join(texts)
-        assert "Rival call: secret" in texts
+        assert texts[-1] == "Rival call: secret"
         assert all(word in joined for word in play.name.upper().split())
         assert all(word in joined for word in play.description.split()), (play.description, texts)
         for text, drawn, _container in records:
-            assert "..." not in text and rect.contains(drawn), (text, drawn, rect)
+            assert "..." not in text and any(rect.contains(drawn) for rect in rects), (text, drawn)
 
 
 def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:

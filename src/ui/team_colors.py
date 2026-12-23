@@ -1,12 +1,13 @@
-"""The player's team color as the retro kit draws it: frames, title strips, accents.
+"""A team's color as the screens draw it, and the uniforms the user's players wear.
 
 A profile color can be anything from black to yellow. ``team_colors`` derives three
-shades that always work on the indigo panels: ``dark`` for frames and title strips
-(cream text reads on it, and it is never bright enough to pass for the yellow of a
-selected card), ``base`` for swatches and rails, and ``light`` for text.
+shades that always work on the gray boxes: ``dark`` to fill a scoreboard team box
+(white text reads on it), ``base`` for its outline and for bars, and ``light`` for text.
+Frames, buttons, popups, and menus never use them (plan step 22J).
 
-``use_team_color`` sets the team whose frames the shared kit draws; the desktop calls
-it whenever it applies a profile's theme.
+``use_team_color`` sets the user's uniform; the desktop calls it whenever it applies a
+profile's theme, so every player the user owns wears the current team colors, whatever
+colors were saved with them.
 """
 
 from __future__ import annotations
@@ -19,9 +20,9 @@ import pygame
 from src.ui.pixel_font import luminance
 from src.ui.style import WHITE, YELLOW
 
-# Relative luminance each shade is held inside. PANEL is about 0.02, cream 0.86.
-FRAME_LUMINANCE = (0.055, 0.08)
-BASE_LUMINANCE = (0.12, 0.60)
+# Relative luminance each shade is held inside. PANEL is about 0.04, white 0.95.
+FRAME_LUMINANCE = (0.012, 0.07)
+BASE_LUMINANCE = (0.15, 0.60)
 LIGHT_LUMINANCE = (0.40, 0.75)
 
 
@@ -75,15 +76,46 @@ def team_colors(color) -> TeamColors:
     return _derive(tuple(pygame.Color(color))[:3])
 
 
-_current = team_colors((140, 72, 236))
+# -- the user's own team -----------------------------------------------------------
+
+# The jersey's luminance range on a portrait's gray backdrop, and how far apart its two
+# colors must be (a contrast ratio) for the numbers, stripes, and pants to show.
+UNIFORM_LUMINANCE = (0.022, 0.80)
+UNIFORM_CONTRAST = 2.2
+
+_uniform: tuple[tuple[int, int, int], tuple[int, int, int]] | None = None
 
 
-def use_team_color(color) -> None:
-    """The team whose frames the shared kit draws from now on."""
-    global _current
-    _current = team_colors(color)
+def _contrast(first, second) -> float:
+    low, high = sorted((luminance(pygame.Color(*first)), luminance(pygame.Color(*second))))
+    return (high + 0.05) / (low + 0.05)
 
 
-def team() -> TeamColors:
-    """The current team's shades."""
-    return _current
+@lru_cache(maxsize=64)
+def uniform_colors(primary: tuple[int, int, int], secondary: tuple[int, int, int],
+                   ) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    """The two jersey colors for a team: its own, a very dark primary lifted so the
+    player's folds show, and a secondary too close to it pushed lighter or darker."""
+    first = tuple(at_luminance(primary, *UNIFORM_LUMINANCE))[:3]
+    second = tuple(at_luminance(secondary, *UNIFORM_LUMINANCE))[:3]
+    if _contrast(first, second) < UNIFORM_CONTRAST:
+        value = luminance(pygame.Color(*first)) + 0.05
+        lighter = value * UNIFORM_CONTRAST - 0.05
+        if lighter <= 0.9:
+            second = tuple(at_luminance(second, lighter, 1.0))[:3]
+        else:
+            second = tuple(at_luminance(second, 0.0, value / UNIFORM_CONTRAST - 0.05))[:3]
+    return first, second
+
+
+def use_team_color(primary, secondary=None) -> None:
+    """The profile's colors, worn by the user's players from now on (None: each player
+    keeps the colors saved with them). The desktop calls it when it applies a theme."""
+    global _uniform
+    _uniform = None if primary is None or secondary is None else uniform_colors(
+        tuple(pygame.Color(primary))[:3], tuple(pygame.Color(secondary))[:3])
+
+
+def uniform() -> tuple[tuple[int, int, int], tuple[int, int, int]] | None:
+    """The user's team's jersey colors, once a profile's theme is applied."""
+    return _uniform

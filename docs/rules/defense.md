@@ -27,7 +27,7 @@ hand, the Play Log, or in replays.
   resolution (and in its own energy). Nothing shows or hints at it: blind estimates
   (YDS LIVE, every AI offensive choice) never read the call in force or its copy, and
   the rival's defenders' energy stays hidden ([cards-and-hands.md](cards-and-hands.md)).
-* Hand: no STOPPED tag; the card tooltip ends "Rival call: secret".
+* Hand: no STOPPED mark; a play's hover box ends "Rival call: secret".
 * Perk callouts and Play Log entries whose firing depends on the AI's call are
   hidden, though the perks still work: the AI's call-keyed defensive perks (those
   that read which defenders the call uses included: Fresh Legs, Inspire, Sideline
@@ -56,9 +56,9 @@ The human does see:
 The six plain calls: Edge Force (stops Toss Run), QB Spy (Option), Run Fit (Inside Run),
 Screen Read (Screen), Play-Action Read (Play-Action), Deep Coverage (Deep). A special
 call has its plain call's name, contributors, stops, and energy cost, plus one effect
-shown as a tag. Two Uncommon ones per family (`football_card_effects.py`):
+shown as a variant symbol. Two Uncommon ones per family (`football_card_effects.py`):
 
-| Effect | Tag | Rule |
+| Effect | Variant | Rule |
 |---|---|---|
 | Strong early | 1ST 3 SNAPS | Both players +3 power on the rival's first three snaps of the drive |
 | 3rd down | 3RD & 4TH DOWN | Both players +3 power on 3rd and 4th down |
@@ -73,7 +73,7 @@ shown as a tag. Two Uncommon ones per family (`football_card_effects.py`):
 * Secret: the effect adds no perk activation, so no callout, strip text, Play Log
   line, replay, or tooltip hint shows it; the human never learns whether a rival
   call's effect fired. `scheme_keyed_card_effect` in `football_perk_context.py`
-  classes both effects as revealing the call. Tags show only on the human's own calls.
+  classes both effects as revealing the call. Variants show only on the human's own calls.
 
 ## More special calls (plan step 22E)
 
@@ -82,7 +82,7 @@ rival offense's non-reversed snaps of the drive (`perk_history`, so Hard's chang
 counting), rebuilt from events; nothing is saved. Tries count for
 nothing: they add no count, reset nothing, and get no bonus.
 
-| Effect | Rarity | Tag | Rule |
+| Effect | Rarity | Variant | Rule |
 |---|---|---|---|
 | Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same family as their previous snap this drive; every repeat in a row (2nd, 3rd, 4th...) gets −4 |
 | Stays up | Rare | STAYS UP +N | Both players +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 |

@@ -89,6 +89,7 @@ def _show(desktop) -> list:
     desktop.run_screen.state = desktop.football_controller.state
     desktop.run_screen.match_screen.playback.reset()
     _skip_match_playback(desktop)
+    desktop.run_screen.tips.dismiss()  # an open one-time tip takes the strip's headline spot
     with text_audit() as records:
         desktop.router.draw(_surface())
     _assert_text_fits(records)

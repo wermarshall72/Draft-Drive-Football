@@ -15,8 +15,11 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_faces import draw_identity_tile, NARROW_STEP, STOPS_SIZE, stops_lines
+from src.ui.football_card_boxes import card_boxes
+from src.ui.football_card_faces import card_definition, card_edge, card_rarity, copy_face, draw_card_face
+from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
+from src.ui.football_inspect import InspectState
 from src.ui.football_match_events import (
     bonus_owner,
     clock_note,
@@ -40,13 +43,11 @@ from src.ui.style import (
     MATCH_PANEL,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     RADIUS_2,
     RADIUS_4,
     RADIUS_5,
     RADIUS_7,
-    RADIUS_9,
     STROKE_2,
     TEXT_11,
     TEXT_13,
@@ -54,7 +55,7 @@ from src.ui.style import (
     TEXT_16,
     TEXT_17,
 )
-from src.ui.football_match_piles import card_label, card_tag, pile_cards
+from src.ui.football_match_piles import card_tag, pile_cards
 
 # A bonus card played this half sits in the discard pile until the halftime
 # redeal; it is left out of every reshuffle until then.
@@ -69,6 +70,7 @@ PAUSE = "pause"
 DEPTH = "depth"
 LOG = "log"
 PILE = "pile"
+PILE_CARD_VARIANT = "pile-card"  # a card in a pile popup: drawn with the pile, clicks do nothing
 
 LOG_ROW_HEIGHT = 46
 LOG_PERK_LINE = 16  # extra height for a row whose play fired player perks
@@ -88,6 +90,7 @@ class PopupState:
     pile_scroll: int = 0
     pile_max_scroll: int = 0
     review: ShopReviewInteraction = field(default_factory=ShopReviewInteraction)
+    inspect: InspectState = field(default_factory=InspectState)  # a pile card's hover boxes
 
     @property
     def open(self) -> bool:
@@ -97,6 +100,8 @@ class PopupState:
         self.kind = kind
         self.pile_id = pile_id
         self.pile_scroll = 0
+        self.inspect.reset()
+        self.inspect.keyboard = False
         if kind == LOG:
             self.log_scroll = 10**9  # clamp to the newest plays on first draw
         if kind == DEPTH:
@@ -265,7 +270,7 @@ def draw_log_popup(
         empty = match_font(TEXT_15).render("No plays yet.", True, MATCH_MUTED)
         surface.blit(empty, (viewport.left + 4, viewport.top + 6))
     close_rect = pygame.Rect(rect.right - 180, rect.bottom - 54, 160, 40)
-    return [Button("CLOSE [ESC]", close, close_rect, variant="popup-primary")]
+    return [Button("CLOSE [ESC]", close, close_rect, variant="popup")]
 
 
 def draw_pile_popup(
@@ -273,6 +278,9 @@ def draw_pile_popup(
     match: FootballMatchState,
     popup: PopupState,
     close: Callable[[], None],
+    *,
+    focus_index: int = 0,
+    hover_index: int | None = None,
 ) -> list[Button]:
     _veil(surface)
     pile_id = popup.pile_id or "offense_draw"
@@ -301,12 +309,14 @@ def draw_pile_popup(
     columns = 6
     gap = 12
     card_width = (viewport.width - gap * (columns - 1)) // columns
-    card_height = 170
+    card_height = 200
     rows = (len(cards) + columns - 1) // columns
     visible_rows = max(1, (viewport.height + gap) // (card_height + gap))
     popup.pile_max_scroll = max(0, rows - visible_rows)
     popup.pile_scroll = max(0, min(popup.pile_scroll, popup.pile_max_scroll))
     start = popup.pile_scroll * columns
+    contents: dict[str, tuple] = {}
+    card_buttons: list[Button] = []
     for offset, card in enumerate(cards[start:start + visible_rows * columns]):
         row, column = divmod(offset, columns)
         card_rect = pygame.Rect(
@@ -315,39 +325,34 @@ def draw_pile_popup(
             card_width,
             card_height,
         )
-        name, family, identity = card_label(card, offensive)
-        pixel.rect(surface, MATCH_PANEL_HIGH, card_rect, border_radius=RADIUS_9)
-        pixel.rect(surface, MATCH_PANEL_EDGE, card_rect, STROKE_2, border_radius=RADIUS_9)
-        draw_identity_tile(surface, pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92),
-                           identity, card.upgrades, card_tag(card, offensive))
-        name_font = plain_font(TEXT_13)
-        y = card_rect.top + 108
-        for line in wrap_text_lines(name.upper(), name_font, card_rect.width - 8)[:2]:
-            blit_text(surface, name_font, line, MATCH_TEXT, card_rect, midtop=(card_rect.centerx, y))
-            y += 15
-        family_font = plain_font(TEXT_11, False)
-        family_color = MATCH_MUTED
+        index = 1 + len(card_buttons)  # CLOSE is the first button
+        highlighted = hover_index == index or (focus_index == index and popup.inspect.keyboard)
+        layout = draw_card_face(surface, card_rect, copy_face(card, offensive), edge=card_edge(card.card_id),
+                                selected=highlighted)
         if card.copy_id in used:
             # Played this half: out of the reshuffle until halftime.
-            art_rect = pygame.Rect(card_rect.left + 8, card_rect.top + 8, card_rect.width - 16, 92)
-            veil = pygame.Surface(art_rect.size, pygame.SRCALPHA)
+            veil = pygame.Surface(layout.art.size, pygame.SRCALPHA)
             veil.fill((*MATCH_CANVAS[:3], 150))
-            surface.blit(veil, art_rect.topleft)
+            surface.blit(veil, layout.art.topleft)
             tag_font = plain_font(TEXT_13)
-            tag = tag_font.render(USED_TAG.split(" · ")[0], True, MATCH_TEXT)
-            plate = tag.get_rect(center=art_rect.center).inflate(12, 6)
+            used_text, back_text = USED_TAG.split(" · ")
+            plate = pygame.Rect(0, 0, max(tag_font.size(text)[0] for text in (used_text, back_text)) + 12, 36)
+            plate.center = layout.art.center
             pixel.rect(surface, MATCH_INK, plate, border_radius=RADIUS_4)
-            surface.blit(tag, tag.get_rect(center=plate.center))
-            family, family_color = USED_TAG.split(" · ")[1], MATCH_GOLD
-        if not offensive and family.startswith("STOPS ") and family_color == MATCH_MUTED:
-            # A defense card: STOPS, then its family in the one STOPS size, whole.
-            family_font = plain_font(STOPS_SIZE)
-            family_lines = ["STOPS", *stops_lines(family.removeprefix("STOPS "), card_rect.width - 8)]
-        else:
-            family_lines = wrap_text_lines(family, family_font, card_rect.width - 8)[:2] if family else []
-        for line in family_lines:
-            blit_text(surface, family_font, line, family_color, card_rect, midtop=(card_rect.centerx, y + 2))
-            y += NARROW_STEP
+            blit_text(surface, tag_font, used_text, MATCH_TEXT, plate, midtop=(plate.centerx, plate.top + 2))
+            blit_text(surface, tag_font, back_text, MATCH_GOLD, plate, midtop=(plate.centerx, plate.top + 17))
+        definition = card_definition(card.card_id, offensive)
+        variants = card_variants(card_tag(card, offensive), card.upgrades, live=True)
+        contents[card.copy_id] = (
+            card_boxes(definition, variants, rarity=card_rarity(card.card_id)), card_rect)
+        # Read only: a card is a button just so the pointer and Tab can reach its boxes.
+        card_buttons.append(Button(definition.name.upper(), lambda: None, card_rect, variant=PILE_CARD_VARIANT))
+    shown = tuple(contents)
+
+    def key(index: int | None) -> str | None:
+        return shown[index - 1] if index is not None and 1 <= index <= len(shown) else None
+
+    popup.inspect.prepare(contents, key(hover_index), key(focus_index))
     if not cards:
         empty = match_font(TEXT_16).render("This pile is empty.", True, MATCH_MUTED)
         surface.blit(empty, (viewport.left + 4, viewport.top + 6))
@@ -357,4 +362,5 @@ def draw_pile_popup(
             True, MATCH_MUTED)
         surface.blit(page, (rect.left + 26, rect.bottom - 44))
     close_rect = pygame.Rect(rect.right - 180, rect.bottom - 54, 160, 40)
-    return [Button("CLOSE [ESC]", close, close_rect, variant="popup-primary")]
+    popup.inspect.paint(surface)
+    return [Button("CLOSE [ESC]", close, close_rect, variant="popup"), *card_buttons]

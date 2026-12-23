@@ -30,7 +30,7 @@ from src.ui.football_ui_kit import (
     main_button,
     match_font,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
 from src.ui.style import (
@@ -55,6 +55,7 @@ from src.ui.style import (
     TEXT_17,
     TEXT_27,
     TEXT_30,
+    TURF_BACK_TEXT,
 )
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -142,11 +143,10 @@ class FootballPlayoffBracketView:
         request_exit: Callable[[], None] | None,
     ) -> list[Button]:
         accent = team_accent(theme.primary_accent)
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         self._draw_header(surface, bracket, record)
         self._draw_board(surface, bracket, accent)
         self._draw_footer_note(surface, bracket, record)
-        pixel.draw_stars(surface)
         next_round = None if bracket.human_eliminated else bracket.next_human_round
         label = SHOP_LABELS[next_round] if next_round is not None else RETURN_TO_MENU
         buttons = [main_button(label, primary, PRIMARY_RECT)]
@@ -168,12 +168,12 @@ class FootballPlayoffBracketView:
                 f"  ·  REGULAR SEASON {record}")
         font = plain_font(TEXT_13)
         box = pygame.Rect(HEADER.left + 2, HEADER.top + 35, PAUSE_RECT.left - 20 - HEADER.left, 18)
-        blit_text(surface, *fitted(font, line, box.width), MATCH_MUTED, box, topleft=box.topleft)
+        blit_text(surface, *fitted(font, line, box.width), TURF_BACK_TEXT, box, topleft=box.topleft)
 
     # -- board -------------------------------------------------------------------
 
     def _draw_board(self, surface, bracket: FootballPlayoffBracketState, accent) -> None:
-        pixel.panel(surface, BOARD, strip=CARD_STRIP)
+        pixel.panel(surface, BOARD)
         titles = (*ROUND_TITLES.values(), "CHAMPION")
         for index, title in enumerate(titles):
             width = CHAMPION_WIDTH if index == 3 else COLUMN_WIDTH
@@ -340,7 +340,7 @@ class FootballPlayoffBracketView:
             note = "ONE LOSS ENDS THE RUN  ·  RIVALS GET TOUGHER EACH ROUND"
         font = match_font(TEXT_12)
         box = pygame.Rect(FOOTER.left, FOOTER.top, PRIMARY_RECT.left - FOOTER.left - 20, FOOTER.height)
-        blit_text(surface, *fitted(font, note, box.width), MATCH_MUTED, box,
+        blit_text(surface, *fitted(font, note, box.width), TURF_BACK_TEXT, box,
                   midleft=(box.left + 4, PRIMARY_RECT.centery))
         cap = pygame.Rect(0, 0, font.size("ENTER")[0] + 14, 26)
         cap.midleft = (PRIMARY_RECT.right + 16, PRIMARY_RECT.centery)

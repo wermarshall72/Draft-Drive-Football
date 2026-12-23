@@ -148,7 +148,7 @@ popups' kit panel):
 On screen:
 
 * The scoreboard shows "OT1" / "OT2" and "1ST POSSESSION" / "2ND POSSESSION"
-  instead of the clock. Hand cards show "—" in the clock cell (the tooltip says "No
+  instead of the clock. Hand cards show "—" in the clock cell (the hover box says "No
   clock in overtime"). The Play Log's time column shows the round. No clock note or
   bonus-card seconds appear.
 * Each round opens with a field banner, "OVERTIME · ROUND 2 · YOU'RE ON OFFENSE

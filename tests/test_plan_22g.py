@@ -444,57 +444,46 @@ def _marks_and_text(draw):
 @pytest.mark.parametrize("upgrades", ((U.POWER,), (U.NO_TIRE,), (U.POWER, U.NO_TIRE)))
 def test_upgraded_faces_keep_every_text_whole_and_clear_of_the_marks(upgrades) -> None:
     from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
-    from src.ui.football_card_faces import (
-        UPGRADE_ROW_HEIGHT, card_identity, draw_card_face, draw_mini_face, draw_play_card_face,
-        play_face, scheme_face, upgrade_marks_width,
-    )
+    from src.ui.football_card_faces import copy_face, draw_mini_face, play_face, scheme_face, shop_face
     from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH
-    from tests.test_whole_text import MINI_SIZES, SHOP_SIZES, _assert_face_whole, _hand_height
+    from tests.test_whole_text import (
+        MINI_SIZES, SHOP_SIZES, WHITE, _assert_face_whole, _hand_records, _shop_records,
+    )
 
-    assert upgrade_marks_width(upgrades) <= MIN_CARD_WIDTH - 16
-    height = _hand_height()
     longest_play = max(OFFENSIVE_PLAY_CATALOG.values(), key=lambda d: len(d.name))
     longest_call = max(DEFENSIVE_SCHEME_CATALOG.values(), key=lambda d: len(d.name))
     faces = (
-        ("live", play_face(longest_play, cells=(("7", "EST YDS"), ("22s", "CLOCK")),
-                           bars={p: 4.0 for p in longest_play.contributors})),
-        ("scheme", scheme_face(longest_call, bars={p: 4.0 for p in longest_call.contributors})),
+        play_face(longest_play, clock="22S", bars={p: 4.0 for p in longest_play.contributors},
+                  upgrades=upgrades, live=True),
+        scheme_face(longest_call, bars={p: 4.0 for p in longest_call.contributors},
+                    upgrades=upgrades, live=True),
     )
-    for width in (MIN_CARD_WIDTH, 90, MAX_CARD_WIDTH):
-        for kind, face in faces:
-            face = replace(face, upgrades=upgrades)
-            for border in (2, 4):
-                rect = pygame.Rect(10, 10, width, height)
-                layout = []
-                records = _marks_and_text(
-                    lambda s, f=face, r=rect, b=border: layout.append(draw_card_face(s, r, f, border=b)))
-                _assert_face_whole(kind, face, records, rect)
-                marks = pygame.Rect(0, layout[0].band.bottom, rect.width, UPGRADE_ROW_HEIGHT)
-                assert all(not marks.colliderect(drawn) or text == "+3" for text, drawn, _c in records), \
-                    (width, face.name)
-    for width, card_height, gap in SHOP_SIZES:
+    for face in faces:
+        assert len(face.variants) == len(upgrades)
+        for width in (MIN_CARD_WIDTH, 90, MAX_CARD_WIDTH):
+            for selected in (False, True):
+                _assert_face_whole(face, *_hand_records(face, width, selected=selected))
+    for size in SHOP_SIZES:
         for definition in (longest_play, longest_call):
-            rect = pygame.Rect(10, 10, width, card_height)
-            records = _marks_and_text(lambda s, d=definition, r=rect, g=gap: draw_play_card_face(
-                s, r, d, FootballShopRarity.RARE, bottom_gap=g, upgrades=upgrades))
-            texts = "".join(text for text, _d, _c in records).replace(" ", "")
-            assert definition.name.upper().replace(" ", "") in texts
-            assert all(rect.contains(drawn) for _t, drawn, _c in records)
-    for width, card_height in MINI_SIZES:
-        rect = pygame.Rect(10, 10, width, card_height)
+            face = shop_face(definition, upgrades=upgrades)
+            _assert_face_whole(face, *_shop_records(face, size))
+    for size in MINI_SIZES:
+        rect = pygame.Rect((10, 10), size)
         for card_id, offensive in ((longest_play.card_id, True), (longest_call.card_id, False)):
-            records = _marks_and_text(lambda s, c=card_id, o=offensive, r=rect: draw_mini_face(
-                s, r, card_identity(c, o), upgrades=upgrades))
+            layout = []
+            records = _marks_and_text(lambda s, c=card_id, o=offensive, r=rect: layout.append(draw_mini_face(
+                s, r, copy_face(FootballCardCopy("copy", c, upgrades), o), edge=WHITE)))
             assert all(rect.contains(drawn) for _t, drawn, _c in records)
-            assert ("+3" in [t for t, _d, _c in records]) is (U.POWER in upgrades)
+            assert [rect.contains(mark) for mark in layout[0].variants] == [True] * len(upgrades)
 
 
-def test_the_tooltip_and_inspect_say_one_sentence_per_upgrade() -> None:
-    from src.ui.football_card_faces import upgrade_sentences
+def test_the_hover_boxes_say_one_sentence_per_upgrade() -> None:
+    from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
+    from src.ui.football_card_boxes import card_boxes
+    from src.ui.football_card_variants import card_variants
 
-    sentences = upgrade_sentences((U.POWER, U.NO_TIRE))
-    assert sentences == (
-        f"Power Upgrade: both its players get +{CARD_UPGRADE_POWER:g} power.",
-        "No-Tire Upgrade: its players lose no bars.",
-    )
-    assert all(sentence.count(".") == 1 for sentence in sentences)
+    boxes = card_boxes(OFFENSIVE_PLAY_CATALOG["toss_run"], card_variants(None, (U.POWER, U.NO_TIRE)))[1:]
+    assert [(box.title, box.lines[0][0]) for box in boxes] == [
+        ("POWER UPGRADE", f"Both its players get +{CARD_UPGRADE_POWER:g} power."),
+        ("NO-TIRE UPGRADE", "Its players lose no bars."),
+    ]

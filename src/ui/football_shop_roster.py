@@ -19,7 +19,6 @@ from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.ui.style import (
     CYAN,
     ORANGE,
-    MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
     MATCH_PANEL_HIGH,
     ROSTER_GROUP_GAP,
@@ -35,8 +34,8 @@ from src.ui.style import (
     MATCH_GOOD,
     MATCH_INK,
     MATCH_TEXT,
-    RADIUS_10,
     STROKE_2,
+    MATCH_PANEL,
 )
 from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
@@ -193,19 +192,16 @@ def draw_position_tile(
     side = ORANGE if position in OFFENSIVE_POSITIONS else CYAN
     strength = flash[1] if flash is not None else 0.0
     tint = MATCH_GOLD if flash is not None and flash[0].pending else MATCH_GOOD
-    fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL_DEEP
-    pixel.rect(surface, MATCH_INK, rect, border_radius=RADIUS_10)
+    fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
     inner = rect.inflate(-4, -4)
-    pixel.rect(surface, mix(fill, tint, 0.3 * strength), inner)
-    pixel.rect(surface, MATCH_PANEL_EDGE if highlighted else MATCH_PANEL_HIGH,
-               (inner.left, inner.top, inner.width, 2))
+    pixel.bevel(surface, rect, mix(fill, tint, 0.3 * strength), MATCH_PANEL_EDGE, edge=pixel.DOT)
     # The head sits on the side's rail: orange for offense, cyan for defense.
     head_width = min(56, rect.height - 16)
     head = player_head(appearance, head_width, transfer)
     surface.set_clip(inner.clip(surface.get_clip()))
     surface.blit(head, head.get_rect(midbottom=(rect.left + 6 + head_width // 2, inner.bottom - 4)))
     surface.set_clip(None)
-    pixel.rect(surface, side, (inner.left, inner.bottom - 4, inner.width, 4))
+    pixel.rect(surface, side, (inner.left + 4, inner.bottom - 4, inner.width - 8, 4))
     if flash is not None:
         pixel.rect(surface, mix(fill, tint, strength), inner, STROKE_2)
 
@@ -241,9 +237,7 @@ def draw_depth_chart_button(surface: pygame.Surface, rect: pygame.Rect, *, highl
     """The tall DEPTH CHART button: a small 4x2 roster glyph over a two-line label."""
     if focused:
         draw_focus_ring(surface, rect)
-    draw = pixel.button_face(
-        surface, rect, pressed=pressed, fill=MATCH_PANEL_EDGE if highlighted else MATCH_PANEL_HIGH,
-    )
+    draw = pixel.button_face(surface, rect, "open", lit=highlighted, pressed=pressed)
     font = plain_font(TEXT_16)
     lines = ("DEPTH", "CHART")
     cell_w, cell_h, gap = 8, 6, 3
@@ -253,7 +247,7 @@ def draw_depth_chart_button(surface: pygame.Surface, rect: pygame.Rect, *, highl
     x0 = draw.centerx - (4 * cell_w + 3 * gap) // 2
     for row in range(2):
         for col in range(4):
-            pixel.rect(surface, MATCH_TEXT if row == 0 else ROSTER_TILE_CAPTION,
+            pixel.rect(surface, MATCH_TEXT,
                              (x0 + col * (cell_w + gap), y + row * (cell_h + 3), cell_w, cell_h), border_radius=RADIUS_2)
     y += glyph_h + 7
     for line in lines:

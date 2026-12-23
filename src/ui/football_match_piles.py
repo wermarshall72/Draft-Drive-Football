@@ -32,7 +32,7 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.ui.football_card_faces import card_identity, draw_mini_face, family_subtitle
+from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face, family_subtitle
 from src.ui.football_card_tags import CardTag, plain_tag
 from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.widgets import Button
@@ -56,17 +56,16 @@ def pile_counts(deck: FootballDeckState) -> PileCounts:
     return PileCounts(len(deck.hand), len(deck.draw_pile), len(deck.discard_pile), len(deck.owned))
 
 
-def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str, tuple]:
-    """(name, family/kind label, card identity for the new faces) for one owned copy; a
-    play's family is empty when its name already says it."""
-    identity = card_identity(card.card_id, offensive)
+def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str]:
+    """(name, family/kind label) for one owned copy; a play's family is empty when its name
+    already says it."""
     if offensive and card.card_id in BONUS_CARD_CATALOG:
-        return BONUS_CARD_CATALOG[card.card_id].name, "BONUS CARD", identity
+        return BONUS_CARD_CATALOG[card.card_id].name, "BONUS CARD"
     if offensive:
         play = OFFENSIVE_PLAY_CATALOG[card.card_id]
-        return play.name, family_subtitle(play.name, play.family) or "", identity
+        return play.name, family_subtitle(play.name, play.family) or ""
     scheme = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-    return scheme.name, f"STOPS {scheme.family.label.upper()}", identity
+    return scheme.name, f"STOPS {scheme.family.label.upper()}"
 
 
 def card_tag(card: FootballCardCopy, offensive: bool) -> CardTag | None:
@@ -106,7 +105,7 @@ def draw_pile_panel(
     open_pile: Callable[[str], None],
     enabled: bool,
 ) -> list[Button]:
-    inside = pixel.panel(surface, rect, strip=36)
+    inside = pixel.panel(surface, rect)
     header = pygame.Rect(inside.left, inside.top, inside.width, rect.top + 36 - inside.top)
     title = "OFFENSE DECK" if offensive else "DEFENSE DECK"
     side = ORANGE if offensive else CYAN
@@ -132,14 +131,13 @@ def draw_pile_panel(
         index = button_offset + len(buttons)
         highlighted = enabled and (focus_index == index or hover_index == index)
         if highlighted:
-            pixel.rect(surface, SELECTED_FILL, cell)
-            pixel.rect(surface, MATCH_FOCUS, cell, STROKE_2)
-        card_rect = pygame.Rect(0, 0, min(cell.width - 14, 84), min(cell.height - 70, 116))
+            pixel.bevel(surface, cell, SELECTED_FILL, MATCH_FOCUS, edge=2)
+        card_rect = pygame.Rect(0, 0, min(cell.width - 12, 84), min(cell.height - 70, 116))
         card_rect.midtop = (cell.centerx, cell.top + 8)
         if pile == "draw":
             _draw_stack(surface, card_rect, count, back_color, back_ink, initial)
         else:
-            _draw_discard_top(surface, card_rect, deck, offensive)
+            _draw_discard_top(surface, card_rect, deck, offensive, lit=highlighted)
         blit_text(surface, plain_font(COUNT_SIZE), str(count), MATCH_TEXT if count else MATCH_MUTED, cell,
                   midtop=(cell.centerx, card_rect.bottom + 2))
         blit_text(surface, fitting_font(caption, cell.width - 2, TEXT_16), caption, MATCH_MUTED, cell,
@@ -183,7 +181,8 @@ def _draw_stack(
 
 
 def _draw_discard_top(
-    surface: pygame.Surface, rect: pygame.Rect, deck: FootballDeckState, offensive: bool
+    surface: pygame.Surface, rect: pygame.Rect, deck: FootballDeckState, offensive: bool,
+    *, lit: bool = False,
 ) -> None:
     if not deck.discard_pile:
         _draw_empty_pile(surface, rect.move(0, -6))
@@ -192,5 +191,4 @@ def _draw_discard_top(
     if len(deck.discard_pile) > 1:
         pixel.rect(surface, MATCH_PANEL_HIGH, top.move(4, 3), border_radius=RADIUS_8)
     card = deck.discard_pile[-1]
-    _name, _, identity = card_label(card, offensive)
-    draw_mini_face(surface, top, identity, upgrades=card.upgrades, tag=card_tag(card, offensive))
+    draw_mini_face(surface, top, copy_face(card, offensive), edge=card_edge(card.card_id), lit=lit)

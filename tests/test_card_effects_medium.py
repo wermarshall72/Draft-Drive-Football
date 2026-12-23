@@ -666,105 +666,96 @@ def test_tags_light_up_with_their_counts() -> None:
 
     staple = OFFENSIVE_PLAY_CATALOG[_card("Staple Toss").value]
     drive = _Drive(A, D.DEEP_PASS)
-    assert play_tag(staple, drive.state) == CardTag("GROWS", OFF)
+    assert play_tag(staple, drive.state) == CardTag("GROWS", OFF, E.GROWS)
     drive.snap(staple.action, 3.0)
     drive.snap(staple.action, 3.0)
-    assert play_tag(staple, drive.state) == CardTag("GROWS +2", ON)
-    assert plain_tag(staple) == CardTag("GROWS", PLAIN)
+    assert play_tag(staple, drive.state) == CardTag("GROWS +2", ON, E.GROWS, 2)
+    assert plain_tag(staple) == CardTag("GROWS", PLAIN, E.GROWS)
     on_try = play_tag(staple, _try(drive.state))
-    assert on_try == CardTag("GROWS +2", OFF)  # a try gets no bonus
+    assert on_try == CardTag("GROWS +2", OFF, E.GROWS, 2)  # a try gets no bonus
 
     def call(name):
         return DEFENSIVE_SCHEME_CATALOG[_card(name).value]
 
     # The human defends: their own calls' tags read the rival's drive.
     rival = _Drive(B, _card("Grind Edge"))
-    assert scheme_tag(call("Scouted Edge"), rival.state) == CardTag("REPEATS", OFF)
-    assert scheme_tag(call("Iron Edge"), rival.state) == CardTag("STAYS UP", OFF)
-    assert scheme_tag(call("Grudge Edge"), rival.state) == CardTag("1ST DOWNS", OFF)
-    assert scheme_tag(call("Grind Edge"), rival.state, in_force=True) == CardTag("TIRES", ON)
+    assert scheme_tag(call("Scouted Edge"), rival.state) == CardTag("REPEATS", OFF, E.PUNISHES_REPEATS)
+    assert scheme_tag(call("Iron Edge"), rival.state) == CardTag("STAYS UP", OFF, E.STAYS_UP)
+    assert scheme_tag(call("Grudge Edge"), rival.state) == CardTag("1ST DOWNS", OFF, E.FIRST_DOWNS)
+    assert scheme_tag(call("Grind Edge"), rival.state, in_force=True) == CardTag("TIRES", ON, E.TIRES)
     assert scheme_tag(call("Grind Edge"), rival.state).state == OFF  # a hand copy
     assert scheme_tag(call("Grind Spy"), rival.state, in_force=True).state == OFF  # not in force
     rival.snap(P.RB_RUN, 12.0)
     for _ in range(6):
         rival.snap(P.RB_RUN, 1.0)
-    assert scheme_tag(call("Scouted Edge"), rival.state) == CardTag("REPEATS", ON)
-    assert scheme_tag(call("Iron Edge"), rival.state) == CardTag("STAYS UP +5", ON)
-    assert scheme_tag(call("Grudge Edge"), rival.state) == CardTag("1ST DOWNS +1", ON)
+    assert scheme_tag(call("Scouted Edge"), rival.state) == CardTag("REPEATS", ON, E.PUNISHES_REPEATS)
+    assert scheme_tag(call("Iron Edge"), rival.state) == CardTag("STAYS UP +5", ON, E.STAYS_UP, 5)
+    assert scheme_tag(call("Grudge Edge"), rival.state) == CardTag("1ST DOWNS +1", ON, E.FIRST_DOWNS, 1)
     assert scheme_tag(call("Grind Edge"), _try(rival.state, B), in_force=True).state == OFF
     # While the human has the ball their calls are dim.
     assert scheme_tag(call("Iron Edge"), drive.state).state == OFF
 
 
-LONGEST_TAGS = {E.GROWS: ("GROWS", "GROWS +12"), E.PUNISHES_REPEATS: ("REPEATS",),
-                E.STAYS_UP: ("STAYS UP", "STAYS UP +5"), E.FIRST_DOWNS: ("1ST DOWNS", "1ST DOWNS +12"),
-                E.TIRES: ("TIRES",)}
+BIGGEST_COUNTS = {E.GROWS: (0, 12), E.PUNISHES_REPEATS: (0,), E.STAYS_UP: (0, 5),
+                  E.FIRST_DOWNS: (0, 12), E.TIRES: (0,)}
 
 
 def _tagged_faces():
     from src.ui.football_card_faces import play_face, scheme_face
-    from src.ui.football_card_tags import ON, CardTag
+    from src.ui.football_card_tags import ON, TAG_TEXT, CardTag
 
     for definition in (*NEW_PLAYS, *NEW_CALLS):
         bars = {position: 4.0 for position in definition.contributors}
-        for text in LONGEST_TAGS[definition.effect]:
-            tag = CardTag(text, ON)
+        for count in BIGGEST_COUNTS[definition.effect]:
+            tag = CardTag(TAG_TEXT[definition.effect], ON, definition.effect, count)
             if definition in NEW_PLAYS:
-                yield text, play_face(definition, cells=(("7", "EST YDS"), ("22s", "CLOCK")),
-                                      bars=bars, tag=tag)
+                yield count, play_face(definition, clock="22S", bars=bars, tag=tag, live=True)
             else:
-                yield text, scheme_face(definition, bars=bars, tag=tag)
+                yield count, scheme_face(definition, bars=bars, tag=tag, live=True)
 
 
 @pytest.mark.slow
 def test_tagged_faces_are_whole_at_every_hand_width_and_in_the_shop() -> None:
-    """Names, the longest tags, and captions drawn whole (no cut text) at every
-    hand card width (normal and selected), the mini size, and shop and Playbook
-    cards."""
+    """Names, the variant with its biggest count, and captions drawn whole at every hand
+    card width (normal and selected), and on shop and Playbook cards."""
     from test_whole_text import (
         HAND_WIDTHS,
         SHOP_SIZES,
         _assert_face_whole,
-        _face_records,
-        _hand_height,
-        _whole,
+        _hand_records,
     )
-    from src.ui.football_card_faces import draw_shop_card, shop_face
-    from src.ui.football_ui_kit import text_audit
+    from src.ui.football_card_faces import shop_face
+    from test_whole_text import _shop_records
 
-    height = _hand_height()
-    for text, face in _tagged_faces():
+    for count, face in _tagged_faces():
+        assert len(face.variants) == 1 and face.variants[0].active
         for width in HAND_WIDTHS:
-            for border in (2, 4):
-                rect = pygame.Rect(10, 10, width, height)
-                records, _layout = _face_records(face, rect, border=border)
-                _assert_face_whole("live" if face.cells else "scheme", face, records, rect)
-                assert _whole(text) in _whole("".join(t for t, _r, _c in records)), (face.name, width)
+            for selected in (False, True):
+                records, layout, rect = _hand_records(face, width, selected=selected)
+                _assert_face_whole(face, records, layout, rect)
+                texts = [text for text, _rect, _container in records]
+                assert (f"+{count}" in texts) is bool(count), (face.name, width)
     for definition in (*NEW_PLAYS, *NEW_CALLS):
         face = shop_face(definition)
-        assert face.tag is not None
-        for width, card_height, gap in SHOP_SIZES:
-            rect = pygame.Rect(10, 10, width, card_height)
-            surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
-            with text_audit() as records:
-                draw_shop_card(surface, rect, face, edge=pygame.Color("white"), bottom_gap=gap)
-            drawn = list(records)
-            _assert_face_whole("shop", face, drawn, rect)
-            assert _whole(face.tag.text) in _whole("".join(t for t, _r, _c in drawn))
+        assert len(face.variants) == 1 and not face.variants[0].active
+        for size in SHOP_SIZES:
+            records, layout, rect = _shop_records(face, size)
+            _assert_face_whole(face, records, layout, rect)
+            assert len(layout.variants) == 1
 
 
 def test_inspect_and_tooltip_explain_each_effect_in_one_plain_sentence() -> None:
     from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
-    from src.ui.football_inspect import play_inspect, scheme_inspect
+    from src.ui.football_card_boxes import card_boxes
+    from src.ui.football_card_tags import plain_tag
+    from src.ui.football_card_variants import card_variants
 
     for effect in MEDIUM:
         sentence = EFFECT_TEXT[effect]
         assert sentence.count(".") == 1 and sentence.endswith(".")
         for word in ("counter", "scheme", "stamina"):
             assert word not in sentence.lower()
-    content = play_inspect(OFFENSIVE_PLAY_CATALOG[_card("Staple Shot").value], R.RARE, 2)
-    assert ("GROWS", EFFECT_TEXT[E.GROWS]) in content.sections
-    for effect in CALL_EFFECTS:
-        definition = next(d for d in NEW_CALLS if d.effect is effect)
-        content = scheme_inspect(definition, PLAYBOOK_CARD_RARITIES[definition.card_id], 2)
-        assert (TAG_TEXT[effect], EFFECT_TEXT[effect]) in content.sections
+    for effect in (E.GROWS, *CALL_EFFECTS):
+        definition = next(d for d in (*NEW_PLAYS, *NEW_CALLS) if d.effect is effect)
+        _box, box = card_boxes(definition, card_variants(plain_tag(definition)))
+        assert (box.title, box.lines) == (TAG_TEXT[effect], ((EFFECT_TEXT[effect], "text"),))

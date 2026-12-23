@@ -21,7 +21,6 @@ from src.ui.style import (
     CYAN,
     GREEN,
     GREEN_DK,
-    INK,
     ORANGE,
     PANEL_HI,
     PANEL_LO,
@@ -34,7 +33,6 @@ from src.ui.style import (
     DRAFT_ROW_GAP,
     MATCH_GOLD,
     MATCH_GOOD,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_TEXT,
@@ -51,6 +49,7 @@ from src.ui.style import (
     TEXT_18,
     TEXT_40,
     YELLOW,
+    RADIUS_7,
 )
 from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballPlayer
@@ -74,7 +73,7 @@ from src.ui.football_ui_kit import (
     fit_wrapped,
     narrow_font,
     plain_font,
-    night_field,
+    turf_field,
     team_accent,
 )
 from src.ui.player_art import draw_draft_player
@@ -210,8 +209,7 @@ def _position_tag(surface: pygame.Surface, left: int, centery: int, text: str, c
     font = plain_font(TEXT_18)
     tag = pygame.Rect(left, 0, font.size(text)[0] + 8, 22)
     tag.centery = centery
-    pygame.draw.rect(surface, INK, tag)
-    pygame.draw.rect(surface, fill, tag.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+    pixel.rect(surface, fill, tag, border_radius=RADIUS_7)
     blit_text(surface, font, text, ink, container, midleft=(tag.left + 5, tag.centery + 1))
     return tag
 
@@ -234,7 +232,7 @@ class FootballPlayerDraftView:
     # -- header ------------------------------------------------------------------
 
     def draw_backdrop(self, surface: pygame.Surface, state: FootballGameControllerState | None = None) -> None:
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         if state is None:
             return
         builder = state.team_builder
@@ -242,7 +240,7 @@ class FootballPlayerDraftView:
         current = _POSITION_LABELS[position] if position is not None else "COMPLETE"
         pick = min(len(builder.selected_players) + 1, len(PLAYER_DRAFT_ORDER))
         draw_screen_header(surface, "DRAFT POOL · ", self.team_name,
-                           f"Pick {pick} of {len(PLAYER_DRAFT_ORDER)}", self.theme.primary, accent=current,
+                           f"Pick {pick} of {len(PLAYER_DRAFT_ORDER)}", accent=current,
                            top=HEADER_TOP, max_name=760, font=TEXT_40)
 
     # -- body --------------------------------------------------------------------
@@ -329,14 +327,11 @@ class FootballPlayerDraftView:
         info = tracker_row(builder, position)
         drafted = info.status == "drafted"
         current = info.status == "current"
-        pygame.draw.rect(surface, INK, row)
         if current:
-            pygame.draw.rect(surface, YELLOW, row.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
-            pygame.draw.rect(surface, SELECTED_FILL, row.inflate(-4 * pixel.DOT, -4 * pixel.DOT))
+            pixel.bevel(surface, row, SELECTED_FILL, YELLOW, edge=pixel.DOT)
             pixel.draw_icon(surface, "play", YELLOW, midright=(row.left - pixel.DOT, row.centery))
         else:
-            pygame.draw.rect(surface, MATCH_PANEL if drafted else PANEL_LO,
-                             row.inflate(-2 * pixel.DOT, -2 * pixel.DOT))
+            pixel.rect(surface, PANEL_HI if drafted else PANEL_LO, row, border_radius=RADIUS_7)
 
         font = plain_font(TEXT_18)
         text = pygame.Rect(row.left + _ROW_PAD, row.top, row.width - 2 * _ROW_PAD, row.height)
@@ -376,7 +371,7 @@ class FootballPlayerDraftView:
         tag = _position_tag(surface, rect.right - 12 - tag_width, strip_middle, tag_text, rect)
         name_room = tag.left - 8 - (rect.left + 12)
         font = fitting_font(candidate.name, name_room, TEXT_18)
-        blit_text(surface, *fitted(font, candidate.name, name_room), MATCH_INK if active else MATCH_TEXT,
+        blit_text(surface, *fitted(font, candidate.name, name_room), YELLOW if active else MATCH_TEXT,
                   pygame.Rect(rect.left + 12, rect.top, name_room, 40), midleft=(rect.left + 12, strip_middle + 1))
 
         inner = rect.inflate(-2 * _INSET, 0)
@@ -445,7 +440,8 @@ class FootballPlayerDraftView:
         active = self.player_inspection.active_index(self.focus_index) == index
         if self.player_inspection.keyboard and button.focused:
             pixel.focus_ring(surface, button.rect)
-        face = pixel.button_face(surface, button.rect, main=active, pressed=pressed and button.enabled)
+        face = pixel.button_face(surface, button.rect, button.job, pressed=pressed and button.enabled,
+                                 enabled=button.enabled, lit=active)
         position = FootballPosition(button.label.removeprefix("DRAFT ").strip())
         draw_card_button_label(surface, face, f"DRAFT {_POSITION_LABELS[position]}", active)
 

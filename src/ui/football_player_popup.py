@@ -34,7 +34,6 @@ from src.ui.football_ui_kit import (
     draw_stat_value,
     draw_veil,
     match_font,
-    mix,
     PaintedButton,
     plain_font,
 )
@@ -44,17 +43,12 @@ from src.ui.style import (
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
-    MATCH_PANEL_EDGE,
     MATCH_PANEL_EDGE_SOFT,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     MODIFIER_POSITIVE,
     RADIUS_2,
     RADIUS_6,
     RADIUS_7,
-    RADIUS_8,
-    RADIUS_9,
-    RADIUS_12,
     STROKE_1,
     STROKE_2,
     STROKE_3,
@@ -254,26 +248,19 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
 
 def _paint_arrow(surface: pygame.Surface, button: PaintedButton, hovered: bool, pressed: bool,
                  direction: int, code: str) -> None:
-    rect = button.rect.move(0, 2) if pressed else button.rect
     if button.focused:
-        draw_focus_ring(surface, rect, 12)
-    pixel.rect(surface, MATCH_INK, rect.move(0, 4), border_radius=RADIUS_12)
-    fill = mix(MATCH_PANEL_HIGH, MATCH_TEXT, 0.12) if hovered else MATCH_PANEL_HIGH
-    pixel.rect(surface, fill, rect, border_radius=RADIUS_12)
-    pixel.rect(surface, MATCH_PANEL_EDGE, rect, STROKE_2, border_radius=RADIUS_12)
+        draw_focus_ring(surface, button.rect)
+    rect = pixel.button_face(surface, button.rect, button.job, lit=hovered, pressed=pressed)
     cx, cy = rect.centerx, rect.top + 32
     pygame.draw.polygon(surface, MATCH_TEXT, ((cx + 9 * direction, cy), (cx - 7 * direction, cy - 12),
                                               (cx - 7 * direction, cy + 12)))
-    blit_text(surface, plain_font(TEXT_13), code, MATCH_MUTED, rect, midtop=(rect.centerx, rect.top + 56))
+    blit_text(surface, plain_font(TEXT_13), code, MATCH_TEXT, rect, midtop=(rect.centerx, rect.top + 56))
 
 
 def _paint_close(surface: pygame.Surface, button: PaintedButton, hovered: bool, pressed: bool) -> None:
-    rect = button.rect
     if button.focused:
-        draw_focus_ring(surface, rect, 9)
-    pixel.rect(surface, mix(MATCH_PANEL, MATCH_TEXT, 0.12) if hovered else MATCH_PANEL, rect,
-                     border_radius=RADIUS_9)
-    pixel.rect(surface, MATCH_PANEL_EDGE_SOFT, rect, STROKE_2, border_radius=RADIUS_9)
+        draw_focus_ring(surface, button.rect)
+    rect = pixel.button_face(surface, button.rect, button.job, lit=hovered, pressed=pressed)
     for sign in (-1, 1):
         pygame.draw.line(surface, MATCH_TEXT, (rect.centerx - 7, rect.centery - 7 * sign),
                          (rect.centerx + 7, rect.centery + 7 * sign), STROKE_3)
@@ -295,7 +282,7 @@ def draw_player_popup(
     draw_veil(surface)
     rect = popup_rect()
     popup.rect = rect
-    pixel.panel(surface, rect, strip=48)
+    pixel.panel(surface, rect)
     order = list(PLAYER_DRAFT_ORDER)
     index = order.index(position)
     side = "OFFENSE" if position in OFFENSE_POSITIONS else "DEFENSE"
@@ -324,7 +311,7 @@ def draw_player_popup(
     else:
         y += 4
     stats = pygame.Rect(left.left, y, left.width, 112)
-    pixel.rect(surface, MATCH_PANEL, stats, border_radius=RADIUS_8)
+    pixel.inset(surface, stats)
     small = plain_font(TEXT_11)
     blit_text(surface, small, "DRAFTED", MATCH_MUTED, stats, topleft=(stats.left + 12, stats.top + 6))
     blit_text(surface, small, "NOW", MATCH_MUTED, stats, topright=(stats.right - 12, stats.top + 6))

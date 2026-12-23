@@ -14,7 +14,6 @@ from src.ui.style import (
     MATCH_CANVAS,
     MATCH_DIM,
     MATCH_FOCUS,
-    MATCH_GOLD,
     MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
@@ -51,7 +50,17 @@ from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_card_upgrades import active_call_copy
 from src.engine.football_estimates import calculate_blind_play_estimate
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
-from src.ui.football_card_faces import bonus_face, draw_card_face, play_face, scheme_face
+from src.ui.football_card_boxes import CardBox, card_boxes
+from src.ui.football_card_faces import (
+    bonus_face,
+    card_definition,
+    card_edge,
+    card_rarity,
+    draw_card_face,
+    play_face,
+    scheme_face,
+)
+from src.ui.football_card_variants import card_variants
 from src.ui.football_card_tags import card_title, play_tag, scheme_tag
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
@@ -243,6 +252,22 @@ def needs_offense_fallback(state: FootballGameControllerState, *, input_blocked:
 REFILL_FLASH_MS = 600
 
 
+ACTIVE_SLOT_KEY = "active-call"
+
+
+@dataclass(frozen=True)
+class HoverCard:
+    """A card on screen that opens hover boxes: hovered, or focused by its button."""
+
+    key: str
+    card: FootballCardCopy
+    group: str
+    rect: pygame.Rect
+    button: int | None = None  # its button's index, when it can be chosen
+    in_force: bool = False  # the active call slot
+    fallback: bool = False
+
+
 @dataclass
 class HandView:
     """Stateless per frame apart from a small estimate cache and the refill flash."""
@@ -255,9 +280,9 @@ class HandView:
     _flash_started: int = 0
     _flash_from: dict | None = None
     _flash: dict | None = None  # this frame's position -> (bars before, strength)
-    # Button index -> (copy id, card id, card rect) for offense cards with a live
-    # estimate this frame; the match screen shows their tooltip after a short hover.
-    tooltip_targets: dict | None = None
+    # Every card shown this frame (the active call slot included) as
+    # ``HoverCard``s; the match screen opens a hovered or focused one's boxes.
+    hover_cards: tuple["HoverCard", ...] = ()
 
     def draw(
         self,
@@ -275,6 +300,7 @@ class HandView:
         choose_card: Callable[[str], None],
         choose_fallback: Callable[[bool], None],
         now: int | None = None,
+        hover_point: tuple[int, int] | None = None,
     ) -> list[Button]:
         match = state.match
         assert match is not None
@@ -284,9 +310,7 @@ class HandView:
         if offense_deck is None or defense_deck is None:
             raise RuntimeError("The controller did not provide the human's match decks.")
         active = active_group(state, input_blocked=input_blocked)
-        # Replays show post-replay hands, so they never carry tooltips.
-        self.tooltip_targets = {}
-        live = not input_blocked and preview_is_live(display_match)
+        hover_cards: list[HoverCard] = []
         offense_fallback = needs_offense_fallback(state, input_blocked=input_blocked)
         offense_layout, defense_layout = layout_groups(
             rect, len(offense_deck.hand), len(defense_deck.hand), interaction.group_scroll,
@@ -357,11 +381,11 @@ class HandView:
                 )
                 if being_dragged:
                     dragged_face = (card, layout.name)
+                hover_cards.append(HoverCard(card.copy_id, card, layout.name, face_rect,
+                                             index if selectable else None))
                 if selectable:
                     if enabled:
                         interaction.card_rects[card.copy_id] = card_rect
-                    if live and layout.name == OFFENSE and card.card_id in OFFENSIVE_PLAY_CATALOG:
-                        self.tooltip_targets[index] = (card.copy_id, card.card_id, face_rect)
                     buttons.append(
                         Button(
                             self._card_name(card, layout.name).upper(),
@@ -373,10 +397,9 @@ class HandView:
                     )
             if layout.fallback_slot is not None:
                 index = button_offset + len(buttons)
-                if live:
-                    self.tooltip_targets[index] = (
-                        FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID, layout.fallback_slot,
-                    )
+                hover_cards.append(HoverCard(
+                    FALLBACK_DISPLAY_ID, FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID),
+                    OFFENSE, layout.fallback_slot, index, fallback=True))
                 buttons.append(
                     Button(
                         "FALLBACK / INSIDE RUN",
@@ -391,7 +414,14 @@ class HandView:
                     pressed=pressed_index == index,
                 )
             if layout.active_slot is not None:
-                self._draw_active_slot(surface, layout.active_slot, display_match)
+                call = self._active_call(display_match)
+                slot = HoverCard(ACTIVE_SLOT_KEY, call, DEFENSE, layout.active_slot, in_force=True) if call else None
+                if slot is not None:
+                    hover_cards.append(slot)
+                self._draw_active_slot(
+                    surface, layout.active_slot, display_match, call,
+                    lit=slot is not None and hover_point is not None
+                    and slot.rect.collidepoint(hover_point))
             if layout.max_scroll:
                 buttons.extend(
                     self._scroll_buttons(surface, layout, interaction, button_offset + len(buttons),
@@ -405,6 +435,7 @@ class HandView:
             ghost.center = interaction.pointer
             self._draw_card(surface, ghost, card, group, display_match, selectable=True,
                             enabled=True, reason=None, highlighted=True, ghost=False)
+        self.hover_cards = tuple(hover_cards)
         return buttons
 
     def _reveal_playable(
@@ -611,6 +642,50 @@ class HandView:
                 blit_text(surface, tag_font, "YOUR CALL", MATCH_INK, tag,
                           center=(tag.centerx + 1, tag.centery + 1))
 
+    def card_face(self, match: FootballMatchState, card: FootballCardCopy, group: str, *,
+                  in_force: bool = False, fallback: bool = False):
+        """The hand face of one of the human's cards: its players' energy, a play's clock,
+        and its variants as they stand on this snap. Expected yards are only in the hover
+        box."""
+        bonus = BONUS_CARD_CATALOG.get(card.card_id) if group == OFFENSE else None
+        if bonus is not None:
+            return bonus_face(bonus)
+        energy = human_energy(match)
+        definition = card_definition(card.card_id, group == OFFENSE)
+        shared = dict(
+            bars={position: energy[position] for position in definition.contributors},
+            flash=self._flash,
+            tag=None if fallback else self._tag(match, card, group, in_force),
+            upgrades=() if fallback else card.upgrades,
+            note="FALLBACK" if fallback else None,
+            live=True,
+        )
+        if group == DEFENSE:
+            return scheme_face(definition, **shared)
+        preview = self.card_preview(match, card.card_id, None if fallback else card)
+        return play_face(definition, clock=preview.clock.upper(),
+                         perk_positions=preview.perk_positions if not fallback else frozenset(), **shared)
+
+    @staticmethod
+    def _tag(match: FootballMatchState, card: FootballCardCopy, group: str, in_force: bool = False):
+        definition = card_definition(card.card_id, group == OFFENSE)
+        if group == OFFENSE:
+            return play_tag(definition, match, card)
+        return scheme_tag(definition, match, in_force=in_force)
+
+    def hover_boxes(self, match: FootballMatchState, hover: HoverCard) -> tuple[CardBox, ...]:
+        """The boxes for one of the human's cards. A play's has the live estimate while
+        the human has the ball: the blind one, which ends by saying the rival's call is
+        secret."""
+        card, offense = hover.card, hover.group == OFFENSE
+        definition = card_definition(card.card_id, offense)
+        if card.card_id in BONUS_CARD_CATALOG and offense:
+            return card_boxes(definition, rarity=card_rarity(card.card_id))
+        estimate = self.card_preview(match, card.card_id, None if hover.fallback else card).tooltip if offense else ()
+        tag = None if hover.fallback else self._tag(match, card, hover.group, hover.in_force)
+        return card_boxes(definition, card_variants(tag, card.upgrades, live=True),
+                          rarity=card_rarity(card.card_id), estimate=estimate)
+
     def _draw_card(
         self,
         surface: pygame.Surface,
@@ -626,40 +701,12 @@ class HandView:
         ghost: bool,
         active_slot: bool = False,
         fallback: bool = False,
+        lit: bool = False,
     ) -> None:
-        bonus = BONUS_CARD_CATALOG.get(card.card_id) if group == OFFENSE else None
-        energy = human_energy(match)
-        if bonus is not None:
-            face = bonus_face(bonus)
-        elif group == OFFENSE:
-            definition = OFFENSIVE_PLAY_CATALOG[card.card_id]
-            preview = self.card_preview(match, card.card_id, None if fallback else card)
-            face = play_face(
-                definition,
-                cells=((preview.yards, "EST YDS" if preview.live else "BASE YDS"),
-                       (preview.clock, "CLOCK" if preview.live else "BASE CLOCK")),
-                bars={position: energy[position] for position in definition.contributors},
-                perk_positions=preview.perk_positions if not fallback else frozenset(),
-                band_text="FALLBACK" if fallback else None,
-                flash=self._flash,
-                tag=None if fallback else play_tag(definition, match, card),
-            )
-            if not fallback and card.upgrades:
-                face = replace(face, upgrades=card.upgrades)
-        else:
-            definition = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-            face = scheme_face(definition, bars={position: energy[position] for position in definition.contributors},
-                               flash=self._flash,
-                               tag=None if fallback else scheme_tag(definition, match, in_force=active_slot))
-            if fallback:
-                face = replace(face, band_text="FALLBACK", band_color=MATCH_FOCUS)
-            elif card.upgrades:
-                face = replace(face, upgrades=card.upgrades)
-        edge = MATCH_FOCUS if highlighted or active_slot else (
-            MATCH_GOLD if bonus is not None else MATCH_PANEL_EDGE)
-        layout = draw_card_face(surface, rect, face, edge=edge, border=4 if highlighted or active_slot else 2)
-        if highlighted:
-            pixel.glint(surface, rect)
+        face = self.card_face(match, card, group, in_force=active_slot, fallback=fallback)
+        # The card's outline is its rarity; hovered, focused, and in force, it is selected.
+        layout = draw_card_face(surface, rect, face, edge=card_edge(card.card_id),
+                                selected=highlighted or active_slot, lit=highlighted or lit)
 
         if not selectable and not active_slot:
             veil = pygame.Surface(rect.size, pygame.SRCALPHA)
@@ -684,20 +731,6 @@ class HandView:
             veil.fill((*MATCH_CANVAS[:3], 170))
             surface.blit(veil, rect.topleft)
 
-    def card_tooltip(
-        self, match: FootballMatchState, card_id: str, copy_id: str | None = None,
-    ) -> tuple[str, ...]:
-        """The hover/focus tooltip lines for an offense card (empty without a live estimate)."""
-        return self.card_preview(match, card_id, self.hand_copy(match, copy_id)).tooltip
-
-    @staticmethod
-    def hand_copy(match: FootballMatchState, copy_id: str | None) -> FootballCardCopy | None:
-        """The human's offense copy with ``copy_id`` (None for the fallback)."""
-        deck = match.team_a_offense_deck
-        if copy_id is None or deck is None:
-            return None
-        return next((card for card in deck.owned if card.copy_id == copy_id), None)
-
     def _draw_fallback(
         self,
         surface: pygame.Surface,
@@ -717,20 +750,26 @@ class HandView:
             highlighted=focused or hovered, ghost=False, fallback=True,
         )
 
-    def _draw_active_slot(
-        self, surface: pygame.Surface, rect: pygame.Rect, match: FootballMatchState
-    ) -> None:
+    @staticmethod
+    def _active_call(match: FootballMatchState) -> FootballCardCopy | None:
+        """The human's own call in force while the rival has the ball (never the rival's)."""
         scheme = match.current_drive_defensive_scheme
         human_defending = (
             match.possession is FootballTeamSide.TEAM_B
             and match.conversion_team is None
             and match.status.value != "completed"
         )
-        if scheme is not None and human_defending and isinstance(scheme, DefensiveSchemeAction):
-            # The human's own copy in force, so its upgrade marks show.
-            card = active_call_copy(match) or FootballCardCopy("active-scheme-display", scheme.value)
+        if scheme is None or not human_defending or not isinstance(scheme, DefensiveSchemeAction):
+            return None
+        return active_call_copy(match) or FootballCardCopy("active-scheme-display", scheme.value)
+
+    def _draw_active_slot(
+        self, surface: pygame.Surface, rect: pygame.Rect, match: FootballMatchState,
+        card: FootballCardCopy | None, *, lit: bool = False,
+    ) -> None:
+        if card is not None:
             self._draw_card(surface, rect, card, DEFENSE, match, selectable=False, enabled=True,
-                            reason=None, highlighted=False, ghost=False, active_slot=True)
+                            reason=None, highlighted=False, ghost=False, active_slot=True, lit=lit)
             ribbon_fill = MATCH_FOCUS
             ribbon_text = "ACTIVE"
         else:

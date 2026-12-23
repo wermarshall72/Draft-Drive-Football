@@ -46,7 +46,7 @@ saved (no format bump).
   never keep less than 75% of their power from tiredness (`coach_power_floor`, the
   `floor` of `power_kept`). A player keeps whichever is higher, the floor or the stamina
   formula (stamina upgrades included); teams without one still have the 10%
-  `MIN_POWER_KEPT`. The tooltip's "N% power" and the AI shop's energy models use it.
+  `MIN_POWER_KEPT`. The hover box's "N% power" and the AI shop's energy models use it.
 * Resolution uses everyone's real energy. The blind estimate (`rested_defense=True`)
   uses the offense's real energy and treats the defenders as fully rested, so Fresh
   Legs and Inspire always count as 3+ bars there.
@@ -64,7 +64,7 @@ family it never reveals which play the call stops.
 
 * Four energy pips beside each position on every offense and defense-call hand card. A
   TIRED player's row turns orange.
-* A hand-tooltip line, "QB 2 bars: 50% power" (the contributor keeping the least
+* A hover-box line, "QB 2 bars: 50% power" (the contributor keeping the least
   power), between the clock and "Rival call: secret", when either has lost energy.
 * A bar plus FRESH/TIRED label on each player card of the in-match Depth Chart.
 * A rival snap the human's call did not stop gets the WHY reason "THEIR RB TIRED"
@@ -75,7 +75,7 @@ family it never reveals which play the call stops.
   stamina ("+1 STA"; Breather / Water Break / Second Wind "+2 / +3 / +4 STA"), even
   when some was capped. A rival's bonus lines never mention stamina.
 * Bonus-card text calls a bar "stamina" ("Both teams get 1 stamina back.", "+1
-  STA"). The tooltip and Depth Chart still say bars.
+  STA"). The hover box and Depth Chart still say bars.
 
 ## AI
 

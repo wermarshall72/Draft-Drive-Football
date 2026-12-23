@@ -187,7 +187,7 @@ def draw_transfer_confirm(
     loss = shop.transfer_loss(transfer.position)
     draw_veil(surface)
     rect = confirm_rect(surface.get_size())
-    pixel.panel(surface, rect, strip=84)
+    pixel.panel(surface, rect)
     title_box = pygame.Rect(rect.left + 24, rect.top + 10, rect.width - 48, 70)
     font, lines = fit_wrapped(confirm_question(transfer.position, loss.player), title_box.width,
                               (TEXT_26, TEXT_24, TEXT_22, TEXT_20), 2)

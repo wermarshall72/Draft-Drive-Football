@@ -7,15 +7,15 @@ depends on the game: values only, grouped for a reskin (plan steps 18-22):
 
 * TYPE: the two pixel fonts and the type scale. ``TEXT_n`` is every font size a
   screen uses.
-* SHAPE: ``RADIUS_n`` corners (0 square, 2 a notched pixel; ``pixel.rect`` draws
-  them) and ``STROKE_n`` border and line widths.
+* SHAPE: ``RADIUS_n`` corners (0 square, else rounded in 2-pixel steps;
+  ``pixel.rect`` draws them) and ``STROKE_n`` border and line widths.
 * SPACING: the named gaps, pads, and margins between panels and cards.
-* PALETTE: the retro palette every other color name points at, the theme's fixed
+* PALETTE: the dark gray palette every other color name points at, the theme's fixed
   colors around the team's own two colors (``theme.py`` derives the rest), then
   per-screen colors. Values are ``pygame.Color`` objects, "#rrggbb" strings, or
   (r, g, b[, a]) tuples, exactly as the screens used them; treat every one as
   read-only.
-* ILLUSTRATIONS: the main menu's drawn stadium.
+* ILLUSTRATIONS: the main menu's helmet art.
 
 The numeric token names (``TEXT_15``, ``RADIUS_9``) are the sizes from before the
 retro reskin (plan step 18): the values behind them are the crisp ones.
@@ -87,7 +87,7 @@ TEXT_104 = 90
 # SHAPE
 ################################################################################
 
-# -- Corners (0 is square, 2 a notched pixel) ------------------------------------------
+# -- Corners (0 is square; 2, 4, 6 are one, two, three 2-pixel steps) ----------------
 
 RADIUS_1 = 0
 RADIUS_2 = 0
@@ -95,16 +95,16 @@ RADIUS_3 = 0
 RADIUS_4 = 0
 RADIUS_5 = 0
 RADIUS_6 = 2
-RADIUS_7 = 2
-RADIUS_8 = 2
-RADIUS_9 = 2
-RADIUS_10 = 2
-RADIUS_11 = 2
-RADIUS_12 = 2
-RADIUS_13 = 2
-RADIUS_14 = 2
-RADIUS_16 = 2
-RADIUS_18 = 2
+RADIUS_7 = 4
+RADIUS_8 = 4
+RADIUS_9 = 4
+RADIUS_10 = 4
+RADIUS_11 = 4
+RADIUS_12 = 6
+RADIUS_13 = 6
+RADIUS_14 = 6
+RADIUS_16 = 6
+RADIUS_18 = 6
 
 
 # -- Stroke widths: borders and lines (pixels) -----------------------------------
@@ -227,38 +227,56 @@ STAT_ICON_GAP = 2
 # PALETTE
 ################################################################################
 
-# -- The retro palette (docs/mockups/retro/README.md) ----------------------------
+# -- The dark gray palette (docs/mockups/balatro/, plan step 22J) ----------------
 
-INK = pygame.Color(10, 8, 22)  # outlines, hard shadows, text on yellow
-BG0 = pygame.Color(18, 16, 38)  # the night field, top
-BG1 = pygame.Color(26, 23, 54)  # the night field, bottom
-FIELD_YARD_LINE = pygame.Color(32, 30, 66)  # its faint yard lines
-PANEL = pygame.Color(36, 33, 74)
-PANEL_HI = pygame.Color(58, 54, 112)  # bevel light, quiet buttons
-PANEL_LO = pygame.Color(24, 22, 50)  # bevel dark, inset boxes
-PANEL_EDGE = pygame.Color(90, 86, 150)  # a quiet edge that is not a team frame
-SELECTED_FILL = pygame.Color(44, 38, 92)  # a selected card
-WHITE = pygame.Color(244, 238, 222)
-# The mockups' (146, 140, 186), lifted to read at 4.5:1 on PANEL_HI too.
-MUTED = pygame.Color(170, 164, 208)
-DIM = pygame.Color(88, 84, 132)  # disabled items and decoration only: too dark to read
-STAR_CLEARANCE = 8  # bare sky around a background star: none touch text
-YELLOW = pygame.Color(255, 206, 60)  # titles, selection, the main button
-YEL_DK = pygame.Color(196, 126, 24)  # the main button's lower edge, title underlines
-GREEN = pygame.Color(92, 220, 110)
-GREEN_DK = pygame.Color(36, 120, 60)
-RED = pygame.Color(246, 92, 98)
-RED_TEXT = pygame.Color(255, 130, 132)  # RED lifted to read as text
-RED_DK = pygame.Color(130, 32, 46)  # the rival's frame
-BLUE = pygame.Color(88, 164, 255)  # passes
-CYAN = pygame.Color(88, 206, 232)  # defense
-ORANGE = pygame.Color(255, 140, 52)  # offense, tired players
+INK = pygame.Color(20, 24, 27)  # shadows, text shadows, text on yellow
+BG0 = pygame.Color(36, 42, 46)  # the match screen's plain gray, and the veil's
+BG1 = pygame.Color(28, 33, 37)  # empty slots
+PANEL = pygame.Color(50, 57, 63)  # boxes
+PANEL_HI = pygame.Color(66, 77, 84)  # portraits, tiles, and quiet marks on a box
+PANEL_LO = pygame.Color(30, 35, 39)  # wells: stats, perks, card bodies
+PANEL_EDGE = pygame.Color(88, 101, 109)  # a thin quiet outline
+SELECTED_FILL = pygame.Color(60, 68, 75)  # a selected card
+WHITE = pygame.Color(250, 250, 246)
+MUTED = pygame.Color(180, 191, 197)
+DIM = pygame.Color(112, 124, 132)  # disabled items and decoration only: too dark to read
+YELLOW = pygame.Color(255, 200, 72)  # titles, selection, keyboard focus
+YEL_DK = pygame.Color(196, 126, 24)  # title underlines
+GREEN = pygame.Color(92, 220, 124)
+GREEN_DK = pygame.Color(36, 120, 74)
+RED = pygame.Color(240, 88, 82)  # runs, losses: marks and bars, never text
+RED_TEXT = pygame.Color(255, 134, 128)  # RED lifted to read as text
+RED_DK = pygame.Color(150, 48, 48)
+BLUE = pygame.Color(92, 168, 255)  # passes
+CYAN = pygame.Color(98, 206, 232)  # defense
+ORANGE = pygame.Color(255, 150, 56)  # offense, tired players
+
+# The turf behind every screen but the match, and text drawn right on it.
+TURF_BACK = (pygame.Color(44, 88, 62), pygame.Color(40, 82, 57))  # its two stripes
+TURF_BACK_LINE = pygame.Color(53, 98, 71)
+TURF_BACK_HASH = pygame.Color(50, 95, 68)
+TURF_BACK_TEXT = pygame.Color(228, 238, 230)
+
+
+# -- Buttons: one color per job, the same on every screen (plan step 22J) --------
+
+BUTTON_ROLES = {
+    "go": pygame.Color(52, 168, 112),  # moves the player forward
+    "spend": pygame.Color(240, 150, 34),  # spends AP
+    "open": pygame.Color(52, 132, 220),  # opens or changes a view
+    "back": pygame.Color(88, 101, 109),  # Pause, Back, Close, Cancel
+    "danger": pygame.Color(222, 72, 66),  # quits, abandons, deletes
+}
+BUTTON_OFF = pygame.Color(44, 51, 56)  # any disabled button
+BUTTON_OFF_TEXT = DIM
+BUTTON_TEXT = WHITE
+BUTTON_FOCUS = YELLOW  # the ring around the focused button, and a toggle that is on
+BUTTON_HOVER_LIFT = 0.16  # how far a hovered button blends toward white
 
 
 # -- Shared kit (match, shop, Depth Chart, Playbook, draft) ----------------------
 
 MATCH_CANVAS = BG0
-MATCH_CANVAS_GLOW = BG1
 MATCH_PANEL = PANEL
 MATCH_PANEL_DEEP = PANEL_LO
 MATCH_PANEL_HIGH = PANEL_HI
@@ -295,7 +313,7 @@ PLAY_LINE_PASS = BLUE
 PLAY_LINE_OTHER = pygame.Color(206, 202, 222)
 PLAY_LINE_CASING = INK
 
-# Outcome text uses lighter tints of the same meanings for contrast on navy.
+# Outcome text uses lighter tints of the same meanings for contrast on gray.
 OUTCOME_RUN = RED_TEXT
 OUTCOME_PASS = pygame.Color(112, 184, 255)
 OUTCOME_OTHER = WHITE
@@ -337,12 +355,25 @@ FRESH_GREEN = GREEN
 REFILL_GREEN = pygame.Color(176, 255, 188)
 CARD_BONUS_FILL = PANEL_LO
 CARD_TIRED_FILL = pygame.Color(66, 36, 26)
-# A plan step 22D card's situation tag ("3RD & 4TH DOWN"): gold while its effect
+# The color of a card's picture: red for runs, blue for passes (a defense call takes the
+# color of the play it stops), teal for bonus cards, gray for shop services.
+CARD_RUN_ART = pygame.Color(232, 84, 76)
+CARD_PASS_ART = pygame.Color(52, 132, 220)
+CARD_BONUS_ART = pygame.Color(40, 116, 126)
+CARD_SERVICE_ART = pygame.Color(88, 101, 109)
+CARD_ART_EDGE = 0.82  # the picture's bottom line, this much of its color
+# Play diagrams: X's black, O's and arrows dark gray, faded marks a mix with the picture.
+DIAGRAM_X = pygame.Color(12, 12, 16)
+DIAGRAM_O = pygame.Color(66, 70, 80)
+DIAGRAM_FAINT = 0.38
+DIAGRAM_LINE = 0.35  # the line of scrimmage: the picture's color mixed toward white
+# A situation tag's words (the active call's label on the field): gold while its effect
 # applies on the current snap, dim while it doesn't, plain outside a match.
 CARD_TAG_ON = YELLOW
 CARD_TAG_OFF = MUTED
 CARD_TAG_PLAIN = WHITE
-CARD_TAG_SIZE = 17  # the narrow font (TEXT_9)
+VARIANT_REST_GRAY = 150  # a muted variant: this much gray over it (0-255) ...
+VARIANT_REST_SHADE = 205  # ... and its brightness
 
 
 # -- Match field -----------------------------------------------------------------
@@ -476,10 +507,15 @@ WINDOW_LETTERBOX = (0, 0, 0)
 MENU_LOGO_FOOTBALL = "#b5733d"  # the logo's pixel football
 MENU_ART_HIGHLIGHT = "#dcecff"  # the helmet shell's shine
 MENU_ART_HELMET_SHADE = "#07152a"  # the helmet shell's darkest shade
-MENU_ART_LAMP_WARM = pygame.Color(255, 236, 170)  # a light-tower lamp's rim
-MENU_ART_TURF = pygame.Color(22, 70, 40)  # the field at night
-MENU_ART_TURF_STRIPE = pygame.Color(28, 84, 46)
-MENU_ART_YARD_LINE = pygame.Color(96, 140, 112)
+MENU_SKY = (pygame.Color(26, 31, 36), pygame.Color(34, 41, 47))  # the night, low part lighter
+MENU_SEATS = pygame.Color(38, 45, 51)
+MENU_SEATS_EMPTY = pygame.Color(50, 59, 66)  # a seat nobody is in, and the aisle steps
+MENU_STEEL = pygame.Color(88, 101, 109)  # rails, light poles, the big screen's legs
+MENU_CROWD_PLAIN = pygame.Color(214, 220, 222)  # fans in white
+MENU_LAMP = pygame.Color(255, 236, 170)
+MENU_FIELD_LINE = pygame.Color(150, 188, 164)  # yard lines on the menu's field
+MENU_GOALPOST = pygame.Color(255, 200, 72)
+MENU_GOALPOST_WHITE = pygame.Color(240, 244, 245)  # for yellow and gold teams
 
 # -- the run tracker ---------------------------------------------------------------
 TRACKER_DOT = 8

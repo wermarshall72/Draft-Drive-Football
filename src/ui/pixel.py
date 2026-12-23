@@ -1,8 +1,9 @@
-"""Pixel-art drawing shared by every screen (plan step 18): notched boxes, bevel
-panels, title strips, hard shadows, meters, key caps, dashed slots, portrait
-spotlights, the pixel icons, and the night-field background.
+"""Pixel-art drawing shared by every screen: flat boxes with stepped rounded
+corners, small drop shadows, flat buttons colored by their job, meters, key caps,
+dashed slots, the pixel icons, and the turf background (plan step 22J, matching
+docs/mockups/balatro/).
 
-One dot of the mockups (docs/mockups/retro/) is ``DOT`` game pixels. Everything here
+One dot of the pixel art is ``DOT`` game pixels. Everything here
 draws still pictures: nothing asks the frame clock for frames.
 """
 
@@ -13,12 +14,13 @@ from functools import lru_cache
 import pygame
 
 from src.ui.style import (
-    BG0,
-    STAR_CLEARANCE,
     BG1,
+    BUTTON_FOCUS,
+    BUTTON_HOVER_LIFT,
+    BUTTON_OFF,
+    BUTTON_ROLES,
     CYAN,
     DIM,
-    FIELD_YARD_LINE,
     GREEN,
     INK,
     MUTED,
@@ -27,129 +29,179 @@ from src.ui.style import (
     PANEL_EDGE,
     PANEL_HI,
     PANEL_LO,
+    RADIUS_7,
+    RADIUS_12,
     SELECTED_FILL,
+    TURF_BACK,
+    TURF_BACK_HASH,
+    TURF_BACK_LINE,
     WHITE,
     YELLOW,
-    YEL_DK,
 )
-from src.ui.team_colors import team
 
 DOT = 2
-SHADOW = 3 * DOT
+SHADOW = 2 * DOT
 
 
 # -- boxes ---------------------------------------------------------------------------
 
+def _steps(radius: int) -> tuple[tuple[int, int, int], ...]:
+    """A corner's rows from the outside in: (offset, height, how much it cuts off)."""
+    if radius == 1:
+        return ((0, 1, 1),)
+    dots = radius // DOT
+    return tuple((row * DOT, DOT, (dots - row) * DOT) for row in range(dots))
+
+
 def rect(surface: pygame.Surface, color, box, width: int = 0, border_radius: int = 0,
          **corners: int) -> pygame.Rect:
-    """``pygame.draw.rect`` with square corners, each missing one notched pixel when
-    ``border_radius`` (a style ``RADIUS_n``) is not 0. A ``border_*_radius`` of 0
-    keeps that corner whole."""
+    """``pygame.draw.rect`` with corners rounded in whole 2-pixel steps by
+    ``border_radius`` (a style ``RADIUS_n``). A ``border_*_radius`` of 0 keeps that
+    corner square."""
     box = pygame.Rect(box)
-    notch = min(border_radius, box.width // 4, box.height // 4) if border_radius > 0 else 0
-    if notch and 0 < width < notch:
-        notch = width
-    radii = [corners.get(f"border_{name}_radius", border_radius)
-             for name in ("top_left", "top_right", "bottom_left", "bottom_right")]
-    if notch <= 0 or not any(radii):
-        return pygame.draw.rect(surface, color, box, width)
-    tl, tr, bl, br = (notch if radius > 0 else 0 for radius in radii)
-    thick = width if width > 0 else notch
-    left, top, right, bottom = box.left, box.top, box.right, box.bottom
-    if width <= 0:
-        pygame.draw.rect(surface, color, (left, top + notch, box.width, box.height - 2 * notch))
+    limit = min(box.width // 4, box.height // 4)
+    if corners:
+        radii = tuple(
+            max(0, min(corners.get(f"border_{name}_radius", border_radius), limit))
+            for name in ("top_left", "top_right", "bottom_left", "bottom_right"))
     else:
-        pygame.draw.rect(surface, color, (left, top + tl, thick, box.height - tl - bl))
-        pygame.draw.rect(surface, color, (right - thick, top + tr, thick, box.height - tr - br))
-    pygame.draw.rect(surface, color, (left + tl, top, box.width - tl - tr, thick))
-    pygame.draw.rect(surface, color, (left + bl, bottom - thick, box.width - bl - br, thick))
+        radii = (max(0, min(border_radius, limit)),) * 4
+    if not any(radii):
+        return pygame.draw.rect(surface, color, box, max(0, width))
+    left, top = box.topleft
+    fill = surface.fill
+    for x, y, across, down in _pieces(box.width, box.height, max(0, width), radii):
+        fill(color, (left + x, top + y, across, down))
     return box
 
 
-def shadow(surface: pygame.Surface, box: pygame.Rect, offset: int = SHADOW) -> None:
-    """The hard ink shadow right and down of a panel."""
-    rect(surface, INK, box.move(offset, offset), border_radius=DOT)
+@lru_cache(maxsize=1024)
+def _pieces(across: int, down: int, width: int, radii: tuple[int, int, int, int]) -> tuple:
+    """The plain rectangles (x, y, width, height) a rounded box is filled with, or its
+    ``width``-pixel outline."""
+    tl, tr, bl, br = radii
+    top_room, bottom_room = max(tl, tr), max(bl, br)
+    pieces: list[tuple[int, int, int, int]] = []
+
+    def add(x: int, y: int, wide: int, tall: int) -> None:
+        if wide > 0 and tall > 0:
+            pieces.append((x, y, wide, tall))
+
+    def cut(radius: int, offset: int) -> int:
+        for start, height, amount in _steps(radius):
+            if start <= offset < start + height:
+                return amount
+        return 0
+
+    if width <= 0:
+        for edge, sign, first, second, room in (
+            (0, 1, tl, tr, top_room), (down, -1, bl, br, bottom_room)):
+            for offset, height, _amount in _steps(room):
+                y = edge + offset if sign > 0 else edge - offset - height
+                near, far = cut(first, offset), cut(second, offset)
+                add(near, y, across - near - far, height)
+        # A radius of an odd size leaves its last pixel to the middle.
+        top_done = sum(step[1] for step in _steps(top_room))
+        bottom_done = sum(step[1] for step in _steps(bottom_room))
+        add(0, top_done, across, down - top_done - bottom_done)
+        return tuple(pieces)
+
+    for edge, sign, first, second in ((0, 1, tl, tr), (down, -1, bl, br)):
+        # The outline's top or bottom, corners included.
+        near, far = cut(first, 0), cut(second, 0)
+        add(near, edge if sign > 0 else edge - width, across - near - far, width)
+        for radius, side in ((first, -1), (second, 1)):
+            for offset, height, amount in _steps(radius):
+                if offset == 0:
+                    continue
+                y = edge + offset if sign > 0 else edge - offset - height
+                # Down each corner a step as wide as the line, so it never breaks.
+                span = max(width, DOT)
+                add(amount if side < 0 else across - amount - span, y, span, height)
+    add(0, tl, width, down - tl - bl)
+    add(across - width, tr, width, down - tr - br)
+    return tuple(pieces)
+
+
+def shadow(surface: pygame.Surface, box: pygame.Rect, offset: int = SHADOW,
+           radius: int = RADIUS_12) -> None:
+    """The small drop shadow straight under a box."""
+    rect(surface, INK, box.move(0, min(offset, SHADOW)), border_radius=radius)
 
 
 def bevel(surface: pygame.Surface, box: pygame.Rect, fill=PANEL, border=None, *,
-          edge: int = 2 * DOT, high=PANEL_HI, low=PANEL_LO) -> pygame.Rect:
-    """The mockups' ``bevel_box``: an ink outline with notched corners, a border, the
-    fill, and a light top-left and dark bottom-right line. Returns the inside."""
+          edge: int = 2 * DOT) -> pygame.Rect:
+    """A flat box with rounded corners, outlined ``edge`` wide in ``border`` (no
+    outline when None). Returns the inside, a dot in from the outline."""
     box = pygame.Rect(box)
-    rect(surface, INK, box, border_radius=DOT)
-    pygame.draw.rect(surface, team().dark if border is None else border, box.inflate(-2 * DOT, -2 * DOT))
-    inside = box.inflate(-2 * (DOT + edge), -2 * (DOT + edge))
-    pygame.draw.rect(surface, fill, inside)
-    pygame.draw.rect(surface, high, (inside.left, inside.top, inside.width, DOT))
-    pygame.draw.rect(surface, high, (inside.left, inside.top, DOT, inside.height))
-    pygame.draw.rect(surface, low, (inside.left, inside.bottom - DOT, inside.width, DOT))
-    pygame.draw.rect(surface, low, (inside.right - DOT, inside.top, DOT, inside.height))
-    return inside
+    if border is None:
+        rect(surface, fill, box, border_radius=RADIUS_12)
+    else:
+        rect(surface, border, box, border_radius=RADIUS_12)
+        rect(surface, fill, box.inflate(-2 * edge, -2 * edge), border_radius=RADIUS_7)
+    return box.inflate(-2 * (DOT + edge), -2 * (DOT + edge))
 
 
 def panel(surface: pygame.Surface, box: pygame.Rect, *, fill=PANEL, border=None,
-          strip: int = 0, strip_color=None, drop: bool = True) -> pygame.Rect:
-    """A bevel panel with its shadow, framed in the team color; ``strip`` is the height
-    of a title strip across its top, from the panel's top edge."""
+          drop: bool = True) -> pygame.Rect:
+    """A flat box with its drop shadow; returns the inside. Its title sits right on it."""
     if drop:
         shadow(surface, box)
-    inside = bevel(surface, box, fill, border)
-    if strip:
-        bar = pygame.Rect(inside.left, inside.top, inside.width, box.top + strip - inside.top)
-        pygame.draw.rect(surface, team().dark if strip_color is None else strip_color, bar)
-    return inside
+    return bevel(surface, box, fill, border)
 
 
 def small_panel(surface: pygame.Surface, box: pygame.Rect, fill=PANEL_LO, border=PANEL_EDGE,
-                offset: int = 2 * DOT) -> pygame.Rect:
-    """A thin-framed panel for tooltips and tiles; returns the inside."""
+                offset: int = SHADOW) -> pygame.Rect:
+    """A thin-framed box for tooltips and tiles; returns the inside."""
     shadow(surface, box, offset)
     return bevel(surface, box, fill, border, edge=DOT)
 
 
-def selected_panel(surface: pygame.Surface, box: pygame.Rect, *, fill=SELECTED_FILL,
-                   strip: int = 0) -> pygame.Rect:
-    """The selected card: a yellow frame with a white glint along its top."""
-    rect(surface, INK, box.move(4 * DOT, 5 * DOT), border_radius=DOT)
-    inside = bevel(surface, box, fill, YELLOW)
-    if strip:
-        pygame.draw.rect(surface, YEL_DK, (inside.left, inside.top, inside.width,
-                                          box.top + strip - inside.top))
-    glint(surface, box)
-    return inside
-
-
-def glint(surface: pygame.Surface, box: pygame.Rect) -> None:
-    pygame.draw.rect(surface, WHITE, (box.left + DOT, box.top + DOT, box.width - 2 * DOT, DOT))
+def selected_panel(surface: pygame.Surface, box: pygame.Rect, *, fill=SELECTED_FILL) -> pygame.Rect:
+    """The selected card: a yellow frame."""
+    shadow(surface, box)
+    return bevel(surface, box, fill, YELLOW)
 
 
 def inset(surface: pygame.Surface, box: pygame.Rect, fill=PANEL_LO) -> None:
-    """A sunk box (stats, perks): dark with an ink edge."""
-    pygame.draw.rect(surface, fill, box)
-    pygame.draw.rect(surface, INK, box, DOT)
+    """A well (stats, perks): a darker flat box."""
+    rect(surface, fill, box, border_radius=RADIUS_7)
 
 
-def button_face(surface: pygame.Surface, box: pygame.Rect, *, main: bool = False,
-                fill=None, top=None, low=None, pressed: bool = False) -> pygame.Rect:
-    """A flat key with a light top line and a dark lower edge (both inside ``box``);
-    returns the face to center the label in. The main button is yellow."""
-    fill = fill if fill is not None else YELLOW if main else PANEL_HI
-    top = top if top is not None else WHITE if main else PANEL_EDGE
-    low = low if low is not None else YEL_DK if main else INK
-    lip = DOT if pressed else 2 * DOT
-    pygame.draw.rect(surface, low, box)
-    face = pygame.Rect(box.left, box.top + (2 * DOT - lip), box.width, box.height - 2 * DOT)
-    pygame.draw.rect(surface, fill, face)
-    pygame.draw.rect(surface, top, (face.left, face.top, face.width, DOT))
+def button_fill(role: str, *, enabled: bool = True, lit: bool = False) -> pygame.Color:
+    """A button's color from its job (``style.BUTTON_ROLES``); ``lit`` while hovered."""
+    if not enabled:
+        return BUTTON_OFF
+    color = BUTTON_ROLES[role]
+    return color.lerp(WHITE, BUTTON_HOVER_LIFT) if lit else color
+
+
+def button_face(surface: pygame.Surface, box: pygame.Rect, role: str = "back", *,
+                enabled: bool = True, lit: bool = False, on: bool = False, fill=None,
+                pressed: bool = False) -> pygame.Rect:
+    """A flat rounded button in its role's color over a small drop shadow (both inside
+    ``box``); returns the face to center the label in. ``on`` rings a chosen toggle in
+    yellow; a disabled button is dark and has no shadow."""
+    box = pygame.Rect(box)
+    face = pygame.Rect(box.left, box.top, box.width, box.height - 2 * DOT)
+    radius = RADIUS_12 if box.height >= 34 else RADIUS_7
+    if enabled:
+        rect(surface, INK, box, border_radius=radius)
+        if pressed:
+            face.top += DOT
+    rect(surface, button_fill(role, enabled=enabled, lit=lit) if fill is None else fill,
+         face, border_radius=radius)
+    if on:
+        rect(surface, BUTTON_FOCUS, face, DOT, border_radius=radius)
     return face
 
 
 def focus_ring(surface: pygame.Surface, box: pygame.Rect, gap: int = 2) -> None:
-    """The ring around a focused control: cream inside an ink edge, so it shows on the
-    yellow main button as well as on dark panels."""
+    """The ring around a focused control: yellow between two ink lines, so it shows
+    beside every button color, on boxes, and on turf."""
     outer = box.inflate(2 * (gap + 2 * DOT), 2 * (gap + 2 * DOT))
-    rect(surface, INK, outer, DOT, border_radius=DOT)
-    rect(surface, WHITE, outer.inflate(-2 * DOT, -2 * DOT), DOT)
+    rect(surface, INK, outer.inflate(DOT, DOT), 3 * DOT, border_radius=RADIUS_12)
+    rect(surface, BUTTON_FOCUS, outer, DOT, border_radius=RADIUS_12)
 
 
 # -- meters, keys, slots ---------------------------------------------------------------
@@ -159,10 +211,8 @@ def pips(surface: pygame.Surface, topleft: tuple[int, int], filled: int, total: 
     """A row of square pips, ``filled`` of ``total`` lit."""
     x, y = topleft
     for index in range(total):
-        lit = index < filled
         pygame.draw.rect(surface, INK, (x, y, size + DOT, size + DOT))
-        pygame.draw.rect(surface, color if lit else PANEL_HI if size <= 2 * DOT else PANEL_LO,
-                         (x, y, size, size))
+        pygame.draw.rect(surface, color if index < filled else PANEL_HI, (x, y, size, size))
         x += size + DOT + gap
     return pygame.Rect(topleft[0], y, x - gap - topleft[0], size + DOT)
 
@@ -203,25 +253,9 @@ def dashed_slot(surface: pygame.Surface, box: pygame.Rect, color=DIM, fill=BG1) 
         pygame.draw.rect(surface, color, (box.right - DOT, y, DOT, length))
 
 
-@lru_cache(maxsize=32)
-def _spotlight(size: tuple[int, int], rgb: tuple[int, int, int]) -> pygame.Surface:
-    surface = pygame.Surface(size, pygame.SRCALPHA)
-    across, down = size[0] // DOT, size[1] // DOT
-    for y in range(down):
-        for x in range((y % 2), across, 2):
-            dx, dy = (x - across / 2) / (across * 0.36), (y - down * 0.6) / (down * 0.4)
-            if dx * dx + dy * dy < 1:
-                surface.fill(rgb, (x * DOT, y * DOT, DOT, DOT))
-    return surface
-
-
-def portrait_box(surface: pygame.Surface, box: pygame.Rect, *, base: bool = True) -> None:
-    """A portrait's backdrop: a sunk box, a dithered spotlight, and a team base line."""
-    inset(surface, box)
-    inner = box.inflate(-2 * DOT, -2 * DOT)
-    surface.blit(_spotlight(inner.size, tuple(team().dark[:3])), inner.topleft)
-    if base:
-        pygame.draw.rect(surface, team().base, (inner.left, inner.bottom - DOT, inner.width, DOT))
+def portrait_box(surface: pygame.Surface, box: pygame.Rect) -> None:
+    """A portrait's flat backdrop."""
+    rect(surface, PANEL_HI, box, border_radius=RADIUS_7)
 
 
 # -- icons ('#' main, 'o' dark, 'w' light) -----------------------------------------------
@@ -341,52 +375,20 @@ def selection_arrow(surface: pygame.Surface, box: pygame.Rect) -> None:
 
 # -- background ----------------------------------------------------------------------------
 
-# Where the stars may sit, in night-field dots (``DOT`` pixels each) on a 1280x720 canvas.
-_STARS = ((300, 8), (360, 22), (420, 6), (470, 30), (250, 26), (520, 14), (600, 36), (230, 6))
+TURF_STRIPE = 80
 
 
 @lru_cache(maxsize=2)
-def night_field(size: tuple[int, int]) -> pygame.Surface:
-    """The run screens' background: a night sky dithered into a dark field, with faint
-    yard lines. Its stars come after the screen's text (``draw_stars``)."""
-    width, height = size[0] // DOT, size[1] // DOT
-    small = pygame.Surface((width, height))
-    small.fill(BG0)
-    middle = height // 2
-    small.fill(BG1, (0, middle, width, height - middle))
-    for y in range(middle - 30, middle + 30):
-        for x in range(y % 2, width, 2):
-            small.set_at((x, y), BG1)
-    for y in range(44, height, 32):
-        for x in range(0, width, 4):
-            small.fill(FIELD_YARD_LINE, (x, y, 2, 1))
-    return pygame.transform.scale(small, size)
-
-
-def star_rects(size: tuple[int, int]) -> list[pygame.Rect]:
-    """Each star's 3x3-dot cross, in pixels, on a night field of ``size``."""
-    fx, fy = size[0] / (size[0] // DOT), size[1] / (size[1] // DOT)
-    return [pygame.Rect(round((x - 1) * fx), round((y - 1) * fy), round(3 * fx), round(3 * fy))
-            for x, y in _STARS]
-
-
-def draw_stars(surface: pygame.Surface, avoid: tuple[pygame.Rect, ...] = ()) -> list[pygame.Rect]:
-    """Draw the night field's stars, skipping any that would come within
-    ``STAR_CLEARANCE`` of something already drawn (only bare sky, ``BG0``, may surround
-    a star) or of an ``avoid`` rect. Call it once the title, subtitle, and tracker are
-    drawn. Returns the stars drawn."""
-    drawn = []
-    bounds = surface.get_rect()
-    for star in star_rects(surface.get_size()):
-        room = star.inflate(2 * STAR_CLEARANCE, 2 * STAR_CLEARANCE)
-        if not bounds.contains(room) or room.collidelist(list(avoid)) != -1:
-            continue
-        sky = pygame.mask.from_threshold(surface.subsurface(room), BG0, (1, 1, 1, 255))
-        if sky.count() != room.width * room.height:
-            continue
-        third_w, third_h = star.width // 3, star.height // 3
-        surface.fill(DIM, (star.left, star.top + third_h, star.width, third_h))
-        surface.fill(DIM, (star.left + third_w, star.top, third_w, star.height))
-        surface.fill(MUTED, (star.left + third_w, star.top + third_h, third_w, third_h))
-        drawn.append(star)
-    return drawn
+def turf_field(size: tuple[int, int]) -> pygame.Surface:
+    """The background of every screen but the match: still, muted turf with faint yard
+    lines and hash marks (shared: never draw onto it)."""
+    width, height = size
+    field = pygame.Surface(size)
+    for index, x in enumerate(range(0, width, TURF_STRIPE)):
+        field.fill(TURF_BACK[index % 2], (x, 0, TURF_STRIPE, height))
+    for x in range(0, width, 2 * TURF_STRIPE):
+        field.fill(TURF_BACK_LINE, (x, 0, DOT, height))
+        for y in (8, height // 2 - 12, height // 2 + 4, height - 16):
+            for step in range(32, 2 * TURF_STRIPE, 32):
+                field.fill(TURF_BACK_HASH, (x + step, y, DOT, 3 * DOT))
+    return field

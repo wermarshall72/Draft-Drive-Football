@@ -13,21 +13,19 @@ import pygame
 
 from src.ui import pixel
 from src.ui.style import (
-    RED_DK,
     STROKE_1,
     TEXT_13,
     TEXT_16,
     TEXT_14,
     TEXT_66,
     MATCH_FOCUS,
-    MATCH_INK,
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_PANEL_EDGE,
-    MATCH_PANEL_HIGH,
     MATCH_TEXT,
     TEXT_19,
     TEXT_30,
+    RADIUS_12,
 )
 from src.ui.football_match_replay import RivalDriveEnd
 from src.ui.football_match_field import field_geometry
@@ -101,16 +99,15 @@ def draw_drive_box(
 ) -> pygame.Rect:
     """Draw the box over the middle of the field; returns its button's rect.
 
-    A see-through panel in the rival's red frame: the headline, the detail, then
+    A see-through panel in a gray frame: the headline, the detail, then
     each team's whole name in its own light color over its score in big pixel
     digits, and the one button."""
     rect = box_rect(field_rect)
     pixel.shadow(surface, rect)
     panel = pygame.Surface(rect.size, pygame.SRCALPHA)
-    panel.fill((*MATCH_PANEL[:3], BOX_ALPHA))
+    pixel.rect(panel, (*MATCH_PANEL[:3], BOX_ALPHA), panel.get_rect(), border_radius=RADIUS_12)
     surface.blit(panel, rect.topleft)
-    pixel.rect(surface, MATCH_INK, rect, 2 * pixel.DOT, border_radius=pixel.DOT)
-    pygame.draw.rect(surface, RED_DK, rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT), 2 * pixel.DOT)
+    pixel.rect(surface, MATCH_PANEL_EDGE, rect, pixel.DOT, border_radius=RADIUS_12)
 
     inner = rect.inflate(-40, 0)
     headline_font = _fitted_font(drive.headline, inner.width, (TEXT_30, TEXT_19))
@@ -148,10 +145,8 @@ def draw_box_button(
     surface: pygame.Surface, rect: pygame.Rect, label: str, *, focused: bool, hovered: bool,
     pressed: bool,
 ) -> None:
-    """The neutral button at the bottom of the box."""
+    """The button that moves on, at the bottom of the box."""
     if focused:
         pixel.focus_ring(surface, rect)
-    lit = focused or hovered
-    face = pixel.button_face(surface, rect, pressed=pressed, fill=MATCH_PANEL_EDGE if lit else MATCH_PANEL_HIGH,
-                             top=MATCH_FOCUS if lit else None)
+    face = pixel.button_face(surface, rect, "go", lit=hovered, pressed=pressed)
     draw_button_label(surface, face, label, MATCH_TEXT, TEXT_16, container=rect)

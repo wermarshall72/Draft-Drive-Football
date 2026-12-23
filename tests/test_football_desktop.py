@@ -57,6 +57,7 @@ from src.engine.football_shop_models import (
 from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballPlayerCandidate
 from src.profile import ProfileController
+from src.ui.pixel import button_fill
 from src.ui import (
     football_depth_chart as football_depth_module,
     football_player_draft_view as football_player_draft_module,
@@ -533,7 +534,7 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
                and pose.secondary == tuple(desktop.theme.secondary[:3]) for pose, _ in poses)
     assert [active for _, active in poses] == [False, False, True]
     selected_appearance = poses[2][0]
-    assert canvas.get_at((button.rect.centerx, button.rect.top + 5)) == YELLOW  # the main button
+    assert canvas.get_at((button.rect.centerx, button.rect.top + 5)) == button_fill("go", lit=True)
     mouse(pygame.MOUSEBUTTONDOWN, button.rect.center, button=1)
     desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
     mouse(pygame.MOUSEBUTTONUP, button.rect.center, button=1)
@@ -569,7 +570,7 @@ def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch
     assert screen.player_inspection.active_index(screen.focus_index) == 1
     assert screen.player_inspection.skin_tones == first
     button = screen.buttons[1].rect
-    assert canvas.get_at((button.centerx, button.top + 5)) == YELLOW
+    assert canvas.get_at((button.centerx, button.top + 5)) == button_fill("go", lit=True)
     selected = desktop.football_controller.state.team_builder.current_offer[1].player
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
     assert desktop.football_controller.state.team_builder.selected_players[FootballPosition.QB] is selected
@@ -1349,7 +1350,9 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
     assert not any(text.startswith("~") for text in texts)
-    assert "EST YDS" in texts and "CLOCK" in texts
+    # Each play shows its clock; expected yards are only in the hover box.
+    assert not any("YDS" in text for text in texts)
+    assert sum(bool(re.fullmatch(r"\d+S", text)) for text in texts) >= 3
     assert not any("1ST" in text and "%" in text for text in texts)
 
 
@@ -1573,11 +1576,20 @@ def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: 
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
     assert "OFF ×4" in texts and "DEF ×2" in texts
-    secrets = [OFFENSIVE_PLAY_CATALOG[c.card_id].name.upper() for c in secret_offense] + [
-        DEFENSIVE_SCHEME_CATALOG[c.card_id].name.upper() for c in secret_defense
-    ]
-    joined = " | ".join(text.upper() for text in texts)
-    assert not any(secret in joined for secret in secrets)
+    # Any other hands of the same sizes draw the very same screen.
+    before = _surface()
+    desktop.router.draw(before)
+    others = tuple(replace(card, card_id="toss_run") for card in secret_offense)
+    calls = tuple(replace(card, card_id="rb_run") for card in secret_defense)
+    simulator.state = replace(
+        simulator.state,
+        team_b_offense_deck=FootballDeckState(others, hand=others),
+        team_b_defense_deck=FootballDeckState(calls, hand=calls),
+    )
+    desktop.run_screen.state = controller.state
+    after = _surface()
+    desktop.router.draw(after)
+    assert pygame.image.tobytes(before, "RGB") == pygame.image.tobytes(after, "RGB")
 
 
 def test_pause_menu_opens_depth_chart_and_play_log_and_quit_needs_confirmation(
@@ -1789,7 +1801,7 @@ def test_match_screen_previews_matchups_without_showing_roster_ratings(tmp_path:
     with text_audit() as records:
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
-    assert "EST YDS" in texts and not any(text.startswith("~") for text in texts)
+    assert not any("YDS" in text or text.startswith("~") for text in texts)
     match = controller.state.match
     joined = " ".join(texts)
     assert not any(
@@ -1918,8 +1930,9 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
         else:
             assert cards["OFFENSIVE DRAW"].enabled
             assert not cards["CHALLENGE"].enabled
-        # Bonus cards show their 10-second cost even at the narrowest card width.
-        assert any(text.startswith("10s") for text, _, _ in records)
+        # A bonus card's 10-second cost is in its hover box.
+        bonus = [card for card in match_screen.hand.hover_cards if card.card.card_id == "offensive_draw"]
+        assert "Costs 10 seconds." in match_screen.hand.hover_boxes(match, bonus[0])[0].text
         _assert_text_fits(records)
 
 
@@ -2342,14 +2355,16 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         assert fallback.rect.width >= 72 - 1
         assert fallback.label == "FALLBACK / INSIDE RUN"
         face = fallback.rect.move(0, -RAISE) if hovered else fallback.rect
-        drawn = [card for card, rect in art if card.band_text == "FALLBACK" and face == rect]
+        drawn = [card for card, rect in art if card.note == "FALLBACK" and face == rect]
         assert drawn and [row.code for row in drawn[0].rows] == ["OL", "RB"]
         inside = [text for text, rect, _ in records if face.contains(rect)]
         assert "INSIDE RUN" in " ".join(inside)  # may wrap at the narrowest width
         assert "FALLBACK" in inside
-        assert any(text.lstrip("-").isdigit() for text in inside)  # live whole yards, no "~"
-        assert not any(text.startswith("~") for text in inside)
-        assert any(text.endswith("s") and text[:-1].isdigit() for text in inside)  # live clock
+        assert not any("YDS" in text or text.startswith("~") for text in inside)
+        assert any(re.fullmatch(r"\d+S", text) for text in inside)  # live clock
+        box = match_screen.hand.hover_boxes(view.match, next(
+            card for card in match_screen.hand.hover_cards if card.fallback))[0].text
+        assert "yds expected" in box and box.endswith("Rival call: secret")  # live whole yards
         assert "EMPTY HAND" not in inside and "NO PLAY CARDS" not in inside
         assert fallback not in [b for b in buttons if b.variant == "hand-card"]
         assert FALLBACK_DISPLAY_ID not in match_screen.interaction.card_rects
@@ -2371,7 +2386,7 @@ def test_empty_defense_hand_fallback_is_drawn_as_run_fit_card(tmp_path: Path, mo
     buttons, art, records = _draw_hand_capturing_art(match_screen, view, monkeypatch)
     fallback = next(b for b in buttons if b.variant == "hand-fallback")
     assert fallback.label == "FALLBACK / RUN FIT"
-    drawn = [card for card, rect in art if card.band_text == "FALLBACK" and fallback.rect.contains(rect)]
+    drawn = [card for card, rect in art if card.note == "FALLBACK" and fallback.rect.contains(rect)]
     assert drawn and [row.code for row in drawn[0].rows] == ["DL", "LB"]
     inside = [text for text, rect, _ in records if fallback.rect.contains(rect)]
     assert "RUN FIT" in inside and "STOPS" in inside and "INSIDE RUN" in inside

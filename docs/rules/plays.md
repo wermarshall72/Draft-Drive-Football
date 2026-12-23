@@ -57,7 +57,7 @@ tackle-for-loss chance, breakaway chance and gain range, and stop penalties are 
   | Deep Pass | `deep_pass` | 12.2 | 32 |
 
 * A special play (below) is a version of its family's plain play: same name, players,
-  yards, clock, and resolution rules, plus one effect shown as a tag. Bonus and energy
+  yards, clock, and resolution rules, plus one effect shown as a variant symbol. Bonus and energy
   cards have their own rarities. Starting decks hold only plain cards.
 * Keep card IDs stable. Preserve each owned copy's `card_id` and `copy_id` through
   hand, AI, simulation, and event history.
@@ -69,7 +69,7 @@ One play per family for each effect; the effect is the only difference from the 
 play. The ids keep the cards' old names (`hurry_up_sweep` is Toss Run · LAST 2:00).
 Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 
-| Effect | Rarity | Tag | Rule |
+| Effect | Rarity | Variant | Rule |
 |---|---|---|---|
 | Later downs | Uncommon | 3RD & 4TH DOWN | Both players −5 power on 1st and 2nd down, +5 on 3rd and 4th; no change on a try |
 | Two-minute | Rare | LAST 2:00 | In the last 2:00 of either half (clock ≤ 120, periods 1-2, never overtime) the play uses half its clock, rounded up |
@@ -84,7 +84,7 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
   Incomplete passes keep their 5 seconds. `play_clock_seconds` is the one rule for
   resolution, the hand's CLOCK, clock notes (`card_clock_seconds`), and the AI.
 * A play's effect reads only what both teams know, so `calculate_match_play_estimate`
-  applies it everywhere: resolution, YDS LIVE and the tooltip (the blind estimate),
+  applies it everywhere: resolution, the hover box (the blind estimate),
   and every AI offensive choice. Its situation (`snap_situation`) is the down, period,
   clock, score, field position, and the offense's snap number in the drive (from
   `perk_history`, so Hard's change doesn't restart it). Nothing is
@@ -92,7 +92,7 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 
 ## Grows each time you run it (plan step 22E)
 
-Rare, tag GROWS ("GROWS +N" once N > 0), one per family (ids `staple_*`).
+Rare, variant GROWS (a "+N" count once N > 0), one per family (ids `staple_*`).
 
 * +1 yard (`GROWS_YARDS_PER_RUN`) for each earlier time this exact copy was run this
   game, no cap (plan step 22H: two Grows copies count separately). The yards join the additive yards, before the
@@ -156,7 +156,7 @@ tries, kicks, and bonus cards are not snaps.
   multiplier; incompletion inside the clamps; breakaways through
   `FootballPlayEstimate.breakaway_scale`. Never on two-point tries. So resolution,
   YDS LIVE, and every AI see it.
-* No card tag, tooltip, or WHY text names a setup.
+* No card, hover box, or WHY text names a setup.
 * AI: Standard's offense adds `STANDARD_SETUP_WEIGHT` (0.35) × the setup's
   yard-equivalent (yards − 8 × incompletion change + 2 × extra breakaway multiple)
   to its play score. Hard sees setups in its estimate, and its defense adds
@@ -169,9 +169,10 @@ tries, kicks, and bonus cards are not snaps.
   defending team's possible calls, weighted by its whole owned defensive deck
   (family counts). It never reads the opposing
   `current_drive_defensive_scheme`.
-* These use it: the human's "YDS LIVE" numbers (two-point tries included), card
-  tooltips, and every AI offensive choice (Standard's perk bonus, Hard's play
-  score, the two-point card). Fourth-down choices never read it.
+* These use it: the human's live yards ("YDS LIVE" in these rules: the expected yards in
+  the hand's hover box, two-point tries included) and every AI offensive choice
+  (Standard's perk bonus, Hard's play score, the two-point card). Fourth-down choices
+  never read it.
 * Preview notes keep only perks whose firing does not depend on the call.
 * Resolution and engine perk effects use the real
   call. AI defense (scheme choice) is unchanged by this.

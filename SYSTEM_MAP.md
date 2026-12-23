@@ -16,16 +16,16 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`sharp_scale`: window scaling on several cores),
   `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
   [test_present.py](tests/test_present.py).
-- **Retro kit:** [pixel.py](src/ui/pixel.py) (shapes, icons, `night_field`, `draw_stars`), [pixel_font.py](src/ui/pixel_font.py) (5x7 and narrow
-  fonts), [team_colors.py](src/ui/team_colors.py) (frame colors), [run_tracker.py](src/ui/run_tracker.py). Tests:
+- **Retro kit:** [pixel.py](src/ui/pixel.py) (shapes, icons, `button_face`, `turf_field`), [pixel_font.py](src/ui/pixel_font.py) (5x7 and narrow
+  fonts), [team_colors.py](src/ui/team_colors.py) (`uniform_colors`, `use_team_color`), [run_tracker.py](src/ui/run_tracker.py). Tests:
   [test_pixel_style.py](tests/test_pixel_style.py), [test_run_tracker.py](tests/test_run_tracker.py), [test_present.py](tests/test_present.py) (scaling).
 - **Styles and shared widgets:** [style.py](src/ui/style.py), [theme.py](src/ui/theme.py) (team colors), [football_ui_kit.py](src/ui/football_ui_kit.py)
   (fonts, `text_audit`, panels, buttons), [widgets.py](src/ui/widgets.py), [screens.py](src/ui/screens.py), [layout.py](src/ui/layout.py), [text.py](src/ui/text.py),
   [coach_fonts.py](src/ui/coach_fonts.py), [stat_icons.py](src/ui/stat_icons.py) (`StatIconFont`),
   [stat_text.py](src/ui/stat_text.py) (`format_power`). Tests: [test_stat_icons.py](tests/test_stat_icons.py),
   [test_coach_fonts.py](tests/test_coach_fonts.py), [test_playtest_quick_fixes.py](tests/test_playtest_quick_fixes.py), [test_quick_polish.py](tests/test_quick_polish.py).
-- **Main menu:** [main_menu.py](src/ui/main_menu.py), [main_menu_art.py](src/ui/main_menu_art.py), [football_run_summary.py](src/ui/football_run_summary.py). Tests:
-  [test_main_menu.py](tests/test_main_menu.py).
+- **Main menu:** [main_menu.py](src/ui/main_menu.py), [main_menu_art.py](src/ui/main_menu_art.py) (`draw_menu_field`, `draw_menu_motion`), [football_run_summary.py](src/ui/football_run_summary.py). Tests:
+  [test_main_menu.py](tests/test_main_menu.py), [test_menu_scene.py](tests/test_menu_scene.py).
 - **Settings and profile:** [profile_screen.py](src/ui/profile_screen.py), [team_helmet.py](src/ui/team_helmet.py), [volume_slider.py](src/ui/volume_slider.py),
   [profile.py](src/profile.py) (`ProfileController`), [audio_settings.py](src/audio_settings.py). Tests: [test_settings_screen.py](tests/test_settings_screen.py),
   [test_profile.py](tests/test_profile.py).
@@ -90,7 +90,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`, `blind_player_perks`), [football_matchup.py](src/engine/football_matchup.py)
   (`calculate_matchup_power`). Tests: [test_secret_defense.py](tests/test_secret_defense.py).
-- **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); tags and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
+- **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); which effect applies now, counts, and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
 - **Setups:** [football_setups.py](src/engine/football_setups.py) (`SETUP_RULES`). Tests: [test_setups.py](tests/test_setups.py).
 - **Rival habits:** [football_habits.py](src/engine/football_habits.py), `FootballAI.offense_guess`, `choose_defense_reset`.
   Tests: [test_rival_habits.py](tests/test_rival_habits.py).
@@ -139,7 +139,10 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coin toss and 2:00 popups:** [football_match_alerts.py](src/ui/football_match_alerts.py), [football_coin_toss.py](src/ui/football_coin_toss.py),
   [football_two_minute.py](src/ui/football_two_minute.py). Tests: [test_coin_toss_popup.py](tests/test_coin_toss_popup.py), [test_two_minute_warning.py](tests/test_two_minute_warning.py).
 - **Card faces:** [football_card_faces.py](src/ui/football_card_faces.py) (`draw_card_face`), shared by the hand, shop, and
-  Playbook. Tests: [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
+  Playbook; [football_card_art.py](src/ui/football_card_art.py) (diagrams, bonus pictures),
+  [football_card_variants.py](src/ui/football_card_variants.py) (symbols, ring, count),
+  [football_card_boxes.py](src/ui/football_card_boxes.py) (hover boxes). Tests:
+  [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
   the pixel coin).
 
 ## Saving and tools

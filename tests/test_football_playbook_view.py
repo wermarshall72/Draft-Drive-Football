@@ -201,7 +201,7 @@ def test_card_border_matches_rarity_label_color_and_rare_is_blue(rarity: Footbal
         if button.variant != "playbook-card":
             continue
         button.draw(surface, None, None, hovered=False, pressed=False)
-        assert surface.get_at((button.rect.left + 3, button.rect.centery))[:3] == tuple(rarity_color(rarity)[:3])
+        assert surface.get_at((button.rect.left + 1, button.rect.centery))[:3] == tuple(rarity_color(rarity)[:3])
     assert rarity_color(FootballShopRarity.RARE) == pygame.Color("#65b5ff")
     assert not hasattr(review_module, "_RARITY_COLORS")
 
@@ -354,7 +354,7 @@ def test_inspect_panel_opens_on_hover_and_closes_for_each_card_type(category: st
     view.draw_playbook(pygame.Surface(LOGICAL_SIZE), pygame.Rect(20, 16, 1240, 688), shop,
                        hover_key=card.inspect_key)
     content = interaction.inspect.overlay[0]
-    full = " ".join([content.title, *(f"{h} {t}" for h, t in content.sections)])
+    full = " ".join(box.text for box in content)
     definition = (BONUS_CARD_CATALOG.get(card.card_id) if category == "special" else
                   OFFENSIVE_PLAY_CATALOG.get(card.card_id) if category == "offense" else
                   DEFENSIVE_SCHEME_CATALOG[card.card_id])

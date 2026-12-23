@@ -17,7 +17,6 @@ from src.ui.style import (
     HOW_TO_PLAY_COLUMN_GAP,
     HOW_TO_PLAY_MARGIN,
     HOW_TO_PLAY_ROW_GAP,
-    MATCH_MUTED,
     MATCH_TEXT,
     TEXT_12,
     TEXT_15,
@@ -25,6 +24,7 @@ from src.ui.style import (
     TEXT_27,
     TEXT_40,
     YEL_DK,
+    TURF_BACK_TEXT,
 )
 from src.ui.football_ui_kit import (
     blit_text,
@@ -33,7 +33,7 @@ from src.ui.football_ui_kit import (
     kit_button,
     match_font,
     plain_font,
-    night_field,
+    turf_field,
 )
 from src.ui import pixel
 from src.ui.screens import Navigate, Quit, Screen
@@ -54,7 +54,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Before each week you shop. Spend AP on player upgrades, coach upgrades, "
         "and play cards. Unspent AP is saved.",
         "NEXT DAY brings new offers for 1 AP, then 2, then 3 (1 again next shop). Special versions of a play "
-        "or call carry a tag like GROWS +2 that turns gold when it applies.",
+        "or call carry a round variant symbol, ringed in gold when it applies.",
         "Bonus cards (draws, discards, energy, Challenge) are a once-a-half boost: each card "
         "can be played once per half, then sits out until halftime.",
     )),
@@ -120,14 +120,13 @@ class HowToPlayScreen(Screen):
         self.pressed_index = None
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.blit(night_field(surface.get_size()), (0, 0))
+        surface.blit(turf_field(surface.get_size()), (0, 0))
         page = surface.get_rect()
         title = blit_text(surface, plain_font(TEXT_40), TITLE, MATCH_FOCUS, page,
                           topleft=(HOW_TO_PLAY_MARGIN, 16))
         pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
-        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, MATCH_MUTED, page,
+        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, TURF_BACK_TEXT, page,
                   topleft=(HOW_TO_PLAY_MARGIN + 2, title.bottom + 14))
-        pixel.draw_stars(surface)
 
         columns, rows = 2, (len(SECTIONS) + 1) // 2
         width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns
@@ -145,11 +144,11 @@ class HowToPlayScreen(Screen):
             if column == columns - 1:
                 top = rect.bottom + HOW_TO_PLAY_ROW_GAP
 
-        back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, variant="kit-primary")
+        back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, role="back")
         self._set_buttons([back])
         draw_kit_button(surface, back, focused=back.focused,
                         hovered=self.hover_index == 0, pressed=self.pressed_index == 0)
-        blit_text(surface, plain_font(TEXT_12), "ESC ALSO RETURNS TO THE MENU", MATCH_MUTED, page,
+        blit_text(surface, plain_font(TEXT_12), "ESC ALSO RETURNS TO THE MENU", TURF_BACK_TEXT, page,
                   midright=(BACK_RECT.left - 16, BACK_RECT.centery))
 
 

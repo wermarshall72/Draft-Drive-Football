@@ -195,9 +195,9 @@ eight position tiles in draft order, offense then defense.
 * Focus order: DEPTH CHART, the tiles, the offers, the footer.
 * Player-upgrade cards show the portrait, duration icon, position, and an effect row
   (stat icon and nominal value), with no stat or duration words. Coach cards show the
-  portrait, side, name, and short line. Play and defense-call cards show the type strip,
-  the name (two lines at most), position chips side by side, and EST YDS / CLOCK or the
-  STOPS family.
+  portrait, side, name, and short line. Play and defense-call cards show their art, the
+  positions, the standard yards and clock or the STOPS line, and their variants
+  ([match-screen.md](match-screen.md)).
 * Only an offer's price button buys (raised or not). Messages after a decision show in
   the bottom bar's note spot.
 

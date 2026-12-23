@@ -1,11 +1,12 @@
 """Situation tags and effect sentences for the special cards (plan steps 22D, 22E).
 
-A special card has its family's plain name (plan step 22H), so its tag is what tells
-it apart; ``card_title`` joins the two where there is one line. Each shows a tag on its face (hand, shop, Playbook, the active-call
-slot): gold while its effect applies on the current snap, dim while it doesn't,
-plain outside a match. Comeback, Grows, Stays up, and Stronger when they convert
-add the current count ("WHEN BEHIND +7", "GROWS +2", "STAYS UP +3", "1ST DOWNS
-+1"). Tires is gold while it is your call in force.
+A special card has its family's plain name (plan step 22H), so its effect is what tells
+it apart. On a card the effect is a variant symbol (football_card_variants.py, built
+from the ``CardTag`` here); ``card_title`` joins name and words where there is only one
+line, such as the Play Log. A tag is ON while its effect applies on the current snap,
+OFF while it doesn't, PLAIN outside a match. Comeback, Grows, Stays up, and Stronger
+when they convert add the current count ("WHEN BEHIND +7", "GROWS +2", "STAYS UP +3",
+"1ST DOWNS +1"). Tires is ON while it is your call in force.
 The human only ever sees tags on their own cards: the rival's defense calls are
 secret, and so is whether their effect fired (docs/rules/defense.md).
 """
@@ -91,6 +92,13 @@ PLAIN = "plain"
 class CardTag:
     text: str
     state: str  # ON (gold), OFF (dim), or PLAIN (outside a match)
+    effect: FootballCardEffect | None = None
+    count: int = 0  # the number at the end of ``text`` ("GROWS +2")
+
+    @property
+    def name(self) -> str:
+        """The tag's words without its count."""
+        return TAG_TEXT[self.effect] if self.effect is not None else self.text
 
 
 def tag_color(tag: CardTag):
@@ -101,7 +109,7 @@ def tag_color(tag: CardTag):
 def plain_tag(definition: FootballPlayDefinition | FootballSchemeDefinition | None) -> CardTag | None:
     """The tag outside a match (shop, Playbook), or None for a plain card."""
     effect = getattr(definition, "effect", None)
-    return CardTag(TAG_TEXT[effect], PLAIN) if effect is not None else None
+    return CardTag(TAG_TEXT[effect], PLAIN, effect) if effect is not None else None
 
 
 def card_title(definition) -> str:
@@ -128,19 +136,21 @@ def _match_tag(effect: FootballCardEffect, match: FootballMatchState,
                offense: FootballTeamSide, live: bool, play=None,
                copy_id: str | None = None) -> CardTag:
     text = TAG_TEXT[effect]
+    count = 0
     if effect is FootballCardEffect.GROWS:
         # Your own runs are public, so the count shows whoever has the ball.
         count = _count(effect, snap_situation(match, offense), copy_id)
         if count:
             text = f"{text} +{count}"
     if not live:
-        return CardTag(text, OFF)
+        return CardTag(text, OFF, effect, count)
     conversion = match.conversion_team is not None
     situation = snap_situation(match, offense, is_conversion=conversion)
     reading = effect_reading(effect, situation, play, copy_id)
     if effect in COUNTED_TAGS and effect is not FootballCardEffect.GROWS and reading.active:
-        text = f"{text} +{_count(effect, situation, copy_id)}"
-    return CardTag(text, ON if reading.active else OFF)
+        count = _count(effect, situation, copy_id)
+        text = f"{text} +{count}"
+    return CardTag(text, ON if reading.active else OFF, effect, count)
 
 
 def play_tag(definition: FootballPlayDefinition, match: FootballMatchState,
@@ -179,8 +189,3 @@ def scheme_tag(definition: FootballSchemeDefinition, match: FootballMatchState, 
     if definition.effect is FootballCardEffect.TIRES:
         live = live and in_force and match.current_drive_defensive_scheme is definition.action
     return _match_tag(definition.effect, match, RIVAL_SIDE, live)
-
-
-def effect_text(definition) -> str | None:
-    effect = getattr(definition, "effect", None)
-    return EFFECT_TEXT[effect] if effect is not None else None

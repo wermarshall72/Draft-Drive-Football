@@ -38,7 +38,7 @@ from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import FootballShopRarity, FootballShopSection
 from src.engine.football_simulator import FootballMatchSimulator
 from src.ui import football_card_faces as faces
-from src.ui.football_card_faces import bonus_face, draw_card_face, draw_energy_bar, draw_play_card_face
+from src.ui.football_card_faces import bonus_face, draw_energy_bar
 from src.ui.style import REFILL_GREEN
 from src.ui.football_match_events import outcome
 from src.ui.football_match_hand import REFILL_FLASH_MS, HandView, layout_groups
@@ -352,42 +352,21 @@ def test_the_flash_tints_only_the_refilled_part_of_the_bar() -> None:
     assert surface.get_at((110, 4))[:3] != REFILL_GREEN[:3]
 
 
-def _body_fits(monkeypatch):
-    """Record every bonus box: no word split or cut, every line inside the box."""
-    records = []
-    real = faces._fit_body
-
-    def recording(text, width, height):
-        font, lines = real(text, width, height)
-        records.append((text, width, height, font, lines))
-        return font, lines
-
-    monkeypatch.setattr(faces, "_fit_body", recording)
-    return records
-
-
-def _assert_bodies(records, expected: int) -> None:
-    assert len(records) >= expected
-    for text, width, height, font, lines in records:
-        assert " ".join(lines).split() == text.split(), (text, lines)
-        assert all(font.size(line)[0] <= width for line in lines), (text, lines)
-        assert len(lines) * faces.BODY_LINE_HEIGHT <= height, (text, lines)
-
-
 @pytest.mark.slow
-def test_bonus_card_text_fits_every_hand_size_and_the_shop(monkeypatch, tmp_path: Path) -> None:
-    records = _body_fits(monkeypatch)
-    surface = pygame.Surface((1280, 720))
+def test_bonus_card_text_fits_every_hand_size_and_the_shop(tmp_path: Path) -> None:
+    from tests.test_whole_text import _assert_face_whole, _drawn
+
     widths = set()
     for count in range(3, 13):
         for defense in (2, 5):
             offense, _ = layout_groups(HAND_RECT, count, defense, {})
             for rect in offense.card_rects:
                 widths.add(rect.width)
-                for definition in BONUS_CARD_CATALOG.values():
-                    draw_card_face(surface, rect, bonus_face(definition))
+    for width in widths:
+        for definition in BONUS_CARD_CATALOG.values():
+            face = bonus_face(definition)
+            _assert_face_whole(face, *_drawn(face, pygame.Rect(10, 10, width, rect.height)))
     assert min(widths) == 72
-    _assert_bodies(records, len(BONUS_CARD_CATALOG))
     # The shop's Plays & Schemes slot (the real shop screen's card size).
     from tests.test_football_desktop import _draft_to_shop, _new_desktop, _start_run, _surface
 
@@ -401,11 +380,9 @@ def test_bonus_card_text_fits_every_hand_size_and_the_shop(monkeypatch, tmp_path
     slots = [b.card_rect for b in desktop.run_screen.buttons
              if b.variant == "shop-card" and b.section is FootballShopSection.PLAYS_SCHEMES]
     assert slots
-    records.clear()
-    for rect in {(r.width, r.height) for r in slots}:
+    for size in {(r.width, r.height) for r in slots}:
         for definition in BONUS_CARD_CATALOG.values():
             for selected in (False, True):
-                draw_play_card_face(surface, pygame.Rect((0, 0), rect), definition,
-                                    FootballShopRarity.UNCOMMON, bottom_gap=PLAY_BOTTOM_GAP,
-                                    selected=selected)
-    _assert_bodies(records, len(BONUS_CARD_CATALOG))
+                face = bonus_face(definition)
+                _assert_face_whole(face, *_drawn(face, pygame.Rect((10, 10), size), selected=selected,
+                                                 bottom_gap=PLAY_BOTTOM_GAP))
