@@ -45,6 +45,7 @@ CANCEL = "CANCEL"
 REPLACE_TITLE = "START A NEW RUN?"
 ABANDON_SAVE = "ABANDON SAVE"
 HOW_TO_PLAY = "HOW TO PLAY"
+COLLECTION = "COLLECTION"
 GAME_TITLE = GAME_NAME.upper()
 TITLE_LINES = ("DRAFT DRIVE", "FOOTBALL")  # the logo: GAME_TITLE on two lines
 TAGLINE = "BUILD YOUR PROGRAM  /  CALL THE GAME"
@@ -64,6 +65,8 @@ PANEL_PAD = 18
 BADGE = pygame.Rect(840, 24, 400, 0)  # YOUR PROGRAM; its height follows the name
 HELP_BAR = pygame.Rect(MARGIN, 642, 1200, 49)
 NOTICE_GAP = 12
+NOTICE_WIDTH = 500
+NOTICE_BOTTOM = 376  # above the helmet
 
 
 @dataclass(frozen=True)
@@ -211,7 +214,7 @@ class FootballMainMenuScreen(Screen):
         if frame_clock.visible():
             frame_clock.wake_at((step + 1) * STEP_MS, settle=False)
         self._draw_logo(surface)
-        self._draw_badge(surface)
+        badge = self._draw_badge(surface)
 
         summary = self.run_summary() if self.menu_state is not None else None
         continuing = summary is not None
@@ -220,14 +223,14 @@ class FootballMainMenuScreen(Screen):
         buttons, first_difficulty, panel = self._layout(continuing)
         notice = self.save_notice() if self.menu_state is not None else None
         show_notice = notice is not None and not self.profile_error
-        notice_rect = pygame.Rect(MARGIN, panel.bottom + NOTICE_GAP, SIDE_PANEL.width,
-                                  HELP_BAR.top - NOTICE_GAP - panel.bottom - NOTICE_GAP)
+        notice_rect = pygame.Rect(badge.right - NOTICE_WIDTH, badge.bottom + NOTICE_GAP,
+                                  NOTICE_WIDTH, NOTICE_BOTTOM - badge.bottom - NOTICE_GAP)
         if show_notice and notice.abandonable:
             button = pygame.Rect(0, 0, 190, 34)
             button.topright = (notice_rect.right - 14, notice_rect.top + 14)
             buttons.append(Button(ABANDON_SAVE, self._abandon_save, button, variant="abandon"))
         if self.focus_index == 0 and self.menu_state is None:
-            self.focus_index = 4 if self.profile_error is None else 6
+            self.focus_index = 4 if self.profile_error is None else 7  # CREATE PROFILE, or QUIT
         if not self.confirm_replace:
             self._set_buttons(buttons)
         else:
@@ -246,6 +249,7 @@ class FootballMainMenuScreen(Screen):
             ABANDON_SAVE: "Set the saved run aside (its file is kept) and start fresh.",
             "SETTINGS": "Edit your team, colors, and audio volume.",
             HOW_TO_PLAY: "Learn the basics: the run, the shop, offense vs defense, and players.",
+            COLLECTION: "Look up every play, defense call, card, player, coach, and upgrade.",
             "CREATE PROFILE": "Create a team before starting a run.",
             "QUIT": "Exit the game.",
         }
@@ -341,6 +345,7 @@ class FootballMainMenuScreen(Screen):
                    lambda: self.navigate("settings"), row(),
                    enabled=self.profile_error is None, role="open"),
             Button(HOW_TO_PLAY, lambda: self.navigate("how_to_play"), row(), role="open"),
+            Button(COLLECTION, lambda: self.navigate("collection"), row(), role="open"),
             Button("QUIT", self.quit_application, row(), role="danger"),
         ))
         panel = pygame.Rect(SIDE_PANEL.left, SIDE_PANEL.top, SIDE_PANEL.width,
@@ -362,7 +367,7 @@ class FootballMainMenuScreen(Screen):
         blit_text(surface, self.small_font, TAGLINE, TURF_BACK_TEXT, page,
                   topleft=(MARGIN + 2, TAGLINE_TOP))
 
-    def _draw_badge(self, surface: pygame.Surface) -> None:
+    def _draw_badge(self, surface: pygame.Surface) -> pygame.Rect:
         """YOUR PROGRAM: the team's colors and its whole name (narrow, then two lines,
         when it is long)."""
         name = self._team_name().upper()
@@ -384,11 +389,12 @@ class FootballMainMenuScreen(Screen):
         for index, line in enumerate(lines):
             blit_text(surface, font, line, MENU_TEXT, badge,
                       topleft=(body.left + 38, body.top + index * line_height))
+        return badge
 
     def _draw_notice(self, surface: pygame.Surface, rect: pygame.Rect, title: str,
                      message: str, abandon: Button | None = None, selected: bool = False,
                      pressed: bool = False) -> None:
-        """A save or profile problem: a red-framed kit panel under the buttons."""
+        """A save or profile problem: a red-framed kit panel under YOUR PROGRAM."""
         font = narrow_font()
         text_room = rect.width - 28
         lines = wrap_text_lines(message, font, text_room)

@@ -33,8 +33,10 @@ from test_football_desktop import (
 # Esc-driven tests: a visible first-time tip would take Esc first.
 pytestmark = pytest.mark.usefixtures("tips_seen")
 
-PAUSE_LABELS = ["KEEP PLAYING", "AUDIO", "RETURN TO MENU", "QUIT RUN"]
-MATCH_PAUSE_LABELS = ["KEEP PLAYING", "DEPTH CHART", "PLAY LOG", "AUDIO", "RETURN TO MENU", "QUIT RUN"]
+PAUSE_LABELS = ["KEEP PLAYING", "COLLECTION", "AUDIO", "RETURN TO MENU", "QUIT RUN"]
+MATCH_PAUSE_LABELS = [
+    "KEEP PLAYING", "DEPTH CHART", "PLAY LOG", "COLLECTION", "AUDIO", "RETURN TO MENU", "QUIT RUN",
+]
 
 
 class FakeClock:
@@ -281,7 +283,7 @@ def test_quit_run_from_the_match_by_keyboard_clears_the_run(tmp_path: Path) -> N
     _draw(desktop)
     _esc(desktop)
     _draw(desktop)
-    for _ in range(5):
+    for _ in MATCH_PAUSE_LABELS[1:]:
         _key(desktop, pygame.K_DOWN)
     _key(desktop, pygame.K_RETURN)
     assert _labels(desktop)[-1] == "CONFIRM QUIT"
@@ -544,14 +546,15 @@ def test_continue_run_button_shows_the_summary_and_fits(tmp_path: Path, monkeypa
     assert main_menu.HELP_BAR.contains(shown[-1][1])
     buttons = menu.buttons
     assert [b.label for b in buttons] == [
-        "CONTINUE RUN", "START RUN", "EASY", "STANDARD", "HARD", "SETTINGS", "HOW TO PLAY", "QUIT",
+        "CONTINUE RUN", "START RUN", "EASY", "STANDARD", "HARD", "SETTINGS", "HOW TO PLAY",
+        "COLLECTION", "QUIT",
     ]
     # Selected, CONTINUE RUN shows the same summary there.
     menu.hover_index = 0
     _draw(desktop)
     assert shown[-1][0] == "WEEK 1 · SHOP DAY 1 · 0-0 · STANDARD"
-    # One column, top to bottom; the difficulty buttons share a row.
-    assert all(buttons[i].rect.bottom < buttons[i + 1].rect.top for i in (0, 1, 4, 5, 6))
+    # One column, top to bottom; only the difficulty buttons share a row.
+    assert all(buttons[i].rect.bottom < buttons[i + 1].rect.top for i in (0, 1, 4, 5, 6, 7))
     assert buttons[2].rect.top == buttons[3].rect.top == buttons[4].rect.top
     assert buttons[2].rect.right < buttons[3].rect.left and buttons[3].rect.right < buttons[4].rect.left
     assert buttons[-1].rect.bottom < main_menu.HELP_BAR.top

@@ -1,0 +1,237 @@
+"""The Collection's lists, plain sentences, and ownership marks (plan step 22N)."""
+
+import random
+import re
+from dataclasses import replace
+
+import pytest
+
+from src.engine.football_card_upgrades import FootballCardUpgrade
+from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES
+from src.engine.football_decks import (
+    DEFENSIVE_SCHEME_CATALOG,
+    OFFENSIVE_PLAY_CATALOG,
+    FootballCardCopy,
+)
+from src.engine.football_enums import FootballCardEffect, FootballCardFamily, FootballPosition
+from src.engine.football_player_catalog import PLAYER_TYPES
+from src.engine.football_rules import FAMILY_PROFILES
+from src.engine.football_shop_catalog import (
+    BYE_WEEK_CARD,
+    COACH_UPGRADE_CATALOG,
+    PLAYER_UPGRADE_CATALOG,
+    TEAM_CATALOG,
+    TRANSFER_CATALOG,
+    _play_scheme_catalog,
+)
+from src.engine.football_shop_models import (
+    RARITY_UNLOCK_WEEKS,
+    FootballByeWeek,
+    FootballShopRarity,
+    FootballUpgradeDuration,
+    FootballUpgradeStat,
+)
+from src.ui import collection_items as items_module
+from src.ui.collection_items import (
+    BONUS,
+    COACHES,
+    HEAD_GROUP,
+    PLAYERS,
+    PLAYS,
+    SPECIAL_GROUP,
+    UPGRADES,
+    Owned,
+    all_items,
+    owned_marks,
+    tab_items,
+)
+from src.ui.collection_text import SENTENCES
+
+from football_run_driver import new_controller, step
+
+ITEMS = {item.key: item for item in all_items()}
+WORDS = {"one": 1, "a": 1, "an": 1, "two": 2, "both": 2, "second": 2, "third": 3, "first": 1,
+         "three": 3, "four": 4, "fourth": 4, "five": 5, "turnover on downs": 4}
+
+
+def _numbers(text: str) -> set[str]:
+    found = set(re.findall(r"\d+(?:\.\d+)?", text.replace("2:00", " ").replace("3:00", " ")))
+    return found | {str(value) for word, value in WORDS.items() if re.search(rf"\b{word}\b", text.lower())}
+
+
+def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
+    obtainable = [card.card_id for card in (*_play_scheme_catalog(), *TEAM_CATALOG, BYE_WEEK_CARD)]
+    obtainable += [player.type_id for player in PLAYER_TYPES if player.specialist]
+    obtainable += [f"head:{coach.coach_id}" for coach in (*OFFENSIVE_COACHES, *DEFENSIVE_COACHES)]
+    covered = [name for item in all_items() for name in item.covers]
+    assert len(covered) == len(set(covered))
+    assert set(covered) == set(obtainable)
+    assert len(ITEMS) == len(all_items())
+
+
+def test_the_tabs_hold_what_the_plan_says() -> None:
+    assert {tab: len(tab_items(tab)) for tab in (PLAYS, BONUS, PLAYERS, COACHES, UPGRADES)} == {
+        PLAYS: 6 + 6 + 11, BONUS: 17, PLAYERS: 56, COACHES: 10 + 21, UPGRADES: 7}
+    assert sum(item.group == SPECIAL_GROUP for item in tab_items(PLAYS)) == len(FootballCardEffect)
+    assert sum(item.group == HEAD_GROUP for item in tab_items(COACHES)) == 10
+    for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
+        members = [item for item in tab_items(PLAYERS) if item.group == position]
+        assert len(members) == 7 and [item.rarity is not None for item in members] == [False] * 6 + [True]
+
+
+def test_every_item_has_a_plain_sentence_and_none_is_left_over() -> None:
+    assert set(SENTENCES) == set(ITEMS)
+    for item in ITEMS.values():
+        assert item.sentence and item.sentence.endswith(".")
+        assert len(item.sentence.split()) <= 16, item.key
+        # Shown once when it is the game's own text.
+        assert item.shown_rules is None or item.shown_rules != item.sentence
+        assert not re.search(r"\bcounter|\bscheme", SENTENCES[item.key] or "", re.IGNORECASE)
+
+
+def test_every_number_in_a_sentence_is_in_the_games_rules() -> None:
+    for item in ITEMS.values():
+        sentence = SENTENCES[item.key]
+        if sentence is None:
+            continue
+        digits = set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"\b[23]:00", "", sentence)))
+        known = _numbers(item.rules)
+        assert digits <= known, (item.key, digits - known)
+        for clock in re.findall(r"\b\d:\d\d", sentence):
+            assert clock in item.rules, item.key
+
+
+def test_the_play_sentences_match_the_play_rules() -> None:
+    def ranked(families, value) -> list:
+        return sorted(families, key=lambda family: value(FAMILY_PROFILES[family]))
+
+    runs = (FootballCardFamily.TOSS_RUN, FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN)
+    passes = (FootballCardFamily.SCREEN_PASS, FootballCardFamily.PA_PASS, FootballCardFamily.DEEP_PASS)
+    # "The safest run: it loses yards and fumbles least often."
+    assert ranked(runs, lambda rules: rules.loss_chance)[0] is FootballCardFamily.INSIDE_RUN
+    assert ranked(runs, lambda rules: rules.fumble)[0] is FootballCardFamily.INSIDE_RUN
+    # "Gains the most of the three runs, but loses the most when stopped."
+    plain = {card.family: card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is None}
+    assert max(runs, key=lambda family: plain[family].base_yards) is FootballCardFamily.OPTION
+    assert ranked(runs, lambda rules: rules.stopped_yards)[-1] is FootballCardFamily.OPTION
+    # Screen, then Play-Action, then Deep: riskier each time, with more long gains.
+    for value in ("incomplete", "interception", "breakaway_chance"):
+        assert ranked(passes, lambda rules: getattr(rules, value)) == list(passes)
+    assert max(plain.values(), key=lambda card: card.base_yards).family is FootballCardFamily.DEEP_PASS
+
+
+def test_prices_rarities_and_weeks_come_from_the_catalog() -> None:
+    for card in (*_play_scheme_catalog(), *COACH_UPGRADE_CATALOG, BYE_WEEK_CARD):
+        item = next(item for item in ITEMS.values() if card.card_id in item.covers)
+        assert (item.rarity, item.cost) == (card.rarity, card.cost)
+        assert item.week == (1 if card.is_removal else RARITY_UNLOCK_WEEKS[card.rarity])
+    for card in TRANSFER_CATALOG:
+        item = next(item for item in ITEMS.values() if card.card_id in item.covers)
+        line = next(line for line in item.stats if line.rarity is card.rarity)
+        assert (line.cost, line.week) == (card.cost, RARITY_UNLOCK_WEEKS[card.rarity])
+    for card in PLAYER_UPGRADE_CATALOG:
+        item = next(item for item in ITEMS.values() if card.card_id in item.covers)
+        row = next(row for row in item.rarity_rows if row.rarity is card.rarity)
+        amount = card.upgrade.amount * (1 if card.upgrade.stat is FootballUpgradeStat.POWER else 100)
+        assert re.sub(r"\D", "", row.amount) == str(round(abs(amount))), card.card_id
+        assert item.cost == card.cost
+    head = ITEMS["head:air_raid"]
+    assert (head.rarity, head.cost, head.week) == (None, None, None)
+
+
+def test_a_play_and_its_defense_call_name_each_other() -> None:
+    for play in OFFENSIVE_PLAY_CATALOG.values():
+        if play.effect is None:
+            call = next(card for card in DEFENSIVE_SCHEME_CATALOG.values()
+                        if card.effect is None and card.family is play.family)
+            assert f"Stopped by {call.name}." in ITEMS[f"play:{play.card_id}"].facts
+            assert f"Stops {play.name}." in ITEMS[f"scheme:{call.card_id}"].facts
+
+
+# -- ownership ----------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def shop_state():
+    """A drafted run standing in its first shop."""
+    controller, rng = new_controller(7), random.Random(7)
+    while controller.state.shop is None:
+        step(controller, rng)
+    return controller.state
+
+
+def _with_shop(state, **changes):
+    return replace(state, shop=replace(state.shop, **changes))
+
+
+def test_no_run_means_no_marks() -> None:
+    assert owned_marks(None) == {}
+
+
+def test_a_new_run_marks_its_playbook_players_and_head_coaches(shop_state) -> None:
+    marks = owned_marks(shop_state)
+    assert set(marks) <= set(ITEMS)
+    pair = shop_state.selected_coach_pair
+    for coach in (pair.offense, pair.defense):
+        assert marks[f"head:{coach.coach_id}"] == Owned("ON YOUR TEAM NOW")
+    plain = [key for key in marks if key.startswith(("play:", "scheme:", "effect:", "bonus:"))]
+    shop = shop_state.shop
+    assert sum(int(marks[key].mark) for key in plain) == len(shop.offensive_deck) + len(shop.defensive_deck)
+    perks = {player.player_type_id for player in shop.roster.players.values()} & set(ITEMS)
+    assert {key for key in marks if ITEMS[key].tab == PLAYERS} == perks
+
+
+def test_marks_count_copies_versions_and_upgrades(shop_state) -> None:
+    special = next(card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is FootballCardEffect.GROWS)
+    others = [card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is FootballCardEffect.GROWS][1]
+    deck = (
+        FootballCardCopy("human:1", "toss_run"),
+        FootballCardCopy("human:2", "toss_run", (FootballCardUpgrade.POWER,)),
+        FootballCardCopy("human:3", special.card_id),
+        FootballCardCopy("human:4", others.card_id),
+        FootballCardCopy("human:5", "challenge"),
+    )
+    marks = owned_marks(_with_shop(shop_state, offensive_deck=deck, defensive_deck=()))
+    assert marks["play:toss_run"] == Owned("IN YOUR PLAYBOOK: 2", "2")
+    assert marks["effect:grows"] == Owned("IN YOUR PLAYBOOK: 2", "2")
+    assert marks["bonus:challenge"].mark == "1"
+    power = next(card.card_id for card in _play_scheme_catalog()
+                 if card.card_upgrade is FootballCardUpgrade.POWER)
+    assert marks[power] == Owned("UPGRADED CARDS IN YOUR PLAYBOOK: 1", "1")
+    assert "play:rb_run" not in marks and "no-tire-upgrade" not in marks
+
+
+def test_marks_for_coaches_sponsors_upgrades_and_the_bye_week(shop_state) -> None:
+    def upgrade(duration, position=FootballPosition.QB):
+        return next(card.upgrade for card in PLAYER_UPGRADE_CATALOG
+                    if card.upgrade.duration is duration and card.upgrade.position is position
+                    and card.upgrade.stat is FootballUpgradeStat.POWER
+                    and card.rarity is FootballShopRarity.COMMON)
+
+    lasting, short = upgrade(FootballUpgradeDuration.PERMANENT), upgrade(FootballUpgradeDuration.TEMPORARY)
+    marks = owned_marks(_with_shop(
+        shop_state, owned_coach_upgrades=(COACH_UPGRADE_CATALOG[0],),
+        sponsors=(FootballPosition.WR, FootballPosition.QB), bye_week=FootballByeWeek.USED,
+        run_purchased_upgrades=(lasting, lasting, upgrade(FootballUpgradeDuration.PERMANENT, FootballPosition.RB),
+                                short),  # the shop's list keeps bought one-game upgrades too
+        pending_player_upgrades=()))
+    assert marks[COACH_UPGRADE_CATALOG[0].card_id] == Owned("ON YOUR TEAM NOW")
+    assert marks["sponsor"] == Owned("YOUR SPONSORS: QB, WR", "2")
+    assert marks["bye_week"] == Owned("ALREADY USED THIS RUN")
+    assert marks["upgrade:power:permanent"] == Owned("YOU HAVE: QB x2, RB", "3")
+    assert "upgrade:power:temporary" not in marks  # its game has been played
+    pending = owned_marks(_with_shop(shop_state, pending_player_upgrades=(short,), bye_week=FootballByeWeek.PENDING))
+    assert pending["upgrade:power:temporary"] == Owned("YOU HAVE: QB", "1")
+    assert pending["bye_week"].line == "YOURS: THIS WEEK WILL BE SKIPPED"
+
+
+def test_marks_never_depend_on_the_rival(shop_state) -> None:
+    class Forbidden:
+        def __getattr__(self, name):
+            raise AssertionError(f"the Collection read the rival's {name}")
+
+    hidden = replace(shop_state)
+    for name in ("match", "opponent_team", "opponent_name", "regular_season_teams", "playoffs"):
+        object.__setattr__(hidden, name, Forbidden())
+    assert owned_marks(hidden) == owned_marks(shop_state)
+    assert not hasattr(items_module, "FootballMatchState")

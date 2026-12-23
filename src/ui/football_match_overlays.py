@@ -104,7 +104,7 @@ class MatchOverlaysMixin:
         self.close_perk_popup()
         self._freeze("popup")
         self.interaction.cancel_drag()
-        self.pause_menu.leave_audio()
+        self.pause_menu.leave_views()
         self.popup.show(PAUSE)
         self._popup_from_pause = False
 
@@ -160,7 +160,7 @@ class MatchOverlaysMixin:
         self.kick_choice = None
         self.kick_panel_rect = None
         self.pause_menu.cancel_quit()
-        self.pause_menu.leave_audio()
+        self.pause_menu.leave_views()
         self.popup.close()
         self._popup_from_pause = False
         self._thaw("popup")

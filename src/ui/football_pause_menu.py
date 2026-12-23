@@ -2,9 +2,10 @@
 
 One look everywhere: the navy veil, the match popup panel, and stacked 340x48
 popup buttons. ``PauseMenu`` holds only transient UI state (open flag, saved
-focus, the two-step Quit Run timer, and whether the AUDIO view is showing);
-the run screen decides what each entry does. The AUDIO view shows the shared
-volume sliders (``volume_slider``) over the application's audio settings.
+focus, the two-step Quit Run timer, and whether the AUDIO view or the Collection is
+showing); the run screen decides what each entry does. The AUDIO view shows the shared
+volume sliders (``volume_slider``) over the application's audio settings. The Collection
+(``collection_view``) covers the whole screen until BACK or Esc.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from src.ui.style import (
 )
 from src.ui import frame_clock
 from src.ui import football_ui_kit
+from src.ui.collection_view import CollectionView
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
@@ -50,6 +52,7 @@ QUIT_RUN = "QUIT RUN"
 CONFIRM_QUIT = "CONFIRM QUIT"
 DEPTH_CHART = "DEPTH CHART"
 AUDIO = "AUDIO"
+COLLECTION = "COLLECTION"
 AUDIO_TITLE = "AUDIO"
 AUDIO_SUBTITLE = "Esc to go back"
 BACK = "BACK"
@@ -90,26 +93,29 @@ class PauseMenu:
         self.audio = audio or local_audio_binding()
         self.audio_open = False
         self.slider_input = SliderInput()
-        self._audio_index = 1
+        self.collection = CollectionView(self.close_collection)
+        self.collection_open = False
+        self._collection_index = 1
+        self._audio_index = 2
         self._focus_request: int | None = None
 
     def show(self, saved_focus: int) -> None:
         self.is_open = True
         self.saved_focus = saved_focus
         self._confirm_until = None
-        self.leave_audio()
+        self.leave_views()
 
     def hide(self) -> int:
         self.is_open = False
         self._confirm_until = None
-        self.leave_audio()
+        self.leave_views()
         return self.saved_focus
 
     def reset(self) -> None:
         self.is_open = False
         self.saved_focus = 0
         self._confirm_until = None
-        self.leave_audio()
+        self.leave_views()
 
     # -- the AUDIO view ----------------------------------------------------------------
 
@@ -120,19 +126,34 @@ class PauseMenu:
 
     def close_audio(self) -> None:
         """BACK or Esc: return to the list with focus on AUDIO."""
-        self.leave_audio()
+        self.leave_views()
         self._focus_request = self._audio_index
 
-    def leave_audio(self) -> None:
-        """Drop the AUDIO view without moving focus (the menu itself is closing)."""
+    def leave_views(self) -> None:
+        """Drop the AUDIO view or the Collection without moving focus (the menu itself is
+        closing)."""
         self.slider_input.release()
         self.audio_open = False
+        self.collection_open = False
         self._focus_request = None
 
     def take_focus_request(self) -> int | None:
-        """The focus index the caller should apply after opening or closing AUDIO."""
+        """The focus index the caller should apply after opening or closing AUDIO or the
+        Collection."""
         request, self._focus_request = self._focus_request, None
         return request
+
+    # -- the Collection --------------------------------------------------------------
+
+    def open_collection(self) -> None:
+        self._confirm_until = None
+        self.collection.open()
+        self.collection_open = True
+
+    def close_collection(self) -> None:
+        """BACK or Esc: return to the list with focus on COLLECTION."""
+        self.leave_views()
+        self._focus_request = self._collection_index
 
     # -- two-step Quit Run -----------------------------------------------------------
 
@@ -174,10 +195,12 @@ class PauseMenu:
         extra: Sequence[MenuEntry] = (),
     ) -> list[MenuEntry]:
         armed = self.confirming
-        self._audio_index = 1 + len(extra)
+        self._collection_index = 1 + len(extra)
+        self._audio_index = self._collection_index + 1
         return [
             MenuEntry(KEEP_PLAYING, keep_playing, "popup-primary"),
             *extra,
+            MenuEntry(COLLECTION, self.open_collection, "kit"),
             MenuEntry(AUDIO, self.open_audio, "kit"),
             MenuEntry(RETURN_TO_MENU, return_to_menu),
             MenuEntry(

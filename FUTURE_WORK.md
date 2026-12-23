@@ -311,8 +311,13 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - After the third: plays whose only perks add power stay at 1 second with a plain plate.
     - Display only. Rules in [match-screen.md](docs/rules/match-screen.md); details in
       [plan-history.md](docs/plan-history.md#plan-step-22m-2026-12-23).
-22N. [ ] Collection (medium; after 22K). A pause menu tab showing every card
-    and upgrade, what it does, and its rarity, all visible from the start.
+22N. [x] Collection (done 2026-12-23). COLLECTION in the pause menu and on the home screen
+    shows every play, defense call, card, player, coach, and upgrade.
+    - Each has its picture, rarity, price, and first week, a short plain sentence, and
+      the exact rules under it. All visible from the start.
+    - During a run a gold mark shows what the player has now.
+    - Display only; no save change. Rules in [screens.md](docs/rules/screens.md#the-collection);
+      details in [plan-history.md](docs/plan-history.md#plan-step-22n-2026-12-23).
 
 23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
     after steps 9-16 and 22A-22N, retune the rival offsets toward the greedy stand-in

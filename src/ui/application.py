@@ -21,6 +21,7 @@ from src.persistence.run_save import LoadResult, LoadStatus, RunSaveStore, SaveB
 from src.playtest_recorder import PlaytestRecorder
 from src.playtest_settings import load_playtest_log_enabled, save_playtest_log_enabled
 from src.profile import ProfileController, ProfileError, TeamProfile, validate_team_name
+from src.ui.collection_view import CollectionScreen
 from src.ui.football_run_screen import ENDED_PHASES, FootballRunScreen
 from src.ui.football_ui_kit import match_font, plain_font
 from src.ui.football_run_summary import replace_run_summary, run_summary
@@ -128,6 +129,8 @@ class DesktopApplication:
         )
         self.router.register("settings", self.profile_screen)
         self.router.register("how_to_play", HowToPlayScreen(self.theme, navigate, self.quit))
+        self.collection_screen = CollectionScreen(self.theme, navigate, self.quit)
+        self.router.register("collection", self.collection_screen)
         self.tips = TipState(
             self.profile.seen_tips if self.profile is not None else (), self._remember_tip,
         )
@@ -363,6 +366,7 @@ class DesktopApplication:
         self.menu_screen.theme = self.theme
         self.profile_screen.profile = profile
         self.profile_screen.theme = self.theme
+        self.collection_screen.theme = self.theme
         if not self.run_screen.resumable:
             # A remembered run keeps its own team name; only the colors change.
             self.run_screen.team_name = profile.team_name

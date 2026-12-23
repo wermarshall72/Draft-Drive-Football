@@ -206,9 +206,10 @@ call or which card is best. The turf stays still.
 
 ## Menus and settings
 
-* Esc or PAUSE [ESC] opens the same pause menu on every run screen: KEEP PLAYING, AUDIO,
-  RETURN TO MENU, QUIT RUN; a match adds DEPTH CHART and PLAY LOG. QUIT RUN takes two
-  presses within 3 seconds. Esc/BACK in AUDIO return to the list with focus on AUDIO.
+* Esc or PAUSE [ESC] opens the same pause menu on every run screen: KEEP PLAYING,
+  COLLECTION, AUDIO, RETURN TO MENU, QUIT RUN; a match adds DEPTH CHART and PLAY LOG before
+  COLLECTION. QUIT RUN takes two presses within 3 seconds. Esc/BACK in AUDIO or the
+  Collection return to the list with focus on that button.
 * Inner popups, visible inspect panels, and a pending removal take Esc first.
 * Ended runs (FIRED, ELIMINATED, CHAMPION) have no pause menu; leaving discards them.
 * The main menu (`main_menu.py`) stands in a night stadium (`main_menu_art.py`: pixel art
@@ -218,7 +219,9 @@ call or which card is best. The turf stays still.
   Dark colors are lifted, a second color too close to the first is lightened, and a
   yellow, gold, or orange team gets white goalposts. The steel legs start behind the YOUR
   PROGRAM box, so they meet it at any height. A side panel holds
-  the buttons in one column (difficulty is three small buttons on one row); the selected
+  the buttons in one column, all the same width (only difficulty is three small buttons on
+  one row), COLLECTION under HOW TO PLAY; a save or profile message shows under YOUR
+  PROGRAM. The selected
   one has the yellow ring and the still play arrow. Descriptions show only in the bottom help bar,
   which names the saved run when nothing is selected. YOUR PROGRAM shows the whole team
   name.
@@ -232,6 +235,32 @@ call or which card is best. The turf stays still.
   sword, shield, and gold whistle icons beside offense, defense, and AP ideas.
 * Profile name and colors change only on SAVE PROFILE. Volumes and the playtest switch
   save at once. A remembered run keeps its own team name.
+
+## The Collection
+
+* A full-screen look at everything a player can get: PLAYS, BONUS + SHOP, PLAYERS,
+  COACHES, UPGRADES. It opens from the pause menu on every run screen and from the main
+  menu, with or without a saved run. Everything is visible from the start.
+* It is read-only: it never changes the run, save, profile, a random stream, or the match,
+  and in a match the game stays paused under it. It never shows or hints at anything
+  about the rival.
+* Its lists are built from the catalogs (`collection_items.py`), never typed out again.
+  Every catalog item is in exactly one tab. Special versions show once per effect, and
+  player upgrades once per stat and length. Basic players are only a note.
+* Each item needs a plain sentence in `collection_text.py`, keyed by its stable key: what
+  it does for you, about 15 words, checked against the engine, with every number in the
+  item's own rules. A new or changed item changes its sentence in the same change.
+  `AS_DESCRIBED` shows the game's own text once when it is already short and plain. The
+  exact rules sit under the sentence, unchanged, in the quiet narrow font.
+* The panel gives the picture, name, rarity, price, and first week, then the wording.
+  Remove One Card is from week 1, since it ignores the rarity unlocks. It never shows shop
+  odds. Draft and Transfer stats are the catalog's base values and say they vary. Every
+  player's picture is the same size, so the names stay put from tile to tile.
+* Pointing at a tile shows it; clicking it or moving to it by keyboard chooses it, so the
+  panel is never empty. No scrolling: PLAYERS shows one position at a time.
+* In a run a gold disc marks what the player has now (a count, or a check mark) and a gold
+  line says it at the bottom of the panel. From the main menu nothing is marked.
+* Only its title moves (the usual flip); an idle Collection draws nothing.
 
 ## One-time tips and inspect panels
 

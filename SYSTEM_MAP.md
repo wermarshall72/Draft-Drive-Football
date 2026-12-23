@@ -33,6 +33,10 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [profile.py](src/profile.py) (`ProfileController`), [audio_settings.py](src/audio_settings.py). Tests: [test_settings_screen.py](tests/test_settings_screen.py),
   [test_profile.py](tests/test_profile.py).
 - **Pause menu:** [football_pause_menu.py](src/ui/football_pause_menu.py) (`PauseMenu`). Tests: [test_pause_menu.py](tests/test_pause_menu.py).
+- **Collection:** [collection_view.py](src/ui/collection_view.py) (`CollectionView`: input, layout, details panel; `CollectionScreen` from the main menu; the pause menu
+  opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `owned_marks`), [collection_text.py](src/ui/collection_text.py)
+  (plain sentences), [collection_pictures.py](src/ui/collection_pictures.py) (`CollectionArt`). Tests: [test_collection_items.py](tests/test_collection_items.py),
+  [test_collection_screen.py](tests/test_collection_screen.py).
 - **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (`SECTIONS`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
   `TIP_TEXT`). Tests: [test_first_time_help.py](tests/test_first_time_help.py).
 

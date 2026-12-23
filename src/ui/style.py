@@ -194,6 +194,15 @@ SHOP_CARD_ROW_GAP = 13
 SHOP_TILE_GAP = 5  # between player tiles, and between coach tiles
 
 
+# -- Collection (docs/mockups/balatro/collection-a-*.png) -----------------------------
+
+COLLECTION_MARGIN = 24
+COLLECTION_TAB_GAP = 13
+COLLECTION_TILE_EDGE = 3  # a tile's rarity border
+COLLECTION_LINE = 20  # one line of narrow text to the next
+COLLECTION_SENTENCE_LINE = 23  # one line of a plain sentence to the next
+
+
 # -- How to Play -----------------------------------------------------------------
 
 HOW_TO_PLAY_MARGIN = 28
@@ -285,6 +294,7 @@ MATCH_FOCUS = YELLOW
 MATCH_INK = INK
 MATCH_DANGER = RED_TEXT
 MATCH_GOLD = YELLOW
+COLLECTION_HOVER = WHITE  # the ring around the Collection tile being pointed at
 MATCH_GOOD = GREEN
 
 # Coach position modifiers (Depth Chart and coach selection): up, down, unchanged.

@@ -452,8 +452,8 @@ def test_match_pause_audio_view_backs_out_in_order(tmp_path: Path) -> None:
     _draw(desktop)
     _key(desktop, pygame.K_ESCAPE)
     labels = _labels(desktop)
-    assert labels == ["KEEP PLAYING", "DEPTH CHART", "PLAY LOG", "AUDIO", "RETURN TO MENU",
-                      "QUIT RUN"]
+    assert labels == ["KEEP PLAYING", "DEPTH CHART", "PLAY LOG", "COLLECTION", "AUDIO",
+                      "RETURN TO MENU", "QUIT RUN"]
     _activate(desktop, "AUDIO")
     assert _labels(desktop) == ["Music", "Sound effects", "BACK"]
     _key(desktop, pygame.K_LEFT)

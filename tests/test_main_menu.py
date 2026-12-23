@@ -92,7 +92,9 @@ def test_keyboard_and_mouse_press_release_leave_and_redraw(
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
     assert menu.focus_index == 5 and menu.buttons[5].label == "HOW TO PLAY"
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
-    assert menu.focus_index == 6
+    assert menu.focus_index == 6 and menu.buttons[6].label == "COLLECTION"
+    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
+    assert menu.focus_index == 7 and menu.buttons[7].label == "QUIT"
     desktop.running = True
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     assert not desktop.running

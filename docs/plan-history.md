@@ -315,6 +315,23 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22N (2026-12-23)
+
+- [x] The Collection, a full-screen, read-only reference with five tabs, from the approved
+  layout A (`docs/mockups/balatro/collection-a-*.png`). Screenshots are in
+  `docs/mockups/balatro/step22n/`.
+  - It opens from COLLECTION in the pause menu (after PLAY LOG in a match, else after KEEP
+    PLAYING) and from a full-width button under HOW TO PLAY on the home screen; save and
+    profile messages moved under YOUR PROGRAM to make room.
+  - 134 entries stand for every item in the catalogs: 23 plays, defense calls, and
+    special versions; 17 bonus and shop cards; 56 players; 31 coaches; 7 upgrades.
+  - Differences from the mockup: player tiles are larger faces, four to a row, one
+    position at a time; special versions carry a small sword (plays) or shield (defense
+    calls), since two share the name 3RD & 4TH DOWN.
+  - Drafted players have no rarity in the game, so their tiles have a plain border.
+  - Every entry has a plain sentence in `collection_text.py`; five special versions
+    show the game's own text, which was already plain.
+
 ## Plan step 22M (2026-12-23)
 
 Match popups: the result plate, the TOUCHDOWN! banner, perk badges in the box under the field,

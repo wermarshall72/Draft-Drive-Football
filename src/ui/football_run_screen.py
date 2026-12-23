@@ -18,6 +18,7 @@ from src.engine.football_playoffs import game_label
 from src.engine.football_shop_models import FootballShopSection
 from src import playtest_recorder as playtest
 from src.ui.coach_fonts import staff_font
+from src.ui.collection_items import owned_marks
 from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
 from src.ui.football_result import FootballResultView
@@ -211,6 +212,10 @@ class FootballRunScreen(RunMatchMixin, Screen):
         return self.pause.is_open or self.match_screen.popup.kind == "pause"
 
     def handle_event(self, event: pygame.event.Event) -> None:
+        if self._collection_open():
+            self.pause.collection.handle_event(event)
+            self._apply_focus_request()
+            return
         if self.pause.audio_open and self.pause_open:
             # The pause AUDIO view: the sliders take drags and Left/Right/Home/End first.
             index = self.pause.slider_input.handle_event(event, self.buttons, self.focus_index)
@@ -218,6 +223,13 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 self._focus(index)
                 return
         self._handle_event(event)
+        self._apply_focus_request()
+
+    def _collection_open(self) -> bool:
+        """The Collection, opened from the pause menu, covers the whole screen."""
+        return self.pause.collection_open and self.pause_open
+
+    def _apply_focus_request(self) -> None:
         request = self.pause.take_focus_request()
         if self._shop_view_instance is not None:
             shop_request = self._shop_view_instance.take_focus_request()
@@ -367,6 +379,11 @@ class FootballRunScreen(RunMatchMixin, Screen):
 
     def _draw_run(self, surface: pygame.Surface) -> None:
         self.tips.begin_frame()
+        if self._collection_open():
+            # The run underneath stays exactly as the pause menu left it.
+            self.pause.collection.draw(surface, self.theme, owned_marks(self.state))
+            self.buttons = list(self.pause.collection.buttons)
+            return
         if not self.pause.is_open:
             self._draw_screen(surface)
             return
