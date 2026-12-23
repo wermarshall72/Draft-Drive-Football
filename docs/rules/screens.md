@@ -174,6 +174,10 @@ call or which card is best. The turf stays still.
 * **Titles** (`TitleFlip`, `blit_title`): a screen's main title flips in letter by letter in
   0.5 s, once a visit, and ends exactly where it always was. Not the main menu, panel and popup
   titles, the match scoreboard, or the champion screen.
+* **Match popups:** the result plate, the TOUCHDOWN! banner, and the perk badges
+  ([match-screen.md](match-screen.md)) redraw only the field or the box, and only while they
+  move. A paused replay or settled match draws nothing, except when another badge takes its
+  turn.
 * **Pausing** (`MotionClock.hold`): movement stops under a popup or the pause menu and goes on
   from there. The curtain between screens delays it.
 
@@ -234,7 +238,7 @@ call or which card is best. The turf stays still.
 * Tips never block input. GOT IT, Esc, or making the decision hides one; only one shows at
   a time; none during replays. Shown tip ids are remembered in `profile.json`
   (`seen_tips`; missing or malformed means none seen).
-* A match tip takes the place of the outcome strip's headline. Text beside it is whole or
+* A match tip takes the place of the play in the box under the field, badges included. Text beside it is whole or
   not shown: the full prompt, else its short version (`SHORT_PROMPTS`), else none. The
   strip sets the tip's width, and its buttons stay where they are.
 * An inspect panel appears after a short hover or focus delay, sits beside its card, hides

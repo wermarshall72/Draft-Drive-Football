@@ -144,7 +144,7 @@ def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path,
 
     snap(simulator, "toss_run", yards=4.0)
     texts = _texts(_show(desktop))
-    assert any(text.startswith("POWER TOSS ·") for text in texts)  # the strip's detail line
+    assert "POWER TOSS" in texts  # the box under the field leads with the play's name
 
     screen = desktop.run_screen.match_screen
     for open_popup in (screen.open_play_log, lambda: screen.open_pile("offense_discard")):

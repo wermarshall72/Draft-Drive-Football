@@ -294,10 +294,22 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - Other screens' titles flip in once, then stay still. No off switch.
     - Rules in [screens.md](docs/rules/screens.md#movement); details in
       [plan-history.md](docs/plan-history.md#plan-step-22l-2026-12-23).
-22M. [ ] Match popups (medium). The yards pop up over the play's arrow (run
-    red, pass blue), with turnovers and touchdowns there too. The play box
-    shows the perk that changed the play, never one that would reveal the
-    rival's defense call. A PAUSE button beside the replay's skip button.
+22M. [x] Match popups (medium; done 2026-12-23). The user's choices from the mockup
+    [popups-22m.html](docs/mockups/balatro/popups-22m.html): yards "B. Scoreboard plate",
+    "Across the field" for touchdowns only, perks with "Player picture".
+    - A plate flips open over the play's arrow with its result (run red, pass blue, turnovers
+      orange); every touchdown opens the TOUCHDOWN! banner.
+    - The box under the field leads with the play's name and shows a badge for each perk
+      that affected the play, never one that would reveal the rival's defense call.
+    - PAUSE [P] beside the replay's SKIP; an open perk's rules hold the replay too.
+    - After the user's first test: a replay never says how long the rival's drive will be;
+      and fixes to the 2:00 warning's timing, half-ending kickoffs, and tags that covered
+      things.
+    - After the second: a perk shows only on its own play (badges kept between plays looked
+      active on all of them), that play lasts 2 seconds in a replay, and the perk closest to
+      the result is also named on the plate.
+    - Display only. Rules in [match-screen.md](docs/rules/match-screen.md); details in
+      [plan-history.md](docs/plan-history.md#plan-step-22m-2026-12-23).
 22N. [ ] Collection (medium; after 22K). A pause menu tab showing every card
     and upgrade, what it does, and its rarity, all visible from the start.
 

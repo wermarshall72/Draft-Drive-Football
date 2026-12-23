@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.engine.football import FootballMatchState
+from src.engine.football import FootballMatchEvent, FootballMatchState
+from src.ui.football_match_events import shown_perks
 from src.ui.football_match_replay import (
     is_quiet,
     is_real_play,
@@ -14,9 +15,20 @@ from src.ui.football_match_replay import (
     RivalDriveEnd,
     two_minute_warnings,
 )
+from src.ui.style import BANNER_LANDED_MS, PLATE_FLIP_MS
 
-EVENT_DURATION_MS = 1000
+EVENT_DURATION_MS = 1000  # how long a replayed play stays up ...
+PERK_EVENT_DURATION_MS = 2000  # ... and one that shows a perk
 LINE_DRAW_MS = 400
+# When a play's result has opened: its plate, or a touchdown banner's last letter.
+RESULT_SHOWN_MS = LINE_DRAW_MS + max(PLATE_FLIP_MS, BANNER_LANDED_MS)
+SETTLED_MS = 10_000  # how old a play already seen (or skipped) is: nothing about it moves
+
+
+def play_ms(event: FootballMatchEvent) -> int:
+    """How long ``event`` lasts in a replay. A hidden perk adds nothing, or the time would
+    give it away."""
+    return PERK_EVENT_DURATION_MS if shown_perks(event) else EVENT_DURATION_MS
 
 
 @dataclass
@@ -25,7 +37,7 @@ class MatchPlayback:
 
     One new event animates in place without blocking input. Two or more new
     events (an AI drive, a scoring sequence) replay one at a time for
-    ``EVENT_DURATION_MS`` each, and input stays blocked until the final event
+    ``play_ms`` each (``step_ms`` for the one on screen), and input stays blocked until the final event
     has finished or the player skips.
 
     When the new events end a rival drive, the replay stops before the possession
@@ -44,6 +56,7 @@ class MatchPlayback:
     shown: int = 0
     target: int = 0
     step_started: int = 0
+    step_ms: int = EVENT_DURATION_MS  # how long the play on screen lasts
     replaying: bool = False
     origin: int = 0  # events already settled when the current replay began
     drive: RivalDriveEnd | None = None  # the rival drive these events end, if any
@@ -52,14 +65,17 @@ class MatchPlayback:
     step_first: int | None = None  # first event animated by the current step, if several
     # Indices of 2:00 warning events still to show, in order (the first pauses).
     warnings: tuple[int, ...] = ()
+    events: tuple = ()  # the match's, as of the last ``sync``
 
     def reset(self) -> None:
         self.match_key = None
         self.shown = 0
         self.target = 0
         self.step_started = 0
+        self.step_ms = EVENT_DURATION_MS
         self.replaying = False
         self.origin = 0
+        self.events = ()
         self.warnings = ()
         self._clear_drive()
 
@@ -79,13 +95,15 @@ class MatchPlayback:
         ``force_replay`` replays even a single new event; the screen uses it for
         a match's final events so they show before the results screen.
         """
+        self.events = match.match_events
         total = len(match.match_events)
         key = self._key(match)
         if key != self.match_key or total < self.target:
             # A new match (or a history that shrank) starts fully shown.
             self.match_key = key
             self.shown = self.target = total
-            self.step_started = now - EVENT_DURATION_MS
+            self.step_started = now - SETTLED_MS
+            self.step_ms = EVENT_DURATION_MS
             self.replaying = False
             self._clear_drive()
             owed = pending_warning(match.match_events)
@@ -109,14 +127,21 @@ class MatchPlayback:
             ):
                 if not self.replaying:
                     self.origin = pending_from
-                    self.shown = min(pending_from + 1, self._stop())
-                    self.step_started = now
+                    self._start_step(min(pending_from + 1, self._stop()), now)
                     # A possession change that is the first new event opens the box at once.
                     self.replaying = self._stop() > pending_from
             else:
                 self.shown = total
                 self.step_started = now
+                self.step_ms = EVENT_DURATION_MS  # it holds nothing up
         self._advance(now)
+
+    def _start_step(self, shown: int, now: int) -> None:
+        """Replay the event that makes ``shown`` of them, from ``now``."""
+        self.shown = shown
+        self.step_started = now
+        # Nothing may be left to play (a drive that ended the match holds no possession change).
+        self.step_ms = play_ms(self.events[shown - 1]) if 0 < shown <= len(self.events) else EVENT_DURATION_MS
 
     def _stop(self) -> int:
         """Where the current replay ends: a 2:00 warning, the held possession change,
@@ -134,10 +159,10 @@ class MatchPlayback:
         return bool(self.warnings) and self.shown > self.warnings[0]
 
     def warning_open(self, now: int) -> bool:
-        """The 2:00 WARNING popup shows: its event is shown and its line is drawn."""
+        """The 2:00 WARNING popup shows: its event is shown, and its result stands open."""
         return (
             self.warning_reached and not self.replaying
-            and now - self.step_started >= LINE_DRAW_MS
+            and now - self.step_started >= RESULT_SHOWN_MS
         )
 
     @property
@@ -151,20 +176,18 @@ class MatchPlayback:
         self.warnings = self.warnings[1:]
         stop = self._stop()
         if self.shown < stop:
-            self.shown += 1
-            self.step_started = now
+            self._start_step(self.shown + 1, now)
             self.replaying = True
 
     def _advance(self, now: int) -> None:
         if not self.replaying:
             return
-        while now - self.step_started >= EVENT_DURATION_MS:
+        while now - self.step_started >= self.step_ms:
             if self.shown >= self._stop():
                 self.replaying = False
                 self.step_first = None
                 return
-            self.shown += 1
-            self.step_started += EVENT_DURATION_MS
+            self._start_step(self.shown + 1, self.step_started + self.step_ms)
 
     def blocking(self) -> bool:
         return self.replaying or self.box_open or self.warning_reached
@@ -184,7 +207,10 @@ class MatchPlayback:
 
     @property
     def chart_visible(self) -> bool:
-        return self.drive is not None and (self.released or not self.replaying)
+        # Never behind a 2:00 warning inside the drive: it would show how the drive goes on.
+        return self.drive is not None and (
+            self.released or not self.replaying and not self.warning_reached
+        )
 
     def chart_range(self) -> tuple[int, int]:
         """Events drawn as the drive chart: the drive, then any released events shown."""
@@ -198,7 +224,7 @@ class MatchPlayback:
         A rival drive stops at its result box, never past it.
         """
         self.shown = max(self.shown, self._stop())
-        self.step_started -= EVENT_DURATION_MS * 2
+        self.step_started -= SETTLED_MS
         self.replaying = False
         self.step_first = None
 
@@ -215,13 +241,13 @@ class MatchPlayback:
         hold = self.drive.hold
         plays = sum(1 for index in range(hold, self.target) if is_real_play(events[index]))
         self.origin = hold
-        self.step_started = now
+        self.events = events
+        self._start_step(hold + 1, now)
         if plays <= 1:
             self.shown = self.target
             self.step_first = hold
             self.replaying = plays == 1
         else:
-            self.shown = hold + 1
             self.step_first = None
             self.replaying = True
 

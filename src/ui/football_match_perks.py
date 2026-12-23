@@ -153,6 +153,7 @@ class TrayPerk:
     status: str | None  # READY or USED; None for always-on perks
     transfer: bool = False  # the perk's player joined through a shop Transfer
     bonus: float | None = None  # Momentum's or Hot Hand's power so far this game
+    rules_only: bool = False  # a badge's perk: its rules, without a status
 
     @property
     def chip_text(self) -> str:
@@ -301,7 +302,8 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
     rules_font = plain_font(TEXT_13, False)
     lines = wrap_text_lines(perk_rules(item.perk), rules_font, inner_width)
     extra = perk_heading_extra(item.perk, item.status, inner_width)
-    height = pad_y * 2 + 18 + 18 + extra + 8 + len(lines) * rules_font.get_height() + 10 + 20
+    height = pad_y * 2 + 18 + 18 + extra + 8 + len(lines) * rules_font.get_height()
+    height += 0 if item.rules_only else 10 + 20
     rect = pygame.Rect(topleft, (PERK_POPUP_WIDTH, height))
     rect.right = min(rect.right, surface.get_width() - 12)
     pixel.small_panel(surface, rect, MATCH_PANEL_HIGH, MATCH_PANEL_EDGE, 2)
@@ -320,6 +322,8 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
     for index, line in enumerate(lines):
         blit_text(surface, rules_font, line, MATCH_TEXT, inner,
                   topleft=(inner.left, y + index * rules_font.get_height()))
+    if item.rules_only:
+        return rect
     chip_font = plain_font(TEXT_11)
     text = f"STATUS  {tray_status_text(item)}"
     chip = pygame.Rect(inner.left, inner.bottom - 20, chip_font.size(text)[0] + 14, 20)

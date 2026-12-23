@@ -10,6 +10,7 @@ from src.engine.football_enums import FootballFourthDownAction
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
 from src.ui.football_card_boxes import draw_card_boxes
+from src.ui.football_match_badges import PERK_BADGE_VARIANT, Badge
 from src.ui.football_match_interaction import HandEvent, HandEventKind
 from src.ui.football_match_kick import (
     KICK_CONFIRM,
@@ -19,6 +20,7 @@ from src.ui.football_match_kick import (
     kick_button_rect,
 )
 from src.ui.football_match_layout import (
+    BADGE_RULES_TOP,
     PERK_CHIP_VARIANT,
     PERK_OVERLAY_TOP,
     PERK_TRAY_RECT,
@@ -27,6 +29,7 @@ from src.ui.football_match_layout import (
     MatchActions,
 )
 from src.ui.football_match_perks import (
+    TrayPerk,
     draw_perk_popup,
     draw_perk_tray,
     draw_tray_tooltip,
@@ -55,10 +58,11 @@ from src.ui.widgets import Button
 class MatchOverlaysMixin:
     """Popups, the kick menu, the perk tray, and tooltips for ``FootballMatchScreen``."""
 
-    def toggle_perk_popup(self, key: tuple[str, str]) -> None:
-        """Open a chip's rules popup, or close it when that chip's popup is open."""
+    def toggle_perk_popup(self, key: tuple[str, ...]) -> None:
+        """Open a chip's or badge's rules popup, or close it when that popup is open."""
         self.perk_popup_key = None if self.perk_popup_key == key else key
         self.perk_tip.reset()
+        self._hold_for_perk()  # at once: the next play must not come in under it
 
     def close_perk_popup(self) -> None:
         self.perk_popup_key = None
@@ -67,9 +71,10 @@ class MatchOverlaysMixin:
     def _handle_perk_popup_event(self, event: pygame.event.Event) -> HandEvent | None:
         """While the rules popup is open it takes every key but Tab and every click.
 
-        Esc, Enter, and Space close it; a click on a chip switches to (or closes)
-        that chip's popup; any other click closes it. Nothing reaches the hand or
-        strip, so the popup never makes a match decision or advances a replay.
+        Esc, Enter, and Space close it; P pauses the replay behind it for longer; a
+        click on a chip or badge switches to (or closes) its popup; any other click closes
+        it. Nothing reaches the hand or strip, so the popup never makes a match decision
+        or advances a replay.
         """
         if self.perk_popup_key is None or self.popup.open:
             return None
@@ -78,11 +83,14 @@ class MatchOverlaysMixin:
                 return None
             if event.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 self.close_perk_popup()
+            elif event.key == pygame.K_p:
+                self.toggle_replay_pause()  # stay paused once the rules close, or not
             return HandEvent(HandEventKind.HANDLED)
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button != 1:
                 return HandEvent(HandEventKind.HANDLED)
-            chip = next((item for item, rect in self._tray if rect.collidepoint(event.pos)), None)
+            perks = [*self._tray, *self._badges]
+            chip = next((item for item, rect in perks if rect.collidepoint(event.pos)), None)
             if chip is not None:
                 self.toggle_perk_popup(chip.key)
             elif self.perk_popup_rect is None or not self.perk_popup_rect.collidepoint(event.pos):
@@ -94,7 +102,7 @@ class MatchOverlaysMixin:
 
     def open_pause(self) -> None:
         self.close_perk_popup()
-        self._freeze()
+        self._freeze("popup")
         self.interaction.cancel_drag()
         self.pause_menu.leave_audio()
         self.popup.show(PAUSE)
@@ -102,21 +110,21 @@ class MatchOverlaysMixin:
 
     def open_depth_chart(self) -> None:
         self.close_perk_popup()
-        self._freeze()
+        self._freeze("popup")
         self.pause_menu.cancel_quit()
         self._popup_from_pause = self.popup.kind == PAUSE
         self.popup.show(DEPTH)
 
     def open_play_log(self) -> None:
         self.close_perk_popup()
-        self._freeze()
+        self._freeze("popup")
         self.pause_menu.cancel_quit()
         self._popup_from_pause = self.popup.kind == PAUSE
         self.popup.show(LOG)
 
     def open_pile(self, pile_id: str) -> None:
         self.close_perk_popup()
-        self._freeze()
+        self._freeze("popup")
         self.interaction.cancel_drag()
         self._popup_from_pause = False
         self.popup.show(PILE, pile_id)
@@ -124,7 +132,7 @@ class MatchOverlaysMixin:
     def open_kick_menu(self) -> None:
         """The KICK dropdown; while it or its YES/NO popup is open no card can be played."""
         self.close_perk_popup()
-        self._freeze()
+        self._freeze("popup")
         self.interaction.cancel_drag()
         self.card_tip.reset()
         self._popup_from_pause = False
@@ -155,7 +163,7 @@ class MatchOverlaysMixin:
         self.pause_menu.leave_audio()
         self.popup.close()
         self._popup_from_pause = False
-        self._thaw()
+        self._thaw("popup")
 
     def back_from_popup(self) -> None:
         if self.popup.kind == PAUSE and self.pause_menu.audio_open:
@@ -243,7 +251,7 @@ class MatchOverlaysMixin:
             )
         elif kind == DEPTH:
             buttons = draw_depth_popup(
-                surface, state, self.theme, self._small_font, self._label_font,
+                surface, self.shown_state(state, display), self.theme, self._small_font, self._label_font,
                 self.popup, self.back_from_popup, self.title_flip,
             )
             for index, button in enumerate(buttons):
@@ -272,7 +280,8 @@ class MatchOverlaysMixin:
             return index - offset if index is not None and index >= offset else None
 
         keys = [item.key for item in tray_perks(display)]
-        if self.perk_popup_key is not None and self.perk_popup_key not in keys:
+        badges = [badge.key for badge, _rect in self._badges]
+        if self.perk_popup_key is not None and self.perk_popup_key not in (*keys, *badges):
             self.close_perk_popup()
         open_index = keys.index(self.perk_popup_key) if self.perk_popup_key in keys else None
         self._tray = draw_perk_tray(
@@ -285,19 +294,38 @@ class MatchOverlaysMixin:
             for item, rect in self._tray
         ]
 
+    def _badge_buttons(self) -> list[Button]:
+        """The badges in the box under the field; each opens its perk's rules."""
+        return [
+            Button(f"PERK {badge.name}", lambda key=badge.key: self.toggle_perk_popup(key), rect,
+                   variant=PERK_BADGE_VARIANT)
+            for badge, rect in self._badges
+        ]
+
+    def _draw_badge_rules(self, surface: pygame.Surface, display: FootballMatchState,
+                          badge: Badge, rect: pygame.Rect) -> pygame.Rect:
+        """A badge's full rules just under it. No status: a rival's stays its own business."""
+        item = TrayPerk(badge.position, badge.perk, None, badge.transfer, rules_only=True)
+        return draw_perk_popup(surface, item, display, (rect.left, BADGE_RULES_TOP), badge.side)
+
     def _draw_perk_overlays(
         self, surface: pygame.Surface, display: FootballMatchState, buttons: list[Button],
         focus_index: int, hover_index: int | None,
     ) -> None:
-        """The tray's open rules popup, or its hover tooltip, just under the scoreboard."""
+        """The tray's open rules popup or hover tooltip, just under the scoreboard, or a
+        badge's rules (hovered or clicked) just under the box."""
         self.perk_tip_rect = None
         self.perk_popup_rect = None
-        if self.popup.open or not self._tray:
+        if self.popup.open or not (self._tray or self._badges):
             self.perk_tip.reset()
             return
         by_key = {item.key: (item, rect) for item, rect in self._tray}
+        badges = {badge.key: (badge, rect) for badge, rect in self._badges}
         if self.perk_popup_key is not None:
             self.perk_tip.reset()
+            if self.perk_popup_key in badges:
+                self.perk_popup_rect = self._draw_badge_rules(surface, display, *badges[self.perk_popup_key])
+                return
             item, rect = by_key[self.perk_popup_key]
             self.perk_popup_rect = draw_perk_popup(
                 surface, item, display, (rect.left - 12, PERK_OVERLAY_TOP),
@@ -307,12 +335,21 @@ class MatchOverlaysMixin:
             index: item.key
             for index, (item, _rect) in enumerate(self._tray, start=self._tray_offset(buttons))
         }
-        shown = self.perk_tip.update(
-            chip_keys.get(hover_index) if hover_index is not None else None,
-            chip_keys.get(focus_index),
-        )
+        first = next((index for index, button in enumerate(buttons)
+                      if button.variant == PERK_BADGE_VARIANT), len(buttons))
+        badge_keys = {first + index: badge.key for index, (badge, _rect) in enumerate(self._badges)}
+        # A badge that slides in under a resting mouse is not hovered until the mouse moves
+        # onto it: only then may its rules hold the replay.
+        hovered = chip_keys.get(hover_index) if hover_index is not None else None
+        key = badge_keys.get(hover_index) if hover_index is not None else None
+        if key is not None and self.pointer is not None and badges[key][1].collidepoint(self.pointer):
+            hovered = key
+        shown = self.perk_tip.update(hovered, chip_keys.get(focus_index, badge_keys.get(focus_index)))
         self.perk_tip.shown_key = shown
         if shown is None:
+            return
+        if shown in badges:
+            self.perk_tip_rect = self._draw_badge_rules(surface, display, *badges[shown])
             return
         item, rect = by_key[shown]
         self.perk_tip_rect = draw_tray_tooltip(surface, item, rect, PERK_OVERLAY_TOP)

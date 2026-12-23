@@ -138,9 +138,14 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   `clock_note`), [football_match_lines.py](src/ui/football_match_lines.py), [football_match_replay.py](src/ui/football_match_replay.py) (period labels,
   `rival_drive_end`). Tests: [test_football_match_presentation.py](tests/test_football_match_presentation.py).
 - **Replays and drive box:** [football_match_playback.py](src/ui/football_match_playback.py) (`MatchPlayback`),
-  [football_match_drive.py](src/ui/football_match_drive.py). Tests: [test_rival_drive_end.py](tests/test_rival_drive_end.py).
+  [football_match_drive.py](src/ui/football_match_drive.py) (PAUSE and SKIP on the field too). Tests: [test_rival_drive_end.py](tests/test_rival_drive_end.py).
+- **Match popups:** [football_match_plate.py](src/ui/football_match_plate.py) (result plate, TOUCHDOWN! banner, their perk line),
+  [football_match_badges.py](src/ui/football_match_badges.py) (perk badges); pausing a replay is in `FootballMatchScreen`.
+  A replayed play's length is `play_ms` in `football_match_playback`, a replay's label `replay_label` in
+  `football_match_replay`, and the perks' order `shown_perks` in `football_match_events`.
+  Tests: [test_match_popups.py](tests/test_match_popups.py), [test_rival_drive_popups.py](tests/test_rival_drive_popups.py), [test_outcome_strip_text.py](tests/test_outcome_strip_text.py) (text fit).
 - **Panels:** [football_match_scoreboard.py](src/ui/football_match_scoreboard.py), [football_match_field.py](src/ui/football_match_field.py),
-  [football_match_outcome.py](src/ui/football_match_outcome.py) (strip, `scouting_line`), [football_match_hand.py](src/ui/football_match_hand.py),
+  [football_match_outcome.py](src/ui/football_match_outcome.py) (the box under the field, `scouting_line`), [football_match_hand.py](src/ui/football_match_hand.py),
   [football_match_piles.py](src/ui/football_match_piles.py), [football_match_popups.py](src/ui/football_match_popups.py), [football_match_kick.py](src/ui/football_match_kick.py).
 - **Coin toss and 2:00 popups:** [football_match_alerts.py](src/ui/football_match_alerts.py), [football_coin_toss.py](src/ui/football_coin_toss.py),
   [football_two_minute.py](src/ui/football_two_minute.py). Tests: [test_coin_toss_popup.py](tests/test_coin_toss_popup.py), [test_two_minute_warning.py](tests/test_two_minute_warning.py).

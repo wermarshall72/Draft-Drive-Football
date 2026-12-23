@@ -20,7 +20,7 @@ from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK, player_from_type
 from src.engine.football_simulator import FootballMatchSimulator
 from src.ui.football_match_replay import snapshot_state
-from src.ui.football_match_outcome import CALLOUT_CYCLE_MS
+from src.ui.football_match_badges import PERK_BADGE_VARIANT
 from src.ui.football_match_perks import READ_KEYS_TITLE
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import TEXT_14
@@ -89,7 +89,7 @@ def _show(desktop) -> list:
     desktop.run_screen.state = desktop.football_controller.state
     desktop.run_screen.match_screen.playback.reset()
     _skip_match_playback(desktop)
-    desktop.run_screen.tips.dismiss()  # an open one-time tip takes the strip's headline spot
+    desktop.run_screen.tips.dismiss()  # an open one-time tip takes the play's place in the box
     with text_audit() as records:
         desktop.router.draw(_surface())
     _assert_text_fits(records)
@@ -100,23 +100,25 @@ def _texts(records) -> list[str]:
     return [text for text, _rect, _container in records]
 
 
-def test_outcome_strip_cycles_two_perk_callouts_without_overflow(tmp_path: Path) -> None:
+def test_two_perks_on_one_play_show_side_by_side_the_final_say_first(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOVE_THE_STICKS,), (K.HOLD_THE_LINE,))
     _select(simulator, "pa_pass")  # no D-line, so the rival's Contain cannot cap the Screen
     simulator.state = replace(simulator.state, down=3, yards_to_go=10.0)
     ensure_in_hand(simulator, A, "screen_pass")
     snap(simulator, "screen_pass", yards=8.5)
-    texts = _texts(_show(desktop))
-    assert any(text.startswith("MOVE THE STICKS · Chain Mover · FIRST DOWN") and text.endswith("1/2")
-               for text in texts)
-    assert "+9 YARDS" in texts  # stopped just short of the line, so it rounds toward zero
-    screen = desktop.run_screen.match_screen
-    started = screen.clock()
-    screen.clock = lambda: started + CALLOUT_CYCLE_MS + 50
-    with text_audit() as records:
-        desktop.router.draw(_surface())
-    _assert_text_fits(records)
-    assert any(text.startswith("HOLD THE LINE · Nickel Rover · STOPPED SHORT") for text in _texts(records))
+    records = _show(desktop)
+    texts = _texts(records)
+    assert {"MOVE THE STICKS", "FIRST DOWN", "HOLD THE LINE", "STOPPED SHORT"} <= set(texts)
+    assert "1/2" not in texts  # both fit whole, so neither waits for a turn
+    assert "SCREEN PASS" in texts  # the play leads the box ...
+    assert "+9" in texts and "+9 YARDS" not in texts  # ... and its yards are on the field:
+    # it stopped just short of the line, so they round toward zero
+    badges = [b for b in desktop.run_screen.buttons if b.variant == PERK_BADGE_VARIANT]
+    # Hold the Line took back the first down Move the Sticks gave: it had the final say,
+    # so it leads the box and is the one on the plate.
+    assert [b.label for b in badges] == ["PERK HOLD THE LINE", "PERK MOVE THE STICKS"]
+    assert "HOLD THE LINE · STOPPED SHORT" in texts and "MOVE THE STICKS · FIRST DOWN" not in texts
+    assert badges[0].rect.right < badges[1].rect.left
 
 
 def test_play_log_lists_the_perks_on_each_play(tmp_path: Path) -> None:

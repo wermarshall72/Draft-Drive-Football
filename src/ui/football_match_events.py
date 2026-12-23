@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from src.engine.football import FootballMatchEvent, FootballMatchState
+from src.engine.football import FootballMatchEvent, FootballMatchState, FootballPerkActivation
 from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
@@ -48,6 +48,7 @@ from src.engine.football_decks import (
 )
 from src.ui.football_match_lines import (
     HUMAN_SIDE,
+    kicking_side,
     opponent,
     play_kind,
     play_line,
@@ -69,14 +70,28 @@ class Outcome:
     detail: str
     kind: PlayLineKind
     emphasis: OutcomeEmphasis = OutcomeEmphasis.NORMAL
-    callouts: tuple[str, ...] = ()  # player perks that fired, e.g. "PYLON REACH · Boundary Route · TD"
+    # The player perks the human may see on this event, the most important first.
+    perks: tuple[FootballPerkActivation, ...] = ()
     # One short reason the snap went as it did (docs/strategy-proposal.md §3), or "".
     why: str = ""
     # The end of ``detail`` the strip keeps readable when it must shorten the rest:
     # the clock reason and the period end (" · CLOCK RAN OUT · HALFTIME"), or "".
     tail: str = ""
-    # The offense's name inside ``detail``, which the strip may drop when the row can't fit.
+    # The team whose play it was: a line of its own, which the box drops first.
     team: str = ""
+    # The field and the box under it (plan step 22M) share the result out between them:
+    # ``plate`` is the big result on the field ("+19"; "" for an event with no play line),
+    # ``play`` the name that leads the box, and ``notes`` what neither of them says.
+    plate: str = ""
+    touchdown: bool = False  # the plate opens as the TOUCHDOWN! banner
+    play: str = ""
+    notes: tuple[str, ...] = ()
+    team_first: bool = False  # the notes tell what the other team did
+
+    @property
+    def callouts(self) -> tuple[str, ...]:
+        """Each perk in words: "PYLON REACH · Boundary Route · TD"."""
+        return tuple(activation_callout(activation) for activation in self.perks)
 
 
 def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
@@ -108,6 +123,11 @@ def format_yards(yards: float, *, to_go: float | None = None, reached: bool = Fa
         return "NO GAIN"
     unit = "YARD" if abs(value) == 1 else "YARDS"
     return f"{value:+d} {unit}"
+
+
+def plate_yards(yards: str) -> str:
+    """``format_yards``'s text as the field's plate shows it: '+7', '-3', or 'NO GAIN'."""
+    return yards.removesuffix("S").removesuffix(" YARD")
 
 
 def offense_side(
@@ -161,8 +181,12 @@ def outcome(
             base, detail=f"{base.detail} · {tail}" if base.detail else tail,
             tail=tail if base.detail else "",
         )
-    callouts = perk_callouts(event)
-    return replace(base, callouts=callouts) if callouts else base
+    perks = shown_perks(event)
+    if base.plate.startswith("-") and any(
+        perk.kind is FootballPlayerPerkKind.STUNT_SACK for perk in perks
+    ):
+        base = replace(base, plate=f"SACK {base.plate}")  # the human's own perk, never the rival's
+    return replace(base, perks=perks) if perks else base
 
 
 def bonus_owner(match: FootballMatchState, index: int) -> FootballTeamSide | None:
@@ -324,10 +348,43 @@ def shown_perk_effects(
     )
 
 
+# Perks that change the yards or the result itself; the others help before it (power, odds)
+# or do something beside it (cards, clock, where the next drive starts).
+_RESULT_PERKS = frozenset((
+    FootballPlayerPerkKind.CHECKDOWN, FootballPlayerPerkKind.ORBIT_BREAKAWAY,
+    FootballPlayerPerkKind.DOWNHILL, FootballPlayerPerkKind.FALL_FORWARD,
+    FootballPlayerPerkKind.CONTESTED_CATCH, FootballPlayerPerkKind.MOVE_THE_STICKS,
+    FootballPlayerPerkKind.PYLON_REACH, FootballPlayerPerkKind.PASS_PRO,
+    FootballPlayerPerkKind.CONTAIN, FootballPlayerPerkKind.KICK_RUSH,
+    FootballPlayerPerkKind.STUNT_SACK, FootballPlayerPerkKind.HOLD_THE_LINE,
+    FootballPlayerPerkKind.DEEP_LOCK, FootballPlayerPerkKind.LAST_LINE,
+    FootballPlayerPerkKind.TIP_DRILL, FootballPlayerPerkKind.SHORT_MEMORY,
+    FootballPlayerPerkKind.SECOND_GEAR, FootballPlayerPerkKind.SPECTACULAR_GRAB,
+    FootballPlayerPerkKind.PUSH_THE_PILE, FootballPlayerPerkKind.WRECKING_BALL,
+    FootballPlayerPerkKind.FILM_STUDY, FootballPlayerPerkKind.HOUSE_CALL,
+    FootballPlayerPerkKind.ANGLE_TACKLE,
+))
+
+
+def _changed_result(activation: FootballPerkActivation) -> bool:
+    if activation.kind is FootballPlayerPerkKind.CONTESTED_CATCH:
+        return activation.value > 0  # the second try was caught
+    return activation.kind in _RESULT_PERKS
+
+
+def shown_perks(event: FootballMatchEvent) -> tuple[FootballPerkActivation, ...]:
+    """The perks the human may see on this event, both teams', the closest to the result
+    first: those that changed it (the last to act had the final say), then the others that
+    triggered, then the standing effects that applied."""
+    shown = shown_activations(event)
+    changed = tuple(activation for activation in reversed(shown) if _changed_result(activation))
+    others = [activation for activation in shown if not _changed_result(activation)]
+    return (*changed, *sorted(others, key=lambda activation: activation.applied))
+
+
 def perk_callouts(event: FootballMatchEvent) -> tuple[str, ...]:
-    """Triggered perks first, then standing effects that applied (both teams)."""
-    ordered = sorted(shown_activations(event), key=lambda activation: activation.applied)
-    return tuple(activation_callout(activation) for activation in ordered)
+    """``shown_perks`` in words."""
+    return tuple(activation_callout(activation) for activation in shown_perks(event))
 
 
 def perk_log_text(event: FootballMatchEvent) -> str:
@@ -369,7 +426,7 @@ def _base_outcome(
     if isinstance(action, OffensivePlayAction):
         side = offense_side(event, previous)
         return replace(_offensive_outcome(event, previous, team_a, team_b),
-                       team=team_name(side, team_a, team_b).upper())
+                       play=_play_name(action), team=team_name(side, team_a, team_b).upper())
     if isinstance(action, DefensiveSchemeAction):
         scheme = DEFENSIVE_SCHEME_CATALOG[action.value]
         defense_side = opponent(event.possession)
@@ -441,40 +498,49 @@ def _base_outcome(
             detail = f"RETURNED {returned}"
         else:
             detail = "NO RETURN"
-        return Outcome(f"{punt} · {gross} YARDS", f"{detail} · {kicking_name}", PlayLineKind.OTHER)
+        return Outcome(f"{punt} · {gross} YARDS", f"{detail} · {kicking_name}", PlayLineKind.OTHER,
+                       plate=f"PUNT {gross}", play=punt, notes=(detail,), team=kicking_name)
     if action is FootballFourthDownAction.FIELD_GOAL:
         if event.blocked:
             kick = f"FIELD GOAL ON {early}" if early else "FIELD GOAL"
             return _blocked_outcome(event, kick, kicking_name, team_a, team_b)
         distance = whole_yards(event.field_goal_distance or 0.0)
         on_down = f" · ON {early}" if early else ""
+        notes = (f"{distance} YDS",) + ((f"ON {early}",) if early else ())
         if event.points_scored:
             return Outcome(
                 f"FIELD GOAL GOOD · {distance} YDS",
                 f"+3{on_down} · {kicking_name}",
                 PlayLineKind.OTHER,
                 OutcomeEmphasis.SCORE,
+                plate="FIELD GOAL GOOD", play="FIELD GOAL", notes=(*notes, "+3"), team=kicking_name,
             )
         return Outcome(
             f"FIELD GOAL MISSED · {distance} YDS",
             f"NO GOOD{on_down} · {kicking_name}",
             PlayLineKind.OTHER,
+            plate="FIELD GOAL MISSED", play="FIELD GOAL", notes=notes, team=kicking_name,
         )
     if action is FootballAutomaticAction.KICKOFF:
-        receiving = team_name(event.possession, team_a, team_b).upper()
-        kicker = team_name(opponent(event.possession), team_a, team_b).upper()
+        kicking = kicking_side(event, previous)
+        receiving = team_name(opponent(kicking), team_a, team_b).upper()
+        kicker = team_name(kicking, team_a, team_b).upper()
         if event.points_scored:
             return Outcome(
                 "KICKOFF RETURN TOUCHDOWN!", f"+6 · {receiving}",
                 PlayLineKind.OTHER, OutcomeEmphasis.SCORE,
+                plate="TOUCHDOWN", touchdown=True, play="KICKOFF RETURN", notes=("+6",), team=receiving,
             )
         returned = whole_yards(event.return_yards or 0.0)
+        ball = {"play": "KICKOFF", "notes": (f"{receiving} BALL",), "team": f"{kicker} KICKS", "team_first": True}
         if not returned:
-            return Outcome("KICKOFF · TOUCHBACK", f"{kicker} KICKS · {receiving} BALL", PlayLineKind.OTHER)
+            return Outcome("KICKOFF · TOUCHBACK", f"{kicker} KICKS · {receiving} BALL", PlayLineKind.OTHER,
+                           plate="TOUCHBACK", **ball)
         return Outcome(
             f"KICKOFF · RETURNED {returned}",
             f"{kicker} KICKS · {receiving} BALL",
             PlayLineKind.OTHER,
+            plate=f"RETURNED {returned}", **ball,
         )
     if isinstance(action, FootballConversionAction):
         return _conversion_outcome(event, kicking, team_a, team_b)
@@ -523,10 +589,12 @@ def _blocked_outcome(
         return Outcome(
             "BLOCKED KICK · RETURNED FOR TD!", f"+6 · {scorer}",
             PlayLineKind.OTHER, OutcomeEmphasis.SCORE,
+            plate="TOUCHDOWN", touchdown=True, play=kick, notes=("BLOCKED", "RETURNED FOR TD"),
+            team=kicking_name, team_first=True,
         )
     return Outcome(
         "BLOCKED KICK", f"{kick} · {kicking_name} · TURNOVER", PlayLineKind.OTHER,
-        OutcomeEmphasis.TURNOVER,
+        OutcomeEmphasis.TURNOVER, plate="BLOCKED!", play=kick, notes=("TURNOVER",), team=kicking_name,
     )
 
 
@@ -550,9 +618,11 @@ def _offensive_outcome(
             interception = kind is PlayLineKind.PASS
         name = "INTERCEPTION" if interception else "FUMBLE"
         if event.points_scored == SAFETY_POINTS:
-            return Outcome(f"{name} · SAFETY", detail, kind, OutcomeEmphasis.TURNOVER)
+            return Outcome(f"{name} · SAFETY", detail, kind, OutcomeEmphasis.TURNOVER,
+                           plate="SAFETY", notes=(name,))
         if event.points_scored and event.scoring_team is defense:
-            return Outcome(f"{name} · RETURNED FOR TD!", detail, kind, OutcomeEmphasis.TURNOVER)
+            return Outcome(f"{name} · RETURNED FOR TD!", detail, kind, OutcomeEmphasis.TURNOVER,
+                           plate="TOUCHDOWN", touchdown=True, notes=(name, "RETURNED FOR TD"), team_first=True)
         line = play_line(event, previous) if previous is not None else None
         returned = 0
         if line is not None and len(line.segments) and line.turnover_at is not None:
@@ -560,19 +630,25 @@ def _offensive_outcome(
             if last.kind is PlayLineKind.OTHER and last.start == line.turnover_at:
                 returned = whole_yards(abs(last.end - last.start))
         headline = f"{name} · RETURNED {returned}" if returned else name
-        return Outcome(headline, detail, kind, OutcomeEmphasis.TURNOVER)
+        return Outcome(headline, detail, kind, OutcomeEmphasis.TURNOVER, plate=f"{name}!",
+                       notes=(f"RETURNED {returned}",) if returned else ())
     if event.points_scored and event.scoring_team is side:
         headline = "BREAKAWAY TOUCHDOWN!" if result.breakaway else "TOUCHDOWN!"
         # A touchdown reached the goal line: at least the distance it needed.
         to_go = previous.yards_to_go if previous is not None else None
         scored = format_yards(result.yards_gained, to_go=to_go, reached=True)
-        return Outcome(headline, f"{detail} · {scored}", kind, OutcomeEmphasis.SCORE)
+        return Outcome(headline, f"{detail} · {scored}", kind, OutcomeEmphasis.SCORE,
+                       plate="TOUCHDOWN", touchdown=True,
+                       notes=(("BREAKAWAY!",) if result.breakaway else ()) + (scored,))
     if event.points_scored:
-        return Outcome("SAFETY", f"{detail} · {format_yards(result.yards_gained)}", kind, OutcomeEmphasis.TURNOVER)
+        lost = format_yards(result.yards_gained)
+        return Outcome("SAFETY", f"{detail} · {lost}", kind, OutcomeEmphasis.TURNOVER,
+                       plate="SAFETY", notes=(lost,))
     if result.incomplete:
         if result.turnover_on_downs:
-            return Outcome("INCOMPLETE · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER)
-        return Outcome("INCOMPLETE", detail, kind)
+            return Outcome("INCOMPLETE · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER,
+                           plate="TURNOVER ON DOWNS", notes=("INCOMPLETE",))
+        return Outcome("INCOMPLETE", detail, kind, plate="INCOMPLETE")
     first_down = (
         previous is not None
         and event.possession is side
@@ -583,11 +659,17 @@ def _offensive_outcome(
     # reaches it never shows less than the distance.
     to_go = previous.yards_to_go if previous is not None else None
     yards = format_yards(result.yards_gained, to_go=to_go, reached=first_down)
+    gained = yards
+    notes: tuple[str, ...] = ()
     if result.breakaway:
-        yards = f"BREAKAWAY! {yards}"
+        yards, notes = f"BREAKAWAY! {yards}", ("BREAKAWAY!",)
     if result.turnover_on_downs:
-        return Outcome(f"{yards} · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER)
-    return Outcome(f"{yards} · FIRST DOWN" if first_down else yards, detail, kind)
+        return Outcome(f"{yards} · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER,
+                       plate="TURNOVER ON DOWNS", notes=(*notes, gained))
+    # A sack is only ever a loss here ("-6"): the event doesn't mark one, and calling the
+    # human's a sack would say the rival's secret call stopped it.
+    return Outcome(f"{yards} · FIRST DOWN" if first_down else yards, detail, kind,
+                   plate=plate_yards(gained), notes=notes + (("FIRST DOWN",) if first_down else ()))
 
 
 def _conversion_outcome(
@@ -596,14 +678,18 @@ def _conversion_outcome(
     name = team_name(side, team_a, team_b).upper()
     description = (event.description or "").lower()
     if event.action is FootballConversionAction.EXTRA_POINT:
+        box = {"play": "EXTRA POINT", "team": name}
         if event.points_scored and event.scoring_team is side:
-            return Outcome("EXTRA POINT GOOD", f"+1 · {name}", PlayLineKind.OTHER, OutcomeEmphasis.SCORE)
+            return Outcome("EXTRA POINT GOOD", f"+1 · {name}", PlayLineKind.OTHER, OutcomeEmphasis.SCORE,
+                           plate="EXTRA POINT GOOD", notes=("+1",), **box)
         if event.points_scored:
             scorer = team_name(event.scoring_team, team_a, team_b).upper()
-            return Outcome("BLOCKED XP · RETURNED FOR 2", f"+2 · {scorer}", PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER)
+            return Outcome("BLOCKED XP · RETURNED FOR 2", f"+2 · {scorer}", PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER,
+                           plate="RETURNED FOR 2", play="EXTRA POINT", notes=("BLOCKED", "+2"), team=scorer)
         if event.blocked:
-            return Outcome("EXTRA POINT BLOCKED", name, PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER)
-        return Outcome("EXTRA POINT MISSED", name, PlayLineKind.OTHER)
+            return Outcome("EXTRA POINT BLOCKED", name, PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER,
+                           plate="BLOCKED!", **box)
+        return Outcome("EXTRA POINT MISSED", name, PlayLineKind.OTHER, plate="EXTRA POINT MISSED", **box)
     play = (
         OffensivePlayAction(event.card_id)
         if event.card_id in OFFENSIVE_PLAY_CATALOG
@@ -611,18 +697,25 @@ def _conversion_outcome(
     )
     kind = play_kind(play)
     detail = f"{_play_name(play)} · {name}"
+
+    def tried(*notes: str, team: str = name) -> dict:
+        return {"play": _play_name(play), "notes": ("2-PT TRY", *notes), "team": team}
+
     if event.points_scored and event.scoring_team is side:
-        return Outcome("2-PT GOOD", f"+2 · {detail}", kind, OutcomeEmphasis.SCORE)
+        return Outcome("2-PT GOOD", f"+2 · {detail}", kind, OutcomeEmphasis.SCORE,
+                       plate="2-PT GOOD", **tried("+2"))
     if event.points_scored:
         scorer = team_name(event.scoring_team, team_a, team_b).upper()
-        return Outcome("2-PT RETURNED FOR 2", f"+2 · {scorer}", kind, OutcomeEmphasis.TURNOVER)
+        return Outcome("2-PT RETURNED FOR 2", f"+2 · {scorer}", kind, OutcomeEmphasis.TURNOVER,
+                       plate="RETURNED FOR 2", **tried("+2", team=scorer))
     if "incomplete" in description:
-        return Outcome("2-PT FAILED · INCOMPLETE", detail, kind)
+        return Outcome("2-PT FAILED · INCOMPLETE", detail, kind, plate="2-PT FAILED", **tried("INCOMPLETE"))
     if "intercepted" in description or "fumbled" in description:
-        return Outcome("2-PT FAILED · TURNOVER", detail, kind, OutcomeEmphasis.TURNOVER)
+        return Outcome("2-PT FAILED · TURNOVER", detail, kind, OutcomeEmphasis.TURNOVER,
+                       plate="2-PT FAILED", **tried("TURNOVER"))
     # A failed try fell short of the goal line: its gain rounds toward zero.
-    gained = event.gross_yards or 0.0
-    return Outcome("2-PT FAILED", f"{detail} · {format_yards(gained, to_go=math.inf)}", kind)
+    gained = format_yards(event.gross_yards or 0.0, to_go=math.inf)
+    return Outcome("2-PT FAILED", f"{detail} · {gained}", kind, plate="2-PT FAILED", **tried(gained))
 
 
 DISCARD_ACTIONS = frozenset((

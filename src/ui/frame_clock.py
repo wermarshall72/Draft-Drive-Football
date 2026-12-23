@@ -9,7 +9,7 @@ Drawing code reads the time with ``now`` and asks for frames:
 * ``keep_drawing()``: something moves, so draw the next frame too (a replay, a
   flash, the coin spin, a count-up);
 * ``wake_at(ms)`` / ``wake_in(ms)``: one change at a known time (a tooltip's
-  hover delay, a ribbon that disappears, a caret blink, the next strip callout);
+  hover delay, a ribbon that disappears, a caret blink, the next step of a replay);
 * ``wake_at(ms, settle=False)``: the same for a small movement that can't change focus
   or buttons (the main menu's crowd): one frame, with no settle frame after it. With
   ``area`` (the shop's ball, a ripple, a title's flip) only that part of the screen is

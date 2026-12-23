@@ -53,6 +53,20 @@ class PlayLine:
     turnover_at: float | None = None
     blocked_at: float | None = None
     flash_end_zone: float | None = None  # 0.0 = left end zone, 100.0 = right
+    spot: float | None = None  # where the snap or kick was, for a line with nothing else
+
+    @property
+    def drawn(self) -> bool:
+        """Whether there is anything to draw: a play of no gain has only its spot."""
+        return self != PlayLine(spot=self.spot)
+
+    @property
+    def tip(self) -> float | None:
+        """Where the finished line ends: the arrow's head, else the mark or the spot."""
+        if self.segments:
+            return self.segments[-1].end
+        marks = (self.incomplete_at, self.turnover_at, self.blocked_at, self.spot)
+        return next((mark for mark in marks if mark is not None), None)
 
 
 CLEAR_LINE = PlayLine()
@@ -126,7 +140,7 @@ def play_line(
     ):
         return None
     if action is FootballAutomaticAction.KICKOFF:
-        return _kickoff_line(event)
+        return _kickoff_line(event, previous)
     if previous is None:
         return None
     side = previous.possession
@@ -189,7 +203,7 @@ def _offensive_line(
     elif event.points_scored:
         end = own_goal(side)
         flash = end
-    return PlayLine(segments=_segment(kind, start, end), flash_end_zone=flash)
+    return PlayLine(segments=_segment(kind, start, end), flash_end_zone=flash, spot=start)
 
 
 def _punt_line(
@@ -207,7 +221,7 @@ def _punt_line(
     returned = event.return_yards or 0.0
     if returned:
         segments += _segment(PlayLineKind.OTHER, landing, landing - forward * returned)
-    return PlayLine(segments=segments)
+    return PlayLine(segments=segments, spot=start)
 
 
 def _blocked_line(
@@ -227,9 +241,25 @@ def _blocked_line(
     return PlayLine(segments=_segment(PlayLineKind.OTHER, start, end), blocked_at=start)
 
 
-def _kickoff_line(event: FootballMatchEvent) -> PlayLine:
-    receiving = event.possession
-    kicking = opponent(receiving)
+def kicking_side(event: FootballMatchEvent, previous: FootballMatchEvent | None) -> FootballTeamSide:
+    """The team that kicked off. A kickoff that runs out its half is recorded with the next
+    half's possession, so then what came before it tells: the team that scored the field
+    goal or tried the conversion kicks, and so does the one that gave up a safety."""
+    if event.points_scored and event.scoring_team is not None:
+        return opponent(event.scoring_team)  # returned for a touchdown
+    if previous is None or previous.period == event.period:
+        return opponent(event.possession)
+    if isinstance(previous.action, FootballConversionAction):
+        return previous.possession  # made or missed
+    if previous.points_scored and previous.scoring_team is not None:
+        safety = previous.points_scored == SAFETY_POINTS
+        return opponent(previous.scoring_team) if safety else previous.scoring_team
+    return opponent(previous.possession)
+
+
+def _kickoff_line(event: FootballMatchEvent, previous: FootballMatchEvent | None) -> PlayLine:
+    kicking = kicking_side(event, previous)
+    receiving = opponent(kicking)
     kick_spot = absolute_spot(kicking, KICKOFF_SPOT)
     landing = absolute_spot(kicking, min(100.0, KICKOFF_SPOT + (event.gross_yards or 0.0)))
     segments = _segment(PlayLineKind.OTHER, kick_spot, landing)
@@ -241,7 +271,7 @@ def _kickoff_line(event: FootballMatchEvent) -> PlayLine:
     else:
         end = absolute_spot(receiving, returned) if returned else landing
     segments += _segment(PlayLineKind.OTHER, landing, end)
-    return PlayLine(segments=segments, flash_end_zone=flash)
+    return PlayLine(segments=segments, flash_end_zone=flash, spot=kick_spot)
 
 
 def _conversion_line(event: FootballMatchEvent, side: FootballTeamSide) -> PlayLine:
@@ -264,15 +294,16 @@ def _conversion_line(event: FootballMatchEvent, side: FootballTeamSide) -> PlayL
     if "intercepted" in description or "fumbled" in description or event.points_scored:
         return PlayLine(turnover_at=start)
     gross = event.gross_yards or 0.0
-    return PlayLine(segments=_segment(kind, start, start + direction(side) * gross))
+    return PlayLine(segments=_segment(kind, start, start + direction(side) * gross), spot=start)
 
 
 def latest_play_line(events: tuple[FootballMatchEvent, ...]) -> tuple[int, PlayLine] | None:
-    """The newest drawable line and the index of the event that produced it."""
+    """The newest play's line and the index of its event, or None when nothing has been
+    played since the field was cleared (a coin toss, or a Challenge that reversed it)."""
     for index in range(len(events) - 1, -1, -1):
         line = play_line(events[index], events[index - 1] if index else None)
         if line is not None:
-            if line == CLEAR_LINE:
+            if line is CLEAR_LINE:  # a play of no gain has an empty line of its own
                 return None
             return index, line
     return None

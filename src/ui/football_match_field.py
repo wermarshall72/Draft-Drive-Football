@@ -1,4 +1,5 @@
-"""Detailed side-view field: turf, end zones, markers, and the latest play line."""
+"""Detailed side-view field: turf, end zones, markers, the latest play line, and its result
+plate or touchdown banner (``football_match_plate.py``)."""
 
 from __future__ import annotations
 
@@ -17,7 +18,6 @@ from src.ui.style import (
     FIELD_CHART_MARGIN,
     FIELD_BALL_1,
     FIELD_DROP_HINT,
-    FIELD_PLAY_LINE,
     RADIUS_4,
     RADIUS_5,
     RADIUS_8,
@@ -29,7 +29,6 @@ from src.ui.style import (
     STROKE_5,
     STROKE_6,
     STROKE_7,
-    TEXT_11,
     TEXT_12,
     TEXT_13,
     TEXT_14,
@@ -57,6 +56,9 @@ from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
 from src.ui.football_match_lines import absolute_spot, direction, PlayLine, PlayLineKind
 from src.ui.football_ui_kit import audit_text, blit_text, match_font, mix, plain_font
 from src.ui.pixel_font import NARROW_HEIGHT
+from src.ui.football_match_plate import (
+    Plate, banner_share, draw_banner_plate, draw_plate, place_plate, plate_scale, plate_size,
+)
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_scoreboard import down_text
 from src.ui.text import fit_text
@@ -117,6 +119,12 @@ class FieldOverlay:
     # Rows to lay out: one more than the drive while its possession change is held,
     # so that play gets its own row below the drive instead of shifting the others.
     chart_slots: int = 0
+    # The current play's result, and how long ago the play began (None: it is over, and
+    # its plate stands open).
+    plate: Plate | None = None
+    plate_elapsed_ms: int | None = None
+    # The replay's buttons on the field: the down's tag makes room for them.
+    buttons: tuple[pygame.Rect, ...] = ()
 
 
 @lru_cache(maxsize=4)
@@ -349,16 +357,8 @@ def draw_play_line(
         if drawn >= length - 0.01 or budget <= 0:
             _arrow_head(surface, (end_x, y), heading, color)
         tip = (end_x, y)
-    if progress >= 0.999:
-        marker_y = geometry.ball_y - 30
-        if line.incomplete_at is not None:
-            _draw_x(surface, (geometry.x_for(line.incomplete_at), lane), 9, PLAY_LINE_PASS)
-        if line.turnover_at is not None:
-            _tag(surface, "TURNOVER", (geometry.x_for(line.turnover_at), marker_y),
-                 pygame.Color(FIELD_PLAY_LINE), ink=MATCH_INK, font_size=TEXT_11)
-        if line.blocked_at is not None:
-            _tag(surface, "BLOCKED", (geometry.x_for(line.blocked_at), marker_y),
-                 PLAY_LINE_OTHER, ink=MATCH_INK, font_size=TEXT_11)
+    if progress >= 0.999 and line.incomplete_at is not None:
+        _draw_x(surface, (geometry.x_for(line.incomplete_at), lane), 9, PLAY_LINE_PASS)
     return tip
 
 
@@ -504,8 +504,7 @@ def draw_match_field(
             pygame.draw.line(surface, FIRST_DOWN_LINE, (gain_x, geometry.turf.top), (gain_x, geometry.turf.bottom), STROKE_3)
         pygame.draw.line(surface, PLAY_LINE_CASING, (los_x, geometry.turf.top), (los_x, geometry.turf.bottom), STROKE_5)
         pygame.draw.line(surface, LINE_OF_SCRIMMAGE, (los_x, geometry.turf.top), (los_x, geometry.turf.bottom), STROKE_3)
-        marker = pygame.Rect(0, 0, 26, 26)
-        marker.midtop = (los_x, geometry.turf.top + 8)
+        marker = _down_marker(geometry, los_x)
         pixel.rect(surface, PLAY_LINE_CASING, marker)
         pixel.rect(surface, MATCH_TEXT, marker.inflate(-4, -4))
         down = plain_font(TEXT_16).render(str(match.down), True, MATCH_INK)
@@ -523,7 +522,8 @@ def draw_match_field(
     _draw_ball(surface, ball_center)
     if in_progress:
         heading = direction(side)
-        arrow_y = geometry.turf.bottom - 26
+        tag = down_tag_rect(geometry, match, overlay.buttons)
+        arrow_y = tag.centery
         color = team_color if side is FootballTeamSide.TEAM_A else opponent.accent
         tip_x = los_x + heading * 34
         pygame.draw.line(surface, PLAY_LINE_CASING, (los_x, arrow_y), (tip_x, arrow_y), STROKE_7)
@@ -538,6 +538,8 @@ def draw_match_field(
             align="right" if heading > 0 else "left",
         )
 
+    if overlay.plate is not None:
+        _draw_result(surface, geometry, match, overlay, los_x, in_progress)
     if not kickoff_pending:
         _draw_scheme_tag(surface, geometry, match, human_scheme_highlight)
     if overlay.banner:
@@ -552,37 +554,145 @@ def draw_match_field(
     return geometry
 
 
+def _down_marker(geometry: FieldGeometry, los_x: int) -> pygame.Rect:
+    marker = pygame.Rect(0, 0, 26, 26)
+    marker.midtop = (los_x, geometry.turf.top + 8)
+    return marker
+
+
+DOWN_TAG_RAISED = 50  # the down's tag above the turf's bottom, over the replay's buttons
+
+
+def down_tag_rect(
+    geometry: FieldGeometry, match: FootballMatchState, buttons: tuple[pygame.Rect, ...] = (),
+) -> pygame.Rect:
+    """The possession arrow and its "1ST & 10" tag: along the turf's bottom, or just above
+    the replay's buttons where they would cover it."""
+    heading = direction(match.possession)
+    x = geometry.x_for(absolute_spot(match.possession, match.offense_field_position))
+    width = match_font(TEXT_12).size(down_text(match))[0] + 14
+    rect = pygame.Rect(0, 0, width + 8 + 34 + 8, match_font(TEXT_12).get_height() + 6)
+    rect.midleft = (x - 8 - width if heading > 0 else x - 34 - 8, geometry.turf.bottom - 26)
+    if rect.collidelist(buttons) >= 0:
+        rect.centery = geometry.turf.bottom - DOWN_TAG_RAISED
+    return rect
+
+
+def _draw_result(
+    surface: pygame.Surface, geometry: FieldGeometry, match: FootballMatchState,
+    overlay: FieldOverlay, los_x: int, in_progress: bool,
+) -> None:
+    """The play's plate over its arrow's tip, or the TOUCHDOWN! banner in its place."""
+    plate, elapsed = overlay.plate, overlay.plate_elapsed_ms
+    assert plate is not None
+    if plate.touchdown and banner_share(elapsed) > 0:
+        draw_banner_plate(surface, geometry.playing, geometry.lane_y, elapsed, plate.perk)
+        return
+    scale = plate_scale(plate, elapsed)
+    if scale > 0:
+        draw_plate(surface, plate, plate_rect(geometry, match, overlay, los_x, in_progress), scale)
+
+
+def plate_rect(
+    geometry: FieldGeometry, match: FootballMatchState, overlay: FieldOverlay,
+    los_x: int, in_progress: bool,
+) -> pygame.Rect:
+    """Where the plate goes. Over the usual lane nothing is ever in a one-line plate's way;
+    with a perk's line, or on the drive chart, it takes the nearest free spot."""
+    plate = overlay.plate
+    assert plate is not None
+    lane, taken, rows_taken = geometry.lane_y, [], []
+    half = 9
+    if overlay.chart_mode:
+        rows = len(overlay.chart) + (overlay.line is not None)
+        ys, spacing = chart_rows(geometry, max(rows, overlay.chart_slots))
+        lane = ys[max(0, min(rows, len(ys)) - 1)] if ys else lane
+        half = max(9, round(spacing / 2))
+        rows_taken = [_chart_row_rect(geometry, row, y, spacing) for row, y in zip(overlay.chart, ys)]
+    if overlay.chart_mode or plate.perk is not None:
+        xs = [geometry.x_for(plate.tip)]
+        if overlay.line is not None:
+            xs += [geometry.x_for(yard) for part in overlay.line.segments for yard in (part.start, part.end)]
+        taken.append(pygame.Rect(min(xs) - 10, lane - 9, max(xs) - min(xs) + 20, 9 + half))
+        ball = pygame.Rect(0, 0, 34, 20)
+        ball.center = (los_x, geometry.ball_y)
+        taken += [ball, *overlay.buttons]
+        if in_progress:
+            taken += [_down_marker(geometry, los_x), down_tag_rect(geometry, match, overlay.buttons)]
+        scheme = scheme_tag_rect(geometry, match)
+        taken += [scheme] if scheme is not None else []
+    return place_plate(plate_size(plate.text, plate.perk), geometry.x_for(plate.tip), lane, geometry.playing, taken,
+                       rows_taken)
+
+
+def _chart_row_rect(geometry: FieldGeometry, line: PlayLine, y: int, spacing: float) -> pygame.Rect:
+    """The room one row of the drive chart takes (``_draw_chart_row``), marks and return included."""
+    width = max(2, min(6, round(spacing * 0.36)))
+    reach = max(3, round(9 * width / 6))
+    step = max(0, min(8, round(spacing * 0.4), round(spacing / 2 - width)))
+    marks = [mark for mark in (line.incomplete_at, line.turnover_at, line.blocked_at) if mark is not None]
+    xs = [geometry.x_for(yard) for yard in
+          (*marks, *(yard for part in line.segments for yard in (part.start, part.end)))]
+    if not xs:
+        return pygame.Rect(geometry.playing.left, y, 0, 0)
+    drop = step * max(0, len(line.segments) - 1)
+    return pygame.Rect(min(xs) - reach, y - reach, max(xs) - min(xs) + 2 * reach, 2 * reach + drop)
+
+
+def _scheme_tags(geometry: FieldGeometry, match: FootballMatchState) -> list[tuple]:
+    """YOUR DEFENSE and its effect's tag as (text, rect, ink), or none while they don't show
+    (the rival's defense call is secret). They hang from the turf's top right corner, or
+    left of the down marker when the ball is there."""
+    scheme = match.current_drive_defensive_scheme
+    if (scheme is None or match.conversion_team is not None
+            or match.possession is not FootballTeamSide.TEAM_B):
+        return []
+    definition = DEFENSIVE_SCHEME_CATALOG[scheme.value]
+    font = match_font(TEXT_13)
+    name = fit_text(f"YOUR DEFENSE: {definition.name.upper()}", font, geometry.playing.width // 2)
+    effect = scheme_tag(definition, match, in_force=True)  # your own call's tag (steps 22D-E)
+    lines = [(name, None)] + ([(effect.text, tag_color(effect))] if effect is not None else [])
+    los_x = geometry.x_for(absolute_spot(match.possession, match.offense_field_position))
+    marker = _down_marker(geometry, los_x).inflate(2 * SCHEME_TAG_GAP, 0)
+    tags: list[tuple] = []
+    for right in (geometry.playing.right - 10, marker.left):
+        tags, middle = [], geometry.turf.top + 18
+        for text, ink in lines:
+            rect = pygame.Rect((0, 0), font.size(text)).inflate(12, 4)
+            rect.midright = (right, middle)
+            tags.append((text, rect, ink))
+            middle = rect.bottom + 12
+        if marker.collidelist([rect for _text, rect, _ink in tags]) < 0:
+            break
+    return tags
+
+
+SCHEME_TAG_GAP = 8  # between YOUR DEFENSE and the down marker
+
+
+def scheme_tag_rect(geometry: FieldGeometry, match: FootballMatchState) -> pygame.Rect | None:
+    """The room YOUR DEFENSE and its effect's tag take, or None while they don't show."""
+    rects = [rect for _text, rect, _ink in _scheme_tags(geometry, match)]
+    return rects[0].unionall(rects[1:]).inflate(4, 4) if rects else None
+
+
 def _draw_scheme_tag(
     surface: pygame.Surface,
     geometry: FieldGeometry,
     match: FootballMatchState,
     human_highlight: bool,
 ) -> None:
-    scheme = match.current_drive_defensive_scheme
-    if scheme is None or match.conversion_team is not None:
-        return
-    human_defending = match.possession is FootballTeamSide.TEAM_B
-    if not human_defending:
-        return  # the rival's defense call is secret
-    definition = DEFENSIVE_SCHEME_CATALOG[scheme.value]
-    text = f"YOUR DEFENSE: {definition.name.upper()}"
-    fill = MATCH_FOCUS if human_defending and human_highlight else MATCH_PANEL_DEEP
-    ink = MATCH_INK if fill == MATCH_FOCUS else MATCH_TEXT
-    font_width = geometry.playing.width // 2
-    text = fit_text(text, match_font(TEXT_13), font_width)
-    label = _tag(surface, text, (geometry.playing.right - 10, geometry.turf.top + 18), fill,
-                 ink=ink, font_size=TEXT_13, align="right")
-    tag = scheme_tag(definition, match, in_force=True)  # your own call's tag (steps 22D-E)
-    if tag is not None:
-        _tag(surface, tag.text, (label.right, label.bottom + 12), MATCH_PANEL_DEEP,
-             ink=tag_color(tag), font_size=TEXT_13, align="right")
+    fill = MATCH_FOCUS if human_highlight else MATCH_PANEL_DEEP
+    for text, rect, ink in _scheme_tags(geometry, match):
+        _tag(surface, text, rect.midright, fill if ink is None else MATCH_PANEL_DEEP,
+             ink=ink or (MATCH_INK if human_highlight else MATCH_TEXT), font_size=TEXT_13, align="right")
 
 
 def _draw_banner(surface: pygame.Surface, geometry: FieldGeometry, text: str) -> None:
     font = plain_font(TEXT_34)
     rendered = font.render(text, True, MATCH_INK)
     band = pygame.Rect(0, 0, rendered.get_width() + 80, 52)
-    band.center = (geometry.turf.centerx, geometry.turf.top + 70)
+    band.center = (geometry.turf.centerx, geometry.turf.bottom - 64)  # clear of the result plate
     pixel.rect(surface, PLAY_LINE_CASING, band.inflate(6, 6), border_radius=RADIUS_10)
     pixel.rect(surface, MATCH_FOCUS, band, border_radius=RADIUS_8)
     surface.blit(rendered, rendered.get_rect(center=band.center))

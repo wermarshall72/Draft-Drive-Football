@@ -1,9 +1,13 @@
-"""Outcome strip: the latest result plus fourth-down, conversion, and Challenge calls."""
+"""The box under the field: the latest play's name, detail, and perk badges, plus the
+fourth-down, conversion, and Challenge calls. The result itself is on the field
+(``football_match_plate.py``)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from functools import lru_cache
+from itertools import product
 
 import pygame
 
@@ -20,11 +24,13 @@ from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_bonus_cards import bonus_card_required
 from src.engine.football_kicking import field_goal_distance_for_position
 from src.ui import pixel
+from src.ui.football_match_badges import (
+    BADGE_SIZES, Badge, BadgeTurns, badge_width, draw_badges, pages_width,
+)
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, whole_yards
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_ui_kit import (
-    fitted,
     blit_text,
     fitting_font,
     match_font,
@@ -38,23 +44,17 @@ from src.ui.style import (
     MATCH_GOLD,
     MATCH_MUTED,
     MATCH_PANEL,
-    MATCH_PANEL_DEEP,
     MATCH_TEXT,
     OUTCOME_OTHER,
     OUTCOME_PASS,
     OUTCOME_RUN,
-    STROKE_2,
     TEXT_10,
-    TEXT_12,
-    TEXT_14,
     TEXT_16,
     TEXT_20,
-    TEXT_26,
     TEXT_28,
-    TEXT_40,
+    BADGE_GAP,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
-from src.ui.text import fit_text
 from src.ui.widgets import Button
 
 STRIP_HEIGHT = 68
@@ -65,7 +65,8 @@ OUTCOME_COLORS = {
     PlayLineKind.OTHER: OUTCOME_OTHER,
 }
 
-HEADLINE_SIZES = (TEXT_40, TEXT_28, TEXT_20)  # the mockup's 4x headline, then 3x and 2x
+NAME_SIZES = (TEXT_28, TEXT_20, NARROW_HEIGHT)  # the mockup's 3x name, then 2x, then narrow
+DETAIL_SIZES = (TEXT_16, NARROW_HEIGHT)
 
 
 @dataclass(frozen=True)
@@ -205,17 +206,123 @@ def prompt_lines(state: FootballGameControllerState) -> tuple[str, ...]:
     return (DEFENSE_SUBLINE,) + ((scouting,) if scouting else ())
 
 
-CALLOUT_CYCLE_MS = 1400
-HEADLINE_MIDDLE = 22  # the headline row's middle, from the strip's top
+HEADLINE_MIDDLE = 22  # the name row's middle, from the strip's top
+OPENING_NAME, OPENING_DETAIL = "OPENING DRIVE", "Waiting for the first snap"
 
 
-def callout_text(callouts: tuple[str, ...], elapsed_ms: int) -> str | None:
-    """The callout shown now: several perks on one play take turns, numbered."""
-    if not callouts:
-        return None
-    index = (max(0, elapsed_ms) // CALLOUT_CYCLE_MS) % len(callouts)
-    text = callouts[index]
-    return f"{text}  {index + 1}/{len(callouts)}" if len(callouts) > 1 else text
+def box_lines(told: Outcome | None) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """The box's (name, detail choices): the whole detail first, then ever shorter ones for
+    when the room runs out. Each detail is (text, the WHY reason after it)."""
+    if told is None:
+        return OPENING_NAME, ((OPENING_DETAIL, ""),)
+    if not told.play:  # a defense call, a bonus card, the coin toss: no play, so no plate
+        details = [(told.detail, told.why)]
+        if told.tail and told.detail.endswith(" · " + told.tail):
+            details.append((told.detail.removesuffix(" · " + told.tail), told.why))
+        return told.headline, (*details, ("", told.why), ("", ""))
+    tail = tuple(part for part in told.tail.split(" · ") if part)
+
+    def text(team: bool, tail_parts: tuple[str, ...]) -> str:
+        names = (told.team,) if team and told.team else ()
+        lead = (*names, *told.notes) if told.team_first else (*told.notes, *names)
+        return " · ".join((*lead, *tail_parts))
+
+    # The team goes first (the scoreboard, the arrow, and the name's color still tell),
+    # then why the clock stopped, the reason, and the period's end (a banner says it).
+    choices = [(text(True, tail), told.why), (text(False, tail), told.why)]
+    choices += [(text(False, tail[1:]), told.why)] if len(tail) > 1 else []
+    choices += [(text(False, tail[-1:]), ""), (text(False, ()), ""), ("", "")]
+    return told.play, tuple(dict.fromkeys(choices))
+
+
+def _joined(detail: tuple[str, str]) -> str:
+    return " · ".join(part for part in detail if part)
+
+
+@dataclass(frozen=True)
+class _Layout:
+    """Everything whole: which sizes, which detail, how many badges at a time, and where
+    the prompt and buttons stand."""
+
+    name_size: int
+    detail: int  # an index into the detail choices
+    detail_size: int
+    badges: int  # shown at a time
+    badge_size: int
+    badge_left: int  # from the name's left edge
+    buttons: str  # "side", or "top": short, on the name's row
+    narrow_buttons: bool
+    place: str | None  # the prompt's: "column", "top", or None
+    label_width: int
+
+
+@lru_cache(maxsize=512)
+def _layout(
+    room: int, name: str, details: tuple[tuple[str, str], ...],
+    badges: tuple[tuple[str, str], ...], label: str, sub_lines: tuple[str, ...],
+    button_labels: tuple[str, ...],
+) -> _Layout:
+    """The nicest layout that keeps every part whole. When room is short the detail gives
+    way before the play's name, a badge, the prompt, or a button does."""
+    names = [(size, plain_font(size).size(name)[0], cost)
+             for size, cost in zip(NAME_SIZES, (0, 6, 12))]
+    rows = [(index, size, plain_font(size).size(_joined(detail))[0], loss + cost)
+            for (index, detail), loss in zip(enumerate(details), (0, 9, 20, 30, 40, 60))
+            for size, cost in zip(DETAIL_SIZES, (0, 2))]
+    shows = [(0, BADGE_SIZES[0], 0, 0)]
+    if badges:
+        shows = []
+        for size, cost in zip(BADGE_SIZES, (0, 3)):
+            widths = tuple(badge_width(*badge, size) for badge in badges)
+            for each in ((2, 1) if len(badges) > 1 else (1,)):
+                shows.append((each, size, pages_width(widths, each),
+                              cost + (8 if each == 1 and len(badges) > 1 else 0)))
+    labels = [(None, 0, 0)]
+    if label:
+        big = max([match_font(TEXT_16).size(label)[0],
+                   *(plain_font(TEXT_16).size(line)[0] for line in sub_lines)])
+        narrow = max([match_font(NARROW_HEIGHT).size(label)[0],
+                      *(plain_font(NARROW_HEIGHT).size(line)[0] for line in sub_lines)])
+        labels = [(place, width, cost + extra)
+                  for place, extra in ((("column", 0),) if sub_lines else (("column", 0), ("top", 1)))
+                  for width, cost in ((big, 0), (narrow, 2))]
+    rights = [("side", False, 0)]
+    if button_labels:
+        rights = [("side", False, 0), ("side", True, 3), ("top", False, 4), ("top", True, 7)]
+
+    choices = sorted(product(names, rows, shows, labels, rights),
+                     key=lambda choice: sum(part[-1] for part in choice))
+    best = None
+    for choice in choices:
+        (name_size, name_need, _c), (detail, detail_size, detail_need, _d), \
+            (each, badge_size, badge_need, _e), (place, label_width, _f), (buttons, narrow_buttons, _g) = choice
+        taken = sum(_button_width(text, narrow_buttons) for text in button_labels)
+        taken += 10 * (len(button_labels) - 1) + 14 if button_labels else 0
+        label_room = label_width + 18 if place else 0
+        top = room - taken - label_room
+        # The detail row runs on under short buttons, unless the full-height prompt
+        # column stands left of them.
+        bottom = room - (taken if buttons == "side" or place == "column" else 0) \
+            - (label_room if place == "column" else 0)
+        # A badge is as tall as both rows, so it needs the room of the shorter one.
+        badge_left = max(name_need, detail_need) + BADGE_GAP
+        best = _Layout(name_size, detail, detail_size, each, badge_size, badge_left, buttons,
+                       narrow_buttons, place, label_width)
+        if (badge_left + badge_need <= min(top, bottom)) if badges else (
+                name_need <= top and detail_need <= bottom):
+            return best
+    assert best is not None
+    return best  # the smallest of everything
+
+
+@dataclass(frozen=True)
+class StripView:
+    """What the strip drew: a rect per decision button, the badges on show with theirs,
+    and in how many turns they come."""
+
+    buttons: list[pygame.Rect]
+    badges: list[tuple[Badge, pygame.Rect]]
+    turns: int = 1
 
 
 def draw_outcome_strip(
@@ -227,17 +334,21 @@ def draw_outcome_strip(
     actions: list[StripAction],
     playback_label: str | None,
     elapsed_ms: int,
+    badges: tuple[Badge, ...] = (),
+    badge_turns: BadgeTurns | None = None,
+    paused: bool = False,
     sub_lines: tuple[str, ...] = (),
     reserve_right: int = 0,
     tip: pygame.Rect | None = None,
-) -> list[pygame.Rect]:
-    """Draw the strip and return one rect per entry in ``actions``.
+) -> StripView:
+    """Draw the strip.
 
-    ``sub_lines`` stack under the prompt (smaller, right-aligned); the second one is
-    skipped when it would not fit. ``reserve_right`` keeps that many pixels free at
-    the right end (the KICK button) left of nothing else. ``tip`` is the room an open
-    one-time tip may take, from its left edge: it takes the place of the headline and
-    detail, and its width is set here so it ends before the prompt and buttons.
+    ``badges`` are the perks to show and ``badge_turns`` their own time (from
+    ``elapsed_ms`` by default). ``paused`` lights the replay label. ``sub_lines`` stack
+    under the prompt (smaller, right-aligned). ``reserve_right`` keeps that many pixels
+    free at the right end (the KICK button). ``tip`` is the room an open one-time tip may
+    take, from its left edge: it takes the place of the name, detail, and badges, and its
+    width is set here so it ends before the prompt and buttons.
     """
     emphasis = outcome.emphasis if outcome is not None else OutcomeEmphasis.NORMAL
     color = OUTCOME_COLORS[outcome.kind] if outcome is not None else OUTCOME_OTHER
@@ -254,149 +365,57 @@ def draw_outcome_strip(
     bar = pygame.Rect(rect.left + 12, rect.top + 12, 6, rect.height - 24)
     pixel.rect(surface, color, bar)
 
-    # Right side: decision buttons, then the prompt or replay label.
-    button_rects: list[pygame.Rect] = []
     right = rect.right - 10
     if reserve_right:
         right -= reserve_right + 14
     left = bar.right + 14
-    room = max(60, right - left)  # between the color bar and the KICK button
     label = playback_label or prompt
-    label_color = MATCH_FOCUS if prompt and not playback_label else MATCH_MUTED
-    detail_text = ""
-    if outcome is not None:
-        detail_text = outcome.detail + (f" · {outcome.why}" if outcome.why else "")
-    else:
-        detail_text = "Waiting for the first snap"
-    detail_need = plain_font(TEXT_14).size(detail_text)[0]  # the narrow font
-    callout = callout_text(outcome.callouts, elapsed_ms) if outcome is not None else None
-    callout_font = plain_font(TEXT_12)
-    pill_need = callout_font.size(callout)[0] + 18 if callout is not None else 0
+    label_color = MATCH_FOCUS if (prompt and not playback_label) or paused else MATCH_MUTED
+    name, details = box_lines(outcome)
+    layout = _layout(max(60, right - left), name, details,
+                     tuple((badge.name, badge.effect) for badge in badges), label, sub_lines,
+                     tuple(action.label for action in actions))
 
-    # Choose a layout where everything is whole: the prompt or replay label as a
-    # column at the right (with its sub-lines), or, when it is one line, at the right
-    # of the headline row so the detail runs under it; its big font before the narrow
-    # one; and the callout pill beside the detail, else beside the headline.
-    headline_text = outcome.headline if outcome is not None else "OPENING DRIVE"
-    label_layouts = []  # (label placement, label width, pill on the headline row)
-    if label:
-        big_need = max([match_font(TEXT_16).size(label)[0],
-                        *(plain_font(TEXT_16).size(line)[0] for line in sub_lines)])
-        narrow_need = max([match_font(NARROW_HEIGHT).size(label)[0],
-                           *(plain_font(NARROW_HEIGHT).size(line)[0] for line in sub_lines)])
-        places = ("column",) if sub_lines else ("column", "top")
-        for place in places:
-            for width in (big_need, narrow_need):
-                label_layouts += [(place, width, False), (place, width, True)]
-    else:
-        label_layouts = [(None, 0, False), (None, 0, True)]
-    # Buttons: full height at the right in the big font, then the narrow one; when
-    # even that leaves too little room, short buttons on the headline row, so the
-    # detail runs on under them.
-    button_layouts = [("side", None)]
+    # Right side: decision buttons, then the prompt or replay label.
+    button_rects: list[pygame.Rect] = []
     if actions:
-        button_layouts = [("side", False), ("side", True), ("top", False), ("top", True)]
-    layouts = [(buttons, narrow_buttons, *layout)
-               for buttons, narrow_buttons in button_layouts for layout in label_layouts]
-
-    def buttons_width(narrow_buttons: bool | None) -> int:
-        if not actions:
-            return 0
-        return sum(_action_width(action, bool(narrow_buttons)) for action in actions) \
-            + 10 * (len(actions) - 1) + 14
-
-    def fits(buttons: str, narrow_buttons: bool | None, place: str | None, width: int,
-             pill_on_top: bool, headline_need: int) -> bool:
-        taken = buttons_width(narrow_buttons)
-        top = room - taken - (width + 18 if place else 0)
-        # The detail row runs on under short buttons, unless the full-height prompt
-        # column stands left of them.
-        bottom = room - (taken if buttons == "side" or place == "column" else 0) \
-            - (width + 18 if place == "column" else 0)
-        top_need = headline_need + (pill_need + 12 if pill_need and pill_on_top else 0)
-        bottom_need = detail_need + (pill_need + 12 if pill_need and not pill_on_top else 0)
-        return top_need <= top and bottom_need <= bottom
-
-    # The headline in its smallest pixel size first; the narrow font only when
-    # nothing else lets every part stay whole.
-    needs = [plain_font(size).size(headline_text)[0] for size in (HEADLINE_SIZES[-1], NARROW_HEIGHT)]
-    if outcome is not None and outcome.team and not any(
-        fits(*layout, need) for need in needs for layout in layouts
-    ):
-        # A special card's tag beside a very long team name: the team gives way (the
-        # scoreboard and the line's color still say whose play it was).
-        outcome = replace(outcome, detail=outcome.detail.replace(f" · {outcome.team}", "", 1))
-        detail_text = outcome.detail + (f" · {outcome.why}" if outcome.why else "")
-        detail_need = plain_font(TEXT_14).size(detail_text)[0]
-    buttons, narrow_buttons, place, width, pill_on_top = next(
-        (layout for need in needs for layout in layouts if fits(*layout, need)), layouts[-1])
-    top_right = detail_right = right
-    if actions:
-        widths = [_action_width(action, bool(narrow_buttons)) for action in actions]
-        total = sum(widths) + 10 * (len(actions) - 1)
-        x = right - total
-        for action, button_width in zip(actions, widths):
-            if buttons == "side":
-                button_rects.append(pygame.Rect(x, rect.top + 10, button_width, rect.height - 20))
-            else:
-                button_rects.append(pygame.Rect(x, rect.top + 8, button_width, SHORT_BUTTON_HEIGHT))
+        widths = [_button_width(action.label, layout.narrow_buttons) for action in actions]
+        x = right - sum(widths) - 10 * (len(actions) - 1)
+        right = x - 14
+        for button_width in widths:
+            top, height = (rect.top + 10, rect.height - 20) if layout.buttons == "side" else (
+                rect.top + 8, SHORT_BUTTON_HEIGHT)
+            button_rects.append(pygame.Rect(x, top, button_width, height))
             x += button_width + 10
-        right = top_right = right - total - 14
-        if buttons == "side" or place == "column":
-            detail_right = right
     if tip is not None:
         tip.width = _draw_beside_tip(surface, rect, label, label_color, sub_lines, tip.left, right) - tip.left
-        return button_rects
-    if place == "column":
-        top_right = detail_right = _draw_column(surface, rect, label, label_color, sub_lines, right,
-                                                width, bool(playback_label)) - 18
-    elif place == "top":
-        font = fitting_font(label, width, TEXT_16, icons=True)
-        drawn = blit_text(surface, font, label, label_color, rect,
-                          midright=(right, rect.top + HEADLINE_MIDDLE))
-        top_right = drawn.left - 18
+        return StripView(button_rects, [])
+    if layout.place == "column":
+        right = _draw_column(surface, rect, label, label_color, sub_lines, right,
+                             layout.label_width, bool(playback_label)) - 18
+    elif layout.place == "top":
+        font = fitting_font(label, layout.label_width, TEXT_16, icons=True)
+        right = blit_text(surface, font, label, label_color, rect,
+                          midright=(right, rect.top + HEADLINE_MIDDLE)).left - 18
 
-    headline_width = max(60, top_right - left)
-    detail_width = max(60, detail_right - left)
-    headline_box = pygame.Rect(left, rect.top, max(headline_width, detail_width), rect.height)
-    if outcome is None:
-        title_font = plain_font(TEXT_26)
-        blit_text(surface, *fitted(title_font, "OPENING DRIVE", headline_width),
-                  OUTCOME_OTHER, headline_box, topleft=(left, rect.top + 9))
-        detail_font = plain_font(TEXT_14, False)
-        blit_text(surface, *fitted(detail_font, detail_text, detail_width),
-                  MATCH_MUTED, headline_box, topleft=(left + 1, rect.bottom - 25))
-        return button_rects
-
-    # The callout pill: at the right of the detail row when both fit there whole,
-    # else at the right of the headline row.
-    if callout is not None:
-        pill = pygame.Rect(0, 0, pill_need, 20)
-        if not pill_on_top:
-            pill.bottomright = (left + detail_width, rect.bottom - 6)
-            detail_width -= pill_need + 12
-        else:
-            pill.midright = (left + headline_width, rect.top + HEADLINE_MIDDLE)
-            headline_width = max(60, headline_width - pill_need - 12)
-        pixel.rect(surface, mix(MATCH_PANEL_DEEP, MATCH_GOLD, 0.18), pill)
-        pixel.rect(surface, MATCH_GOLD, pill, STROKE_2)
-        blit_text(surface, *fitted(callout_font, callout, pill.width - 14), MATCH_GOLD,
-                  pill, center=pill.center)
-
-    headline_font = plain_font(NARROW_HEIGHT)
-    for size in HEADLINE_SIZES:
-        candidate = plain_font(size)
-        if candidate.size(outcome.headline)[0] <= headline_width:
-            headline_font = candidate
-            break
-    headline = fit_text(outcome.headline, headline_font, headline_width)
-    blit_text(surface, headline_font, headline, color, headline_box,
+    blit_text(surface, plain_font(layout.name_size), name, color, rect,
               midleft=(left, rect.top + HEADLINE_MIDDLE))
-    # The big pixel font when the whole row fits in it, else the narrow one.
-    fits_big = plain_font(TEXT_16).size(detail_text)[0] <= detail_width
-    detail_font = plain_font(TEXT_16 if fits_big else TEXT_14)
-    _draw_detail(surface, outcome, detail_font, headline_box, left + 1, rect.bottom - 25, detail_width)
-    return button_rects
+    detail, why = details[layout.detail]
+    font, x, y = plain_font(layout.detail_size), left + 1, rect.bottom - 25
+    if detail:
+        x = blit_text(surface, font, detail, MATCH_MUTED, rect, topleft=(x, y)).right
+    if why:
+        if detail:
+            x = blit_text(surface, font, " · ", MATCH_MUTED, rect, topleft=(x, y)).right
+        blit_text(surface, font, why, MATCH_TEXT, rect, topleft=(x, y))
+    if not badges:
+        return StripView(button_rects, [])
+    if badge_turns is None:
+        badge_turns = BadgeTurns()
+        badge_turns.update("badges", elapsed_ms, 0)
+    shown = draw_badges(surface, rect, left + layout.badge_left, right, badges, layout.badges,
+                        layout.badge_size, badge_turns)
+    return StripView(button_rects, shown, -(-len(badges) // layout.badges))
 
 
 def _draw_beside_tip(
@@ -439,50 +458,6 @@ def _draw_column(
     return left_edge
 
 
-def _fit_detail(outcome: Outcome, font: pygame.font.Font, width: int) -> str:
-    """The detail shortened to ``width``: the start gives way before its tail (the
-    clock reason and the period end), which stays readable when it fits alone."""
-    detail, tail = outcome.detail, outcome.tail
-    if not tail or font.size(detail)[0] <= width or not detail.endswith(tail):
-        return fit_text(detail, font, width)
-    end = " · " + tail
-    room = width - font.size(end)[0]
-    head = detail[: -len(end)]
-    if room < font.size("...")[0] + 20:
-        return fit_text(tail, font, width)
-    return fit_text(head, font, room) + end
-
-
-def _draw_detail(
-    surface: pygame.Surface,
-    outcome: Outcome,
-    font: pygame.font.Font,
-    box: pygame.Rect,
-    x: int,
-    y: int,
-    width: int,
-) -> None:
-    """The detail row, with the WHY reason after it in brighter text.
-
-    The detail gives way first: when both don't fit, it shrinks (to no less than
-    about 60px) and then disappears, so the reason stays readable.
-    """
-    why = outcome.why
-    if not why:
-        blit_text(surface, font, _fit_detail(outcome, font, width), MATCH_MUTED, box, topleft=(x, y))
-        return
-    separator = " · "
-    why_width = font.size(why)[0]
-    room = width - why_width - font.size(separator)[0]
-    if outcome.detail and room >= min(60, font.size(outcome.detail)[0]):
-        drawn = blit_text(surface, font, _fit_detail(outcome, font, room), MATCH_MUTED, box,
-                          topleft=(x, y))
-        drawn = blit_text(surface, font, separator, MATCH_MUTED, box, topleft=(drawn.right, y))
-        blit_text(surface, font, why, MATCH_TEXT, box, topleft=(drawn.right, y))
-    else:
-        blit_text(surface, *fitted(font, why, width), MATCH_TEXT, box, topleft=(x, y))
-
-
 def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str, pygame.font.Font, pygame.Color]]:
     """(text, font, color) for the prompt's sub-lines that fit ``width`` and ``room``."""
     fitted: list[tuple[str, pygame.font.Font, pygame.Color]] = []
@@ -498,12 +473,12 @@ def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str,
 SHORT_BUTTON_HEIGHT = 30  # strip buttons moved up to the headline row
 
 
-def _action_width(action: StripAction, narrow: bool = False) -> int:
+def _button_width(label: str, narrow: bool) -> int:
     """A strip button's width for its label in the big font, or the narrow one (the
     room keeps the shortcut number clear of the label)."""
     if narrow:
-        return max(96, match_font(NARROW_HEIGHT).size(action.label)[0] + 30)
-    return max(118, match_font(TEXT_16).size(action.label)[0] + 36)
+        return max(96, match_font(NARROW_HEIGHT).size(label)[0] + 30)
+    return max(118, match_font(TEXT_16).size(label)[0] + 36)
 
 
 def draw_strip_button(

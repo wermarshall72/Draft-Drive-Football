@@ -1,4 +1,4 @@
-"""The end of a rival drive: the field's SKIP button and the drive result box.
+"""A replay's PAUSE and SKIP buttons on the field, and the box that ends a rival drive.
 
 Presentation only. The box announces how the rival's drive ended (never the
 rival's defense call) over the drive chart, shows the score, and offers one
@@ -26,17 +26,24 @@ from src.ui.style import (
     TEXT_19,
     TEXT_30,
     RADIUS_12,
+    BUTTON_TEXT,
 )
 from src.ui.football_match_replay import RivalDriveEnd
 from src.ui.football_match_field import field_geometry
 from src.ui.football_ui_kit import (
-    fitted, fit_wrapped, blit_text, draw_button_label, match_font, plain_font,
+    fitted, fit_wrapped, blit_text, draw_button_label, match_font, narrow_shadow, plain_font,
 )
+from src.ui.widgets import Button
 from src.ui.team_colors import team_colors
 
 SKIP_DRIVE_LABEL = "SKIP TO END OF DRIVE"
 SKIP_LABEL = "SKIP"
 SKIP_VARIANT = "match-skip"
+# The replay's own pause: named with its key, so it is never mistaken for PAUSE [ESC].
+REPLAY_PAUSE_LABEL, REPLAY_PLAY_LABEL = "PAUSE [P]", "PLAY [P]"
+REPLAY_PAUSE_VARIANT = "replay-pause"
+PAUSED_LABEL = "PAUSED · PRESS P TO PLAY"
+READING_LABEL = "PAUSED WHILE YOU READ"
 BOX_BUTTON_VARIANT = "drive-box"
 SKIP_FONT_SIZE = TEXT_13
 BOX_SIZE = (560, 236)
@@ -51,6 +58,34 @@ def skip_button_rect(field_rect: pygame.Rect, label: str) -> pygame.Rect:
     rect = pygame.Rect(0, 0, width, 22)
     rect.bottomright = (geometry.playing.right - 8, geometry.turf.bottom - 3)
     return rect
+
+
+def pause_button_rect(field_rect: pygame.Rect, skip_label: str) -> pygame.Rect:
+    """Left of SKIP, the same size whether it says PAUSE or PLAY."""
+    skip = skip_button_rect(field_rect, skip_label)
+    font = match_font(SKIP_FONT_SIZE)
+    width = max(font.size(label)[0] for label in (REPLAY_PAUSE_LABEL, REPLAY_PLAY_LABEL)) + 40
+    return pygame.Rect(skip.left - 8 - width, skip.top, width, skip.height)
+
+
+def draw_replay_pause(
+    surface: pygame.Surface, button: Button, *, focused: bool, hovered: bool, pressed: bool,
+) -> None:
+    """Two bars and PAUSE in gray, or the play arrow and PLAY in green."""
+    if focused:
+        pixel.focus_ring(surface, button.rect)
+    face = pixel.button_face(surface, button.rect, button.job, lit=hovered, pressed=pressed)
+    if button.label == REPLAY_PLAY_LABEL:
+        for step in range(5):  # an arrow in the font's own dots
+            pygame.draw.rect(surface, BUTTON_TEXT, (face.left + 10 + 2 * step, face.centery - 5 + step,
+                                                    2, 10 - 2 * step))
+    else:
+        for x in (face.left + 10, face.left + 16):
+            pygame.draw.rect(surface, BUTTON_TEXT, (x, face.centery - 5, 4, 10))
+    font = match_font(SKIP_FONT_SIZE)
+    middle = (face.left + 26 + (face.width - 34) // 2, face.centery)
+    narrow_shadow(surface, font, button.label, center=middle)
+    blit_text(surface, font, button.label, BUTTON_TEXT, face, center=middle)
 
 
 @dataclass(frozen=True)

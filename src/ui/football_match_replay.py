@@ -25,13 +25,13 @@ from src.engine.football_enums import (
 )
 from src.ui.football_match_events import _clock_end_label, offense_side, period_end_label
 from src.ui.football_match_lines import (
-    CLEAR_LINE,
     CONVERSION_SPOT,
     HUMAN_SIDE,
     KICKOFF_SPOT,
     RIVAL_SIDE,
     SAFETY_POINTS,
     PlayLine,
+    kicking_side,
     PlayLineKind,
     opponent,
     play_kind,
@@ -98,18 +98,24 @@ def is_real_play(event: FootballMatchEvent) -> bool:
     ) or event.action in (FootballFourthDownAction.PUNT, FootballFourthDownAction.FIELD_GOAL)
 
 
-def replay_label(
-    events: tuple[FootballMatchEvent, ...], origin: int, shown: int, target: int
-) -> str:
-    """Strip label for a replay of ``events[origin:target]`` showing ``shown`` events."""
-    plays = [index for index in range(origin, target) if is_real_play(events[index])]
-    current = shown - 1
-    if current in plays:
-        return f"REPLAYING · PLAY {plays.index(current) + 1} OF {len(plays)} · [S] SKIP"
-    if plays:
-        noun = "PLAY" if len(plays) == 1 else "PLAYS"
-        return f"REPLAYING · {len(plays)} {noun} · [S] SKIP"
-    return "REPLAYING · [S] SKIP"
+def drive_play_number(events: tuple[FootballMatchEvent, ...], index: int) -> int | None:
+    """Which play of the rival's drive ``events[index]`` is: its snaps, punts, and field
+    goals, from the drive's start. None for anything else (a kickoff, a try, a defense
+    call, the human's own plays), which gets no number."""
+    if not 0 <= index < len(events) or not _rival_snap(events, index):
+        return None
+    overturned = overturned_sequences(events)
+    return sum(
+        _rival_snap(events, at) and events[at].sequence not in overturned
+        for at in range(rival_drive_start(events, index), index + 1)
+    )
+
+
+def replay_label(events: tuple[FootballMatchEvent, ...], shown: int) -> str:
+    """The box's label while a replay shows ``events[shown - 1]``. It never says how many
+    plays are still to come: that would give the drive's length away."""
+    number = drive_play_number(events, shown - 1)
+    return f"REPLAYING · PLAY {number} · [S] SKIP" if number else "REPLAYING · [S] SKIP"
 
 
 def period_label(period: int) -> str:
@@ -197,7 +203,7 @@ def kickoff_pending(match: FootballMatchState, shown_events: int) -> FootballTea
     following = events[shown_events]
     if following.action is not FootballAutomaticAction.KICKOFF:
         return None
-    return opponent(following.possession)
+    return kicking_side(following, events[shown_events - 1])
 
 
 def snapshot_state(
@@ -425,7 +431,7 @@ def drive_chart_lines(
         if event.sequence in overturned:
             continue
         line = play_line(event, events[index - 1] if index else None)
-        if line is None or line == CLEAR_LINE:
+        if line is None or not line.drawn:
             continue
         lines.append(line)
     return tuple(lines)

@@ -28,6 +28,12 @@ hand, the Play Log, or in replays.
   (YDS LIVE, every AI offensive choice) never read the call in force or its copy, and
   the rival's defenders' energy stays hidden ([cards-and-hands.md](cards-and-hands.md)).
 * Hand: no STOPPED mark; a play's hover box ends "Rival call: secret".
+* A hidden perk leaves no badge, gap, "1/2" count, or change in timing in the box under the
+  field, and the plate's words and color never hint at it (`Outcome` is built from
+  `shown_perks` alone). A play whose only perk is hidden lasts 1 second in a
+  replay and has no perk line on its plate or under the TOUCHDOWN! banner; beside a visible
+  perk it changes neither the time, the order, nor the turns. `tests/test_match_popups.py`
+  and `tests/test_rival_drive_popups.py` compare the pictures with and without.
 * Perk callouts and Play Log entries whose firing depends on the AI's call are
   hidden, though the perks still work: the AI's call-keyed defensive perks (those
   that read which defenders the call uses included: Fresh Legs, Inspire, Sideline

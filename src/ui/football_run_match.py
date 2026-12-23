@@ -15,6 +15,7 @@ from src.engine.football_run_state import (
     FootballHumanDecision,
     FootballRunPhase,
 )
+from src.ui.football_match_drive import REPLAY_PAUSE_VARIANT
 from src.ui.football_match_interaction import HandEventKind, MatchInteraction
 from src.ui.football_match_kick import KICK_POPUPS
 from src.ui.football_match_layout import STRIP_RECT, MatchActions
@@ -145,6 +146,7 @@ class RunMatchMixin:
             quit_run=self._quit_run,
         )
         self._match_tip(state)
+        self._leave_replay_focus()
         buttons = self.match_screen.draw(
             surface, state, actions,
             focus_index=self.focus_index, hover_index=self.hover_index,
@@ -152,6 +154,16 @@ class RunMatchMixin:
         )
         self._set_buttons(buttons)
         self._draw_match_tip(surface)
+
+    def _leave_replay_focus(self) -> None:
+        """The replay's PAUSE goes with the replay: focus it had returns to the first button,
+        never to whichever card takes its place in the order."""
+        if (
+            self.focus_index < len(self.buttons)
+            and self.buttons[self.focus_index].variant == REPLAY_PAUSE_VARIANT
+            and not self.match_screen.playback.replaying
+        ):
+            self.focus_index = 0
 
     def _submit_match_hand_card(self, copy_id: str) -> None:
         state = self._current_state()

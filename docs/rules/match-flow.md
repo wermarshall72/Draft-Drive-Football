@@ -55,8 +55,9 @@ Nothing is saved. `is_two_minute_warning(event)` derives it: regulation, ended a
 * The match screen shows the "2:00 WARNING" popup, styled like the rarity-unlock
   popup: the title, "2:00 LEFT IN THE 1ST HALF", one OK. Enter, Space, Esc, or a
   click outside closes it. It blocks input, PAUSE included.
-* It shows on offense or defense: after the human's own play once its line is
-  drawn, or mid-replay (`MatchPlayback.warnings`). Mid-replay, the replay pauses
+* It shows on offense or defense: after the human's own play once its result
+  is fully open (`RESULT_SHOWN_MS`, 0.8 s: the plate, or a touchdown banner's last
+  letter), or mid-replay (`MatchPlayback.warnings`). Mid-replay, the replay pauses
   right after that event; SKIP stops there first, then at the drive result box.
 * A run saved while it is open shows it again (`pending_warning`: the last warning
   with no human choice recorded after it). Return to Menu keeps it owed. An
@@ -71,7 +72,8 @@ the Play Log line add `clock_note` after the detail and before any period end:
 * For both teams. None depends on the defense call; none in overtime.
 * `full_clock_seconds` mirrors the engine's clock step.
 * A cut-short bonus card shows its real seconds.
-* The strip shortens the start of the detail before that tail (`Outcome.tail`).
+* When the box has little room, the team's name goes first, then that clock reason; the
+  period end stays longest (`Outcome.tail`).
 
 ## Tries after a touchdown
 

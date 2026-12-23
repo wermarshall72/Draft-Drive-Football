@@ -81,6 +81,7 @@ TEXT_66 = 54
 TEXT_72 = 63
 TEXT_78 = 72
 TEXT_104 = 90
+TEXT_120 = 108  # the TOUCHDOWN! banner
 
 
 ################################################################################
@@ -374,7 +375,6 @@ VARIANT_REST_SHADE = 205  # ... and its brightness
 # -- Match field -----------------------------------------------------------------
 
 FIELD_FLASH_GLOW = (255, 240, 170)  # alpha is set where it is drawn
-FIELD_PLAY_LINE = ORANGE
 FIELD_BALL_1 = "#9b5a2a"
 FIELD_BALL_2 = "#c47b43"
 FIELD_DROP_HINT = (255, 215, 94, 38)
@@ -472,6 +472,50 @@ OPENING_HELMET_MS = (1100, 1500)  # ... the helmet slides in ...
 OPENING_NAME_MS = (1500, 1750)  # ... then the name appears
 OPENING_HELMET_FROM = 200  # how far right the helmet starts
 OPENING_MS = 2000  # the first ball flies then
+
+
+# -- Match popups (plan step 22M): the result plate, the touchdown banner, the perk
+# badges, and the replay's PAUSE. Times in ms, sizes in game pixels --------------------
+
+PLATE_FLIP_MS = 250  # the plate flips open once the play's arrow is drawn
+PLATE_SIZE_STEPS = ((5, TEXT_56), (10, TEXT_40))  # up to this many letters: the size ...
+PLATE_SIZE_LONG = TEXT_28  # ... and for longer words
+PLATE_HEIGHT = 54
+PLATE_PAD = 16  # beside the letters
+PLATE_RISE = 68  # its middle above the arrow's lane
+PLATE_SHADOW = 4
+PLATE_PERK_HEIGHT = 16  # what the perk's line adds to it
+PLATE_PERK_SIZE = TEXT_14
+PLATE_PERK_NAME = YELLOW
+PLATE_PERK_EFFECT = WHITE
+PLATE_FRAME = PANEL_EDGE
+PLATE_FILL = PANEL_LO
+PLATE_SCORE = YELLOW
+PLATE_TURNOVER = ORANGE
+PLATE_OTHER = WHITE
+BANNER_HEIGHT = 112
+BANNER_RULE = 5  # its top and bottom lines
+BANNER_TAG_HEIGHT = 24  # the perk's tag under it
+BANNER_FILL = (20, 24, 27, 209)
+BANNER_OPEN_MS = 170  # the band opens ...
+BANNER_LETTERS_MS = 50  # ... its first letter starts to flip ...
+BANNER_LETTER_MS = 150  # ... each takes this long ...
+BANNER_LANDED_MS = 400  # ... and the last has landed, all from the end of the arrow
+BANNER_STAY_MS = 1500  # then it closes to a plate, this long after the arrow
+BADGE_FROM_MS = 650  # a perk's badge slides in, from the play's start ...
+BADGE_SLIDE_MS = 180
+BADGE_SLIDE = 20
+BADGE_QUICK_FROM_MS = 100  # in a replay it comes almost at once, with a short slide ...
+BADGE_QUICK_SLIDE_MS = 120
+BADGE_QUICK_SLIDE = 8
+BADGE_TURN_MS = 1500  # ... and gives way to the next after this long (a replayed play splits its time)
+BADGE_GAP = 22  # from the play's name to its badge
+BADGE_NEXT_GAP = 10  # between two badges, and to the "1/2"
+BADGE_PICTURE = (44, 42)
+BADGE_TEXT_LEFT = 60
+BADGE_TEXT_RIGHT = 16
+BADGE_FRAME = YELLOW
+BADGE_FILL = PANEL_LO
 
 
 # -- Shop roster tiles -----------------------------------------------------------

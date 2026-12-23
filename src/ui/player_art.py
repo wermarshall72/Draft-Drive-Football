@@ -130,10 +130,13 @@ def draw_draft_player(
     surface.blit(scaled, scaled.get_rect(center=rect.center))
 
 
-def player_head(appearance: FootballPlayerAppearance, width: int, transfer: bool = False) -> pygame.Surface:
+def player_head(appearance: FootballPlayerAppearance, width: int, transfer: bool = False,
+                *, rival: bool = False) -> pygame.Surface:
     """The player's helmet and shoulders cropped from the full sprite, ``width`` wide
-    (the shop's position tiles). ``transfer`` adds the Transfer gear."""
-    return _player_head(*jersey_colors(appearance), appearance.skin,
+    (the shop's position tiles, the match's perk badges). ``transfer`` adds the Transfer
+    gear; a ``rival`` wears the appearance's own colors, not the user's."""
+    colors = (appearance.primary, appearance.secondary) if rival else jersey_colors(appearance)
+    return _player_head(*colors, appearance.skin,
                         appearance.asset_key, max(1, width), transfer)
 
 

@@ -39,6 +39,7 @@ PERK_TRAY_RECT = pygame.Rect(SCOREBOARD_RECT.left + 192, SCOREBOARD_RECT.top + 3
 # The tray's hover tooltip and click popup sit just under the scoreboard, over the field.
 PERK_OVERLAY_TOP = SCOREBOARD_RECT.bottom + 4
 PERK_CHIP_VARIANT = "perk-chip"
+BADGE_RULES_TOP = STRIP_RECT.bottom + 4  # a badge's rules hang under it, clear of the field
 
 
 @dataclass(frozen=True)

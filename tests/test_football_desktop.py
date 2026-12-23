@@ -96,7 +96,7 @@ from src.ui.football_player_perks import limit_label, perk_card_line, perk_rules
 from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, YELLOW
+from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, TEXT_28, YELLOW
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -1398,8 +1398,10 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
             _surface(), pygame.Rect(16, 400, 1248, 64), text,
             prompt="", actions=[], playback_label=None, elapsed_ms=0,
         )
-    detail_rect = next(rect for value, rect, _ in records if value == text.detail)
-    assert detail_rect.width == plain_font(TEXT_16).size(text.detail)[0]
+    # The box leads with the play's name, in the mockup's size, over its team.
+    name_rect = next(rect for value, rect, _ in records if value == "TOSS RUN")
+    assert name_rect.width == plain_font(TEXT_28).size("TOSS RUN")[0]
+    assert "HOME" in [value for value, _, _ in records]
     # Card names never get a stat icon, even through a stat-icon font.
     assert match_font(TEXT_16).size(text.detail) == plain_font(TEXT_16).size(text.detail)
 
@@ -2257,16 +2259,17 @@ def test_replay_label_counts_real_plays_and_indicator_tracks_blocking(tmp_path: 
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
     assert screen.match_screen.playback.blocking()
-    # The first replayed event is the scheme call, which is not counted as a play.
-    assert f"REPLAYING · {len(plays)} PLAYS · [S] SKIP" in texts or f"REPLAYING · {len(plays)} PLAY · [S] SKIP" in texts
+    # The first replayed event is the scheme call, which gets no number, and nothing says
+    # how many plays are to come.
+    assert "REPLAYING · [S] SKIP" in texts
     assert "HANDS & PILES UPDATE AFTER REPLAY" not in texts
-    assert not any(text.startswith("REPLAYING · PLAY 1 OF") and "DEFENSE" in text for text in texts)
+    assert not any(text.startswith("REPLAYING · PLAY") for text in texts)
     first_play = next(index for index, event in enumerate(new) if is_real_play(event))
     now[0] += EVENT_DURATION_MS * first_play
     with text_audit() as records:
         desktop.router.draw(_surface())
     texts = [text for text, _, _ in records]
-    assert f"REPLAYING · PLAY 1 OF {len(plays)} · [S] SKIP" in texts
+    assert len(plays) > 1 and "REPLAYING · PLAY 1 · [S] SKIP" in texts
     assert "SKIP TO END OF DRIVE" in [b.label for b in screen.buttons]
     # The replay finishes on its own (at the drive result box when the drive ended).
     now[0] += EVENT_DURATION_MS * len(new)
@@ -2274,7 +2277,7 @@ def test_replay_label_counts_real_plays_and_indicator_tracks_blocking(tmp_path: 
     playback = screen.match_screen.playback
     assert not playback.replaying
     assert playback.box_open == (playback.drive is not None)
-    assert replay_label(new, 0, 1, 1) == "REPLAYING · [S] SKIP"  # scheme-only replays
+    assert replay_label(new, 1) == "REPLAYING · [S] SKIP"  # scheme-only replays
 
 
 def test_only_the_first_challenge_copy_is_playable(tmp_path: Path) -> None:

@@ -315,6 +315,33 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 22M (2026-12-23)
+
+Match popups: the result plate, the TOUCHDOWN! banner, perk badges in the box under the field,
+and a pause for replays. Display only. Screenshots in [step22m/](mockups/balatro/step22m/);
+rules in [match-screen.md](rules/match-screen.md).
+
+* Changes from [popups-22m.html](mockups/balatro/popups-22m.html): the banner's letters land
+  within 0.4 s; the down's tag moves up when the replay's buttons would cover it; HALFTIME
+  and other period banners sit lower, clear of the plate; a badge's rules open under the box;
+  a sack is only a loss, except the human's own Stunt Sack; the replay's buttons say
+  PAUSE [P] and PLAY [P], so they can't be taken for PAUSE [ESC].
+* The TURNOVER and BLOCKED tags and the strip's callout pill are gone.
+* Second round, after the user's first test: no total in the replay label (plays numbered from
+  the drive's start); badges kept between a drive's plays with a "PLAY 3" tag; the 2:00 warning
+  waits until the plate or banner is open; a half-ending kickoff names its real kicker; the
+  plate keeps off the drive chart's old rows, and YOUR DEFENSE off the down marker. Two more
+  things gave the drive's length away and were fixed: the Depth Chart's energy during a
+  replay, and the whole drive's chart behind a 2:00 warning.
+* Third round, after the user's second test: the kept badges and their "PLAY 3" tags are gone,
+  because a badge that stayed until the next perk made it look active on every play. Instead a
+  play that shows a perk lasts 2 seconds in a replay, and its plate (or a tag under the
+  TOUCHDOWN! banner) names the perk closest to the result. In simulated seasons a rival drive
+  averages 6.5 plays, 4 with a shown perk, so its replay runs about 4 seconds longer
+  (median 3).
+* Played in real windows at 1280x720 (navy and gold) and 1440x776 (gold and silver). Every
+  sampled partial frame (one in seven) matched a whole redraw pixel for pixel.
+
 ## Plan step 22L (2026-12-23)
 
 Movement: the ball over the SHOP sign, the card ripple and lift, the shop's opening, and

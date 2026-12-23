@@ -1,6 +1,6 @@
-"""The outcome strip's lower line (the detail and any WHY reason) and the perk
-callout pill stay whole for every real play with the longest team names, with and
-without a callout, while replaying and while choosing (plan step 21 fix)."""
+"""The box under the field at the longest real names: the play's name, its perk badges, the
+prompt or replay label, and the decision buttons are always whole, and the detail is whole
+or gives up whole parts, never "..." (plan steps 21 and 22M)."""
 
 from __future__ import annotations
 
@@ -21,36 +21,53 @@ from src.engine.football_enums import (
     FootballTurnoverType,
     OffensivePlayAction,
 )
+from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT
+from src.ui.football_match_badges import PLAYER_TYPES_BY_PERK, perk_badges
 from src.ui.football_match_events import (
     CLOCK_RAN_OUT_NOTE,
     CLOCK_STOPPED_NOTE,
+    Outcome,
     outcome,
 )
+from src.ui.football_match_drive import PAUSED_LABEL
 from src.ui.football_match_kick import kick_button_rect
 from src.ui.football_match_layout import STRIP_RECT
+from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
     DEFENSE_SUBLINE,
+    StripAction,
+    box_lines,
     draw_outcome_strip,
 )
-from src.ui.football_player_perks import PLAYER_TYPES_BY_PERK, activation_callout
+from tests.perk_helpers import match as perk_match
 from src.ui.football_ui_kit import text_audit
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 HUMAN = "Northern Saskatchewan Polytechnic Huskies"  # 41 characters
 RIVAL = "Northwestern Wildcat Mountaineering Club"  # 40 characters
-REPLAY_LABEL = "REPLAYING · PLAY 10 OF 10 · [S] SKIP"
+REPLAY_LABEL = "REPLAYING · PLAY 24 · [S] SKIP"
 OFFENSE_PROMPT = "YOUR BALL · PLAY AN OFFENSE CARD"
 SCOUTING = f"SCOUTING · {RIVAL.upper()} SHOW NO CLEAR LEAN"
 
 
-def _longest_callout() -> str:
+def _longest_perks():
+    """The two perks whose badges are the widest, and the match to draw them from."""
     pygame.font.init()
-    callouts = [
-        activation_callout(FootballPerkActivation(kind, A, value=12.0, applied=applied))
+    activations = [
+        FootballPerkActivation(kind, A, value=12.0, applied=applied)
         for kind in PLAYER_TYPES_BY_PERK for applied in (False, True)
     ]
-    return max(callouts, key=len)
+    state = perk_match()
+
+    def width(activation) -> int:
+        told = Outcome("", "", PlayLineKind.RUN, perks=(activation,))
+        badge = perk_badges(told, state, {}, NEUTRAL_OPPONENT)[0]
+        return max(len(badge.name), len(badge.effect))
+
+    first = max(activations, key=width)
+    second = max((item for item in activations if item.kind is not first.kind), key=width)
+    return state, (first, second)
 
 
 def _event(play: OffensivePlayAction, possession: FootballTeamSide, **result) -> FootballMatchEvent:
@@ -104,7 +121,7 @@ def _can_precede(mode: str, kind: str, side: FootballTeamSide, tail: str) -> boo
     """Whether the strip can show this snap while the human chooses in ``mode``: a
     snap that ends a period or scores is followed by a kick or a toss, not a choice;
     a defense call follows only the human's snap that gave up the ball."""
-    if mode == "replay":
+    if mode in ("replay", "paused"):
         return True
     if kind == "touchdown" or tail.startswith(CLOCK_RAN_OUT_NOTE + " · "):
         return False
@@ -116,6 +133,10 @@ def _can_precede(mode: str, kind: str, side: FootballTeamSide, tail: str) -> boo
 def _modes():
     kick = kick_button_rect(STRIP_RECT)
     yield "replay", {"prompt": "", "playback_label": REPLAY_LABEL}
+    yield "paused", {"prompt": "", "playback_label": PAUSED_LABEL, "paused": True}
+    yield "fourth", {"prompt": "4TH DOWN · MAKE THE CALL", "playback_label": None, "actions": [
+        StripAction("GO FOR IT", lambda: None), StripAction("PUNT", lambda: None),
+        StripAction("FIELD GOAL · 45 YDS", lambda: None)]}
     yield "offense", {"prompt": OFFENSE_PROMPT, "playback_label": None,
                       "reserve_right": STRIP_RECT.right - kick.left - 10}
     yield "defense", {"prompt": DEFENSE_PROMPT, "playback_label": None,
@@ -125,49 +146,58 @@ def _modes():
 def _check(outcomes) -> None:
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
-    callout = _longest_callout()
+    state, perks = _longest_perks()
     checked = set()
     for result, kind, side, tail in outcomes:
-        for with_callout in (False, True):
-            shown = replace(result, callouts=(callout, callout)) if with_callout else result
+        for count in (0, 1, 2):
+            shown = replace(result, perks=perks[:count])
+            badges = perk_badges(shown, state, {}, NEUTRAL_OPPONENT)
             for mode, kwargs in _modes():
                 if not _can_precede(mode, kind, side, tail):
                     continue
                 checked.add(mode)
                 with text_audit() as records:
-                    draw_outcome_strip(surface, STRIP_RECT, shown, actions=[], elapsed_ms=2000, **kwargs)
+                    view = draw_outcome_strip(surface, STRIP_RECT, shown, elapsed_ms=2000, badges=badges,
+                                              **{"actions": [], **kwargs})
                 texts = [text for text, _rect, _container in records]
-                where = (mode, with_callout, shown.detail, shown.why, texts)
+                where = (mode, count, shown.play, shown.detail, shown.why, texts)
                 for text, drawn, _container in records:
                     assert "..." not in text and "\u2026" not in text, where
                     assert STRIP_RECT.contains(drawn), (where, text, drawn)
+                name, details = box_lines(shown)
+                assert texts.count(name) == 1 and name == shown.play, where
+                # Exactly one of the detail's versions, whole; the full one without a badge.
                 joined = " ".join(texts)
-                # The longest team name gives way when a special card's tag needs the room.
-                short = shown.detail.replace(f" · {shown.team}", "", 1)
-                assert shown.headline in texts, where
-                assert shown.detail in joined or short in joined, where
-                if shown.why:
-                    assert shown.why in texts, where
-                if with_callout:
-                    assert f"{callout}  2/2" in texts, where  # two perks on one play take turns
+                choices = [" ".join(filter(None, (text, " · " if text and why else "", why)))
+                           for text, why in details]
+                fits = [index for index, text in enumerate(choices) if text in joined]
+                assert fits, where
+                if not count and mode == "replay":
+                    assert fits[0] <= 1, where  # at most the team's name gave way
+                assert len(view.badges) == min(count, len(view.badges)) and bool(view.badges) == bool(count)
+                for badge, _rect in view.badges:
+                    assert badge.name in texts and badge.effect in texts, where
+                assert ("1/2" in texts or "2/2" in texts) == (view.turns == 2), where
                 label = kwargs["playback_label"] or kwargs["prompt"]
                 assert label in texts, where
                 for line in kwargs.get("sub_lines", ()):
                     assert line in texts, where
                 # Nothing drawn overlaps anything else on the strip.
-                boxes = [drawn for _t, drawn, _c in records]
+                boxes = [drawn for text, drawn, _c in records
+                         if not any(rect.contains(drawn) for _b, rect in view.badges)]
+                boxes += [rect for _b, rect in view.badges] + view.buttons
                 for index, box in enumerate(boxes):
                     for other in boxes[index + 1:]:
                         assert not box.colliderect(other), (where, box, other)
-    assert checked == {"replay", "offense", "defense"}
+    assert checked == {"replay", "paused", "offense", "defense", "fourth"}
 
 
-def test_the_strip_keeps_the_detail_and_callout_whole_quick() -> None:
+def test_the_strip_keeps_the_name_and_badges_whole_quick() -> None:
     longest = max(OffensivePlayAction, key=lambda play: len(OFFENSIVE_PLAY_CATALOG[play.value].name))
     _check(_outcomes(plays=(longest, OffensivePlayAction.PA_PASS),
                      kinds=("touchdown", "incomplete", "gain", "interception")))
 
 
 @pytest.mark.slow
-def test_the_strip_keeps_every_detail_and_callout_whole() -> None:
+def test_the_strip_keeps_every_name_and_badge_whole() -> None:
     _check(_outcomes())
