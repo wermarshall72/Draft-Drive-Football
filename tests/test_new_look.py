@@ -230,12 +230,12 @@ def test_every_variant_has_its_own_symbol_and_one_sentence() -> None:
     assert set(EFFECT_SYMBOLS) == set(EFFECT_TEXT) == set(TAG_TEXT) == set(FootballCardEffect)
     assert set(UPGRADE_SYMBOLS) == set(UPGRADE_NAMES) == set(UPGRADE_TEXT) == set(FootballCardUpgrade)
     symbols = {*EFFECT_SYMBOLS.values(), *UPGRADE_SYMBOLS.values()}
-    assert symbols == set(GLYPHS) == set(DISC_COLORS) and len(symbols) == 12
+    assert symbols == set(GLYPHS) == set(DISC_COLORS) and len(symbols) == 20
     for rows in GLYPHS.values():
         assert len(rows) == 12 and {len(row) for row in rows} == {12}
     for side in (SIDE, NARROW_SIDE):
-        assert len({pygame.image.tobytes(symbol_image(symbol, side), "RGBA") for symbol in symbols}) == 12
-    assert len({pygame.image.tobytes(big_symbol(symbol), "RGBA") for symbol in symbols}) == 12
+        assert len({pygame.image.tobytes(symbol_image(symbol, side), "RGBA") for symbol in symbols}) == 20
+    assert len({pygame.image.tobytes(big_symbol(symbol), "RGBA") for symbol in symbols}) == 20
     for sentence in (*EFFECT_TEXT.values(), *UPGRADE_TEXT.values()):
         assert sentence.count(".") == 1 and sentence.endswith(".")
 

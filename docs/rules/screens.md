@@ -164,6 +164,10 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
   heights. Other cards keep their rarity frame. A price button is orange when you can buy,
   dim when you can't; the card keeps its art and text and its hover details. Locked slots
   have a lock and a gray unlock price, slot 6 UNLOCK SLOT 5 FIRST until then.
+* **The assistant coach slot** (plan step 29): a teal frame (`COACH_SLOT`) outside the card's own rarity
+  border, with a teal ASSISTANT COACH tab on top. Both rise with the card and stay after it is bought. The
+  TEAM and PLAYBOOK titles stand beside their notes at the right, so the tab has the left to itself; it
+  touches nothing, raised or not ([shop-coach-slot-dark.png](../mockups/balatro/step29b/shop-coach-slot-dark.png)).
 * **Hover boxes** give a coach's full rule and, where it changes, its value RIGHT NOW.
 * The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
@@ -290,7 +294,9 @@ call or which card is best. The turf stays still.
 * A play's or call's tile shows one lead and its arrow with no position tag; its panel shows all
   four leads, each with its position and, for a play, its football name.
 * Pointing at a tile shows it; clicking it or moving to it by keyboard chooses it, so the
-  panel is never empty. No scrolling.
+  panel is never empty. No scrolling: PLAYS (PLAYS + CALLS, SPECIAL VERSIONS) and COACHES (HEAD COACHES,
+  SHOP COACHES) have two pages with a button each (`tab_pages`). Tab and the arrows reach the buttons;
+  Page Up and Page Down turn the page.
 * In a run a gold disc marks what the player has now (a count, or a check mark) and a gold
   line says it at the bottom of the panel. From the main menu nothing is marked.
 * Only its title moves (the usual flip); an idle Collection draws nothing.

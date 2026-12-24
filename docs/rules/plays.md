@@ -105,6 +105,13 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 | Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line : its lead has 20 more points of Big Play; anywhere else 1 fewer. No change on a try |
 | Comeback | Rare | WHEN BEHIND | The lead has +1 power per point the offense trails by at the snap, no cap; nothing when tied or ahead |
 
+| Copies | Rare | COPIES | +1 yard for every four owned cards of this play type, any lead or version, itself included, up to +3 |
+| New play | Uncommon | NEW PLAY | +3 yards when this play type has not been run this drive |
+| Same lead | Uncommon | SAME LEAD | +3 yards when this position led the team's last play this drive |
+| Draws | Rare | DRAWS | A first down draws 1 card, on top of Spark Plug's; a touchdown doesn't |
+
+* The last four are plan step 29's. Their yards join the additive yards like Grows', on a gain only, and
+  never on a try.
 * Power is flat power on the card's lead, added before
   energy (`calculate_matchup_power`'s `offense_card_power`). RED ZONE's points join the lead's Big
   Play before the table's proportions.
@@ -161,6 +168,16 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
   (`coach_flat_power`), added like Halftime Adjustments'.
 * Halftime Adjustments' +5 power for a team that trailed at the half rides with the
   cards' flat power (before energy), for both its offense and its defense.
+
+## Strategy coaches on plays (plan step 29)
+
+* Yards (`strategy_yards`, inside `coach_play_yards`): the offense's added and the defense's taken off,
+  never on a try. Rules: [shop.md](shop.md#strategy-coaches-plan-step-29).
+* Chances (`snap_changes`): Open Field and Bombs Away join the play lead's Big Play and Run Blitz and Pass
+  Rush the call lead's, each within the stat's 40%; Run Stuffers joins the loss chance and Pass Blanket the
+  incompletion chance, within their usual limits. Star Treatment is flat power (`main_lead_power`).
+* A preview counts them all, Run Blitz and Pass Rush on top of an average defender, except a rival's Film
+  Loop and Disguise (`secret_strategy_yards`), which only the real play uses.
 
 ## Player perks on plays
 

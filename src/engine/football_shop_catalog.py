@@ -30,6 +30,15 @@ from src.engine.football_player_catalog import (
 )
 from src.engine.football_roster import MAX_BIG_PLAY, FootballPlayer, FootballRoster
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES, CARD_UPGRADE_POWER
+from src.engine.football_rules import (
+    HAND_COUNT_START,
+    MAIN_LEAD_MIN_CARDS,
+    MAX_ALLOWED_FIRST_DOWN_YARDS,
+    MAX_CALL_STREAK_YARDS,
+    MAX_CALL_VARIETY_YARDS,
+    MAX_HAND_COUNT_YARDS,
+    MAX_RUN_STREAK_YARDS,
+)
 from src.engine.football_shop_models import (
     UPGRADE_STAT_NAMES,
     BYE_WEEK_COST,
@@ -67,6 +76,15 @@ CARD_EFFECT_RARITIES = MappingProxyType({
     FootballCardEffect.STAYS_UP: FootballShopRarity.RARE,
     FootballCardEffect.FIRST_DOWNS: FootballShopRarity.RARE,
     FootballCardEffect.TIRES: FootballShopRarity.VERY_RARE,
+    # Plan step 29, part 2.
+    FootballCardEffect.NEW_PLAY: FootballShopRarity.UNCOMMON,
+    FootballCardEffect.SAME_LEAD: FootballShopRarity.UNCOMMON,
+    FootballCardEffect.COPIES: FootballShopRarity.RARE,
+    FootballCardEffect.DRAWS: FootballShopRarity.RARE,
+    FootballCardEffect.SAME_CALL: FootballShopRarity.UNCOMMON,
+    FootballCardEffect.NEW_CALL: FootballShopRarity.UNCOMMON,
+    FootballCardEffect.GOAL_LINE: FootballShopRarity.UNCOMMON,
+    FootballCardEffect.BALL_HUNTER: FootballShopRarity.RARE,
 })
 
 
@@ -622,6 +640,91 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             FootballShopRarity.VERY_RARE,
             6,
         ),
+        *_strategy_coaches(),
+    )
+
+
+def half_text(amount: float) -> str:
+    """A number of yards with halves as football fans read them: ½, 1½, 5, 0.4."""
+    whole, half = divmod(amount, 1)
+    return f"{int(whole) or ''}½" if half == 0.5 else f"{amount:g}"
+
+
+def _strategy_coaches() -> tuple[FootballShopCard, ...]:
+    """Plan step 29, part 2: seventeen coaches that each reward a strategy. Magnitudes are
+    tuned in docs/shop-build-balance.md; the caps and thresholds are in ``football_rules``."""
+    common, uncommon, rare = (
+        FootballShopRarity.COMMON, FootballShopRarity.UNCOMMON, FootballShopRarity.RARE)
+    kinds = FootballCoachUpgradeKind
+    cap = " (added with the perks' yards, before the -5 to 25 yard cap)"
+    fresh = " It starts over every drive. Tries and snaps a Challenge overturned do not count."
+    stat = f" It works like the stat: up to {MAX_BIG_PLAY:.0%}, and not on tries."
+
+    def yards(amount: float) -> str:
+        return f"{half_text(amount)} yard" + ("" if amount in (0.5, 1) else "s")
+
+    def points(chance: float) -> str:
+        return f"{chance * 100:g} percentage points"
+
+    def coach(upgrade_id, name, kind, magnitude, rarity, rule) -> FootballShopCard:
+        return _coach_upgrade_card(
+            upgrade_id, name, rule(magnitude), kind, magnitude, rarity, 4 if rarity is rare else 3)
+
+    return (
+        coach("ground_game", "Ground Game", kinds.RUN_STREAK_YARDS, 0.5, common, lambda n: (
+            f"A run play gains +{yards(n)} for each run in a row just before it this drive, up "
+            f"to +{half_text(MAX_RUN_STREAK_YARDS)}{cap}. Inside and Outside Runs both count.{fresh}")),
+        coach("air_show", "Air Show", kinds.AFTER_COMPLETION_YARDS, 2.5, common, lambda n: (
+            f"A pass play gains +{yards(n)} when the last play this drive was a completed "
+            f"pass{cap}. An incomplete pass or a sack is not a completed pass.{fresh}")),
+        coach("open_field", "Open Field", kinds.RUN_BIG_PLAY, 0.15, uncommon, lambda n: (
+            f"The lead of each of your run plays has +{n:.0%} Big Play.{stat}")),
+        coach("bombs_away", "Bombs Away", kinds.PASS_BIG_PLAY, 0.15, uncommon, lambda n: (
+            f"The lead of each of your pass plays has +{n:.0%} Big Play.{stat}")),
+        coach("run_it_back", "Run It Back", kinds.REPEAT_PLAY_ENERGY, 1, uncommon, lambda n: (
+            "When the last play this drive was the same play, whoever led it, its lead loses "
+            f"no energy bars that snap.{fresh}")),
+        coach("star_treatment", "Star Treatment", kinds.MAIN_LEAD_POWER, 5, uncommon, lambda n: (
+            f"Each offensive player who leads {MAIN_LEAD_MIN_CARDS} or more of the cards you own "
+            f"gets +{n:g} power. Special versions count; bonus and energy cards have no lead. It "
+            "is a flat bonus like a perk's, added before energy.")),
+        coach("card_counter", "Card Counter", kinds.HAND_COUNT_YARDS, 0.5, uncommon, lambda n: (
+            f"Your plays gain +{yards(n)} for each card above {HAND_COUNT_START} in your offense "
+            f"hand when you choose the play, up to +{half_text(MAX_HAND_COUNT_YARDS)}{cap}. Every card "
+            "counts, bonus cards and the play itself too. Not on tries.")),
+        coach("run_stuffers", "Run Stuffers", kinds.RIVAL_RUN_LOSS, 0.05, common, lambda n: (
+            f"Rival run plays lose yards {points(n)} more often, whatever your defense call. "
+            "Not on tries.")),
+        coach("pass_blanket", "Pass Blanket", kinds.RIVAL_PASS_INCOMPLETE, 0.06, common, lambda n: (
+            f"Rival pass plays fall incomplete {points(n)} more often, whatever your defense "
+            "call. Not on tries.")),
+        coach("run_blitz", "Run Blitz", kinds.RIVAL_RUN_BIG_PLAY, 0.08, uncommon, lambda n: (
+            f"The lead of your defense call has +{n:.0%} Big Play on rival run plays: more lost "
+            f"yards and a few more fumbles.{stat}")),
+        coach("pass_rush", "Pass Rush", kinds.RIVAL_PASS_BIG_PLAY, 0.08, uncommon, lambda n: (
+            f"The lead of your defense call has +{n:.0%} Big Play on rival pass plays: more "
+            f"sacks and a few more interceptions.{stat}")),
+        coach("film_loop", "Film Loop", kinds.SAME_CALL_STREAK_YARDS, 0.5, uncommon, lambda n: (
+            f"Rival plays gain {yards(n)} less for each of your last defensive drives in a row "
+            "this game with a call that stops the same play as this one, up to "
+            f"{half_text(MAX_CALL_STREAK_YARDS)}{cap}. Who leads doesn't matter. Not on tries.")),
+        coach("disguise", "Disguise", kinds.CALL_VARIETY_YARDS, 0.4, uncommon, lambda n: (
+            f"Rival plays gain {yards(n)} less for each different play your calls have stopped "
+            f"in this game's earlier defensive drives, up to {half_text(MAX_CALL_VARIETY_YARDS)}{cap}. "
+            "Not on tries.")),
+        coach("takeaway_spark", "Takeaway Spark", kinds.TAKEAWAY_DRIVE_YARDS, 5, uncommon, lambda n: (
+            f"Every play of a drive that starts with your interception or fumble recovery gains "
+            f"+{yards(n)}{cap}. A stop on 4th down, a blocked kick, or a new half does not "
+            "count. Not on tries.")),
+        coach("empty_hands", "Empty Hands", kinds.SHORT_HAND_YARDS, 0.5, uncommon, lambda n: (
+            f"Rival plays gain {yards(n)} less for each card below {HAND_COUNT_START} in the "
+            f"rival's offense hand when they choose the play{cap}. Not on tries.")),
+        coach("heavy_legs", "Heavy Legs", kinds.TIRED_LEAD_YARDS, 5, rare, lambda n: (
+            f"A rival play gains {yards(n)} less when its lead is tired before the snap (1½ "
+            f"energy bars or fewer){cap}. Not on tries.")),
+        coach("bend_dont_break", "Bend Don't Break", kinds.ALLOWED_FIRST_DOWN_YARDS, 0.5, rare, lambda n: (
+            f"Rival plays gain {yards(n)} less for each first down the rival has made this drive, "
+            f"up to {half_text(MAX_ALLOWED_FIRST_DOWN_YARDS)}{cap}.{fresh}")),
     )
 
 

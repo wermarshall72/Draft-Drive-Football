@@ -118,14 +118,36 @@ SHOP_ITEM_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType(
 )
 
 
-# Extra weight on every play and call item (plan step 24A). There are four plays where
-# there were six, so 1.5 keeps plays, calls, bonus cards, services, and Payday cards
-# exactly as common as they were.
-PLAY_CALL_ITEM_WEIGHT = 1.5
+# The plays and calls together, by the rarity that unlocks them: what they weigh against a
+# bonus card's, service's, or Payday card's 1, and how many items share that weight evenly.
+# The weights are those of before plan step 29's new versions (1.5 an item, from step 24A),
+# so more versions make each play or call item rarer and leave everything else as common as
+# it was.
+PLAY_CALL_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType({
+    FootballShopRarity.COMMON: 12.0,
+    FootballShopRarity.UNCOMMON: 30.0,
+    FootballShopRarity.RARE: 30.0,
+    FootballShopRarity.VERY_RARE: 6.0,
+})
+PLAY_CALL_ITEMS: Mapping[FootballShopRarity, int] = MappingProxyType({
+    FootballShopRarity.COMMON: 8,
+    FootballShopRarity.UNCOMMON: 40,
+    FootballShopRarity.RARE: 32,
+    FootballShopRarity.VERY_RARE: 4,
+})
 
 
-def shop_item_weight(rarity: FootballShopRarity, *, play_or_call: bool = False) -> float:
-    return SHOP_ITEM_WEIGHTS[rarity] * (PLAY_CALL_ITEM_WEIGHT if play_or_call else 1.0)
+def play_call_item_weight(game_number: int) -> float:
+    """The weight of every play and call item in this week's shop, plain ones included."""
+    unlocked = [rarity for rarity in FootballShopRarity if rarity_unlocked(rarity, game_number)]
+    return (sum(PLAY_CALL_WEIGHTS[rarity] for rarity in unlocked)
+            / sum(PLAY_CALL_ITEMS[rarity] for rarity in unlocked))
+
+
+def shop_item_weight(
+    rarity: FootballShopRarity, *, play_or_call: bool = False, game_number: int = 1,
+) -> float:
+    return SHOP_ITEM_WEIGHTS[rarity] * (play_call_item_weight(game_number) if play_or_call else 1.0)
 
 
 # Each rarity is offered from the shop before this week on (plan step 10),
@@ -365,6 +387,7 @@ class FootballShopSlotState:
     unlock_cost: int | None
     can_unlock: bool
     disabled_reason: str | None
+    coach_slot: bool = False  # TEAM's first slot while it holds the shop's sure coach
 
 
 @dataclass(frozen=True)

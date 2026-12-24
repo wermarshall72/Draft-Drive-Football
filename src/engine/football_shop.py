@@ -173,6 +173,7 @@ class FootballShop(ShopOffersMixin):
             ),
             "pending_removal_slot": self._pending_removal_slot,
             "finished": self._finished,
+            "coach_slot": self._holds_coach_slot(),
             "unlocked_slots": {
                 section.value: self._unlocked_slots[section] for section in FootballShopSection
             },
@@ -309,6 +310,10 @@ class FootballShop(ShopOffersMixin):
                 card(section, card_id) if card_id is not None else None
                 for card_id in slots
             ]
+        shop._coach_slot = required(data, "coach_slot", bool, what)
+        first = shop._offers[FootballShopSection.TEAM][0]
+        if shop._coach_slot and first is not None and first.coach_upgrade_effect is None:
+            raise UnsupportedSave("The assistant coach slot must hold a coach.")
         shop._transfer_offers = _transfer_offers_from_save_data(
             required(data, "transfer_offers", dict, what),
             shop._offers[FootballShopSection.TEAM],

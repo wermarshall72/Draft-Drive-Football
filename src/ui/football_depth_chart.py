@@ -23,7 +23,7 @@ from src.ui.coach_art import draw_coach_portrait
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area,
-    coach_upgrade_short_line,
+    coach_card_line,
     coach_upgrade_status,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
@@ -707,7 +707,7 @@ def coach_back_rows(side: str, coach, shop) -> list[tuple]:
              and coach_upgrade_area(card.coach_upgrade_effect.kind) == side]
     for card in owned:
         rows.append(("coach", card.card_id, card.name.upper(), rarity_color(card.rarity),
-                     coach_upgrade_short_line(card)))
+                     coach_card_line(card)))
     if not owned:
         rows.append(("small", "None yet."))
     return rows

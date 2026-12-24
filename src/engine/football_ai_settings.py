@@ -26,6 +26,9 @@ HABIT_LEANS = {
 # A rival with a Same Call or Many Calls head coach makes the calls it rewards this many
 # times as likely, at every difficulty.
 COACH_CALL_LEAN = 2.0
+# A Same Call or New Call card that would work this drive is this many times as likely as
+# another call in its hand (plan step 29).
+CARD_CALL_LEAN = 1.5
 # 4th down: go for it with this many yards to go or fewer. A 4th Down head coach goes for it
 # with more to go, once past its own ``COACH_GO_FOR_IT_FROM``.
 GO_FOR_IT_YARDS = 2.0
@@ -44,6 +47,8 @@ CLOCK_KIND_BARS = 1.5  # late: a pass when behind, a run when ahead
 # an average lead (50 power, 50 stamina: 2 yards).
 BARS_PER_YARD = 0.5
 PERK_PLAY_BARS = 0.3  # the least a working perk of the lead's is worth to Easy and Standard
+FREE_SNAP_BARS = 0.2  # what a snap that does not tire its lead is worth (Run It Back): more teaches the rival
+DRAWS_BARS = 0.1  # a Draws card: a card only if it makes a first down (0.3 lost games)
 # Easy is looser: a random amount up to this many bars on every card.
 EASY_PLAY_NOISE_BARS = 3.0
 
@@ -149,6 +154,23 @@ AI_REPEAT_SHARE = 0.25
 AI_GROWS_RUNS = 1.0
 AI_TYPICAL_POWER = 50.0
 AI_TYPICAL_STAMINA = 0.5
+# Plan step 29, part 2, the same way. The share of snaps where: a play has not been run yet
+# this drive; a pass was completed; a rival play starts inside the defense's 30; and a drive
+# starts with a takeaway. A Draws card's extra card, in yards over the rest of the drive.
+AI_NEW_PLAY_SHARE = 0.5
+AI_COMPLETION_SHARE = 0.6
+AI_GOAL_LINE_SHARE = 0.25
+AI_TAKEAWAY_DRIVE_SHARE = 0.12
+AI_DRAWN_CARD_YARDS = 2.0
+# How much oftener than its deck alone would, a team repeats what it wants to repeat.
+AI_REPEAT_LEAN = 1.3
+# What a lost gain is worth when a rival run loses yards, or a rival pass falls incomplete.
+AI_LOST_RUN_YARDS = 7.5
+AI_INCOMPLETE_YARDS = 8.5
+# Extra cards in hand (Card Counter), and cards missing from the rival's (Empty Hands): what
+# a normal team has, and what each card or player that draws or discards adds.
+AI_HAND_CHANGE = 0.05
+AI_HAND_CHANGE_PER_SOURCE = 0.12
 
 
 def _drive_snaps():
@@ -190,6 +212,7 @@ def expected_call_effect_power(effect) -> float:
     yards on the repeat share; tires the rival's typical lead's lost power."""
     from src.engine.football_card_effects import (
         FIRST_DOWN_POWER,
+        GOAL_LINE_STOP_YARDS,
         REPEAT_YARDS,
         STAYS_UP_POWER_PER_SNAP,
         STRONG_EARLY_POWER,
@@ -211,6 +234,8 @@ def expected_call_effect_power(effect) -> float:
     if effect is FootballCardEffect.PUNISHES_REPEATS:
         # Yards as power (yards = power gap x 0.16).
         return AI_REPEAT_SHARE * -REPEAT_YARDS / POWER_YARDAGE_MULTIPLIER
+    if effect is FootballCardEffect.GOAL_LINE:
+        return AI_GOAL_LINE_SHARE * -GOAL_LINE_STOP_YARDS / POWER_YARDAGE_MULTIPLIER
     if effect is FootballCardEffect.TIRES:
         return AI_TYPICAL_POWER * tires_extra_bars_lost() * BAR_POWER_STEP * (1.0 - AI_TYPICAL_STAMINA)
     return 0.0

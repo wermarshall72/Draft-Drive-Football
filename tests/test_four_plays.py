@@ -78,7 +78,7 @@ def test_every_play_and_call_has_one_plain_card_a_lead_and_every_special_version
     assert len(PLAIN_PLAYS) == len(PLAIN_CALLS) == 16
     assert {(c.family, c.lead) for c in PLAIN_PLAYS} == {(f, lead) for f in F for lead in OFFENSIVE_LEADS}
     assert {(c.family, c.lead) for c in PLAIN_CALLS} == {(f, lead) for f in F for lead in DEFENSIVE_LEADS}
-    for catalog, versions in ((OFFENSIVE_PLAY_CATALOG, 5), (DEFENSIVE_SCHEME_CATALOG, 6)):
+    for catalog, versions in ((OFFENSIVE_PLAY_CATALOG, 9), (DEFENSIVE_SCHEME_CATALOG, 10)):
         assert len(catalog) == 16 * (1 + versions)
         assert set(Counter((c.family, c.lead) for c in catalog.values()).values()) == {1 + versions}
         assert len({c.effect for c in catalog.values() if c.effect}) == versions
@@ -96,7 +96,10 @@ def test_ids_are_readable_and_stable() -> None:
                 "red_zone": "_red_zone", "comeback": "_comeback", "grows": "_grows",
                 "strong_early": "_strong_early", "third_down": "_third_down",
                 "punishes_repeats": "_punishes_repeats", "stays_up": "_stays_up",
-                "first_downs": "_first_downs", "tires": "_tires"}
+                "first_downs": "_first_downs", "tires": "_tires", "copies": "_copies",
+                "new_play": "_new_play", "same_lead": "_same_lead", "draws": "_draws",
+                "ball_hunter": "_ball_hunter", "same_call": "_same_call",
+                "new_call": "_new_call", "goal_line": "_goal_line"}
     for card in OFFENSIVE_PLAY_CATALOG.values():
         effect = card.effect.value if card.effect else None
         assert card.card_id == f"{plays[card.family]}_{leads[card.lead]}{versions[effect]}"
@@ -126,6 +129,7 @@ def test_football_names_are_all_different() -> None:
 # -- the three results ----------------------------------------------------------------------
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("play", PLAIN_PLAYS, ids=lambda card: card.card_id)
 def test_exact_is_a_big_stop_same_type_a_small_stop_and_the_other_type_is_open(play) -> None:
     for call in DEFENSIVE_SCHEME_CATALOG.values():

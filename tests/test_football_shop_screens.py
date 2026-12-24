@@ -33,7 +33,7 @@ from src.ui import (
     football_shop_card_paint as paint_module,
     football_shop_view as shop_module,
 )
-from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES, coach_card_name
+from src.ui.football_coach_upgrade_details import COACH_SENTENCES, COACH_UPGRADE_SHORT_LINES, coach_card_line, coach_card_name
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.run_tracker import run_stops
@@ -76,6 +76,11 @@ def _player_card(position=FootballPosition.QB, stat=FootballUpgradeStat.POWER,
     return next(card for card in PLAYER_UPGRADE_CATALOG
                 if card.upgrade.position is position and card.upgrade.stat is stat
                 and card.rarity is rarity and card.upgrade.duration is duration)
+
+
+def _bought(controller) -> int:
+    """How many TEAM offers were bought today, coaches and players alike."""
+    return sum(slot.purchased for slot in controller.state.shop.section(FootballShopSection.TEAM).slots)
 
 
 def _slot(section, number, card=None, *, purchased=False, unlocked=True, cost=None, can=False, reason=None):
@@ -166,10 +171,10 @@ def test_shop_purchase_and_finish_start_the_match(tmp_path: Path) -> None:
     _click(desktop, first.hit_rect.center)
     purchased = controller.state.shop
     assert purchased.remaining_ap == 12 - shop.offer[0].cost
-    assert purchased.purchased_upgrades == (shop.offer[0],)
+    assert _bought(controller) == 1
     second = _cards(desktop, FootballShopSection.TEAM)[1]
     _click(desktop, second.hit_rect.center)
-    assert len(controller.state.shop.purchased_upgrades) == 2
+    assert _bought(controller) == 2
 
     _activate(desktop, "START MATCH")
     state = controller.state
@@ -211,9 +216,9 @@ def test_clicking_a_card_outside_its_price_button_never_buys(tmp_path: Path) -> 
     card = _cards(desktop, FootballShopSection.TEAM)[0]
     assert not card.hit_rect.collidepoint(card.rect.midtop[0], card.rect.top + 20)
     _click(desktop, (card.rect.centerx, card.rect.top + 20))
-    assert not controller.state.shop.purchased_upgrades
+    assert not _bought(controller)
     _click(desktop, card.hit_rect.center)
-    assert len(controller.state.shop.purchased_upgrades) == 1
+    assert _bought(controller) == 1
 
 
 def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> None:
@@ -221,7 +226,7 @@ def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> No
     controller = desktop.football_controller
     texts = {text for text, _rect, _container in _texts(desktop)}
     assert {"12", "AP", "TEAM", "PLAYBOOK", "YOUR PLAYERS", "YOUR COACHES", "0 / 5", "OPEN SPOT",
-            "12 AP saved for the next shop."} <= texts
+            "ASSISTANT COACH", "12 AP saved for the next shop."} <= texts
     assert not any("THREE SHOPS" in text or "STANDARDIZED NEUTRAL" in text or text == "BUY" for text in texts)
 
     screen = desktop.run_screen
@@ -229,11 +234,11 @@ def test_header_footer_reroll_unlock_and_keyboard_purchase(tmp_path: Path) -> No
     screen._focus(screen.buttons.index(card))
     _key(desktop, pygame.K_RETURN)
     after_purchase = controller.state.shop
-    assert len(after_purchase.purchased_upgrades) == 1
+    assert _bought(controller) == 1
     _activate(desktop, "NEXT DAY · 1 AP")
     after_reroll = controller.state.shop
     assert after_reroll.day == 2
-    assert after_reroll.remaining_ap == 11 - after_purchase.purchased_upgrades[0].cost
+    assert after_reroll.remaining_ap == after_purchase.remaining_ap - 1
     _activate(desktop, "UNLOCK 4 AP", index=0)
     unlocked = controller.state.shop
     assert unlocked.section(FootballShopSection.TEAM).slots[4].unlocked
@@ -433,7 +438,7 @@ def test_coach_cards_show_their_picture_name_and_short_line_only(tmp_path: Path,
         for card_id in group:
             card = COACHES[card_id]
             # The whole name and short line, never cut short or ellipsized.
-            assert "".join(COACH_UPGRADE_SHORT_LINES[card_id].split()) in joined, card_id
+            assert "".join(coach_card_line(card).split()) in joined, card_id
             assert "".join(coach_card_name(card).split()) in joined, card_id
             assert "…" not in joined and "..." not in joined
             assert "".join(card.description.split())[:40] not in joined
@@ -444,6 +449,7 @@ def test_coach_cards_show_their_picture_name_and_short_line_only(tmp_path: Path,
 def test_coach_short_lines_cover_the_whole_catalog() -> None:
     assert set(COACH_UPGRADE_SHORT_LINES) == set(COACHES)
     assert all(line.strip() for line in COACH_UPGRADE_SHORT_LINES.values())
+    assert len(COACH_SENTENCES) == 17 and set(COACH_SENTENCES) <= set(COACHES)
 
 
 def test_player_cards_say_the_amount_and_how_long_it_lasts(tmp_path: Path) -> None:
@@ -640,7 +646,7 @@ def test_inspect_never_blocks_buying_the_hovered_card(tmp_path: Path) -> None:
     assert view.inspect_open
     _move(desktop, card.hit_rect.center)
     _click(desktop, card.hit_rect.center)
-    assert len(controller.state.shop.purchased_upgrades) == 1
+    assert _bought(controller) == 1
 
 
 def test_hover_panel_never_takes_clicks_on_cards_beneath_it(tmp_path: Path) -> None:

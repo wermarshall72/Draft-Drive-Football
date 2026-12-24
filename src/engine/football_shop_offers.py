@@ -55,6 +55,8 @@ class ShopOffersMixin:
                             if card is not None
                             else "No offer in this slot."
                         ),
+                        coach_slot=slot_number == 1 and self._holds_coach_slot()
+                        and section is FootballShopSection.TEAM,
                     )
                 )
                 continue
@@ -132,12 +134,33 @@ class ShopOffersMixin:
             for section in FootballShopSection
         }
         self._transfer_offers = {}
+        self._coach_slot = False
         for section in FootballShopSection:
             for slot_index in range(self._unlocked_slots[section]):
-                self._offers[section][slot_index] = self._draw_card(
-                    section, self._offers[section]
-                )
+                card = self._draw_coach() if section is FootballShopSection.TEAM and slot_index == 0 else None
+                if card is not None:
+                    self._coach_slot = True
+                else:
+                    card = self._draw_card(section, self._offers[section])
+                self._offers[section][slot_index] = card
                 self._note_new_offer(self._offers[section][slot_index])
+
+    def _holds_coach_slot(self) -> bool:
+        """TEAM's first slot is the one that always offers a coach (empty once that coach is
+        bought and sold again the same day)."""
+        first = self._offers[FootballShopSection.TEAM][0]
+        return self._coach_slot and (first is None or first.coach_upgrade_effect is not None)
+
+    def _draw_coach(self) -> FootballShopCard | None:
+        """TEAM's first slot: an assistant coach the team doesn't have, every one unlocked by
+        this week equally likely. It is drawn first, so none is on offer yet. None when no
+        coach is left; the slot then takes a normal offer."""
+        coaches = [
+            card for card in self._catalogs[FootballShopSection.TEAM]
+            if card.coach_upgrade_effect is not None
+            and rarity_unlocked(card.rarity, self._game_number) and self._card_is_available(card)
+        ]
+        return self._rng.choice(coaches) if coaches else None
 
     def _note_new_offer(self, card: FootballShopCard | None) -> None:
         """A drawn Transfer offer rolls its player (perks and stats) right away, on the shop RNG; a drawn
@@ -169,7 +192,8 @@ class ShopOffersMixin:
         """One offer: a weighted draw over every item this slot could show.
 
         Each eligible item's chance is its rarity's ``SHOP_ITEM_WEIGHTS`` weight over
-        the items' total (all 1: every item is equally likely). An item is what
+        the items' total (all 1: every item is equally likely, except that the plays and
+        calls share one fixed weight, ``play_call_item_weight``). An item is what
         ``shop_item_key`` says; one with several cards (a play's four leads, the
         Sponsors) then picks one of them evenly.
         """
@@ -218,7 +242,8 @@ class ShopOffersMixin:
                 items.setdefault(shop_item_key(card), []).append(card)
         choices = list(items.values())
         weights = [
-            shop_item_weight(cards[0].rarity, play_or_call=cards[0].football_card is not None)
+            shop_item_weight(cards[0].rarity, play_or_call=cards[0].football_card is not None,
+                             game_number=self._game_number)
             for cards in choices
         ]
         if sum(weights) <= 0:

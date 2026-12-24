@@ -58,6 +58,14 @@ EFFECT_SYMBOLS = {
     FootballCardEffect.STAYS_UP: "shield",
     FootballCardEffect.FIRST_DOWNS: "flame",
     FootballCardEffect.TIRES: "low",
+    FootballCardEffect.COPIES: "stack",
+    FootballCardEffect.NEW_PLAY: "sparkle",
+    FootballCardEffect.SAME_LEAD: "player",
+    FootballCardEffect.DRAWS: "draw",
+    FootballCardEffect.BALL_HUNTER: "ball",
+    FootballCardEffect.SAME_CALL: "equal",
+    FootballCardEffect.NEW_CALL: "switch",
+    FootballCardEffect.GOAL_LINE: "goal",
 }
 UPGRADE_SYMBOLS = {
     FootballCardUpgrade.POWER: "arm",
@@ -77,6 +85,9 @@ DISC_COLORS = {
     "sunrise": (250, 214, 80), "sprout": (70, 176, 90), "repeat": (150, 108, 214),
     "shield": (120, 136, 150), "flame": (240, 96, 40), "low": (60, 66, 74),
     "arm": (232, 84, 76), "full": (52, 168, 112),
+    "stack": (24, 140, 156), "sparkle": (214, 72, 150), "player": (56, 76, 180),
+    "draw": (160, 98, 48), "ball": (28, 66, 84), "equal": (150, 30, 66),
+    "switch": (172, 206, 60), "goal": (44, 116, 62),
 }
 
 # The small symbols, 12 x 12 pixels in the middle of the disc.
@@ -114,6 +125,30 @@ GLYPHS = {
     "full": ("............", "............", "wwwwwwwwwww.", "wkkkkkkkkkw.", "wkggkggkggww",
              "wkggkggkggww", "wkggkggkggww", "wkggkggkggww", "wkkkkkkkkkw.", "wwwwwwwwwww.",
              "............", "............"),
+    "stack": ("....wwwwwwww", "....wkkkkkkw", "....wkkkkkkw", "..wwwwwwwwkw", "..wkkkkkkwkw",
+              "..wkkkkkkwkw", "wwwwwwwwkwkw", "wyyyyyywkwww", "wyyyyyywkw..", "wyyyyyywww..",
+              "wyyyyyyw....", "wwwwwwww...."),
+    "sparkle": (".....ww.....", ".....ww.....", ".....ww.....", "....wwww....", "...wwwwww...",
+                "wwwwwwwwwwww", "wwwwwwwwwwww", "...wwwwww...", "....wwww....", ".....ww.....",
+                ".....ww.....", ".....ww....."),
+    "player": ("............", "...yyyyyy...", "..yyyyyyyy..", "..yyyywwww..", "..yyyywkkkk.",
+               "..yyyywwww..", "..yyyyykkkk.", "...yyyyy....", ".wwwwwwwwww.", "wwwwwwwwwwww",
+               "wwwwwwwwwwww", ".wwwwwwwwww."),
+    "draw": ("wwwwwww.....", "wkkkkkw.....", "wkkkkkw..g..", "wkkkkkw..g..", "wkkkkkwggggg",
+             "wkkkkkwggggg", "wkkkkkw..g..", "wkkkkkw..g..", "wkkkkkw.....", "wkkkkkw.....",
+             "wwwwwww.....", "............"),
+    "ball": ("............", "............", "....oooo....", "..oooooooo..", ".owoowwoowo.",
+             "owowwwwwwowo", "owowwwwwwowo", ".owoowwoowo.", "..oooooooo..", "....oooo....",
+             "............", "............"),
+    "equal": ("............", "............", ".wwwwwwwwww.", ".wwwwwwwwww.", ".wwwwwwwwww.",
+              "............", "............", ".wwwwwwwwww.", ".wwwwwwwwww.", ".wwwwwwwwww.",
+              "............", "............"),
+    "switch": ("........k...", "........kk..", "kkkkkkkkkkk.", "kkkkkkkkkkkk", "........kkk.",
+               "........k...", "...k........", ".kkk........", "kkkkkkkkkkkk", ".kkkkkkkkkkk",
+               "..kk........", "...k........"),
+    "goal": ("oo........oo", "oo........oo", "oo........oo", "oo........oo", "............",
+             "wwwwwwwwwwww", "wwwwwwwwwwww", "............", "ww.ww.ww.ww.", ".ww.ww.ww.ww",
+             "............", "............"),
     "arm": ("............", ".......wwww.", ".......wwwww", "..ww......ww", "..ww......ww",
             "wwwwww..www.", "wwwwww..www.", "..ww......ww", "..ww......ww", ".......wwwww",
             ".......wwww.", "............"),
@@ -130,6 +165,7 @@ class Variant:
     active: bool = False  # a match effect that applies on the current snap (gold ring)
     live: bool = False  # in a match (muted at rest); False in the shop and Playbook
     count: int = 0
+    now: str | None = None  # what it does on the current snap ("+3 yards now")
 
     @property
     def title(self) -> str:
@@ -146,6 +182,7 @@ def card_variants(tag: CardTag | None, upgrades: tuple[FootballCardUpgrade, ...]
         variants.append(Variant(
             EFFECT_SYMBOLS[tag.effect], tag.name, EFFECT_TEXT[tag.effect],
             active=tag.state == ON, live=live or tag.state != PLAIN, count=tag.count,
+            now=tag.now,
         ))
     in_match = live or (tag is not None and tag.state != PLAIN)
     variants.extend(
@@ -189,7 +226,7 @@ def _small_symbol(symbol: str, side: int, muted: bool) -> pygame.Surface:
     return image
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=32)
 def big_symbol(symbol: str, scale: int = 2) -> pygame.Surface:
     """The hover box's symbol: the mockup's 20 x 20 drawing, enlarged (shared)."""
     grid = pygame.Surface((20, 20), pygame.SRCALPHA)

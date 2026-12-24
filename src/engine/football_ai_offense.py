@@ -10,6 +10,8 @@ from src.engine.football_ai_settings import (
     AI_OFFENSIVE_DRAW_ACTIONS,
     AI_OFFENSIVE_DRAW_FIELD_POSITION,
     BARS_PER_YARD,
+    DRAWS_BARS,
+    FREE_SNAP_BARS,
     PERK_PLAY_BARS,
     CLOCK_KIND_BARS,
     EASY_PLAY_NOISE_BARS,
@@ -27,6 +29,11 @@ from src.engine.football_card_upgrades import (
     copy_upgrade_power,
 )
 from src.engine.football_card_effects import hand_play_copy, play_reading, scaled_play_clock, snap_situation
+from src.engine.football_coach_effects import (
+    coach_upgrades,
+    main_lead_power,
+    offense_strategy_yards,
+)
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -37,13 +44,14 @@ from src.engine.football_enums import (
     SAFE_FAMILIES,
     FootballAwaitedAction,
     FootballBonusCardAction,
+    FootballCardEffect,
     FootballMatchStatus,
     OffensivePlayAction,
 )
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
 )
-from src.engine.football_fatigue import FULL_BARS, team_energy
+from src.engine.football_fatigue import FULL_BARS, run_it_back_sides, team_energy
 from src.engine.football_perk_context import YARD_PERKS, offense_perk_effects
 from src.engine.football_head_coaches import offense_coach_yards
 from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
@@ -275,10 +283,33 @@ class AIOffenseMixin:
         public facts."""
         if state.awaited_action is FootballAwaitedAction.CONVERSION:
             return 0.0
-        return BARS_PER_YARD * offense_coach_yards(state, self.team_side, play) + sum(
+        return BARS_PER_YARD * (
+            offense_coach_yards(state, self.team_side, play) + self._strategy_coach_yards(state, play)
+        ) + self._free_play_bars(state, play) + sum(
             max(PERK_PLAY_BARS, BARS_PER_YARD * effect.value if effect.kind in YARD_PERKS else 0.0)
             for effect in offense_perk_effects(state, self.team_side, play)
         )
+
+    def _strategy_coach_yards(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """What this AI's own assistant coaches add to ``play`` now (plan step 29): yards, and
+        Star Treatment's power as yards. Open Field and Bombs Away are left out: they help
+        every run or every pass all game, and leaning on one kind for that only teaches the
+        rival to stop it (measured: a run team lost more with Open Field than without)."""
+        lead = OFFENSIVE_PLAY_CATALOG[play.value].lead
+        return sum(
+            offense_strategy_yards(effect.kind, effect.magnitude, state, play, self.team_side)
+            for effect in coach_upgrades(state, self.team_side)
+        ) + POWER_YARDAGE_MULTIPLIER * main_lead_power(state, self.team_side, lead)
+
+    def _free_play_bars(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """What a play is worth beyond its yards, in bars: Run It Back when it repeats the
+        last one, and a Draws card's card."""
+        definition = OFFENSIVE_PLAY_CATALOG[play.value]
+        bars = DRAWS_BARS if definition.effect is FootballCardEffect.DRAWS else 0.0
+        if self.team_side in run_it_back_sides(state):
+            repeats = snap_situation(state, self.team_side).previous_family is definition.family
+            bars += FREE_SNAP_BARS if repeats else 0.0
+        return bars
 
     def _situational_play_score(
         self, state: FootballMatchState, play: OffensivePlayAction
@@ -319,6 +350,8 @@ class AIOffenseMixin:
         no_tire_yards = (
             POWER_YARDAGE_MULTIPLIER * NO_TIRE_POWER_EQUIVALENT if copy_no_tire(copy) else 0.0
         )
+        if state.awaited_action is not FootballAwaitedAction.CONVERSION:
+            no_tire_yards += self._free_play_bars(state, play) / BARS_PER_YARD
         clock_value = 0.0
         if (
             state.awaited_action is not FootballAwaitedAction.CONVERSION

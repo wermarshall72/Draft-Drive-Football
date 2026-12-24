@@ -107,6 +107,7 @@ def test_a_snap_costs_a_bar_and_rests_the_others() -> None:
     assert energy[(B, LB)] == energy[(B, CB)] == energy[(B, S)] == FULL_BARS
 
 
+@pytest.mark.slow
 def test_every_defense_call_costs_a_quarter_bar() -> None:
     assert DEFENSE_BAR_COST == 0.25
     for call in D:  # plain and special calls alike (plan step 22H)

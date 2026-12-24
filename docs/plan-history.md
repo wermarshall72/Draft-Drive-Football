@@ -343,6 +343,29 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 29, second part (2026-12-24)
+
+A shop you can build a strategy from: 17 more assistant coaches (38 in all), 8 more special versions (19 in all),
+and TEAM's first slot always offers an assistant coach. Nothing was removed. Rules: [shop.md](rules/shop.md#strategy-coaches-plan-step-29),
+[plays.md](rules/plays.md#special-plays-plan-step-22d), [defense.md](rules/defense.md#more-special-calls-plan-step-22e).
+Measurements: [shop-build-balance.md](shop-build-balance.md). Screenshots from a real macOS window in a dark and a
+light team color: `docs/mockups/balatro/step29b/`.
+
+* **The coaches** each reward one way to play, and hold back in a deck that doesn't suit them. The versions
+  come on every play or call with every lead.
+* **Changed after measuring:** coaches that add up over a drive or a game (Ground Game, Card Counter, Film Loop,
+  Disguise, Empty Hands, Bend Don't Break) were about twice too strong at 1 yard a step and give about half that; Open Field and Bombs
+  Away went from 4% to 15% Big Play, Takeaway Spark from 2 to 5 yards, Heavy Legs from 2 to 5; COPIES counts every
+  four cards, not two; NEW CALL takes 1½ yards, not 2.
+* **The shop:** the plays and calls keep the share of PLAYBOOK they had, split between more versions.
+* **Layout:** three were compared in a real window. Used: the TEAM and PLAYBOOK titles stand beside their notes at
+  the right, which leaves the left to the ASSISTANT COACH tab.
+* **The Collection** has two pages in PLAYS and in COACHES, with buttons that work by mouse and keyboard.
+* **Secret:** a rival's Film Loop, Disguise, and its four new calls. Turning them on or off changes no pixel.
+* **The computer** first leaned on runs because it had Open Field, which taught the rival to stop them and lost
+  games. It no longer leans for a bonus that never changes.
+* **Saves:** format 23. A shop saved open keeps its offers; the coach slot starts with the next ones.
+
 ## Plan step 29, first part (2026-12-24)
 
 Big Play % replaces volatility, and every drafted player trades one stat for another. Rules:

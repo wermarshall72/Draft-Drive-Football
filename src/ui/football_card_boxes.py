@@ -14,10 +14,20 @@ from functools import lru_cache
 
 import pygame
 
+from src.engine.football_card_effects import COPIES_CAP, COPIES_PER_YARD, owned_play_copies
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES
 from src.engine.football_coaches import coaches_for_assignment
-from src.engine.football_decks import FootballBonusCardDefinition, FootballPlayDefinition
-from src.engine.football_enums import FootballCardUpgrade, FootballPlayerPerkKind, FootballPosition
+from src.engine.football_decks import (
+    FootballBonusCardDefinition,
+    FootballPlayDefinition,
+    FootballSchemeDefinition,
+)
+from src.engine.football_enums import (
+    FootballCardEffect,
+    FootballCardUpgrade,
+    FootballPlayerPerkKind,
+    FootballPosition,
+)
 from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.engine.football_player_catalog import player_perks
 from src.engine.football_roster import FootballPlayer, FootballRoster
@@ -25,6 +35,7 @@ from src.engine.football_shop_models import FootballPayday, FootballShopCard, Fo
 from src.ui import pixel
 from src.ui.football_card_faces import CardDefinition, position_code
 from src.ui.football_card_variants import BIG_SIDE, Variant, big_symbol
+from src.ui.football_coach_upgrade_details import call_big_plays
 from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, rarity_color, rarity_label
@@ -71,7 +82,9 @@ class CardBox:
 
 
 def variant_boxes(variants: tuple[Variant, ...]) -> tuple[CardBox, ...]:
-    return tuple(CardBox(variant.title, ((variant.sentence, TEXT),), variant.symbol, variant.active)
+    return tuple(CardBox(variant.title, (
+        (variant.sentence, TEXT), *(((variant.now, GREEN if variant.active else QUIET),) if variant.now else ()),
+    ), variant.symbol, variant.active)
                  for variant in variants)
 
 
@@ -115,7 +128,8 @@ def card_boxes(
     definition: CardDefinition, variants: tuple[Variant, ...] = (), *, rarity: object | None = None,
     estimate: tuple[str, ...] = (), extra: tuple[str, ...] = (),
     perks: tuple[tuple[str, str], ...] = (), coach: tuple[tuple[str, str], ...] = (),
-    lead: FootballPlayer | None = None,
+    lead: FootballPlayer | None = None, staff: tuple[tuple[str, str], ...] = (),
+    big_plays: tuple[float, float] | None = None,
 ) -> tuple[CardBox, ...]:
     """The card's box, then one per variant. ``estimate`` is the live estimate's lines
     (the last one says the rival's call is secret) in place of the card's standard
@@ -123,7 +137,8 @@ def card_boxes(
     ``perks`` are the lead's (``perk_lines``) and ``coach`` the head coach's
     (``coach_lines``), told after them, or in a box of their own when the card's would be
     too tall for the hand's rows. ``lead`` is the human's player: a defense card says their
-    Big Play."""
+    Big Play, or ``big_plays`` when assistant coaches add to it (on runs, on passes).
+    ``staff`` is a box for the assistant coaches that work on the card."""
 
     def card_box(told: tuple[tuple[str, str], ...]) -> CardBox:
         lines = [(definition.description, TEXT)]
@@ -140,6 +155,11 @@ def card_boxes(
                     lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
             else:
                 big_play = f" · Big Play {lead.big_play * 100:.0f}%" if lead is not None else ""
+                if big_plays is not None and big_plays[0] == big_plays[1]:
+                    big_play = f" · Big Play {big_plays[0]:.0%}"
+                elif big_plays is not None:
+                    big_play = ""
+                    lines.insert(0, (f"Big Play {big_plays[0]:.0%} on runs, {big_plays[1]:.0%} on passes", TEXT))
                 lines.insert(0, (f"Led by your {code}{big_play}", TEXT))
                 lines += told
         lines += [(line, QUIET) for line in extra]
@@ -148,7 +168,28 @@ def card_boxes(
     boxes = (card_box(perks + coach),)
     if coach and _layout(boxes[0])[3] > TALL_BOX:
         boxes = (card_box(perks), CardBox(coach[0][0], coach[1:], active=True))
+    if staff:
+        boxes = (*boxes, CardBox("ASSISTANT COACHES", staff, active=True))
     return (*boxes, *variant_boxes(variants))
+
+
+def shop_facts(definition: CardDefinition, shop: FootballShopState, *extra: str, offered: bool = False) -> dict:
+    """What a shop or Playbook card's boxes add from the human's own team: a call's Big Play
+    with their assistant coaches, and what a Copies card is worth with their deck (an
+    ``offered`` one counts itself)."""
+    if isinstance(definition, FootballSchemeDefinition):
+        upgrades = tuple(card.coach_upgrade_effect for card in shop.owned_coach_upgrades
+                         if card.coach_upgrade_effect is not None)
+        return {"big_plays": call_big_plays(shop.roster.players[definition.lead], upgrades), "extra": extra}
+    if isinstance(definition, FootballPlayDefinition) and definition.effect is FootballCardEffect.COPIES:
+        count = owned_play_copies(shop.offensive_deck, definition.family) + offered
+        yards = min(COPIES_CAP, count // COPIES_PER_YARD)
+        plural = "" if count == 1 else "es" if definition.family.label.endswith("s") else "s"
+        worth = f"+{yards:g} yard{'' if yards == 1 else 's'}" if yards else (
+            f"{COPIES_PER_YARD - count} more for +1 yard")
+        extra = (f"{'With it you' if offered else 'You'} own {count} {definition.family.label}{plural}: {worth}.",
+                 *extra)
+    return {"extra": extra}
 
 
 def service_boxes(name: str, description: str, upgrade: FootballCardUpgrade | None, *, rarity: object,

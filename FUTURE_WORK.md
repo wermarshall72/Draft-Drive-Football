@@ -367,25 +367,32 @@ its rules files, and leaves a game that can be played from start to finish.
     each run, and the rival's coaches shown in the shop and the match (Same Call and Many Calls
     only as SECRET). Measured: [docs/head-coach-balance.md](docs/head-coach-balance.md). Details in
     [plan-history.md](docs/plan-history.md#plan-step-28-2026-12-24).
-29. [ ] Shop for builds, in two parts (decided 2026-12-24).
+29. [x] Shop for builds, in two parts (decided and done 2026-12-24).
     * [x] First (done 2026-12-24): Big Play % replaced volatility as the third player stat, and drafted
       players trade one stat for another, rolled fresh every run whatever the perk. Measured:
       [docs/big-play-balance.md](docs/big-play-balance.md). Details in
       [plan-history.md](docs/plan-history.md#plan-step-29-first-part-2026-12-24). For step 33: on offense,
       stamina is worth little unless one player leads most of the plays.
-    * [ ] Then the shop: 13 new assistant coaches (nothing removed), 8 new special versions (nothing
-      removed: COPIES, NEW PLAY, SAME LEAD, DRAWS; BALL HUNTER, SAME CALL, NEW CALL, GOAL LINE),
-      and one TEAM slot that is always an assistant coach, clearly marked; the other slots keep
-      equal odds. Background: [docs/shop-review-23.md](docs/shop-review-23.md).
+    * [x] Then the shop (done 2026-12-24): 17 new assistant coaches (nothing removed; four of them raise
+      Big Play), 8 new special versions (COPIES, NEW PLAY, SAME LEAD, DRAWS; BALL HUNTER, SAME CALL,
+      NEW CALL, GOAL LINE), and TEAM's first slot is always an assistant coach, clearly marked.
+      Measured: [docs/shop-build-balance.md](docs/shop-build-balance.md). Details in
+      [plan-history.md](docs/plan-history.md#plan-step-29-second-part-2026-12-24).
 30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.
+    * [ ] COPIES is misleading. It says "Gains more for each copy of this play you own.", but it
+      gives +1 yard for every four copies (up to +3) and nothing below four. Change it to
+      "Gains more for every four copies of this play you own."
 32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
     drafts evenly, values all 20 perks the same (`PERK_POWER`), gets random head coaches, and
     only leans toward the calls Same Call and Many Calls reward. It never saves AP for Big Saver.
     **Then the playtest (was step 27).** The user and a friend play several whole runs once steps
     28-32 show what the game is meant to be. Do the builds differ, and do they want another run?
-33. [ ] Difficulty retune and playtests (was step 23). Known from 24A: Easy is hardly
+33. [ ] Difficulty retune and playtests (was step 23). From step 29 ([docs/shop-build-balance.md](docs/shop-build-balance.md)):
+    Same Call + Stubborn and Many Calls + Shapeshifter builds win 97-99%, 82-88% from their old items alone;
+    4th Down and Big Hand have weak sets (47% and 54%).
+    Known from 24A: Easy is hardly
     easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
     one-play decks to 31-38%. Set every number from steps 23-32,
     re-measure, retune the rival offsets toward the greedy stand-in

@@ -257,11 +257,12 @@ def test_the_ap_box_holds_everything_clear_of_its_frame(amount: int) -> None:
         assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[i + 1:])
 
 
+@pytest.mark.slow
 def test_every_coach_and_bye_week_has_its_own_cached_picture() -> None:
     pygame.init()
     ids = [*COACHES, "bye_week"]
     pictures = {card_id: upgrade_picture(card_id, 78) for card_id in ids}
-    assert len({pygame.image.tobytes(picture, "RGBA") for picture in pictures.values()}) == len(ids) == 22
+    assert len({pygame.image.tobytes(picture, "RGBA") for picture in pictures.values()}) == len(ids) == 39
     assert all(picture.get_size() == (78, 78) for picture in pictures.values())
     assert upgrade_picture("war_chest", 78) is pictures["war_chest"]
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from src.engine.football import FootballMatchState, FootballPerkActivation, FootballPlayResult
-from src.engine.football_card_effects import play_clock_seconds, snap_situation
+from src.engine.football_card_effects import play_clock_seconds, play_reading, snap_situation
 from src.engine.football_clock import clock_used, run_clock
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
@@ -235,6 +235,9 @@ class PlayResolutionMixin:
                     if drawn:
                         activations.append(FootballPerkActivation(
                             perk.kind, offensive_side, offense_lead, float(drawn)))
+            # A Draws play: its card on top of Spark Plug's.
+            self._draw_cards(offensive_side, offensive=True,
+                             count=play_reading(play, snap_situation(pre, offensive_side)).draws)
         takeaway = turnover or turnover_on_downs
         for perk in lead_perks(pre, defensive_side, defense_lead):
             if (

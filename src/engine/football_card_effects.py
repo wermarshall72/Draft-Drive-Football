@@ -24,11 +24,13 @@ from src.engine.football import FootballCardCopy, FootballDeckState, FootballMat
 from src.engine.football_card_upgrades import best_copy
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
+    DEFENSIVE_SCHEME_FAMILIES,
     OFFENSIVE_PLAY_FAMILIES,
     DefensiveSchemeAction,
     FootballCardEffect,
     FootballCardFamily,
     FootballCoachUpgradeEffect,
+    FootballPosition,
     FootballTeamSide,
     OffensivePlayAction,
 )
@@ -66,6 +68,24 @@ FIRST_DOWN_POWER = 1.0
 
 GOAL_LINE_YARDS = 100.0
 
+# Plan step 29, part 2 (docs/shop-build-balance.md). Copies: +1 yard for every two owned
+# cards of the play, any lead or version. New play / Same lead: yards when the play has not
+# been run this drive / when its lead led the last one. Draws: cards for a first down
+# (``football_play_resolution``). Ball hunter: added turnover chance, inside the limit it
+# shares with Takeaways and Ball Hawk. Same call / New call: yards off when the last
+# defensive drive's call stopped the same / a different play. Goal line: yards off rival
+# plays that start this close to the defense's goal.
+COPIES_PER_YARD = 4
+COPIES_CAP = 3.0
+NEW_PLAY_YARDS = 3.0
+SAME_LEAD_YARDS = 3.0
+FIRST_DOWN_DRAWS = 1
+BALL_HUNTER_TURNOVER = 0.01
+SAME_CALL_YARDS = -2.0
+NEW_CALL_YARDS = -1.5
+GOAL_LINE_ZONE = 30.0
+GOAL_LINE_STOP_YARDS = -3.0
+
 # Defense-call effects whose firing would reveal the call (and its family): all of
 # them. Like ``scheme_keyed_defense`` for perks, nothing about them is ever shown
 # to the offense (football_perk_context.SCHEME_KEYED_CARD_EFFECTS points here).
@@ -94,6 +114,13 @@ class FootballSnapSituation:
     grow_counts: Mapping[str, int] = field(
         default_factory=lambda: MappingProxyType({}),
     )
+    # Plan step 29, part 2.
+    drive_families: frozenset[FootballCardFamily] = frozenset()  # the plays it has run this drive
+    previous_lead: FootballPosition | None = None  # its previous snap's lead, this drive
+    owned_plays: tuple[FootballCardCopy, ...] = ()  # the offense's whole deck
+    # The play the defense's call stopped on its last defensive drive. SECRET from the
+    # offense: only a defense call's own effect reads it, never a play's.
+    last_call: FootballCardFamily | None = None
 
 
 @dataclass(frozen=True)
@@ -102,9 +129,11 @@ class FootballCardEffectReading:
 
     active: bool
     power: float = 0.0  # added to the card's lead, before energy
-    yards: float = 0.0  # added to the play's yards (Grows +, Punishes repeats -)
+    yards: float = 0.0  # added to the play's yards (a play's effect +, a call's -)
     big_play: float = 0.0  # added to the offense lead's Big Play
     clock_scale: float = 1.0  # multiplies the play's clock (rounded up)
+    turnover: float = 0.0  # added to the play's turnover chance (Ball hunter)
+    draws: int = 0  # cards a first down draws (Draws)
 
 
 NO_READING = FootballCardEffectReading(False)
@@ -118,7 +147,7 @@ def snap_situation(
 ) -> FootballSnapSituation:
     """The situation of ``offense_side``'s next snap (default: the team with the
     ball) in ``state``."""
-    from src.engine.football_perk_context import perk_history
+    from src.engine.football_perk_context import opponent, perk_history
 
     side = offense_side or state.possession
     own, other = (
@@ -146,6 +175,23 @@ def snap_situation(
         snaps_since_first_down=since,
         drive_first_downs=first_downs,
         grow_counts=_grow_counts(history.snaps, side),
+        drive_families=frozenset(snap.family for snap in drive),
+        previous_lead=drive[-1].lead if drive else None,
+        owned_plays=_owned_offense(state, side),
+        last_call=history.last_call(opponent(side)),
+    )
+
+
+def _owned_offense(state: FootballMatchState, side: FootballTeamSide) -> tuple[FootballCardCopy, ...]:
+    deck = state.team_a_offense_deck if side is FootballTeamSide.TEAM_A else state.team_b_offense_deck
+    return deck.owned if isinstance(deck, FootballDeckState) else ()
+
+
+def owned_play_copies(owned: tuple[FootballCardCopy, ...], family: FootballCardFamily) -> int:
+    """How many owned cards are this play, whoever leads them, special versions included."""
+    return sum(
+        definition is not None and definition.family is family
+        for definition in (OFFENSIVE_PLAY_CATALOG.get(card.card_id) for card in owned)
     )
 
 
@@ -180,12 +226,14 @@ def effect_reading(
     situation: FootballSnapSituation,
     play: OffensivePlayAction | None = None,
     copy_id: str | None = None,
+    scheme: DefensiveSchemeAction | None = None,
 ) -> FootballCardEffectReading:
     """What ``effect`` does on the snap ``situation`` describes. ``play`` is the
     offense's play a Punishes-repeats call faces (without it, a repeat's yards are
     left out but the call still reads active once the rival has a previous snap
     this drive, for its tag). ``copy_id`` is the exact copy of a Grows play (its
-    count is its own; without one the count is 0)."""
+    count is its own; without one the count is 0). ``scheme`` is the call itself, for
+    the Same-call and New-call versions."""
     if effect is None:
         return NO_READING
     if effect is FootballCardEffect.LATER_DOWNS:
@@ -242,6 +290,33 @@ def effect_reading(
     if effect is FootballCardEffect.TIRES:
         # Its drain is energy (football_fatigue); it changes nothing in the estimate.
         return FootballCardEffectReading(True)
+    if effect is FootballCardEffect.COPIES:
+        copies = owned_play_copies(situation.owned_plays, OFFENSIVE_PLAY_FAMILIES[play]) if play is not None else 0
+        yards = min(COPIES_CAP, float(copies // COPIES_PER_YARD))
+        return FootballCardEffectReading(yards > 0, yards=yards)
+    if effect is FootballCardEffect.NEW_PLAY:
+        if play is not None and OFFENSIVE_PLAY_FAMILIES[play] not in situation.drive_families:
+            return FootballCardEffectReading(True, yards=NEW_PLAY_YARDS)
+        return NO_READING
+    if effect is FootballCardEffect.SAME_LEAD:
+        if play is not None and OFFENSIVE_PLAY_CATALOG[play.value].lead is situation.previous_lead:
+            return FootballCardEffectReading(True, yards=SAME_LEAD_YARDS)
+        return NO_READING
+    if effect is FootballCardEffect.DRAWS:
+        return FootballCardEffectReading(True, draws=FIRST_DOWN_DRAWS)
+    if effect is FootballCardEffect.BALL_HUNTER:
+        return FootballCardEffectReading(True, turnover=BALL_HUNTER_TURNOVER)
+    if effect in (FootballCardEffect.SAME_CALL, FootballCardEffect.NEW_CALL):
+        if scheme is None or situation.last_call is None:
+            return NO_READING
+        repeats = DEFENSIVE_SCHEME_FAMILIES[scheme] is situation.last_call
+        if repeats is not (effect is FootballCardEffect.SAME_CALL):
+            return NO_READING
+        return FootballCardEffectReading(True, yards=SAME_CALL_YARDS if repeats else NEW_CALL_YARDS)
+    if effect is FootballCardEffect.GOAL_LINE:
+        if GOAL_LINE_YARDS - situation.field_position <= GOAL_LINE_ZONE:
+            return FootballCardEffectReading(True, yards=GOAL_LINE_STOP_YARDS)
+        return NO_READING
     raise ValueError(f"Unsupported card effect: {effect!r}")
 
 
@@ -296,7 +371,7 @@ def scheme_reading(
     play: OffensivePlayAction | None = None,
 ) -> FootballCardEffectReading:
     """A defense call's effect against ``play`` (the offense's play this snap)."""
-    return effect_reading(DEFENSIVE_SCHEME_CATALOG[scheme.value].effect, situation, play)
+    return effect_reading(DEFENSIVE_SCHEME_CATALOG[scheme.value].effect, situation, play, scheme=scheme)
 
 
 

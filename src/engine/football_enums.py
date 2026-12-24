@@ -207,6 +207,24 @@ class FootballCoachUpgradeKind(str, Enum):
     SAVED_AP_POWER = "saved_ap_power"
     WIN_STREAK_POWER = "win_streak_power"
     OTHER_COACHES_POWER = "other_coaches_power"
+    # Plan step 29, part 2: seventeen coaches that each reward a strategy.
+    RUN_STREAK_YARDS = "run_streak_yards"
+    AFTER_COMPLETION_YARDS = "after_completion_yards"
+    RUN_BIG_PLAY = "run_big_play"
+    PASS_BIG_PLAY = "pass_big_play"
+    REPEAT_PLAY_ENERGY = "repeat_play_energy"
+    MAIN_LEAD_POWER = "main_lead_power"
+    HAND_COUNT_YARDS = "hand_count_yards"
+    RIVAL_RUN_LOSS = "rival_run_loss"
+    RIVAL_PASS_INCOMPLETE = "rival_pass_incomplete"
+    RIVAL_RUN_BIG_PLAY = "rival_run_big_play"
+    RIVAL_PASS_BIG_PLAY = "rival_pass_big_play"
+    SAME_CALL_STREAK_YARDS = "same_call_streak_yards"
+    CALL_VARIETY_YARDS = "call_variety_yards"
+    TAKEAWAY_DRIVE_YARDS = "takeaway_drive_yards"
+    SHORT_HAND_YARDS = "short_hand_yards"
+    TIRED_LEAD_YARDS = "tired_lead_yards"
+    ALLOWED_FIRST_DOWN_YARDS = "allowed_first_down_yards"
 
 
 @dataclass(frozen=True)
@@ -278,6 +296,15 @@ class FootballCardEffect(str, Enum):
     STAYS_UP = "stays_up"
     FIRST_DOWNS = "first_downs"
     TIRES = "tires"
+    # Plan step 29, part 2 (rebuilt from match events and the owned deck; nothing saved).
+    COPIES = "copies"
+    NEW_PLAY = "new_play"
+    SAME_LEAD = "same_lead"
+    DRAWS = "draws"
+    BALL_HUNTER = "ball_hunter"
+    SAME_CALL = "same_call"
+    NEW_CALL = "new_call"
+    GOAL_LINE = "goal_line"
 
     @property
     def defensive(self) -> bool:
@@ -288,6 +315,10 @@ class FootballCardEffect(str, Enum):
             FootballCardEffect.STAYS_UP,
             FootballCardEffect.FIRST_DOWNS,
             FootballCardEffect.TIRES,
+            FootballCardEffect.BALL_HUNTER,
+            FootballCardEffect.SAME_CALL,
+            FootballCardEffect.NEW_CALL,
+            FootballCardEffect.GOAL_LINE,
         )
 
 

@@ -51,7 +51,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   the biggest that keeps the longest (CORNERBACKS, LINEBACKERS) whole.
 * **Variants** (`football_card_variants.py`) are the special effects and the two card
   upgrades. Each has a round symbol: LAST 2:00, 3RD & 4TH DOWN, RED ZONE, WHEN BEHIND,
-  1ST 3 SNAPS, GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES, POWER UPGRADE, NO-TIRE UPGRADE.
+  1ST 3 SNAPS, GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES, COPIES, NEW PLAY, SAME LEAD, DRAWS, BALL HUNTER,
+  SAME CALL, NEW CALL, GOAL LINE, POWER UPGRADE, NO-TIRE UPGRADE.
   Up to three sit in a row at the bottom left, the effect first. No effect words are on
   the card. The small symbols are drawn for their size, not shrunk from the big ones.
 * In a match variants are muted at rest and in full color while the card is hovered or
@@ -65,10 +66,12 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * **Hover boxes** (`football_card_boxes.py`): hovering or focusing a card opens one box for
   the card and one per variant, with its symbol, its name and any count, and one plain
   sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). They never cover the card or leave the window.
-  This holds in the hand, active slot, shop, Playbook, and pile popups.
+  This holds in the hand, active slot, shop, Playbook, and pile popups. A version whose yards depend on the
+  moment also says what it is worth now ("+3 yards now", `yards_now`).
 * **Big Play** (plan step 29): a play's box in the hand says "14% big play if open", the real chance after
   the lead's stat, Home Run, and the card's effect; "if open" because the rival's call is secret. Not on a
-  try. Your own defense call says "Led by your LB · Big Play 9%".
+  try. Your own defense call says "Led by your LB · Big Play 9%". Both have the human's Open Field, Bombs Away,
+  Run Blitz, and Pass Rush in; a call whose chance differs says "Big Play 13% on runs, 9% on passes".
 * In a match the card's box names each of the lead's perks in gold with its sentence
   (`perk_lines`). A play adds "On for this play" or "Off for this play" while the human has the
   ball; a defense call says only what the perk does.
@@ -159,7 +162,9 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * A coach's "On for this play" / "Off for this play" (`coach_lines`): on a play you could run now, not
   on a try; on a defense call while you pick one, and on the call in force. The shop, Playbook, and
   pile popups show only the name and sentence. When the card's box would be taller than the hand's
-  rows (`TALL_BOX`), the coach gets a box of its own beside it. Titles turn gold for the lead's perk, never a coach.
+  rows (`TALL_BOX`), the coach gets a box of its own beside it. An ASSISTANT COACHES box lists the human's own
+  coaches that depend on the moment with what each does now ("Ground Game: +2 yards now", or "off for this
+  play"); never a rival's. Titles turn gold for the lead's perk, never a coach.
 
 ## The result on the field (`football_match_plate.py`)
 

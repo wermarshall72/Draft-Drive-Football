@@ -14,12 +14,14 @@ from src.engine import football_shop_models
 from src.engine.football_enums import FootballPosition
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import (
-    PLAY_CALL_ITEM_WEIGHT,
+    PLAY_CALL_ITEMS,
     SHOP_ITEM_WEIGHTS,
     FootballShopRarity as R,
     FootballShopSection as S,
+    play_call_item_weight,
     unlocked_rarities,
 )
+from src.engine.football_shop_offers import shop_item_key
 from tests.test_card_effects import _roster
 
 ALL_UNLOCKED = 13
@@ -71,11 +73,11 @@ def test_the_table_is_all_ones() -> None:
 @pytest.mark.parametrize("section", list(S))
 @pytest.mark.parametrize("week", (1, 3, 5, 7, 13))
 def test_every_eligible_item_has_its_weight(section: S, week: int) -> None:
-    """Every item weighs the same, except that one play (or call) and version is 1.5:
-    there are 4 plays now, not 6, so their share of the offers stays what it was."""
+    """Every item weighs the same, except that the plays and calls, plain ones included,
+    share the weight they had before plan step 29's versions evenly."""
     shop = _shop(week)
     chances = item_chances(shop, section)
-    weights = {item: PLAY_CALL_ITEM_WEIGHT if str(item).startswith(("play:", "scheme:")) else 1 for item in chances}
+    weights = {item: play_call_item_weight(week) if str(item).startswith(("play:", "scheme:")) else 1 for item in chances}
     total = sum(weights.values())
     for item, chance in chances.items():
         assert chance == pytest.approx(weights[item] / total)
@@ -87,6 +89,11 @@ def test_every_eligible_item_has_its_weight(section: S, week: int) -> None:
         assert "two_minute_drill" in chances  # coaches from week 1
         assert ("sponsor" in chances) is (5 <= week < 13)
         assert ("bye_week" in chances) is (week == 7)
+
+
+def test_the_play_and_call_counts_are_the_catalogs() -> None:
+    items = {shop_item_key(card): card.rarity for card in _shop()._catalogs[S.PLAYBOOK] if card.football_card}
+    assert dict(PLAY_CALL_ITEMS) == Counter(items.values())
 
 
 @pytest.mark.parametrize(("week", "old_plays"), ((1, 12), (3, 12 + 30), (13, 78)))
@@ -123,8 +130,8 @@ def test_plays_and_schemes_shares_with_everything_unlocked() -> None:
         kinds["bonus" if card.bonus_card else "service" if card.is_card_pick
               else "payday" if card.payday
               else "special" if card.football_card.effect else "plain"] += chance
-    # 8 plain and 44 special plays and calls at 1.5, 9 bonus cards, 3 services, and 4 Paydays.
-    assert kinds == pytest.approx({"plain": 12 / 94, "special": 66 / 94, "bonus": 9 / 94,
+    # 84 plays and calls (8 plain) share 78; 9 bonus cards, 3 services, and 4 Paydays.
+    assert kinds == pytest.approx({"plain": 78 * 8 / 84 / 94, "special": 78 * 76 / 84 / 94, "bonus": 9 / 94,
                                    "service": 3 / 94, "payday": 4 / 94})
 
 

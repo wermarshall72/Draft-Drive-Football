@@ -368,6 +368,7 @@ CARD_PASS_DARK = pygame.Color(22, 62, 122)
 ARROW_STOP = WHITE  # the bar across a stopped play's arrow
 TIRED_LEAD_SHADE = (165, 165, 165, 255)  # a TIRED lead: gray, and this much of its light
 CARD_BONUS_ART = pygame.Color(40, 116, 126)
+COACH_SLOT = pygame.Color(64, 196, 188)  # the frame and tab of the shop's assistant coach slot
 CARD_SERVICE_ART = pygame.Color(88, 101, 109)
 CARD_BONUS_DARK = pygame.Color(12, 66, 68)  # the darker shades behind their pictures
 CARD_SERVICE_DARK = pygame.Color(42, 48, 54)

@@ -407,6 +407,181 @@ def bye(a):
     a.part(UPGRADE_ART_RED, line(6.5, (22, 34), (50, 60)), line(6.5, (50, 34), (22, 60)), edge=1.8, rim=1.8)
 
 
+# -- plan step 29's strategy coaches ----------------------------------------------------
+
+
+def star_points(cx, cy, outer, inner, tips=5):
+    return [(cx + (outer if i % 2 == 0 else inner) * math.sin(i * math.pi / tips),
+             cy - (outer if i % 2 == 0 else inner) * math.cos(i * math.pi / tips)) for i in range(2 * tips)]
+
+
+def cleat(a):
+    a.part(UPGRADE_ART_WOOD, box(3, 60, 66, 9, 3), rim=2)
+    for x in (12, 22, 32, 47, 57):
+        a.part(UPGRADE_ART_STEEL, poly((x, 52), (x + 7, 52), (x + 5, 61), (x + 2, 61)), edge=1.4, rim=1)
+    shoe = [(9, 12), (30, 12), (32, 25), (46, 33), (60, 37), (66, 46), (66, 52), (9, 52)]
+    m = a.part(UPGRADE_ART_RED, poly(*shoe), rim=3)
+    a.flat(UPGRADE_ART_WHITE, box(4, 46, 66, 7), poly((13, 44), (24, 26), (31, 28), (20, 46)), inside=m)
+    a.part(UPGRADE_ART_PAPER, box(7, 7, 25, 9, 4), rim=1.6)
+    for x, y in ((33, 24), (39, 28), (45, 31)):
+        a.flat(UPGRADE_ART_WHITE, line(2.6, (x, y), (x - 5, y + 7)))
+
+
+def cloud(a):
+    a.part(UPGRADE_ART_WHITE, disc(19, 50, 13), disc(34, 42, 16), disc(52, 49, 14), box(18, 48, 36, 15, 6), rim=3)
+    for i, (x, y) in enumerate(((8, 34), (15, 25), (24, 17))):
+        a.flat(UPGRADE_ART_SKY, disc(x, y, 2.6 + i * .7))
+    football(a, 47, 19, 38, 23, -26)
+
+
+def open_grass(a):
+    m = a.part(UPGRADE_ART_GREEN, poly((22, 8), (50, 8), (69, 66), (3, 66)), rim=3)
+    for y, w in ((18, 2), (31, 2.6), (47, 3.4)):
+        a.flat(UPGRADE_ART_WHITE, line(w, (0, y), (72, y)), inside=m)
+    a.part(UPGRADE_ART_GOLD, line(7, (24, 60), (43, 45), (30, 32), (38, 22)),
+           poly((42, 7), (48, 24), (28, 20)), edge=1.8, rim=1.6)
+
+
+def bomb(a):
+    a.part(UPGRADE_ART_WOOD, line(4, *bezier((43, 22), (50, 8), (60, 15))), edge=1.6, rim=1)
+    a.part(UPGRADE_ART_IRON, poly(*rot([(27, 11), (43, 11), (43, 21), (27, 21)], 28, 35, 38)))
+    a.part(UPGRADE_ART_REEL_HOLE, disc(31, 44, 24), rim=4)
+    a.flat(UPGRADE_ART_WHITE, disc(21, 33, 4.4))
+    a.flat(UPGRADE_ART_WHITE, line(2.6, (24, 50), (42, 44)))
+    for x, y in ((28, 48.7), (33, 47), (38, 45.3)):
+        a.flat(UPGRADE_ART_WHITE, line(2.2, (x - 1.4, y - 4), (x + 1.4, y + 4)))
+    a.part(UPGRADE_ART_ORANGE, poly(*star_points(60, 14, 11, 5, 7)), edge=1.4, rim=0)
+    a.flat(UPGRADE_ART_SHINE, disc(60, 14, 4))
+
+
+def rewind(a):
+    a.part(UPGRADE_ART_STEEL, box(61, 28, 8, 18, 2))
+    a.part(UPGRADE_ART_STEEL, box(4, 15, 59, 44, 6), rim=3)
+    m = a.part(UPGRADE_ART_REEL_HOLE, box(10, 21, 47, 32, 3), edge=0, rim=0)
+    a.flat(UPGRADE_ART_LIME, box(10, 21, 47, 32), inside=m)
+    for x in (12, 32):
+        a.part(UPGRADE_ART_WHITE, poly((x, 37), (x + 20, 24), (x + 20, 50)), edge=1.8, rim=0)
+
+
+def big_star(a):
+    a.part(UPGRADE_ART_BLUE, poly((17, 40), (32, 46), (25, 70), (18, 62), (8, 65)))
+    a.part(UPGRADE_ART_BLUE, poly((55, 40), (40, 46), (47, 70), (54, 62), (64, 65)))
+    a.part(UPGRADE_ART_GOLD, poly(*star_points(36, 32, 31, 14)), rim=4)
+    a.flat(UPGRADE_ART_SHINE, poly(*star_points(36, 32, 14, 6.4)))
+
+
+def abacus(a):
+    a.part(UPGRADE_ART_WOOD, box(6, 7, 60, 59, 4), cut(box(13, 14, 46, 45)), rim=2.6)
+    a.flat(UPGRADE_ART_PAPER, box(13, 14, 46, 45))
+    for y, left, color in ((22, 4, UPGRADE_ART_RED), (36.5, 2, UPGRADE_ART_BLUE), (51, 3, UPGRADE_ART_GREEN)):
+        a.flat(UPGRADE_ART_IRON, box(13, y - 1, 46, 2))
+        for i in range(5):
+            x = 17 + i * 7.4 if i < left else 55 - (4 - i) * 7.4
+            a.part(color, oval(x - 3.6, y - 5.6, 7.2, 11.2), edge=1.1, rim=1.2)
+
+
+def barricade(a):
+    for x in (13, 51):
+        a.part(UPGRADE_ART_IRON, box(x, 16, 8, 50, 1))
+        a.part(UPGRADE_ART_IRON, box(x - 7, 62, 22, 6, 2))
+    for y in (18, 40):
+        m = a.part(UPGRADE_ART_WHITE, box(3, y, 66, 16, 2), rim=0)
+        for x in range(-4, 72, 20):
+            a.flat(UPGRADE_ART_RED, poly((x + 9, y), (x + 19, y), (x + 10, y + 16), (x, y + 16)), inside=m)
+    for x in (17, 55):
+        a.part(UPGRADE_ART_GOLD, disc(x, 11, 7), rim=2)
+        a.flat(UPGRADE_ART_SHINE, disc(x - 2, 9, 2.2))
+
+
+def blanket(a):
+    football(a, 36, 23, 58, 34, 0)
+    top = [(5, 33), (13, 25), (24, 28), (36, 23), (48, 28), (59, 25), (67, 33)]
+    m = a.part(UPGRADE_ART_BLUE, poly(*top, (69, 63), (58, 67), (47, 63), (36, 67), (25, 63), (14, 67), (3, 63)), rim=3)
+    for x in (17, 36, 55):
+        a.flat(UPGRADE_ART_SKY, box(x - 3, 20, 6, 50), inside=m)
+    for y in (38, 52):
+        a.flat(UPGRADE_ART_GOLD, box(0, y, 72, 4.4), inside=m)
+
+
+def bolt(a):
+    a.part(UPGRADE_ART_IRON, disc(20, 22, 13), disc(37, 17, 14), disc(54, 23, 12), box(18, 21, 38, 14, 6), rim=3)
+    a.part(UPGRADE_ART_GOLD, poly((40, 23), (19, 48), (32, 48), (24, 70), (54, 39), (40, 39), (50, 23)), rim=2.8)
+
+
+def sack(a):
+    body = bezier((25, 25), (2, 50), (14, 66)) + bezier((14, 66), (36, 71), (58, 66)) + bezier((58, 66), (70, 50), (47, 25))
+    a.part(UPGRADE_ART_CHEST_FRONT, poly(*body), rim=4)
+    a.part(UPGRADE_ART_CHEST_FRONT, poly((26, 23), (18, 6), (28, 10), (36, 4), (44, 10), (54, 6), (46, 23)), rim=2.4)
+    a.part(UPGRADE_ART_RED, box(22, 20, 28, 7, 3), edge=1.6, rim=1.4)
+    a.flat(UPGRADE_ART_WHITE, disc(36, 47, 13.5))
+    a.flat(UPGRADE_ART_RED, line(4.4, (30, 41), (42, 53)), line(4.4, (42, 41), (30, 53)))
+
+
+def film_ring(a):
+    ring = lambda r: oval(36 - r, 36 - r, 2 * r, 2 * r)
+    a.part(UPGRADE_ART_REEL_HOLE, ring(32), cut(ring(16)), rim=2)
+    for i in range(16):
+        t = i * math.tau / 16
+        for r in (28.6, 19.4):
+            a.flat(UPGRADE_ART_WHITE, disc(36 + r * math.sin(t), 36 - r * math.cos(t), 1.7))
+    for i in range(8):
+        t0, t1 = i * 45 + 4, i * 45 + 41
+        arc = lambda r, lo, hi: [(36 + r * math.sin(math.radians(d)), 36 - r * math.cos(math.radians(d)))
+                                 for d in range(lo, hi, 6)]
+        a.flat(UPGRADE_ART_SKY, poly(*arc(26, t0, t1), *reversed(arc(22, t0, t1))))
+    a.part(UPGRADE_ART_GOLD, poly((30, 26), (30, 46), (47, 36)), edge=1.8, rim=2)
+
+
+def disguise(a):
+    a.part(UPGRADE_ART_SIGN_EDGE, ("poly", bezier((31, 28), (24, 52), (36, 53)) + bezier((36, 53), (48, 52), (41, 28))), rim=2.6)
+    a.part(UPGRADE_ART_GRIP, ("poly", bezier((36, 50), (20, 46), (10, 62)) + bezier((10, 62), (24, 68), (36, 58))
+                             + bezier((36, 58), (48, 68), (62, 62)) + bezier((62, 62), (52, 46), (36, 50))), rim=2)
+    for x in (19, 53):
+        a.part(UPGRADE_ART_REEL_HOLE, disc(x, 28, 15), cut(disc(x, 28, 10.5)), edge=1, rim=1)
+        a.flat(UPGRADE_ART_FRAME, disc(x, 28, 10.5))
+        a.flat(UPGRADE_ART_WHITE, line(2.6, (x - 5, 31), (x + 2, 23)))
+        a.part(UPGRADE_ART_GRIP, poly((x - 13, 11), (x + 13, 8 if x < 36 else 11), (x + 12, 14), (x - 12, 15)), edge=1.4, rim=0)
+    a.part(UPGRADE_ART_REEL_HOLE, box(31, 24, 10, 5, 2), edge=.8, rim=0)
+
+
+def burst(a):
+    a.part(UPGRADE_ART_RED, poly(*star_points(36, 36, 34, 20, 11)), rim=0)
+    a.flat(UPGRADE_ART_GOLD, poly(*star_points(36, 36, 27, 17, 11)))
+    a.flat(UPGRADE_ART_SHINE, disc(36, 36, 15))
+    football(a, 36, 36, 42, 25, -35)
+
+
+def open_hand(a):
+    skin = UPGRADE_ART_SIGN_EDGE
+    a.part(skin, line(9, (22, 40), (16, 17)), line(9, (31, 36), (29, 9)), line(9, (41, 36), (43, 9)),
+           line(9, (50, 40), (56, 18)), line(10, (22, 50), (8, 38)), box(17, 33, 38, 29, 11), rim=2.6)
+    a.flat(UPGRADE_ART_CHEST_FRONT, line(2, *bezier((24, 47), (36, 40), (50, 44))),
+           line(2, *bezier((26, 57), (33, 47), (24, 43))))
+    a.part(UPGRADE_ART_BLUE, box(22, 59, 29, 11, 2))
+
+
+def ball_and_chain(a):
+    for i, (x, y) in enumerate(((44, 27), (37, 33), (32, 40))):
+        shape = rot([(x + 6 * math.cos(t / 12 * math.tau), y + 3.6 * math.sin(t / 12 * math.tau)) for t in range(13)],
+                    -45 if i % 2 else -52, x, y)
+        a.part(UPGRADE_ART_STEEL, line(3, *shape), edge=1.3, rim=1)
+    a.part(UPGRADE_ART_IRON, disc(24, 51, 18), rim=4)
+    a.flat(UPGRADE_ART_FRAME, disc(17, 43, 3.6))
+    a.part(UPGRADE_ART_STEEL, disc(54, 17, 14), cut(disc(54, 17, 8)), rim=2.2)
+    a.part(UPGRADE_ART_GOLD, box(46, 26, 12, 8, 2), edge=1.4, rim=1.2)
+
+
+def bow(a):
+    limb = bezier((22, 4), (76, 36), (22, 68), 24)
+    a.flat(UPGRADE_ART_INK, line(4, (22, 5), (10, 36), (22, 67)))
+    a.flat(UPGRADE_ART_PAPER, line(1.8, (22, 5), (10, 36), (22, 67)))
+    a.part(UPGRADE_ART_WOOD, line(7, *limb), rim=2)
+    a.part(UPGRADE_ART_RED, line(9, *limb[10:15]), edge=1.4, rim=1.4)
+    a.part(UPGRADE_ART_STEEL, line(3.4, (10, 36), (60, 36)), edge=1.4, rim=.8)
+    a.part(UPGRADE_ART_STEEL, poly((69, 36), (57, 28.5), (57, 43.5)), edge=1.6, rim=1.4)
+    a.part(UPGRADE_ART_LIME, poly((3, 28), (13, 28), (20, 36), (13, 44), (3, 44), (9, 36)), edge=1.4, rim=1)
+
+
 # Each card's picture, by its stable shop card id.
 PICTURES = {
     "two_minute_drill": two_minute,
@@ -430,12 +605,28 @@ PICTURES = {
     "war_chest": chest,
     "win_streak": streak,
     "coach_of_the_year": trophy,
+    "ground_game": cleat,
+    "air_show": cloud,
+    "open_field": open_grass,
+    "bombs_away": bomb,
+    "run_it_back": rewind,
+    "star_treatment": big_star,
+    "card_counter": abacus,
+    "run_stuffers": barricade,
+    "pass_blanket": blanket,
+    "run_blitz": bolt,
+    "pass_rush": sack,
+    "film_loop": film_ring,
+    "disguise": disguise,
+    "takeaway_spark": burst,
+    "empty_hands": open_hand,
+    "heavy_legs": ball_and_chain,
+    "bend_dont_break": bow,
     "bye_week": bye,
 }
 
 
-
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=160)
 def upgrade_picture(card_id, side):
     """A coach's (or Bye Week's) picture on its square, lit from the top left. Cached:
     callers never draw on it."""

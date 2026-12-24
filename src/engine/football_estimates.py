@@ -23,7 +23,15 @@ from src.engine.football_card_effects import (
     snap_situation,
 )
 from src.engine.football_card_upgrades import active_call_copy, copy_power_bonus
-from src.engine.football_coach_effects import coach_play_yards, coach_flat_power
+from src.engine.football_coach_effects import (
+    NO_SNAP_CHANGES,
+    FootballSnapChanges,
+    coach_flat_power,
+    coach_play_yards,
+    main_lead_power,
+    secret_strategy_yards,
+    snap_changes,
+)
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
@@ -52,6 +60,7 @@ from src.engine.football_player_catalog import (
     PLAYER_BASE_BIG_PLAY,
 )
 from src.engine.football_roster import (
+    MAX_BIG_PLAY,
     FootballCoach,
     FootballPlayer,
     FootballRoster,
@@ -164,12 +173,15 @@ def calculate_play_estimate(
     offense_card_big_play: float = 0.0,
     average_offense_big_play: bool = False,
     average_defense_big_play: bool = False,
+    changes: FootballSnapChanges = NO_SNAP_CHANGES,
 ) -> FootballPlayEstimate:
     """The estimate for ``play`` into ``scheme``. The ``*_card_power`` and
     ``offense_card_big_play`` arguments are the cards' situational effects
     (``football_card_effects``): flat power for the card's lead, and Big Play for the
     play's. The ``average_*`` flags count that side's lead as having average Big Play: both
-    on a try, and the defense's whenever the call is secret."""
+    on a try, and the defense's whenever the call is secret. ``changes`` is what both teams'
+    coaches do to the snap's chances; its Big Play works like the lead's own, within the
+    stat's limit."""
     if not isinstance(perk_inputs, FootballPerkEstimateInputs):
         raise ValueError("Player-perk inputs must be FootballPerkEstimateInputs.")
     if not (
@@ -201,11 +213,15 @@ def calculate_play_estimate(
     level = matchup.result.level
     # Each lead's Big Play against an average player's.
     offense_big_play = PLAYER_BASE_BIG_PLAY if average_offense_big_play else max(
-        0.0, offense_roster.players[definition.lead].big_play + offense_card_big_play)
-    wrecks = 0.0 if average_defense_big_play else (
-        defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].big_play
-        - PLAYER_BASE_BIG_PLAY
+        0.0,
+        _coached_big_play(offense_roster.players[definition.lead].big_play, changes.offense_big_play)
+        + offense_card_big_play,
     )
+    wrecks = _coached_big_play(
+        PLAYER_BASE_BIG_PLAY if average_defense_big_play
+        else defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].big_play,
+        changes.defense_big_play,
+    ) - PLAYER_BASE_BIG_PLAY
     yards = (
         profile.gain[level]
         + OFFENSIVE_BASELINE_YARDAGE_BONUS
@@ -232,7 +248,8 @@ def calculate_play_estimate(
         ))
         incomplete = _clamp(
             profile.incomplete[level]
-            - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0,
+            - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0
+            + changes.incomplete,
             MIN_INCOMPLETE_PROBABILITY,
             MAX_INCOMPLETE_PROBABILITY,
         )
@@ -242,7 +259,7 @@ def calculate_play_estimate(
                       0.0, MAX_TURNOVER_PROBABILITY)
 
     def loss(extra: float) -> float:
-        return _clamp(profile.loss[level] + extra, 0.0, MAX_LOSS_PROBABILITY)
+        return _clamp(profile.loss[level] + changes.loss + extra, 0.0, MAX_LOSS_PROBABILITY)
 
     turnover_chance = turnover(BIG_PLAY_TURNOVER_SHARE * wrecks)
     loss_chance = loss(BIG_PLAY_LOSS_SHARE * wrecks)
@@ -264,6 +281,11 @@ def calculate_play_estimate(
     )
 
 
+def _coached_big_play(stat: float, bonus: float) -> float:
+    """A lead's Big Play with a coach's on top: it can't lift the stat past its limit."""
+    return min(MAX_BIG_PLAY, stat + bonus) if bonus else stat
+
+
 def calculate_match_play_estimate(
     state: FootballMatchState,
     play: OffensivePlayAction,
@@ -281,7 +303,9 @@ def calculate_match_play_estimate(
     with every player's real energy and both cards' situational effects;
     ``rested_defense`` is the blind estimate's view: the defenders count as fresh
     (their energy would reveal past calls) with average Big Play, and the call's own
-    effect and its lead's perks are left out, and so is the Same Call head coach (they would reveal the call). The play's effect is always in, unless
+    effect and its lead's perks are left out, and so are
+    the coaches that look back at its calls: Same Call, Many Calls, Film Loop, and Disguise (they would
+    reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 
     ``offense_copy`` is the copy looked at or played: its Power Upgrade and its own
@@ -314,6 +338,8 @@ def calculate_match_play_estimate(
     # The coaches' yards and power read only public facts (score, down, this
     # drive, owned decks), never the call, so the blind estimate has them too.
     coach_yards = coach_play_yards(state, play, side, is_conversion=is_conversion)
+    if not (rested_defense or is_conversion):
+        coach_yards -= secret_strategy_yards(state, defending, active_scheme)
     # Card upgrades: the played copy's always; the call's only when not blind.
     if rested_defense:
         defense_copy = None
@@ -335,6 +361,7 @@ def calculate_match_play_estimate(
                 state, side, play, active_scheme, is_conversion=is_conversion, blind=rested_defense,
             ),
             state, side, play, active_scheme, is_conversion=is_conversion, blind=rested_defense,
+            card_turnover=defense_effect.turnover if defense_effect is not None else 0.0,
         ),
         offense_coach_upgrades=(
             state.team_a_coach_upgrades
@@ -354,6 +381,7 @@ def calculate_match_play_estimate(
         # The coaches' flat power (Halftime Adjustments, War Chest, ...) rides with the cards' (before energy).
         offense_card_power=(
             offense_effect.power + coach_flat_power(state, side) + copy_power_bonus(offense_copy)
+            + main_lead_power(state, side, OFFENSIVE_PLAY_CATALOG[play.value].lead)
         ),
         defense_card_power=(
             (defense_effect.power if defense_effect is not None else 0.0)
@@ -364,6 +392,7 @@ def calculate_match_play_estimate(
         # Tries ignore Big Play; the offense's view never reads the secret call's lead's.
         average_offense_big_play=is_conversion,
         average_defense_big_play=is_conversion or rested_defense,
+        changes=snap_changes(state, play, side, is_conversion=is_conversion),
     )
 
 

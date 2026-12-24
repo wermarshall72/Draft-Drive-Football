@@ -965,7 +965,7 @@ def disable_player_perks() -> None:
     _PERKS_DISABLED = True
     football_perk_context.lead_perks = lambda state, side, position: ()
     football_play_resolution.lead_perks = lambda state, side, position: ()
-    football_fatigue.energy_perks = lambda state: (frozenset(), frozenset())
+    football_fatigue.energy_perks = lambda state: (frozenset(), frozenset(), (), frozenset())
 
 
 def main() -> None:

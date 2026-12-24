@@ -184,6 +184,7 @@ def _ot_state(*, second: bool, score=(0, 0), down=4, spot=SPOT_35_YARDS, yards_t
     return state
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
 def test_overtime_first_team(difficulty) -> None:
     assert _decide(difficulty, _ot_state(second=False, yards_to_go=3.0))[0] is GO

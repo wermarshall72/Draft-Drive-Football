@@ -310,6 +310,7 @@ def test_the_rivals_new_call_never_changes_what_the_human_sees() -> None:
     assert all(values == first for values in shown.values())
 
 
+@pytest.mark.slow
 def test_ai_offense_is_blind_to_the_humans_new_call() -> None:
     """The AI's blind estimate and its play choice ignore Team A's real call."""
     picks, yards = set(), set()

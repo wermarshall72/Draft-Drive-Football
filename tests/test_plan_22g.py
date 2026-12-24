@@ -279,6 +279,7 @@ def test_ai_values_upgrades_on_the_copy_that_gains_most_and_buys_them() -> None:
     shop._remaining_ap = 3  # just the upgrade's price: the best buy left
     for index in range(1, len(shop._offers[PLAYS])):
         shop._offers[PLAYS][index] = None
+    shop._offers[FootballShopSection.TEAM] = [None] * len(shop._offers[FootballShopSection.TEAM])
     policy.shop_visit(shop)
     upgraded = [card for card in shop.offensive_deck + shop.defensive_deck if card.upgrades]
     assert [card.copy_id for card in upgraded] == [target]

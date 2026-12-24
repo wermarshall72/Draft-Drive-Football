@@ -54,7 +54,7 @@ from src.engine.football_shop_models import (
     FootballUpgradeStat,
 )
 from src.ui.collection_text import SENTENCES
-from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
+from src.ui.football_card_tags import EFFECT_RULES, EFFECT_TEXT, TAG_TEXT
 from src.ui.football_head_coaches import coach_rule, coach_sentence
 from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspect
 from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
@@ -186,7 +186,7 @@ def _play_items() -> list[CollectionItem]:
         what = "defense call" if effect.defensive else "play"
         items.append(CollectionItem(
             f"effect:{effect.value}", PLAYS, SPECIAL_GROUP, TAG_TEXT[effect], effect,
-            tuple(card.card_id for card in cards), EFFECT_TEXT[effect],
+            tuple(card.card_id for card in cards), EFFECT_RULES.get(effect, EFFECT_TEXT[effect]),
             kind="SPECIAL DEFENSE CALL" if effect.defensive else "SPECIAL PLAY",
             facts=(f"Comes on any {what}, with any lead.",),
             **_shop_fields(cards[0]),

@@ -158,7 +158,7 @@ def test_play_and_scheme_offers_are_common_unless_special_without_changing_playe
     )
     assert Counter(
         card.rarity for card in playbook_cards if card.football_card.effect is not None
-    ) == {FootballShopRarity.UNCOMMON: 80, FootballShopRarity.RARE: 80,
+    ) == {FootballShopRarity.UNCOMMON: 160, FootballShopRarity.RARE: 128,
           FootballShopRarity.VERY_RARE: 16}
     assert all(card.cost == 2 for card in playbook_cards)
     assert any(

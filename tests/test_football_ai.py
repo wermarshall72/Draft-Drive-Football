@@ -391,7 +391,10 @@ def test_hard_offense_uses_the_simulator_matchup_strengths() -> None:
         current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
 
-    selected = _ai(FootballAIDifficulty.HARD).choose_action(state)
+    # Its hand holds every version, so ask about the plain plays.
+    ai = _ai(FootballAIDifficulty.HARD)
+    plain = [d.action for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect is None]
+    selected = max(plain, key=lambda play: ai._hard_play_score(state, play))
     assert OFFENSIVE_PLAY_CATALOG[selected.value].family is FootballCardFamily.DEEP_PASS
 
 

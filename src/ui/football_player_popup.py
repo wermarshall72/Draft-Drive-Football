@@ -23,7 +23,7 @@ from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_head_coaches import coach_sentence
 from src.ui.coach_upgrade_art import upgrade_picture
-from src.ui.football_coach_upgrade_details import coach_upgrade_short_line, coach_upgrade_status
+from src.ui.football_coach_upgrade_details import coach_card_line, coach_upgrade_status
 from src.ui.football_depth_chart import _comparison, player_back_rows
 from src.ui.football_player_draft_view import _draft_percentage
 from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT, perk_sentence
@@ -81,8 +81,10 @@ POSITION_TITLES = {
     FootballPosition.CORNERBACKS: "CORNERBACKS", FootballPosition.SAFETIES: "SAFETIES",
 }
 STAT_UPGRADE_KINDS = {
-    True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_STAMINA_BOOST, K.OFFENSE_POWER_FLOOR}),
-    False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_STAMINA_BOOST, K.DEFENSE_POWER_FLOOR}),
+    True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_STAMINA_BOOST, K.OFFENSE_POWER_FLOOR,
+                     K.MAIN_LEAD_POWER, K.RUN_BIG_PLAY, K.PASS_BIG_PLAY}),
+    False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_STAMINA_BOOST, K.DEFENSE_POWER_FLOOR,
+                      K.RIVAL_RUN_BIG_PLAY, K.RIVAL_PASS_BIG_PLAY}),
 }
 # Power for all 8 players.
 WHOLE_TEAM_KINDS = frozenset({K.HALFTIME_TRAILING_POWER, K.SAVED_AP_POWER, K.WIN_STREAK_POWER,
@@ -218,7 +220,7 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
             row = pygame.Rect(tx, y, width - (tx - x), COACH_PICTURE + 4)
             blit_text(surface, plain_font(TEXT_13), card.name, MATCH_TEXT, row, topleft=(tx, y + 3))
             status = coach_upgrade_status(card, shop, state.win_streak)
-            blit_text(surface, line_font, status or coach_upgrade_short_line(card), MODIFIER_POSITIVE, row,
+            blit_text(surface, line_font, status or coach_card_line(card), MODIFIER_POSITIVE, row,
                       topleft=(tx, y + 22))
             y += COACH_PICTURE + 8
     else:

@@ -2,7 +2,7 @@
 
 Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 `football_shop_offers.py`, `football_rules.py` (coach-upgrade math),
-`football_coach_effects.py` (the situational coaches of plan steps 22F and 22K). Screens:
+`football_coach_effects.py` (the situational coaches of plan steps 22F, 22K, and 29). Screens:
 `src/ui/football_shop_view.py`, `football_shop_roster.py`, `football_player_popup.py`,
 `football_shop_unlock.py`, `coach_upgrade_art.py`. The approved picture:
 [shop-22k.png](../mockups/balatro/shop-22k.png). Transfers: [perks.md](perks.md).
@@ -14,6 +14,13 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
   cards.
 * Each has 4 open slots. Slot 5 costs 4 AP, then slot 6 costs 5 AP (`SLOT_UNLOCK_COSTS`);
   slot 5 must be unlocked first. Unlocks last for the run.
+* **The assistant coach slot** (plan step 29): TEAM's first slot always offers an assistant coach, in
+  every shop, after every Next Day, and for rivals too (`_draw_coach`). Every coach unlocked by the week
+  that isn't owned is equally likely. It is drawn first, on the shop's own stream, and no coach is on
+  offer twice. With five coaches it still shows one (SELL A COACH FIRST). With none left it is an ordinary
+  offer without the frame. The other slots can show coaches too, unframed. `coach_slot` on the slot state
+  says whether to draw the frame ([screens.md](screens.md#shop-depth-chart-and-playbook)); it stays on
+  after the coach is bought.
 
 ## A visit
 
@@ -56,8 +63,8 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 | Shop before week | Adds | So these appear |
 |---|---|---|
 | 1-2 | Common | |
-| 3 | Uncommon | Draws, Breather, later-downs, red-zone, strong-early, 3rd-down, and punishes-repeats special cards |
-| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, stays-up, stronger-when-they-convert special cards, and Power Upgrade |
+| 3 | Uncommon | Draws, Breather, later-downs, red-zone, new-play, same-lead, strong-early, 3rd-down, punishes-repeats, same-call, new-call, and goal-line special cards |
+| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, copies, draws, stays-up, stronger-when-they-convert, ball-hunter special cards, and Power Upgrade |
 | 7 | Very Rare | the Draw & Discards, Challenge, Second Wind, tires-the-rival calls, No-Tire Upgrade |
 | playoffs | everything | |
 
@@ -77,9 +84,12 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 * A play or call is one item per play and version (Inside Run RED ZONE is one item); its lead
   is then picked evenly from the four on the shop's stream. So 16 leads-and-plays don't crowd
   out the rest.
-* Every unlocked, eligible item is equally likely in every slot, except that a play or call
-  item weighs 1.5 (`PLAY_CALL_ITEM_WEIGHT`): with four plays where there were six, that keeps
-  every group's share of the offers exactly what it was.
+* Every unlocked, eligible item is equally likely in every slot (TEAM's first slot aside), except the
+  plays and calls: together they keep the share of PLAYBOOK they had before plan step 29 added versions,
+  split evenly between all of them, plain ones included (`play_call_item_weight(week)`:
+  `PLAY_CALL_WEIGHTS`, the total for each rarity, over `PLAY_CALL_ITEMS`, how many items share it; a
+  test checks the counts). So a new version makes each play and call rarer, never the bonus cards,
+  services, or Payday cards.
   `SHOP_ITEM_WEIGHTS` in `football_shop_models.py` is the other dial: one weight per item
   for each rarity, all 1. An item's chance is its weight over the total weight of all
   eligible items in the section, so Very Rare at 0.5 makes each Very Rare item half as
@@ -93,8 +103,9 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
   positions without one.
 * TEAM never shows the same item twice at once. PLAYBOOK may repeat a play, call, or bonus
   card, never a service or a Payday card.
-* Everything unlocked, TEAM is about 83% player upgrades, 9% coaches (a given one 0.4%), 7%
-  Transfers, and 0.4% each for Sponsor and Bye Week. PLAYBOOK is about 4% Payday cards.
+* Everything unlocked, TEAM's other slots are about 77% player upgrades, 15% coaches (a given one 0.4%),
+  6% Transfers, and 0.4% each for Sponsor and Bye Week. PLAYBOOK is about 4% Payday cards. How often
+  a season shows each: [shop-build-balance.md](../shop-build-balance.md#what-a-season-of-shops-shows).
 
 The unlock popup (`football_shop_unlock.py`): when the human opens the shop before week
 3, 5, or 7, "UNCOMMON CARDS UNLOCKED", "RARE CARDS UNLOCKED", or "VERY RARE CARDS
@@ -163,13 +174,13 @@ its bonus would always be on. Its code and value stay.
   don't count. With 5, coach offers still appear but can't be bought: the engine refuses
   and the button says SELL A COACH FIRST.
 * Offered from week 1, by the rarity weeks. Common and Uncommon cost 3 AP, Rare 4, Very
-  Rare 6. 21 in all, 20 offered (`COACH_UPGRADE_CATALOG`):
+  Rare 6. 38 in all, 37 offered (`COACH_UPGRADE_CATALOG`):
 
   | Rarity | Coaches |
   |---|---|
-  | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Go-For-It Coach, Special Teams Coach |
-  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook (paused) |
-  | Rare | Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense, War Chest, Win Streak |
+  | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Go-For-It Coach, Special Teams Coach, Ground Game, Air Show, Run Stuffers, Pass Blanket |
+  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook (paused), Open Field, Bombs Away, Run It Back, Star Treatment, Card Counter, Run Blitz, Pass Rush, Film Loop, Disguise, Takeaway Spark, Empty Hands |
+  | Rare | Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense, War Chest, Win Streak, Heavy Legs, Bend Don't Break |
   | Very Rare | Coach of the Year |
 
 * Each can be owned once at a time. **Selling** (`FootballShop.sell_coach`) pays half the
@@ -183,6 +194,40 @@ its bonus would always be on. Its code and value stay.
   Package, Clean-Pocket Protection, Punt Return Lane, Kickoff Return Lane, and Field-Goal
   Lab; step 22F removed Huddle Up and Option Fit Clinic. Old saves:
   [saves.md](saves.md).
+
+## Strategy coaches (plan step 29)
+
+Each rewards one way to build a team. Strength of each: [shop-build-balance.md](../shop-build-balance.md).
+Amounts are the catalog's (`_strategy_coaches`), caps in `football_rules.py`, sentences in
+`football_coach_upgrade_details.py` (`COACH_SENTENCES`, used everywhere word for word).
+
+| Coach | Exact rule |
+|---|---|
+| Ground Game | A run gains ½ yard more for each run in a row just before it this drive, up to +1½. Any run play |
+| Air Show | A pass gains 2½ yards more when the team's last play this drive was a completed pass (a sack isn't one) |
+| Open Field / Bombs Away | The lead of each of your runs / passes has 15% more Big Play |
+| Run It Back | A play of the same type as your last play this drive costs its lead no energy ([energy.md](energy.md#bars)) |
+| Star Treatment | An offensive player who leads 5 or more owned plays has +5 power (tries too, like any power). Versions count; bonus and energy cards don't |
+| Card Counter | Plays gain ½ yard more for each card above 3 in your offense hand when you choose the play, up to +1½. The play itself and bonus cards count |
+| Run Stuffers | Rival runs lose yards 5 percentage points more often |
+| Pass Blanket | Rival passes fall incomplete 6 percentage points more often |
+| Run Blitz / Pass Rush | Whoever leads your call has 8% more Big Play on rival runs / passes |
+| Film Loop | Rival plays gain ½ yard less for each of your last defensive drives in a row this game whose call stopped the same play as this one, up to 1½ |
+| Disguise | Rival plays gain 0.4 yards less for each different play your calls stopped earlier this game, before this drive, up to 1½ |
+| Takeaway Spark | Plays gain 5 yards more on a drive your interception or fumble recovery started (not one after a kickoff, downs, or a blocked kick) |
+| Empty Hands | Rival plays gain ½ yard less for each offense card the rival holds below 3 |
+| Heavy Legs | Rival plays gain 5 yards less when their lead is tired before the snap (1½ bars or fewer, as shown) |
+| Bend Don't Break | Rival plays gain ½ yard less for each first down they made this drive, up to 1½ |
+
+* Yards follow the perks' rules: only on a gain, before the family multiplier and the -5 to 25 cap.
+* The Big Play coaches work exactly like a higher stat: on top of upgrades and Home Run, up to 40%, the
+  chance limits unchanged.
+* Two-point tries get none of it but Star Treatment's power. A play a Challenge overturned never
+  happened. Everything is counted from the match's events; nothing is saved.
+* A drive's call is the one it ended with, so Hard's mid-drive change replaces it. Calls are remembered
+  over halftime and into overtime. A takeaway as a half ends starts nothing: the next half begins with
+  a kickoff.
+* **Film Loop and Disguise are secret** when a rival has them ([defense.md](defense.md#the-call-is-secret-from-the-offense)).
 
 ## Sponsor
 
@@ -276,7 +321,7 @@ The situational coaches (`football_coach_effects.py`; first guesses, step 23 tun
   coaches), so they are in the blind estimate (YDS LIVE, every AI offensive choice) and
   resolution alike: estimate = resolution.
 * A hover box shows the current value of War Chest, Win Streak, Coach of the Year, Small
-  Playbook, and the Identity coaches (`coach_upgrade_status`).
+  Playbook, the Identity coaches, and Star Treatment (`coach_upgrade_status`).
 * Rivals' values: [ai.md](ai.md#shopping-footballaishoppolicy).
 
 ## Landing screen
@@ -297,7 +342,8 @@ YOUR PLAYERS (`football_shop_roster.py`) has eight position tiles, offense left,
 * A player with a Sponsor has a gold "+1" badge on the tile, the player popup, and the Depth
   Chart.
 * Player-upgrade cards show the portrait, position, the change, its stat, and WHOLE RUN or
-  NEXT GAME. Coach cards show the coach's picture, name, and short line. Play and
+  NEXT GAME. Coach cards show the coach's picture, name, and short line (plan step 29's show their whole
+  sentence, with a smaller picture when it takes three lines). Play and
   defense-call cards show their art, the positions, the standard yards and clock or the
   STOPS line, and their variants ([match-screen.md](match-screen.md)).
 * Only an offer's price button buys (raised or not). Messages after a decision show in

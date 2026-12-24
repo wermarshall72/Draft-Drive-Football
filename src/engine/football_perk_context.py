@@ -128,6 +128,8 @@ class FootballPerkHistory:
     # (defending team, the play its call stopped as the drive ended or stands) per drive.
     calls: tuple[tuple[FootballTeamSide, FootballCardFamily], ...]
     current_drive: int
+    # The team whose current drive its own interception or fumble recovery started.
+    takeaway_drive: FootballTeamSide | None = None
 
     def drive_snaps(self, team: FootballTeamSide) -> tuple[FootballSnapRecord, ...]:
         """The team's non-reversed snaps in the current drive."""
@@ -142,6 +144,11 @@ class FootballPerkHistory:
         return next((
             family for owner, family in reversed(self.calls[:self.current_drive]) if owner is team
         ), None)
+
+    def past_calls(self, team: FootballTeamSide) -> tuple[FootballCardFamily, ...]:
+        """The play each of ``team``'s calls stopped, one per defensive drive finished this
+        game, oldest first. Secret from the other team."""
+        return tuple(family for owner, family in self.calls[:self.current_drive] if owner is team)
 
     def bounty(self, team: FootballTeamSide, position: FootballPosition | None = None) -> int:
         """The AP Bounty Hunter has earned ``team`` this game (one player's, if given)."""
@@ -169,6 +176,10 @@ def _history(
     calls: list[tuple[FootballTeamSide, FootballCardFamily]] = []
     drive = -1
     scheme: DefensiveSchemeAction | None = None
+    # A takeaway nobody overturned: the team that made it and the period it left the match in.
+    # The very next drive is that team's, unless the half (or an overtime round) ended on it.
+    taken: tuple[FootballTeamSide, int] | None = None
+    takeaway_drive: FootballTeamSide | None = None
     for index, event in enumerate(events):
         previous = events[index - 1] if index else None
         pre_period = previous.period if previous is not None else 1
@@ -176,6 +187,8 @@ def _history(
             drive += 1
             scheme = event.action
             calls.append((opponent(event.possession), DEFENSIVE_SCHEME_FAMILIES[scheme]))
+            takeaway_drive = event.possession if taken == (event.possession, event.period) else None
+            taken = None
         result = event.play_result
         if result is not None and previous is not None and not result.conversion_attempt:
             family = OFFENSIVE_PLAY_FAMILIES[result.offensive_play]
@@ -183,6 +196,8 @@ def _history(
             line_to_gain = max(0.1, min(
                 previous.yards_to_go, GOAL_LINE_YARDS - previous.offense_field_position,
             ))
+            if result.turnover and event.sequence not in reversed_sequences:
+                taken = (opponent(team), pre_period)
             touchdown = bool(event.points_scored) and event.scoring_team is team and not result.turnover
             first_down = (
                 not result.incomplete
@@ -219,11 +234,13 @@ def _history(
     if awaited is FootballAwaitedAction.DEFENSIVE_SCHEME:
         # A new drive is about to start: nothing in it has happened yet.
         current_drive = drive + 1
+        takeaway_drive = taken[0] if taken is not None and events and taken[1] == events[-1].period else None
     return FootballPerkHistory(
         snaps=tuple(snaps),
         activations=tuple(activations),
         calls=tuple(calls),
         current_drive=current_drive,
+        takeaway_drive=takeaway_drive,
     )
 
 

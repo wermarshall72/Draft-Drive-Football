@@ -227,7 +227,7 @@ def test_the_raised_card_still_buys_by_keyboard_and_by_its_raised_price(tmp_path
     raised_price = price_rect(card.card_rect).move(0, -RAISE)
     assert card.hit_rect.contains(raised_price)
     _click(desktop, (raised_price.centerx, raised_price.top + 2))
-    assert len(controller.state.shop.purchased_upgrades) == 1
+    assert sum(slot.purchased for slot in controller.state.shop.section(FootballShopSection.TEAM).slots) == 1
 
     second = _cards(desktop, FootballShopSection.TEAM)[1]
     _move(desktop, (5, 700))
@@ -237,7 +237,7 @@ def test_the_raised_card_still_buys_by_keyboard_and_by_its_raised_price(tmp_path
     surface = _draw(desktop)
     assert _frame_pixel(surface, second.card_rect, raised=True) == YELLOW[:3]
     _key(desktop, pygame.K_RETURN)
-    assert len(controller.state.shop.purchased_upgrades) == 2
+    assert sum(slot.purchased for slot in controller.state.shop.section(FootballShopSection.TEAM).slots) == 2
 
 
 @pytest.mark.usefixtures("tips_seen")

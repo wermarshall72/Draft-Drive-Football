@@ -49,6 +49,7 @@ from src.ui.football_card_boxes import (
     payday_boxes,
     perk_lines,
     service_boxes,
+    shop_facts,
 )
 from src.ui.football_card_tags import plain_tag
 from src.ui.football_card_variants import card_variants
@@ -172,6 +173,15 @@ def section_card_rects() -> dict[FootballShopSection, list[pygame.Rect]]:
 # Focus order: the offers, the player tiles, the coaches, then the bottom bar.
 FIRST_TILE = 2 * MAX_SHOP_SLOTS
 RIVAL_LABEL = "NEXT OPPONENT"
+
+
+def _paint_offers_panel(surface: pygame.Surface, panel: pygame.Rect, title: str, note: str) -> None:
+    """TEAM or PLAYBOOK: its title stands beside its note at the right, clear of the
+    ASSISTANT COACH tab at the left, also when that card is raised."""
+    pixel.panel(surface, panel)
+    top = panel.top + 9
+    said = blit_text(surface, narrow_font(), note, MATCH_MUTED, panel, topright=(panel.right - 14, top))
+    blit_text(surface, plain_font(TEXT_16), title, MATCH_TEXT, panel, topright=(said.left - 14, top))
 
 
 def _paint_panel(surface: pygame.Surface, panel: pygame.Rect, title: str, note: str) -> None:
@@ -486,7 +496,7 @@ class FootballShopView(ShopCardPaintMixin):
         buttons: list[Button] = []
         cards = section_card_rects()
         for section, panel in PANELS.items():
-            _paint_panel(surface, panel, *SECTION_TITLES[section])
+            _paint_offers_panel(surface, panel, *SECTION_TITLES[section])
             for slot, rect in zip(shop.section(section).slots, cards[section]):
                 self.card_motion.add((slot.section, slot.slot_number), rect)
                 buttons.append(self._slot_button(rect, slot, shop))
@@ -751,5 +761,6 @@ class FootballShopView(ShopCardPaintMixin):
         definition = card.bonus_card or card.football_card
         return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity,
                           lead=lead_of(definition, shop.roster.players),
+                          **shop_facts(definition, shop, offered=True),
                           perks=perk_lines(lead_of(definition, shop.roster.players)),
                           coach=coach_lines(definition, shop.roster))

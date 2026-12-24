@@ -19,8 +19,10 @@ from src.ui.collection_view import (
     DETAILS,
     GRID,
     ITEM_VARIANT,
+    PAGE_VARIANT,
     TAB_VARIANT,
     CollectionView,
+    tab_pages,
     tile_rects,
 )
 from src.ui.football_ui_kit import text_audit
@@ -68,9 +70,14 @@ def _focused(desktop) -> str:
     return next(button.label for button in desktop.router.current.buttons if button.focused)
 
 
-def _view(tab: str = PLAYS) -> CollectionView:
+PAGES = [(tab, page) for tab in TABS for page in tab_pages(tab)]
+
+
+def _view(tab: str = PLAYS, page: str | None = None) -> CollectionView:
     view = CollectionView(lambda: None)
     view._show_tab(tab)
+    if page is not None:
+        view._show_page(page)
     return view
 
 
@@ -213,8 +220,8 @@ def test_each_tab_starts_on_its_first_item() -> None:
 
 
 def test_the_keyboard_reaches_every_control_of_every_tab() -> None:
-    for tab in TABS:
-        view = _view(tab)
+    for tab, page in PAGES:
+        view = _view(tab, page)
         everything = {button.spot for button in view.buttons}
         seen = set()
         for _ in view.buttons:
@@ -234,11 +241,31 @@ def test_the_keyboard_reaches_every_control_of_every_tab() -> None:
         assert reached == everything, tab
 
 
+def test_a_tabs_pages_hold_all_its_items_and_turn_by_key_and_click() -> None:
+    for tab in TABS:
+        shown = [item for page in tab_pages(tab) for item, _rect, _index in tile_rects(tab, page)]
+        assert sorted(item.key for item in shown) == sorted(item.key for item in tab_items(tab))
+    view = _view(COACHES)
+    heads, shop = tab_pages(COACHES)
+    _press(view, pygame.K_PAGEDOWN)
+    assert view.page == shop and view.focus == (ITEM_VARIANT, view.chosen) and view.chosen == view.tiles[0][0].key
+    _press(view, pygame.K_PAGEDOWN)
+    assert view.page == shop  # the last one
+    _press(view, pygame.K_PAGEUP)
+    assert view.page == heads
+    _click_view(view, PAGE_VARIANT, shop)
+    assert view.page == shop
+    _press(view, pygame.K_RETURN)
+    assert view.page == shop
+
+
 def test_keyboard_moves_choose_items_and_enter_switches_tabs() -> None:
     closed = []
     view = CollectionView(lambda: closed.append(True))
     _press(view, pygame.K_RIGHT)
     assert view.chosen == tab_items(PLAYS)[1].key
+    _press(view, pygame.K_UP)
+    assert view.focus == (PAGE_VARIANT, tab_pages(PLAYS)[0])
     _press(view, pygame.K_UP)
     assert view.focus == (TAB_VARIANT, PLAYS) and view.chosen == tab_items(PLAYS)[1].key
     _press(view, pygame.K_RIGHT, pygame.K_RETURN)
@@ -253,18 +280,19 @@ def test_keyboard_moves_choose_items_and_enter_switches_tabs() -> None:
 
 
 def test_tiles_stay_in_their_panel_and_never_overlap() -> None:
-    for tab in TABS:
-        rects = [rect for _item, rect, _index in tile_rects(tab)]
+    for tab, page in PAGES:
+        rects = [rect for _item, rect, _index in tile_rects(tab, page)]
+        rects += [button.rect for button in _view(tab, page).buttons if button.variant == PAGE_VARIANT]
         assert all(GRID.contains(rect) for rect in rects)
         assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[:i])
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("tab", TABS)
-def test_no_items_text_is_cut_off_or_overlaps(tab: str) -> None:
+@pytest.mark.parametrize(("tab", "page"), PAGES)
+def test_no_items_text_is_cut_off_or_overlaps(tab: str, page: str) -> None:
     surface = pygame.Surface(LOGICAL_SIZE)
     theme = Theme.from_profile(None)
-    view = _view(tab)
+    view = _view(tab, page)
     checked = 0
     for item, _rect, _index in view.tiles:
         view._choose(item.key)
@@ -282,7 +310,7 @@ def test_no_items_text_is_cut_off_or_overlaps(tab: str) -> None:
             for other, box in panel[:index]:
                 assert not rect.inflate(-2, -6).colliderect(box.inflate(-2, -6)), (item.key, text, other)
         checked += 1
-    assert checked == len(tab_items(tab))
+    assert checked == len(tile_rects(tab, page)) > 0
 
 
 def test_the_home_buttons_fit_in_every_combination(tmp_path: Path) -> None:

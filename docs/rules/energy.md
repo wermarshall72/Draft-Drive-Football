@@ -23,6 +23,9 @@ saved (no format bump).
   Tires).
 * A **Wear Down** head coach (plan step 28) takes 1 more bar from the lead of every rival play. It adds to
   Bruiser and Tires; Iron Man, a No-Tire card, and Go-For-It Coach still lose nothing.
+* **Run It Back** (plan step 29): a play of the same type as the team's last play this drive costs its lead
+  nothing, whoever leads it and whatever else is in force (Tires, Bruiser, Wear Down). It starts over
+  every drive; tries and overturned plays don't count.
 * No-Tire Upgrade (plan step 22G): a play copy with it costs its lead
   nothing when played (no Tires or Bruiser extra either); a call copy with it costs its
   lead nothing on each rival snap while it is in force (`no_tire_copy_ids`, read

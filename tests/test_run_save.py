@@ -746,6 +746,38 @@ def test_a_run_with_volatility_carries_on_with_big_play(tmp_path: Path, where: s
     assert controller.to_save_data() == twin.to_save_data()
 
 
+@pytest.mark.parametrize("where", ("shop", "match"))
+def test_an_open_shop_keeps_its_offers_and_gets_the_coach_slot_next_time(tmp_path: Path, where: str) -> None:
+    """Real saves from the build before the assistant coach slot (plan step 29, part 2)."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_22_{where}.json.gz").read_bytes())
+    envelope = json.loads(old)
+    assert envelope["schema_version"] == 22 and '"coach_slot"' not in json.dumps(envelope["payload"])
+    before = envelope["payload"]["run"]
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK and not result.moved_aside
+    controller = result.controller
+    run = json.loads(json.dumps(controller.to_save_data()))
+    # Nothing but the flag is new, and it is off.
+    assert run["shop"].pop("coach_slot") is False
+    assert {key: value for key, value in run["shop"].items()} == before["shop"]
+    assert not any(slot.coach_slot for section in controller._shop.state.sections for slot in section.slots)
+    data = json.loads(json.dumps(controller.to_save_data()))
+    twin, other = (FootballGameController.from_save_data(data) for _ in range(2))
+    one, two = random.Random(3), random.Random(3)
+    for _ in range(60):
+        assert step(controller, one) == step(twin, two)
+    assert controller.to_save_data() == twin.to_save_data()
+    shop = other._shop
+    if where == "shop":
+        shop._remaining_ap = 9
+        shop.move_to_next_day()
+    else:
+        shop.open_next_visit(shop.game_number + 1)
+    first = shop.state.section(FootballShopSection.TEAM).slots[0]
+    assert first.coach_slot and first.card.coach_upgrade_effect is not None
+
+
 def _mid_match_controller() -> FootballGameController:
     for seed in range(40):
         controller = new_controller(seed)

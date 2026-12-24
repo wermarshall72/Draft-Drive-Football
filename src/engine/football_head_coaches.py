@@ -39,7 +39,7 @@ from src.engine.football_perk_context import (
     perk_history,
 )
 
-# The most that Takeaways and Ball Hawk add to a turnover chance together.
+# The most that Takeaways, Ball Hawk, and a Ball Hunter call add to a turnover chance together.
 MAX_TAKEAWAY_BONUS = 0.06
 OFFENSE_HAND_SIZE = 3
 DEFENSE_HAND_SIZE = 2
@@ -167,13 +167,15 @@ def add_head_coaches(
     *,
     is_conversion: bool = False,
     blind: bool = False,
+    card_turnover: float = 0.0,
 ) -> FootballPerkEstimateInputs:
-    """The leads' perks plus both teams' head coaches. ``blind`` is the offense's view."""
+    """The leads' perks plus both teams' head coaches. ``blind`` is the offense's view.
+    ``card_turnover`` is the real call's own (Ball Hunter), under the same limit."""
     if is_conversion:
         return inputs
     defense_side = opponent(offense_side)
     yards = offense_coach_yards(state, offense_side, play) - defense_coach_yards(state, defense_side, play)
     if not blind:
         yards -= secret_coach_yards(state, defense_side, scheme)
-    turnover = min(MAX_TAKEAWAY_BONUS, inputs.turnover + takeaway_chance(state, defense_side))
+    turnover = min(MAX_TAKEAWAY_BONUS, inputs.turnover + card_turnover + takeaway_chance(state, defense_side))
     return replace(inputs, yards=inputs.yards + yards, turnover=turnover)

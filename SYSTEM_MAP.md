@@ -36,7 +36,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [test_profile.py](tests/test_profile.py).
 - **Pause menu:** [football_pause_menu.py](src/ui/football_pause_menu.py) (`PauseMenu`). Tests: [test_pause_menu.py](tests/test_pause_menu.py).
 - **Collection:** [collection_view.py](src/ui/collection_view.py) (`CollectionView`: input, layout, details panel; `CollectionScreen` from the main menu; the pause menu
-  opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `owned_marks`), [collection_text.py](src/ui/collection_text.py)
+  opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `tab_pages`, `owned_marks`), [collection_text.py](src/ui/collection_text.py)
   (plain sentences), [collection_pictures.py](src/ui/collection_pictures.py) (`CollectionArt`). Tests: [test_collection_items.py](tests/test_collection_items.py),
   [test_collection_screen.py](tests/test_collection_screen.py).
 - **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (`SECTIONS`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
@@ -69,7 +69,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 
 - **Engine:** [football_shop.py](src/engine/football_shop.py) (`FootballShop`), [football_shop_models.py](src/engine/football_shop_models.py) (data types,
   `RARITY_UNLOCK_WEEKS`, `SHOP_ITEM_WEIGHTS`, `apply_player_upgrade`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (catalogs),
-  [football_shop_offers.py](src/engine/football_shop_offers.py) (`ShopOffersMixin`, `_draw_card`). Tests: [test_football_shop.py](tests/test_football_shop.py),
+  [football_shop_offers.py](src/engine/football_shop_offers.py) (`ShopOffersMixin`, `_draw_card`, the assistant coach slot `_draw_coach`). Tests: [test_football_shop.py](tests/test_football_shop.py), [test_coach_slot.py](tests/test_coach_slot.py),
   [test_team_shop_22k.py](tests/test_team_shop_22k.py) (new coaches, selling, Sponsors, Payday, Bye Week, rivals),
   [test_rarity_unlocks.py](tests/test_rarity_unlocks.py), [test_shop_odds.py](tests/test_shop_odds.py),
   [test_saving_ap.py](tests/test_saving_ap.py) (saved AP and Next Day prices: engine, rivals, screen, saves, log).
@@ -83,10 +83,11 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Depth Chart and Playbook:** [football_review_view.py](src/ui/football_review_view.py), [football_depth_chart.py](src/ui/football_depth_chart.py),
   [football_shop_review.py](src/ui/football_shop_review.py) (filters, flips, scrolling), [football_player_upgrade_details.py](src/ui/football_player_upgrade_details.py).
   Tests: [test_football_playbook_view.py](tests/test_football_playbook_view.py), [test_football_shop_screens.py](tests/test_football_shop_screens.py).
-- **Coaches:** math in [football_rules.py](src/engine/football_rules.py), the situational ones (yards, power fixed at match start) in
+- **Coaches:** math in [football_rules.py](src/engine/football_rules.py), the situational and strategy ones (`strategy_yards`, `snap_changes`, `SECRET_COACH_KINDS`) in
   [football_coach_effects.py](src/engine/football_coach_effects.py), catalog in [football_shop_catalog.py](src/engine/football_shop_catalog.py),
   wording in [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py), pictures in [coach_upgrade_art.py](src/ui/coach_upgrade_art.py). Tests: [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py),
-  [test_coach_upgrades_22f.py](tests/test_coach_upgrades_22f.py).
+  [test_coach_upgrades_22f.py](tests/test_coach_upgrades_22f.py), step 29's coaches and versions in
+  [test_shop_builds.py](tests/test_shop_builds.py) (engine, whole seasons) and [test_shop_builds_ui.py](tests/test_shop_builds_ui.py).
 - **Transfers:** [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_transfer`,
   `TRANSFER_BASE_STATS`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (`TRANSFER_CATALOG`), `_sign_transfer`,
   [football_transfer_view.py](src/ui/football_transfer_view.py), `player_art.transfer_gear`. Tests: [test_transfers.py](tests/test_transfers.py).
@@ -105,7 +106,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`), [football_matchup.py](src/engine/football_matchup.py)
   (`calculate_matchup_power`). Tests: [test_secret_defense.py](tests/test_secret_defense.py).
-- **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); which effect applies now, counts, and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
+- **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); which effect applies now, counts, and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E), [test_shop_builds.py](tests/test_shop_builds.py) (29).
 - **Rival habits:** [football_habits.py](src/engine/football_habits.py), `FootballAI.call_likes`, `choose_defense_reset`.
   Tests: [test_rival_habits.py](tests/test_rival_habits.py).
 - **Energy:** [football_fatigue.py](src/engine/football_fatigue.py) (`match_energy`, `power_kept`), [football_match_energy.py](src/ui/football_match_energy.py)
@@ -177,7 +178,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
-  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_big_play.py](scripts/measure_big_play.py): each stat's worth, draft styles, a star, RED ZONE. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [backtest_football_models.py](scripts/backtest_football_models.py)
+  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_big_play.py](scripts/measure_big_play.py): each stat's worth, draft styles, a star, RED ZONE. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [measure_shop_builds.py](scripts/measure_shop_builds.py): step 29's coaches, versions, and each head coach's strongest builds. [measure_shop_sightings.py](scripts/measure_shop_sightings.py): what a season of shops offers. [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:

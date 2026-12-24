@@ -446,7 +446,7 @@ def test_bye_week_is_a_card_once_a_run_not_a_coach() -> None:
 # -- saves ------------------------------------------------------------------------------------
 
 def test_a_shop_with_every_new_thing_round_trips_and_plays_on_the_same() -> None:
-    shop = FootballShop(roster("Shop"), seed=6, game_number=8)
+    shop = FootballShop(roster("Shop"), seed=7, game_number=8)
     shop._remaining_ap = 60
     for index, card in enumerate((COACHES["war_chest"], SPONSORS[QB], BYE_WEEK_CARD)):
         shop._offers[T] = [None if other is card else other for other in shop._offers[T]]

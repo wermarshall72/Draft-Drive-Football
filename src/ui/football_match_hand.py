@@ -40,6 +40,7 @@ from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballBonusCardAction,
+    FootballMatchStatus,
     FootballPlayerPerkKind,
     FootballTeamSide,
     RUN_FAMILIES,
@@ -71,6 +72,7 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_card_variants import card_variants
 from src.ui.football_card_tags import card_title, play_tag, scheme_tag
+from src.ui.football_coach_upgrade_details import call_big_plays, match_call_lines, match_play_lines
 from src.ui.football_lead_scene import Looks
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
@@ -715,8 +717,21 @@ class HandView:
                                            preview.perks_on if live_play else None),
                           coach=coach_lines(definition, match.team_a,
                                             self._coach_on(match, definition, hover.in_force)
-                                            if live_play or not offense else None))
+                                            if live_play or not offense else None),
+                          staff=self._staff_lines(match, definition, offense, live_play),
+                          big_plays=None if offense else call_big_plays(
+                              match.team_a.players[definition.lead], match.team_a_coach_upgrades))
         return (*boxes, *reason_boxes(match)) if offense else boxes
+
+    @staticmethod
+    def _staff_lines(match: FootballMatchState, definition, offense: bool, live_play: bool):
+        """What the human's assistant coaches add to a card now: a play of theirs they could
+        run, or a defense call while the rival has the ball."""
+        if offense:
+            return match_play_lines(match, definition.action) if live_play else ()
+        defending = (match.possession is FootballTeamSide.TEAM_B and match.conversion_team is None
+                     and match.status is not FootballMatchStatus.COMPLETED)
+        return match_call_lines(match, definition.action) if defending else ()
 
     @staticmethod
     def _coach_on(match: FootballMatchState, definition, in_force: bool) -> bool | None:

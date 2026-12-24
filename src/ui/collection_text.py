@@ -13,6 +13,9 @@ is in the item's catalog rules.
 
 from __future__ import annotations
 
+from src.ui.football_card_tags import EFFECT_RULES, EFFECT_TEXT
+from src.ui.football_coach_upgrade_details import COACH_SENTENCES as STRATEGY_SENTENCES
+
 AS_DESCRIBED = None
 
 PLAY_SENTENCES: dict[str, str | None] = {
@@ -35,6 +38,7 @@ PLAY_SENTENCES: dict[str, str | None] = {
     "effect:stays_up": "Its lead gets stronger until the rival makes a first down.",
     "effect:first_downs": AS_DESCRIBED,
     "effect:tires": "The rival's lead gets tired faster.",
+    **{f"effect:{effect.value}": EFFECT_TEXT[effect] for effect in EFFECT_RULES},
 }
 
 BONUS_SENTENCES: dict[str, str | None] = {
@@ -76,6 +80,7 @@ COACH_SENTENCES: dict[str, str | None] = {
     "special_teams_coach": "Longer kick returns, better field goals, and fewer blocked kicks.",
     "balanced_attack": "Switching between a run and a pass gains 2 more yards.",
     "keep_the_chains": "Each first down adds 1 yard to later plays that drive, up to 3.",
+    **STRATEGY_SENTENCES,
     # Paused (football_pauses.PAUSED_SHOP_COACHES): not in the Collection.
     "small_playbook": "Your plays gain 2 more yards while your offensive playbook has 8 cards or fewer.",
     "war_chest": "All your players get +1 power for every 5 AP you save, up to +5.",

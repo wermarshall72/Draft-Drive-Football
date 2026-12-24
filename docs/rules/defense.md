@@ -60,6 +60,12 @@ hand, the Play Log, or in replays.
   ([match-screen.md](match-screen.md#the-rivals-coaches)) and count in previews: they work whatever the call,
   so they say nothing about it. `tests/test_secret_pictures.py` swaps the two and turns their rules off
   and on, and wants the same pixels.
+* **A rival's Film Loop and Disguise are secret** (plan step 29) for the same reason, and so are its Ball
+  Hunter, Same Call, New Call, and Goal Line calls: never named, hinted at, recorded, or shown, and in no
+  preview, blind estimate, or AI offensive choice (`SECRET_COACH_KINDS`). A rival's assistant coaches are
+  shown nowhere at all. The other new coaches read only what both teams know (hand sizes, the snaps, first
+  downs, takeaways, the lead's bars), so previews count them. `tests/test_secret_pictures.py` turns the
+  two coaches and the four calls on and off and wants the same pixels.
 * **A rival defender's Big Play is secret** (plan step 29): every estimate and AI offensive choice counts
   an average defender (6%), and a loss, sack, or takeaway it caused looks exactly like any other. The
   human's own defender gets a "WRECKED IT" note ([match-screen.md](match-screen.md)); the event's
@@ -105,7 +111,7 @@ as a variant symbol. Any call with any lead can have each one. Two are Uncommon
 
 ## More special calls (plan step 22E)
 
-Four more, for any call. Counts are the
+Eight more, for any call. Counts are the
 rival offense's non-reversed snaps of the drive (`perk_history`, so Hard's change keeps
 counting), rebuilt from events; nothing is saved. Tries count for
 nothing: they add no count, reset nothing, and get no bonus.
@@ -117,6 +123,12 @@ nothing: they add no count, reset nothing, and get no bonus.
 | Stronger when they convert | Rare | 1ST DOWNS +N | The lead has +1 power per rival first down this drive, no cap |
 | Tires the rival | Very Rare | TIRES | While it is the call in force, the lead of the rival's play loses 1½ bars a snap instead of 1, never below 1 bar |
 
+| Ball hunter | Rare | BALL HUNTER | +1 percentage point of turnover chance, inside the 6-point limit it shares with Takeaways and Ball Hawk |
+| Same call | Uncommon | SAME CALL | Rival plays gain 2 yards less when your call on your last defensive drive this game stopped the same play |
+| New call | Uncommon | NEW CALL | Rival plays gain 1½ yards less when it stopped a different play. Nothing on your first defensive drive |
+| Goal line | Uncommon | GOAL LINE | Rival plays that start 30 yards or fewer from your goal line gain 3 yards less |
+
+* The last four are plan step 29's. A play is the same whoever leads it.
 * A first down is a snap that reaches the line to gain without a turnover or touchdown
   (`FootballSnapRecord.first_down`).
 * Applied only with the real call, like 22D's; the blind estimate leaves them out. Their effects add no perk activation,

@@ -16,6 +16,7 @@ from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
 from src.ui.football_card_boxes import card_boxes, coach_lines, lead_of, perk_lines
+from src.ui.football_coach_upgrade_details import call_big_plays
 from src.ui.football_card_faces import card_definition, card_edge, card_rarity, copy_face, draw_card_face
 from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
@@ -347,7 +348,9 @@ def draw_pile_popup(
             card_boxes(definition, variants, rarity=card_rarity(card.card_id),
                        lead=lead_of(definition, match.team_a.players),
                        perks=perk_lines(lead_of(definition, match.team_a.players)),
-                       coach=coach_lines(definition, match.team_a)), card_rect)
+                       coach=coach_lines(definition, match.team_a),
+                       big_plays=None if offensive else call_big_plays(
+                           match.team_a.players[definition.lead], match.team_a_coach_upgrades)), card_rect)
         # Read only: a card is a button just so the pointer and Tab can reach its boxes.
         card_buttons.append(Button(definition.name.upper(), lambda: None, card_rect, variant=PILE_CARD_VARIANT))
     shown = tuple(contents)

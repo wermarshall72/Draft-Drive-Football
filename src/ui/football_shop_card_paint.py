@@ -26,7 +26,7 @@ from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_card_art import bonus_picture
 from src.ui.football_card_faces import WIDE_TAG, CardFace, card_facts, draw_lead_picture, shop_face
 from src.ui.football_card_variants import SIDE, UPGRADE_SYMBOLS, big_symbol, draw_variant_row
-from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
+from src.ui.football_coach_upgrade_details import coach_card_name, coach_card_line
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_inspect import player_upgrade_effect
 from src.ui.football_lead_scene import arrow_picture, team_looks
@@ -59,6 +59,7 @@ from src.ui.style import (
     BUTTON_TEXT,
     CARD_PASS_ART,
     CARD_RUN_ART,
+    COACH_SLOT,
     MATCH_DANGER,
     MATCH_DIM,
     MATCH_GOLD,
@@ -70,6 +71,7 @@ from src.ui.style import (
     RADIUS_5,
     RADIUS_6,
     RADIUS_7,
+    RADIUS_12,
     TEXT_11,
     TEXT_16,
     TEXT_27,
@@ -80,6 +82,10 @@ RAISE = 3 * pixel.DOT  # a hovered or focused card sits this much higher, as on 
 ADDED_FLASH_MS = 1400
 CARD_INSET = 7
 PRICE_HEIGHT = 27
+# The assistant coach slot's frame, around the whole card, and its tab on top.
+SLOT_FRAME = 3 * pixel.DOT
+SLOT_TAB = (138, 18)
+SLOT_LABEL = "ASSISTANT COACH"
 PICTURE = 78  # a card's picture, at the left
 NARROW_PICTURE = 66
 BAND = 20
@@ -120,6 +126,17 @@ def price_rect(card: pygame.Rect) -> pygame.Rect:
     """A card's price button (where it sits unraised)."""
     return pygame.Rect(card.left + CARD_INSET, card.bottom - CARD_INSET - PRICE_HEIGHT,
                        card.width - 2 * CARD_INSET, PRICE_HEIGHT)
+
+
+def slot_frame_rect(card: pygame.Rect) -> pygame.Rect:
+    """The assistant coach slot's frame around its card."""
+    return card.inflate(2 * SLOT_FRAME, 2 * SLOT_FRAME)
+
+
+def slot_tab_rect(card: pygame.Rect) -> pygame.Rect:
+    """The tab standing on that frame."""
+    frame = slot_frame_rect(card)
+    return pygame.Rect(frame.left + 4 * pixel.DOT, frame.top - SLOT_TAB[1], *SLOT_TAB)
 
 
 def body_rect(card: pygame.Rect) -> pygame.Rect:
@@ -243,7 +260,10 @@ class ShopCardPaintMixin:
         lit = self._highlighted(button, hovered)
         rect = self._place(button, lit)
         edge = rarity_color(card.rarity)
-        pixel.shadow(surface, rect)
+        if slot.coach_slot:
+            self._paint_coach_frame(surface, rect)
+        else:
+            pixel.shadow(surface, rect)
         if lit:
             pixel.bevel(surface, rect.inflate(4, 4), YELLOW, None)
         pixel.bevel(surface, rect, MATCH_PANEL_DEEP, edge, edge=3)
@@ -256,7 +276,7 @@ class ShopCardPaintMixin:
             self._face_sponsor(surface, body, card)
         elif card.coach_upgrade_effect is not None:
             self._face_picture(surface, body, card.card_id, coach_card_name(card),
-                               coach_upgrade_short_line(card), "COACH")
+                               coach_card_line(card), "COACH")
         elif card.is_bye_week:
             self._face_picture(surface, body, card.card_id, card.name.upper(), BYE_LINE)
         elif card.payday is not None:
@@ -269,6 +289,17 @@ class ShopCardPaintMixin:
         draw_price_button(surface, price_rect(rect), card_price_label(slot), state,
                           pressed=pressed and state == "buy")
         self._paint_added(surface, rect, slot)
+
+    @staticmethod
+    def _paint_coach_frame(surface: pygame.Surface, rect: pygame.Rect) -> None:
+        """The slot that always offers an assistant coach: a teal frame outside the card's own
+        rarity border, with a tab on top. It stays once the coach is bought."""
+        frame, tab = slot_frame_rect(rect), slot_tab_rect(rect)
+        pixel.shadow(surface, frame)
+        pixel.rect(surface, COACH_SLOT, tab.inflate(0, 2 * SLOT_FRAME).move(0, SLOT_FRAME), border_radius=RADIUS_7)
+        pixel.bevel(surface, frame, COACH_SLOT)
+        pixel.rect(surface, MATCH_INK, rect.inflate(2, 2), border_radius=RADIUS_12)
+        blit_text(surface, narrow_font(), SLOT_LABEL, MATCH_INK, tab.inflate(0, 6), center=(tab.centerx, tab.centery + 2))
 
     # -- faces: ``body`` is the card above its price button ------------------------------
 
@@ -289,16 +320,18 @@ class ShopCardPaintMixin:
     def _face_picture(self, surface: pygame.Surface, body: pygame.Rect, art: str, name: str, line: str,
                       tag: str | None = None) -> None:
         """A coach or the Bye Week: the picture, the name beside it, the short line under
-        them."""
-        surface.blit(upgrade_picture(art, PICTURE), body.topleft)
-        text = pygame.Rect(body.left + PICTURE + 6, body.top, body.width - PICTURE - 6, PICTURE)
+        them. A three-line sentence gets a smaller picture, so it never covers it."""
         font = narrow_font()
+        said = balanced_lines(line, font, body.width)
+        side = min(PICTURE, body.height - LINE * len(said) - 1)
+        surface.blit(upgrade_picture(art, side), body.topleft)
+        text = pygame.Rect(body.left + side + 6, body.top, body.width - side - 6, side)
         if tag is not None:
             blit_text(surface, font, tag, MATCH_GOLD, text, topleft=(text.left, body.top))
         _font, lines = fit_block(name, text.width, 3, TEXT_11)
         for index, words in enumerate(lines):
             blit_text(surface, font, words, MATCH_TEXT, text, topleft=(text.left, body.top + 20 + index * LINE))
-        self._centered(surface, font, balanced_lines(line, font, body.width), MATCH_MUTED, body)
+        self._centered(surface, font, said, MATCH_MUTED, body)
 
     def _face_player(self, surface: pygame.Surface, body: pygame.Rect, card: FootballShopCard) -> None:
         """One player's stat upgrade: who, how much, of what, and for how long."""

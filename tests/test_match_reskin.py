@@ -104,7 +104,7 @@ def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[st
     pile = "draw_pile" if pile_id.endswith("_draw") else "discard_pile"
     deck = FootballDeckState(cards, **{pile: cards})
     offensive = pile_id.startswith("offense")
-    match = SimpleNamespace(team_a=roster("Owls"), team_a_offense_deck=deck if offensive else None,
+    match = SimpleNamespace(team_a=roster("Owls"), team_a_coach_upgrades=(), team_a_offense_deck=deck if offensive else None,
                             team_a_defense_deck=None if offensive else deck)
     order = pile_cards(deck, pile_id, offensive=offensive)
     popup = PopupState()

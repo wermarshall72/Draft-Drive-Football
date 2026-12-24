@@ -76,7 +76,7 @@ def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
 
 def test_the_tabs_hold_what_the_plan_says() -> None:
     assert {tab: len(tab_items(tab)) for tab in (PLAYS, BONUS, PLAYERS, COACHES, UPGRADES)} == {
-        PLAYS: 4 + 4 + 11, BONUS: 17, PLAYERS: 20, COACHES: 16 + 20, UPGRADES: 7}
+        PLAYS: 4 + 4 + 19, BONUS: 17, PLAYERS: 20, COACHES: 16 + 37, UPGRADES: 7}
     assert sum(item.group == SPECIAL_GROUP for item in tab_items(PLAYS)) == len(FootballCardEffect)
     assert sum(item.group == HEAD_GROUP for item in tab_items(COACHES)) == 16
     sides = [item.group for item in tab_items(PLAYERS)]

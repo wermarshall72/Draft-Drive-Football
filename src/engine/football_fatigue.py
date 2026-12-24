@@ -20,7 +20,9 @@ overturned neither cost energy nor count as rest. A 4th-down play of a team with
 Go-For-It Coach (plan step 22F) costs its lead nothing, and so does a card
 copy with a No-Tire Upgrade (plan step 22G): its lead loses nothing when it is
 played, or on each rival snap while it is the call in force. A Wear Down head coach
-(plan step 28) takes a full bar more from the lead of every rival play.
+(plan step 28) takes a full bar more from the lead of every rival play. With a Run It
+Back coach (plan step 29) a play that is the same as the drive's last one costs its lead
+nothing.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballCardEffect,
+    FootballCardFamily,
     FootballPlayerPerkKind,
     FootballPosition,
     FootballTeamSide,
@@ -163,7 +166,8 @@ def free_fourth_down_sides(state: FootballMatchState) -> frozenset:
 
 
 def energy_perks(state: FootballMatchState) -> tuple:
-    """The (side, position) of every Iron Man and of every Bruiser, then ``wear_down_sides``."""
+    """The (side, position) of every Iron Man and of every Bruiser, then ``wear_down_sides``
+    and the teams with a Run It Back coach."""
     slots = [
         (side, position, player.perks)
         for side, roster in ((FootballTeamSide.TEAM_A, state.team_a), (FootballTeamSide.TEAM_B, state.team_b))
@@ -172,8 +176,20 @@ def energy_perks(state: FootballMatchState) -> tuple:
     return tuple(
         frozenset((side, position) for side, position, kinds in slots if kind in kinds)
         for kind in (FootballPlayerPerkKind.IRON_MAN, FootballPlayerPerkKind.BRUISER)
-    ) + (wear_down_sides(state),)
+    ) + (wear_down_sides(state), run_it_back_sides(state))
 
+
+def run_it_back_sides(state: FootballMatchState) -> frozenset:
+    """The teams whose repeated plays cost their lead nothing (Run It Back)."""
+    from src.engine.football_enums import FootballCoachUpgradeKind
+
+    return frozenset(
+        side for side, upgrades in (
+            (FootballTeamSide.TEAM_A, state.team_a_coach_upgrades),
+            (FootballTeamSide.TEAM_B, state.team_b_coach_upgrades),
+        )
+        if any(upgrade.kind is FootballCoachUpgradeKind.REPEAT_PLAY_ENERGY for upgrade in upgrades)
+    )
 
 def wear_down_sides(state: FootballMatchState) -> tuple[tuple[FootballTeamSide, float], ...]:
     """Each defense whose Wear Down coach takes extra bars from every rival play's lead."""
@@ -198,10 +214,11 @@ def _apply(
     event, energy: dict, drive_offense, previous_period, overturned, owners,
     pre_down: int = 1, free_fourth: frozenset = frozenset(),
     no_tire: frozenset = frozenset(), call_copy: str | None = None,
-    perks: tuple = ((), (), ()),
+    perks: tuple = ((), (), (), ()), last_play: FootballCardFamily | None = None,
 ) -> tuple:
     """One event's effect on everyone's bars; returns (drive offense, period, the
-    call in force's copy id after it). ``pre_down`` is the down before the event
+    call in force's copy id after it, the drive's last play). ``last_play`` is the play
+    the drive's previous snap was, for Run It Back. ``pre_down`` is the down before the event
     (the previous event's); a 4th-down play of a team in ``free_fourth`` costs its
     lead nothing; so does a played copy in ``no_tire`` (No-Tire
     Upgrade), and the call in force (``call_copy``) in ``no_tire`` costs its
@@ -214,6 +231,7 @@ def _apply(
         _bonus_refill(event, energy, owners)
     elif isinstance(event.action, DefensiveSchemeAction):
         drive_offense = event.possession
+        last_play = None
         energy.update(_FULL)  # every drive starts fresh
     elif (
         isinstance(event.action, OffensivePlayAction)
@@ -233,7 +251,7 @@ def _apply(
             and DEFENSIVE_SCHEME_CATALOG[scheme.value].effect is FootballCardEffect.TIRES
             else 0.0
         )
-        iron_men, bruisers, wear_down = perks
+        iron_men, bruisers, wear_down, run_it_back = perks
         offense_cost += sum(bars for side, bars in wear_down if side is defense)
         if (defense, called) in bruisers:
             offense_cost += PLAYER_PERKS[FootballPlayerPerkKind.BRUISER].value("bars")
@@ -241,6 +259,10 @@ def _apply(
             offense_cost = 0.0
         if pre_down == 4 and drive_offense in free_fourth:
             offense_cost = 0.0  # Go-For-It Coach (plan step 22F)
+        family = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].family
+        if drive_offense in run_it_back and family is last_play:
+            offense_cost = 0.0  # Run It Back (plan step 29)
+        last_play = family
         if event.card_copy_id is not None and event.card_copy_id in no_tire:
             offense_cost = 0.0  # the played copy's No-Tire Upgrade (plan step 22G)
         if call_copy is not None and call_copy in no_tire:
@@ -258,7 +280,7 @@ def _apply(
     if event.period > action_period:
         # The half (or an overtime round) ended on this event: everyone is fresh.
         energy.update(_FULL)
-    return drive_offense, event.period, _call_copy_after(event, call_copy)
+    return drive_offense, event.period, _call_copy_after(event, call_copy), last_play
 
 
 def _rebuild(state: FootballMatchState, history: list | None = None) -> EnergyMap:
@@ -272,13 +294,14 @@ def _rebuild(state: FootballMatchState, history: list | None = None) -> EnergyMa
     drive_offense: FootballTeamSide | None = None
     previous_period: int | None = None
     call_copy: str | None = None
+    last_play: FootballCardFamily | None = None
     pre_down = 1
     for event in events:
         if history is not None:
             history.append(MappingProxyType(dict(energy)))
-        drive_offense, previous_period, call_copy = _apply(
+        drive_offense, previous_period, call_copy, last_play = _apply(
             event, energy, drive_offense, previous_period, overturned, owners, pre_down, free_fourth,
-            no_tire, call_copy, perks,
+            no_tire, call_copy, perks, last_play,
         )
         pre_down = event.down
     final = MappingProxyType(energy)
@@ -295,6 +318,7 @@ class _Entry:
     drive_offense: FootballTeamSide | None
     period: int | None
     call_copy: str | None = None  # the call in force's copy id
+    last_play: FootballCardFamily | None = None  # the drive's last play
 
 
 # (id of a history's last event, Go-For-It sides, No-Tire copies, energy perks) -> its entry. Histories share
@@ -328,26 +352,26 @@ def _entry(state: FootballMatchState) -> _Entry:
     ):
         energy = dict(previous.energy)
         # Reversals only point back, so nothing earlier can overturn the new event.
-        drive_offense, period, call_copy = _apply(
+        drive_offense, period, call_copy, last_play = _apply(
             last, energy, previous.drive_offense, previous.period, frozenset(), bonus_card_owners(state),
-            events[-2].down, free_fourth, no_tire, previous.call_copy, perks,
+            events[-2].down, free_fourth, no_tire, previous.call_copy, perks, previous.last_play,
         )
         frozen = MappingProxyType(energy)
-        entry = _Entry(events, frozen, _split(frozen), drive_offense, period, call_copy)
+        entry = _Entry(events, frozen, _split(frozen), drive_offense, period, call_copy, last_play)
     else:
         history_energy = dict(_FULL)
         overturned = {sequence for event in events for sequence in event.reverses_event_sequences}
         owners = bonus_card_owners(state)
-        drive_offense, period, call_copy = None, None, None
+        drive_offense, period, call_copy, last_play = None, None, None, None
         pre_down = 1
         for event in events:
-            drive_offense, period, call_copy = _apply(
+            drive_offense, period, call_copy, last_play = _apply(
                 event, history_energy, drive_offense, period, overturned, owners, pre_down, free_fourth,
-                no_tire, call_copy, perks,
+                no_tire, call_copy, perks, last_play,
             )
             pre_down = event.down
         frozen = MappingProxyType(history_energy)
-        entry = _Entry(events, frozen, _split(frozen), drive_offense, period, call_copy)
+        entry = _Entry(events, frozen, _split(frozen), drive_offense, period, call_copy, last_play)
     if len(_CACHE) >= _CACHE_SIZE:
         _CACHE.clear()
     _CACHE[(id(last), free_fourth, no_tire, perks)] = entry

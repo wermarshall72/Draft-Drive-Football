@@ -130,15 +130,19 @@ def test_catalog_is_typed_unique_and_includes_required_rarity_and_costs() -> Non
                   FootballShopRarity.RARE, FootballShopRarity.VERY_RARE)
     expected = {
         **dict.fromkeys(("two_minute_drill", "front_seven_film", "fourth_quarter_conditioning",
-                         "iron_lungs", "go_for_it_coach", "special_teams_coach"), (C, 3)),
+                         "iron_lungs", "go_for_it_coach", "special_teams_coach", "ground_game",
+                         "air_show", "run_stuffers", "pass_blanket"), (C, 3)),
         **dict.fromkeys(("halftime_adjustments", "tempo_install", "vertical_threat",
                          "ball_security_clinic", "balanced_attack", "keep_the_chains",
-                         "small_playbook"), (U, 3)),
+                         "small_playbook", "open_field", "bombs_away", "run_it_back",
+                         "star_treatment", "card_counter", "run_blitz", "pass_rush", "film_loop",
+                         "disguise", "takeaway_spark", "empty_hands"), (U, 3)),
         **dict.fromkeys(("next_man_up", "deep_rotation", "multiple_looks", "identity_offense",
-                         "identity_defense", "war_chest", "win_streak"), (R, 4)),
+                         "identity_defense", "war_chest", "win_streak", "heavy_legs",
+                         "bend_dont_break"), (R, 4)),
         "coach_of_the_year": (V, 6),
     }
-    assert len(expected) == 21
+    assert len(expected) == 38
     assert {card.card_id for card in COACH_UPGRADE_CATALOG} == set(expected)
     assert len({card.name for card in COACH_UPGRADE_CATALOG}) == len(expected)
     assert all(

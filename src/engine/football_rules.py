@@ -87,6 +87,15 @@ MAX_COACH_OF_THE_YEAR_POWER = 8.0
 # Special Teams Coach's other two effects (its magnitude is the return yards).
 SPECIAL_TEAMS_FIELD_GOAL_BONUS = 0.05
 SPECIAL_TEAMS_BLOCK_REDUCTION = 0.25
+# Plan step 29, part 2: the strategy coaches' caps and thresholds. What one step of each is
+# worth is its magnitude in the shop catalog (docs/shop-build-balance.md).
+MAX_RUN_STREAK_YARDS = 1.5  # Ground Game
+MAIN_LEAD_MIN_CARDS = 5  # Star Treatment: offense cards led by one player
+HAND_COUNT_START = 3  # Card Counter and Empty Hands: a full hand
+MAX_HAND_COUNT_YARDS = 1.5  # Card Counter
+MAX_CALL_STREAK_YARDS = 1.5  # Film Loop
+MAX_CALL_VARIETY_YARDS = 1.5  # Disguise
+MAX_ALLOWED_FIRST_DOWN_YARDS = 1.5  # Bend Don't Break
 
 
 # The one global offense dial: yards added to every play's normal gain.

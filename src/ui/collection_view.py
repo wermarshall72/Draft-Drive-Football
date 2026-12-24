@@ -1,6 +1,6 @@
 """The Collection: a full-screen, read-only look at everything in the game (plan step 22N).
 
-``CollectionView`` is the whole screen: five tabs, a grid of pictures, and a details panel.
+``CollectionView`` is the whole screen: five tabs (two of them in pages), a grid of pictures, and a details panel.
 The pause menu opens it over a run (``PauseMenu.open_collection``) and the main menu opens
 it on its own (``CollectionScreen``). It keeps only which tab, tile, and button are
 picked, and never holds a run: ``draw`` is told what the human has (``owned_marks``).
@@ -25,6 +25,7 @@ from src.ui.collection_items import (
     OFFENSE_PERK_GROUP,
     PLAYERS,
     PLAYS,
+    SHOP_COACH_GROUP,
     SPECIAL_GROUP,
     STATS_NOTE,
     TABS,
@@ -82,6 +83,7 @@ PERK_NOTE = "A perk works only on the plays or defense calls its player leads."
 LEFT, WIDTH = GRID.left + 16, GRID.width - 32
 
 TAB_VARIANT = "collection-tab"
+PAGE_VARIANT = "collection-page"
 ITEM_VARIANT = "collection-item"
 BACK_VARIANT = "collection-back"
 
@@ -111,40 +113,50 @@ class _Grid:
 _CARD_ROW = {"columns": 6, "size": (126, 150), "step": (137, 0)}
 _UPGRADE_ROW = {"columns": 3, "size": (263, 150), "step": (275, 0)}
 HEADING_HEIGHT = 26
-# Groups by the row of headings they share; a group starts where the one before it ends.
-_GRIDS: dict[str, tuple[tuple[_Grid, tuple[str, ...]], ...]] = {
-    PLAYS: (
-        (_Grid(140, 6, (126, 164), (137, 0)), ("PLAYS",)),
-        (_Grid(338, 6, (126, 164), (137, 0)), ("DEFENSE CALLS",)),
-        (_Grid(538, 4, (196, 38), (206, 45)), (SPECIAL_GROUP,)),
-    ),
-    BONUS: (
+PAGE_TOP, PAGE_HEIGHT = 142, 38  # the page buttons of a tab with more than one
+_Groups = tuple[tuple[_Grid, tuple[str, ...]], ...]
+# A tab's pages by name. In a page, groups by the row of headings they share; a group starts
+# where the one before it ends.
+_PAGES: dict[str, dict[str, _Groups]] = {
+    PLAYS: {
+        "PLAYS + CALLS": (
+            (_Grid(196, 6, (126, 164), (137, 0)), ("PLAYS",)),
+            (_Grid(420, 6, (126, 164), (137, 0)), ("DEFENSE CALLS",)),
+        ),
+        SPECIAL_GROUP: ((_Grid(196, 4, (196, 62), (206, 76)), (SPECIAL_GROUP,)),),
+    },
+    BONUS: {BONUS: (
         (_Grid(140, **_CARD_ROW), ("BONUS CARDS",)),
         (_Grid(326, **_CARD_ROW), ("ENERGY CARDS", "CARD SERVICES")),
         (_Grid(512, **_CARD_ROW), ("PAYDAY CARDS", "BYE WEEK")),
-    ),
-    PLAYERS: (
+    )},
+    PLAYERS: {PLAYERS: (
         (_Grid(140, 5, (154, 108), (164, 116)), (OFFENSE_PERK_GROUP,)),
         (_Grid(412, 5, (154, 108), (164, 116)), (DEFENSE_PERK_GROUP,)),
-    ),
-    COACHES: (
-        (_Grid(140, 8, (96, 92), (102, 98)), (HEAD_GROUP,)),
-        (_Grid(360, 7, (110, 100), (117, 106)), ("SHOP COACHES",)),
-    ),
-    UPGRADES: (
+    )},
+    COACHES: {
+        HEAD_GROUP: ((_Grid(196, 6, (126, 146), (137, 156)), (HEAD_GROUP,)),),
+        SHOP_COACH_GROUP: ((_Grid(188, 8, (96, 92), (102, 97)), (SHOP_COACH_GROUP,)),),
+    },
+    UPGRADES: {UPGRADES: (
         (_Grid(140, **_UPGRADE_ROW), ("NEXT GAME",)),
         (_Grid(326, **_UPGRADE_ROW), ("REST OF THE RUN",)),
         (_Grid(512, **_UPGRADE_ROW), ("SPONSOR",)),
-    ),
+    )},
 }
 _PLAYER_NOTE = pygame.Rect(LEFT, 676, WIDTH, 22)
 
 
-def tile_rects(tab: str) -> tuple[tuple[CollectionItem, pygame.Rect, int], ...]:
-    """Every tile a tab shows: the item, its place, and its number in its group."""
+def tab_pages(tab: str) -> tuple[str, ...]:
+    return tuple(_PAGES[tab])
+
+
+def tile_rects(tab: str, page: str | None = None) -> tuple[tuple[CollectionItem, pygame.Rect, int], ...]:
+    """Every tile a page of a tab shows (its first without ``page``): the item, its place,
+    and its number in its group."""
     items = tab_items(tab)
     placed = []
-    for grid, groups in _GRIDS[tab]:
+    for grid, groups in _PAGES[tab][page or tab_pages(tab)[0]]:
         first = 0
         for group in groups:
             members = [item for item in items if item.group == group]
@@ -181,11 +193,23 @@ class CollectionView:
 
     def _show_tab(self, tab: str) -> None:
         self.tab = tab
+        self._show_page(tab_pages(tab)[0])
+
+    def _show_page(self, page: str) -> None:
+        self.page = page
         self._restart_grid()
+
+    def _turn_page(self, step: int) -> None:
+        """Page Down and Page Up: the tab's next or previous page, with its first tile picked."""
+        pages = tab_pages(self.tab)
+        index = pages.index(self.page) + step
+        if 0 <= index < len(pages):
+            self._show_page(pages[index])
+            self.focus = (ITEM_VARIANT, self.chosen)
 
     def _restart_grid(self) -> None:
         """New tiles: the first one is chosen, so the panel is never empty."""
-        self.tiles = tile_rects(self.tab)
+        self.tiles = tile_rects(self.tab, self.page)
         self.chosen = self.tiles[0][0].key
         self.buttons = self._build()
 
@@ -199,7 +223,7 @@ class CollectionView:
         return next(item for item, _rect, _index in self.tiles if item.key == key)
 
     def _build(self) -> list[CollectionButton]:
-        """Every control in Tab order: BACK, the tabs, the tiles."""
+        """Every control in Tab order: BACK, the tabs, the pages, the tiles."""
         def button(label, action, rect, variant, key="", role=None):
             return CollectionButton(label, action, pygame.Rect(rect), variant=variant, role=role, key=key)
 
@@ -211,6 +235,13 @@ class CollectionView:
                 tab, lambda tab=tab: self._show_tab(tab),
                 (page.left + index * (width + COLLECTION_TAB_GAP), TAB_TOP, width, TAB_HEIGHT),
                 TAB_VARIANT, tab, "open" if tab == self.tab else "back"))
+        pages = tab_pages(self.tab)
+        if len(pages) > 1:
+            width = (WIDTH - COLLECTION_TAB_GAP * (len(pages) - 1)) // len(pages)
+            buttons.extend(button(
+                page, lambda page=page: self._show_page(page),
+                (LEFT + index * (width + COLLECTION_TAB_GAP), PAGE_TOP, width, PAGE_HEIGHT),
+                PAGE_VARIANT, page, "open" if page == self.page else "back") for index, page in enumerate(pages))
         buttons.extend(button(item.name, lambda key=item.key: self._choose(key), rect, ITEM_VARIANT, item.key)
                        for item, rect, _index in self.tiles)
         return buttons
@@ -257,6 +288,8 @@ class CollectionView:
         steps = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0), pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
         if event.key in steps:
             self._move(*steps[event.key])
+        elif event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+            self._turn_page(1 if event.key == pygame.K_PAGEDOWN else -1)
         elif event.key == pygame.K_TAB:
             index = self.buttons.index(self._focused())
             back = getattr(event, "mod", 0) & pygame.KMOD_SHIFT
@@ -280,9 +313,9 @@ class CollectionView:
             return
         nearest = min(abs(button.rect.centery - here.centery) for button in ahead)
         row = [button for button in ahead if abs(button.rect.centery - here.centery) == nearest]
-        # Going up to the tabs lands on the open one.
-        open_one = next((button for button in row if button.variant == TAB_VARIANT
-                         and button.key == self.tab), None)
+        # Going up to the tabs or pages lands on the open one.
+        open_one = next((button for button in row if button.spot in (
+            (TAB_VARIANT, self.tab), (PAGE_VARIANT, self.page))), None)
         self._set_focus(open_one if down < 0 and open_one is not None else min(
             row, key=lambda button: abs(button.rect.centerx - here.centerx)))
 
@@ -315,6 +348,9 @@ class CollectionView:
 
     def _draw_grid(self, surface: pygame.Surface, art: CollectionArt, owned: Mapping[str, Owned]) -> None:
         pixel.panel(surface, GRID)
+        for button in self.buttons:
+            if button.variant == PAGE_VARIANT:
+                self._draw_button(surface, button)
         self._draw_headings(surface)
         for item, rect, index in self.tiles:
             spot = (ITEM_VARIANT, item.key)
@@ -326,7 +362,7 @@ class CollectionView:
             blit_text(surface, narrow_font(), PERK_NOTE, MATCH_MUTED, _PLAYER_NOTE, center=_PLAYER_NOTE.center)
 
     def _draw_headings(self, surface: pygame.Surface) -> None:
-        for grid, groups in _GRIDS.get(self.tab, ()):
+        for grid, groups in _PAGES[self.tab][self.page]:
             starts = [next(rect.left for item, rect, _index in self.tiles if item.group == group)
                       for group in groups]
             for left, right, group in zip(starts, (*(start - 11 for start in starts[1:]), LEFT + WIDTH), groups):

@@ -112,6 +112,11 @@ prices, slots, five-coach limit, and selling.
   the Year. With 5, Standard and Hard may sell the weakest (`_coach_swaps`) when the offer is
   worth at least `COACH_SWAP_MARGIN` (1.25) times it to the other four, paying the price less
   the sale. Easy never sells.
+* The strategy coaches (plan step 29, `_strategy_coach_yards`) are valued for the deck, perks, and head
+  coaches a rival really has: the share of runs or passes, of one lead, of one play or call, Spark Plugs and
+  a Big Hand for Card Counter, Pickpockets and a Hand Raid for Empty Hands, Bruisers and a Wear Down for
+  Heavy Legs. Copies, Same Lead, Same Call, and New Call cards are worth the part of their yards the rest of
+  the deck lets them have (`_play_deck_share`, `_call_deck_share`).
 * War Chest is valued from what the last shop left, and its match power uses the rival's real
   leftover AP (`FootballRivalTeam.coach_power`). Hard with a War Chest adds its worth per AP
   to the saving price, up to 25 AP.
@@ -170,7 +175,13 @@ prices, slots, five-coach limit, and selling.
   sees it. Easy and Standard also add `STANDARD_CARD_EFFECT_WEIGHT` × the effect's
   blind yards (with minus without effects), and late in a half a two-minute card's
   saved seconds count for a trailing team and against a leading one.
-* Defense: a call's effect never makes a rival more likely to pick it; the call is a weighted
+* A coach's yards, power, or free energy counts as bars when Easy and Standard pick a play, and is in
+  Hard's estimate. Open Field and Bombs Away are left out for Easy and Standard: leaning on runs or passes for a
+  bonus that never changes only teaches the other side to stop them. A Draws card is worth a little more
+  (`DRAWS_BARS`).
+* Defense: with a Film Loop or Disguise a rival is twice as likely to pick the calls it rewards
+  (`COACH_CALL_LEAN`), and a Same Call or New Call card that would work is 1½ times as likely
+  (`CARD_CALL_LEAN`). Nothing else about a call's effect makes a rival more likely to pick it; the call is a weighted
   draw on the plays it stops ([defense.md](defense.md#the-rival-learns-the-humans-habits)). A
   rival's REPEATS calls come only from its normal shopping, never because of what the human does.
 * A Grows play needs nothing extra: the played copy's real count is in the blind estimate.

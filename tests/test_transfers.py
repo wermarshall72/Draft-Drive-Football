@@ -109,9 +109,9 @@ def test_the_catalog_has_a_rare_and_a_very_rare_card_for_each_position() -> None
 @pytest.mark.slow
 def test_offer_rate_matches_one_entry_per_position() -> None:
     slots = transfers = very_rare = 0
-    for seed in range(3000):
+    for seed in range(4000):
         shop = FootballShop(_roster(), seed, game_number=7)
-        for card in shop._offers[PLAYERS]:
+        for card in shop._offers[PLAYERS][1:]:  # the first slot is always a coach
             slots += 1
             if card is not None and card.transfer is not None:
                 transfers += 1

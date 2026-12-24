@@ -17,6 +17,16 @@ from dataclasses import dataclass
 
 from src.engine.football import FootballCardCopy, FootballMatchState
 from src.engine.football_card_effects import (
+    BALL_HUNTER_TURNOVER,
+    COPIES_CAP,
+    COPIES_PER_YARD,
+    FIRST_DOWN_DRAWS,
+    GOAL_LINE_STOP_YARDS,
+    GOAL_LINE_ZONE,
+    NEW_CALL_YARDS,
+    NEW_PLAY_YARDS,
+    SAME_CALL_YARDS,
+    SAME_LEAD_YARDS,
     STAYS_UP_CAP,
     effect_reading,
     hand_play_copy,
@@ -24,6 +34,7 @@ from src.engine.football_card_effects import (
 )
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
 from src.engine.football_enums import FootballCardEffect, FootballTeamSide
+from src.engine.football_shop_catalog import half_text
 from src.ui.style import CARD_TAG_OFF, CARD_TAG_ON, CARD_TAG_PLAIN
 
 HUMAN_SIDE = FootballTeamSide.TEAM_A
@@ -41,6 +52,14 @@ TAG_TEXT = {
     FootballCardEffect.STAYS_UP: "STAYS UP",
     FootballCardEffect.FIRST_DOWNS: "1ST DOWNS",
     FootballCardEffect.TIRES: "TIRES",
+    FootballCardEffect.COPIES: "COPIES",
+    FootballCardEffect.NEW_PLAY: "NEW PLAY",
+    FootballCardEffect.SAME_LEAD: "SAME LEAD",
+    FootballCardEffect.DRAWS: "DRAWS",
+    FootballCardEffect.BALL_HUNTER: "BALL HUNTER",
+    FootballCardEffect.SAME_CALL: "SAME CALL",
+    FootballCardEffect.NEW_CALL: "NEW CALL",
+    FootballCardEffect.GOAL_LINE: "GOAL LINE",
 }
 # Tags that add their count once it is above 0 ("GROWS +2").
 COUNTED_TAGS = frozenset((
@@ -48,6 +67,12 @@ COUNTED_TAGS = frozenset((
     FootballCardEffect.GROWS,
     FootballCardEffect.STAYS_UP,
     FootballCardEffect.FIRST_DOWNS,
+    FootballCardEffect.COPIES,
+))
+# Versions whose box says what they do on this snap ("+3 yards now", or off).
+YARD_TAGS = frozenset((
+    FootballCardEffect.COPIES, FootballCardEffect.NEW_PLAY, FootballCardEffect.SAME_LEAD,
+    FootballCardEffect.SAME_CALL, FootballCardEffect.NEW_CALL, FootballCardEffect.GOAL_LINE,
 ))
 
 # One plain sentence each, for the hand tooltip and the inspect panels.
@@ -78,6 +103,43 @@ EFFECT_TEXT = {
     FootballCardEffect.TIRES: (
         "The rival's lead loses an extra half bar each snap."
     ),
+    FootballCardEffect.COPIES: "Gains more for each copy of this play you own.",
+    FootballCardEffect.NEW_PLAY: "Gains more if you haven't run it this drive.",
+    FootballCardEffect.SAME_LEAD: "Gains more if this player led the last play.",
+    FootballCardEffect.DRAWS: "A first down draws you a card.",
+    FootballCardEffect.BALL_HUNTER: "Takeaways are more likely.",
+    FootballCardEffect.SAME_CALL: "Stronger if you stopped this play last drive.",
+    FootballCardEffect.NEW_CALL: "Stronger if you stopped a different play last drive.",
+    FootballCardEffect.GOAL_LINE: "Stronger near your end zone.",
+}
+# The newer versions' exact rules, for the Collection (the older sentences say theirs).
+EFFECT_RULES = {
+    FootballCardEffect.COPIES: (
+        f"+1 yard for every {COPIES_PER_YARD} cards you own of this play, whoever leads them, up to "
+        f"+{COPIES_CAP:g}. Special versions count."
+    ),
+    FootballCardEffect.NEW_PLAY: (
+        f"+{NEW_PLAY_YARDS:g} yards when this play has not been run this drive, whoever led it."
+    ),
+    FootballCardEffect.SAME_LEAD: f"+{SAME_LEAD_YARDS:g} yards when its lead also led your last play this drive.",
+    FootballCardEffect.DRAWS: (
+        f"Making a first down draws {FIRST_DOWN_DRAWS} more offense card. A touchdown doesn't. It adds to Spark Plug."
+    ),
+    FootballCardEffect.BALL_HUNTER: (
+        f"+{BALL_HUNTER_TURNOVER * 100:g} percentage points, inside the limit shared with the Takeaways coach "
+        "and Ball Hawk."
+    ),
+    FootballCardEffect.SAME_CALL: (
+        f"Rival plays gain {-SAME_CALL_YARDS:g} yards less when your last defense call stopped the same play, "
+        "whoever led it."
+    ),
+    FootballCardEffect.NEW_CALL: (
+        f"Rival plays gain {half_text(-NEW_CALL_YARDS)} yards less when your last defense call stopped a different play. "
+        "Nothing on your first defensive drive."
+    ),
+    FootballCardEffect.GOAL_LINE: (
+        f"Rival plays that start inside your {GOAL_LINE_ZONE:g} gain {-GOAL_LINE_STOP_YARDS:g} yards less."
+    ),
 }
 
 ON = "on"
@@ -91,6 +153,7 @@ class CardTag:
     state: str  # ON (gold), OFF (dim), or PLAIN (outside a match)
     effect: FootballCardEffect | None = None
     count: int = 0  # the number at the end of ``text`` ("GROWS +2")
+    now: str | None = None  # a yards version's worth on this snap
 
     @property
     def name(self) -> str:
@@ -116,6 +179,22 @@ def card_title(definition) -> str:
     return definition.name if tag is None else f"{definition.name} · {tag.text}"
 
 
+def signed_yards(yards: float) -> str:
+    """"+3 yards now", "-1½ yards now", "+½ yard now"."""
+    amount = abs(yards)
+    return f"{'+' if yards > 0 else '-'}{half_text(amount)} yard{'' if amount in (0.5, 1) else 's'} now"
+
+
+def yards_now(effect: FootballCardEffect, yards: float) -> str | None:
+    """"+3 yards now", or "Rival plays -2 yards now" for a call; "Off for this play" at 0."""
+    if effect not in YARD_TAGS:
+        return None
+    if not yards:
+        return "Off right now" if effect.defensive else "Off for this play"
+    text = signed_yards(yards)
+    return f"Rival plays {text}" if effect.defensive else text
+
+
 def _count(effect: FootballCardEffect, situation, copy_id) -> int:
     """The count a counted tag shows (0 for none); ``copy_id`` is a Grows copy's."""
     if effect is FootballCardEffect.GROWS:
@@ -126,12 +205,12 @@ def _count(effect: FootballCardEffect, situation, copy_id) -> int:
         return situation.drive_first_downs
     if effect is FootballCardEffect.COMEBACK:
         return max(0, -situation.margin)
-    return 0
+    return 0  # Copies' is its yards (``_match_tag``)
 
 
 def _match_tag(effect: FootballCardEffect, match: FootballMatchState,
                offense: FootballTeamSide, live: bool, play=None,
-               copy_id: str | None = None) -> CardTag:
+               copy_id: str | None = None, scheme=None) -> CardTag:
     text = TAG_TEXT[effect]
     count = 0
     if effect is FootballCardEffect.GROWS:
@@ -143,11 +222,13 @@ def _match_tag(effect: FootballCardEffect, match: FootballMatchState,
         return CardTag(text, OFF, effect, count)
     conversion = match.conversion_team is not None
     situation = snap_situation(match, offense, is_conversion=conversion)
-    reading = effect_reading(effect, situation, play, copy_id)
+    reading = effect_reading(effect, situation, play, copy_id, scheme)
     if effect in COUNTED_TAGS and effect is not FootballCardEffect.GROWS and reading.active:
-        count = _count(effect, situation, copy_id)
+        count = (int(reading.yards) if effect is FootballCardEffect.COPIES
+                 else _count(effect, situation, copy_id))
         text = f"{text} +{count}"
-    return CardTag(text, ON if reading.active else OFF, effect, count)
+    return CardTag(text, ON if reading.active else OFF, effect, count,
+                   None if conversion else yards_now(effect, reading.yards))
 
 
 def play_tag(definition: FootballPlayDefinition, match: FootballMatchState,
@@ -185,4 +266,4 @@ def scheme_tag(definition: FootballSchemeDefinition, match: FootballMatchState, 
     )
     if definition.effect is FootballCardEffect.TIRES:
         live = live and in_force and match.current_drive_defensive_scheme is definition.action
-    return _match_tag(definition.effect, match, RIVAL_SIDE, live)
+    return _match_tag(definition.effect, match, RIVAL_SIDE, live, scheme=definition.action)

@@ -23,6 +23,9 @@ coach changed, so an older run carries on with its staff.
 Format 22 (plan step 29) replaces a player's volatility, where lower was better, with Big
 Play, where higher is. An older run carries on: every point of volatility a player was
 under the old average becomes a point of Big Play over the new one.
+
+Format 23 (plan step 29, part 2) adds the shop's assistant coach slot. A shop saved open
+keeps the offers it had, and its first slot is an ordinary one until the next offers.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 22
+CURRENT_SCHEMA_VERSION = 23
 # The first format with today's players, perks, and head coaches; older runs are set aside.
 OLDEST_PLAYABLE_VERSION = 20
 
@@ -77,8 +80,28 @@ def _migrate_21_to_22(payload: dict[str, Any]) -> dict[str, Any]:
     return upgraded(payload)
 
 
+def _migrate_22_to_23(payload: dict[str, Any]) -> dict[str, Any]:
+    """Every saved shop (the human's, and any rival's) gets the coach slot's flag, off: the
+    offers on the table were drawn without it."""
+
+    def flagged(value: Any) -> None:
+        if isinstance(value, dict):
+            if "play_slots_purchased" in value and "offers" in value:
+                value["coach_slot"] = False
+            for item in value.values():
+                flagged(item)
+        elif isinstance(value, list):
+            for item in value:
+                flagged(item)
+
+    flagged(payload)
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
-MIGRATIONS: MutableMapping[int, Migration] = {20: _migrate_20_to_21, 21: _migrate_21_to_22}
+MIGRATIONS: MutableMapping[int, Migration] = {
+    20: _migrate_20_to_21, 21: _migrate_21_to_22, 22: _migrate_22_to_23,
+}
 
 
 class NewerSaveVersion(UnsupportedSave):
