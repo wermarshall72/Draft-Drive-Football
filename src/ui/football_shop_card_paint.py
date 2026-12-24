@@ -30,7 +30,7 @@ from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_inspect import player_upgrade_effect
 from src.ui.football_lead_scene import arrow_picture, team_looks
-from src.ui.football_player_perks import POSITION_SHORT
+from src.ui.football_player_perks import POSITION_SHORT, perk_names
 from src.ui.football_transfer_view import (
     SIGNED_TEXT,
     draw_transfer_ribbon,
@@ -340,7 +340,7 @@ class ShopCardPaintMixin:
         blit_text(surface, font, "EVERY SHOP", MATCH_MUTED, text, midtop=(text.centerx, text.bottom - LINE))
 
     def _face_transfer(self, surface: pygame.Surface, body: pygame.Rect, slot: FootballShopSlotState) -> None:
-        """The player in Transfer gear, the type name, the rolled stats (colored against
+        """The player in Transfer gear, the name (or both perks of a Very Rare one), the rolled stats (colored against
         the current player), and who leaves."""
         card, shop = slot.card, self._shop
         transfer = card.transfer
@@ -360,7 +360,8 @@ class ShopCardPaintMixin:
         draw_transfer_ribbon(surface, art, transfer.tier)
         text = pygame.Rect(art.right + 5, body.top, body.right - art.right - 5, art.height)
         stats = 3 * 15 if incoming is not None else 0
-        name = (incoming.name if incoming is not None else card.name).upper()
+        name = (card.name if incoming is None else incoming.name if len(incoming.perks) == 1
+                else perk_names(incoming)).upper()
         _font, lines = fit_block(name, text.width, 3, TEXT_11)
         step = 15 if len(lines) > 1 else LINE
         for index, line in enumerate(lines):

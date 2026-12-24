@@ -29,7 +29,7 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
+    FootballPosition,
     FootballPlayerPerkKind,
     FootballTeamSide,
     FootballTurnoverType,
@@ -129,49 +129,44 @@ def card_copies_from_save_data(data: Any, what: str) -> tuple[FootballCardCopy, 
 
 @dataclass(frozen=True)
 class FootballPerkActivation:
-    """One player perk that fired (or whose standing effect applied) on an event.
+    """One player perk that worked on an event, for the player who led their team's card.
 
-    ``value`` is the perk's measured effect on that event (yards, seconds,
-    cards, power), or 0 when the perk has no single number. ``applied`` marks
-    a standing effect from an earlier trigger (for example Screen Wall's rival
-    debuff on a later snap); only non-applied activations spend a perk's limit.
+    ``value`` is what it did there (yards, seconds, cards, AP, bars), or 0 when the perk
+    has no single number.
     """
 
     kind: FootballPlayerPerkKind
     team: "FootballTeamSide"
+    position: FootballPosition
     value: float = 0.0
-    applied: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.kind, FootballPlayerPerkKind):
             raise ValueError("Perk activation kind must be a FootballPlayerPerkKind.")
         if not isinstance(self.team, FootballTeamSide):
             raise ValueError("Perk activation team must be a FootballTeamSide.")
+        if not isinstance(self.position, FootballPosition):
+            raise ValueError("Perk activation position must be a FootballPosition.")
         _validate_finite_number(self.value, "Perk activation value")
-        if not isinstance(self.applied, bool):
-            raise ValueError("Perk activation applied flag must be a boolean.")
+        object.__setattr__(self, "value", float(self.value))  # as a loaded save has it
 
     def to_save_data(self) -> list[Any]:
-        data: list[Any] = [self.kind.value, self.team.value]
-        if self.value or self.applied:
+        data: list[Any] = [self.kind.value, self.team.value, self.position.value]
+        if self.value:
             data.append(self.value)
-        if self.applied:
-            data.append(True)
         return data
 
     @classmethod
     def from_save_data(cls, data: Any) -> "FootballPerkActivation":
-        if not isinstance(data, list) or not 2 <= len(data) <= 4:
-            raise UnsupportedSave("A perk activation must be [kind, team, value?, applied?].")
+        if not isinstance(data, list) or not 3 <= len(data) <= 4:
+            raise UnsupportedSave("A perk activation must be [kind, team, position, value?].")
         kind = enum_value(FootballPlayerPerkKind, data[0], "player perk")
         team = enum_value(FootballTeamSide, data[1], "team")
-        value = data[2] if len(data) > 2 else 0.0
-        applied = data[3] if len(data) > 3 else False
+        position = enum_value(FootballPosition, data[2], "position")
+        value = data[3] if len(data) > 3 else 0.0
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise UnsupportedSave("A perk activation value must be a number.")
-        if not isinstance(applied, bool):
-            raise UnsupportedSave("A perk activation applied flag must be a boolean.")
-        return build("perk activation", lambda: cls(kind, team, float(value), applied))
+        return build("perk activation", lambda: cls(kind, team, position, float(value)))
 
 
 def _validate_activations(activations: Any) -> None:
@@ -327,7 +322,6 @@ class FootballMatchEvent:
         | FootballFourthDownAction
         | FootballConversionAction
         | FootballAutomaticAction
-        | FootballPerkDecision
         | FootballCoinTossAction
     )
     team_a_score: int
@@ -397,7 +391,6 @@ class FootballMatchEvent:
                 FootballFourthDownAction,
                 FootballConversionAction,
                 FootballAutomaticAction,
-                FootballPerkDecision,
                 FootballCoinTossAction,
             ),
         ):
@@ -564,6 +557,9 @@ class FootballMatchState:
     conversion_team: FootballTeamSide | None = None
     team_a_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = ()
     team_b_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = ()
+    # AP unspent at kickoff: what Moneybags counts.
+    team_a_saved_ap: int = 0
+    team_b_saved_ap: int = 0
     # Flat power for all 8 players from War Chest, Win Streak, and Coach of the Year,
     # fixed when the match is created (``football_coach_effects.match_start_power``).
     team_a_coach_power: float = 0.0
@@ -665,6 +661,8 @@ class FootballMatchState:
             raise ValueError(
                 "Match coach upgrades must be unique immutable effect tuples."
             )
+        _validate_nonnegative_int(self.team_a_saved_ap, "Saved AP")
+        _validate_nonnegative_int(self.team_b_saved_ap, "Saved AP")
         for power in (self.team_a_coach_power, self.team_b_coach_power):
             _validate_finite_number(power, "Coach power")
             if power < 0:

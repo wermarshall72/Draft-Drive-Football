@@ -14,12 +14,8 @@ from src.engine.football import (
     card_copies_to_save_data,
 )
 from src.engine.football_enums import FootballPosition
-from src.engine.football_roster import FootballRoster
+from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_card_upgrades import upgradable
-from src.engine.football_player_catalog import (
-    grown_after_game,
-    transfer_player,
-)
 from src.engine.football_decks import (
     FootballPlayDefinition,
     starting_defensive_deck,
@@ -38,7 +34,7 @@ from src.engine.save_data import (
 )
 from src.engine.football_shop_catalog import (
     _play_scheme_catalog,
-    _transfer_stats_from_save_data,
+    _transfer_offers_from_save_data,
     TEAM_CATALOG,
 )
 from src.engine.football_shop_models import (
@@ -119,7 +115,7 @@ class FootballShop(ShopOffersMixin):
         self._owned_coach_upgrades: list[FootballShopCard] = []
         self._sponsors: list[FootballPosition] = []
         self._bye_week: FootballByeWeek | None = None
-        self._transfer_offer_stats: dict[str, tuple[int, int, int]] = {}
+        self._transfer_offers: dict[str, FootballPlayer] = {}  # card id -> who it brings
         # Card copy ids start with the owner: "human" for the player's shop,
         # "ai:<team_id>" for a rival's simulated shop (football_ai_shop.py).
         self._deck_owner = deck_owner
@@ -164,9 +160,9 @@ class FootballShop(ShopOffersMixin):
             "owned_coach_upgrades": [card.card_id for card in self._owned_coach_upgrades],
             "sponsors": [position.value for position in self._sponsors],
             "bye_week": self._bye_week.value if self._bye_week is not None else None,
-            "transfer_offer_stats": {
-                card_id: list(stats)
-                for card_id, stats in sorted(self._transfer_offer_stats.items())
+            "transfer_offers": {
+                card_id: player.to_save_data()
+                for card_id, player in sorted(self._transfer_offers.items())
             },
             "offensive_deck": card_copies_to_save_data(self._offensive_deck),
             "defensive_deck": card_copies_to_save_data(self._defensive_deck),
@@ -313,8 +309,8 @@ class FootballShop(ShopOffersMixin):
                 card(section, card_id) if card_id is not None else None
                 for card_id in slots
             ]
-        shop._transfer_offer_stats = _transfer_stats_from_save_data(
-            optional(data, "transfer_offer_stats", dict, what) or {},
+        shop._transfer_offers = _transfer_offers_from_save_data(
+            required(data, "transfer_offers", dict, what),
             shop._offers[FootballShopSection.TEAM],
         )
         return shop
@@ -395,23 +391,21 @@ class FootballShop(ShopOffersMixin):
             sponsors=tuple(self._sponsors),
             bye_week=self._bye_week,
             pending_player_upgrades=tuple(self._pending_player_upgrades),
-            transfer_offer_stats=MappingProxyType(dict(self._transfer_offer_stats)),
+            transfer_offers=MappingProxyType(dict(self._transfer_offers)),
         )
 
     def match_roster(self) -> FootballRoster:
         return apply_player_upgrades(self._roster, self._pending_player_upgrades)
 
-    def complete_match(self) -> None:
+    def complete_match(self, *, bounty_ap: int = 0) -> None:
         """A game was played (win or loss, regular season or playoffs; never a Bye
-        Week): next-match upgrades expire and growing players (Late Bloomer) gain
-        their power for good."""
+        Week): next-match upgrades expire and what Bounty Hunter earned is paid."""
+        if isinstance(bounty_ap, bool) or not isinstance(bounty_ap, int) or bounty_ap < 0:
+            raise ValueError("Bounty AP must be a non-negative integer.")
         if not self._finished:
             raise ValueError("A match can only complete after the shop is finished.")
         self._pending_player_upgrades.clear()
-        self._roster = replace(self._roster, players={
-            position: grown_after_game(player)
-            for position, player in self._roster.players.items()
-        })
+        self._remaining_ap += bounty_ap
 
     def buy_upgrade(self, upgrade: FootballUpgrade | int) -> FootballShopState:
         if isinstance(upgrade, bool):
@@ -742,10 +736,9 @@ class FootballShop(ShopOffersMixin):
         """Replace the position's player and drop every upgrade and Sponsor bought for them."""
         transfer = card.transfer
         assert transfer is not None
-        stats = self._transfer_offer_stats.get(card.card_id)
-        if stats is None:
-            raise ValueError("This Transfer offer has no rolled stats.")
-        player = transfer_player(transfer.position, transfer.tier, transfer.type_id, stats)
+        player = self._transfer_offers.get(card.card_id)
+        if player is None:
+            raise ValueError("This Transfer offer has no player.")
         self._run_purchased_upgrades = [
             upgrade for upgrade in self._run_purchased_upgrades
             if upgrade.position is not transfer.position

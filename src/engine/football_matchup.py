@@ -1,4 +1,4 @@
-"""Matchup power: the two leads' power after energy, coaches, and perks."""
+"""Matchup power: the two leads' power after energy and coaches."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from src.engine.football_enums import (
     stop_result,
 )
 from src.engine.football_fatigue import FULL_BARS, MIN_BARS, power_kept
-from src.engine.football_perk_context import NO_PERK_INPUTS, FootballPerkEstimateInputs
 from src.engine.football_player_catalog import player_contribution_modifier
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import (
@@ -47,7 +46,7 @@ def _adjusted_player_power(
     power_delta: float = 0.0,
     power_floor: float | None = None,
 ) -> float:
-    """Base power plus flat perk power (floor 0), then the player's energy: each
+    """Base power plus flat power (floor 0), then the player's energy: each
     lost bar costs 0.5 x (1 - effective stamina), never below the side's coach power
     floor (``football_fatigue.power_kept``)."""
     return max(0.0, player.power + power_delta) * power_kept(
@@ -78,15 +77,14 @@ def calculate_matchup_power(
     defense_energy: Mapping[FootballPosition, float] | None = None,
     offense_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = (),
     defense_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = (),
-    perk_inputs: FootballPerkEstimateInputs = NO_PERK_INPUTS,
     offense_card_power: float = 0.0,
     defense_card_power: float = 0.0,
 ) -> FootballMatchupPower:
     """The play's lead against the call's lead. ``offense_energy`` and
     ``defense_energy`` give players' bars by position (missing means fresh).
     ``offense_card_power`` / ``defense_card_power`` are a card effect's flat power
-    for that card's lead (``football_card_effects``), added with the
-    perks' before energy."""
+    for that card's lead (``football_card_effects``), added before
+    energy."""
     if not isinstance(offense_roster, FootballRoster) or not isinstance(
         defense_roster, FootballRoster
     ):
@@ -99,14 +97,13 @@ def calculate_matchup_power(
     defense_energy = _energy_map(defense_energy, "Defense")
 
     def lead_power(roster, position, energy, upgrades, card_power, *, offense: bool) -> float:
-        side = "offense" if offense else "defense"
         coach = coaches_for_assignment(roster.coach_assignment)[0 if offense else 1]
         return (
             _adjusted_player_power(
                 roster.players[position],
                 energy.get(position, FULL_BARS),
                 stamina_bonus=coach_stamina_bonus(upgrades, offense=offense),
-                power_delta=perk_inputs.power_delta(side, position) + card_power,
+                power_delta=card_power,
                 power_floor=coach_power_floor(upgrades, offense=offense),
             )
             * player_contribution_modifier(
@@ -124,5 +121,5 @@ def calculate_matchup_power(
             defense_roster, DEFENSIVE_SCHEME_CATALOG[scheme.value].lead, defense_energy,
             defense_coach_upgrades, defense_card_power, offense=False,
         ),
-        perk_inputs.result if perk_inputs.result is not None else stop_result(scheme, play),
+        stop_result(scheme, play),
     )

@@ -25,7 +25,6 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
     FootballTeamSide,
     OffensivePlayAction,
 )
@@ -44,23 +43,18 @@ from src.engine.football_rules import (
 
 
 def _swapped_scheme(event: FootballMatchEvent) -> DefensiveSchemeAction | None:
-    """The call an event put in force mid-drive: a Hard reset (or, in an older
-    save, a Green Dog swap)."""
+    """The call an event put in force mid-drive: a Hard rival's reset."""
     if event.defense_reset is not None:
         return DEFENSIVE_SCHEME_CATALOG[event.defense_reset[0]].action
-    if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
-        return DEFENSIVE_SCHEME_CATALOG[event.card_id].action
     return None
 
 
 def active_scheme_copy_id(state: FootballMatchState) -> str | None:
-    """The card copy of the call in force: its drive's call, a Hard rival's reset
-    (or an older save's Green Dog swap), whichever came last."""
+    """The card copy of the call in force: its drive's call or a Hard rival's
+    reset, whichever came last."""
     for event in reversed(state.match_events):
         if event.defense_reset is not None:
             return event.defense_reset[1]
-        if event.action is FootballPerkDecision.GREEN_DOG_SWAP:
-            return event.card_copy_id
         if isinstance(event.action, DefensiveSchemeAction):
             return event.card_copy_id
     return None
@@ -307,7 +301,6 @@ def _record_event(
         | FootballFourthDownAction
         | FootballConversionAction
         | FootballAutomaticAction
-        | FootballPerkDecision
         | FootballCoinTossAction
     ),
     play_result: FootballPlayResult | None = None,

@@ -85,7 +85,7 @@ def _shop(*coaches, week=7, ap=40, seed=1) -> FootballShop:
     shop._owned_coach_upgrades = [COACHES[card_id] for card_id in coaches]
     shop._offers[T] = [None] * 4
     shop._offers[P] = [None] * 4
-    shop._transfer_offer_stats = {}
+    shop._transfer_offers = {}
     return shop
 
 

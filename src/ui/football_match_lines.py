@@ -18,7 +18,6 @@ from src.engine.football_enums import (
     FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballPerkDecision,
     FootballTeamSide,
     OffensivePlayAction,
 )
@@ -135,7 +134,7 @@ def play_line(
     if isinstance(action, FootballCoinTossAction):
         return CLEAR_LINE  # a fresh start: the opening, or overtime
     if (
-        isinstance(action, (DefensiveSchemeAction, FootballPerkDecision))
+        isinstance(action, DefensiveSchemeAction)
         or action is FootballFourthDownAction.GO_FOR_IT
     ):
         return None

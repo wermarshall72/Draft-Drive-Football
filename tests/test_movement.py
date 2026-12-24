@@ -29,7 +29,7 @@ from src.ui.football_shop_opening import OpeningStep, opening_step
 from src.ui.football_shop_sign import BALL_AREA, FLIGHT_MS, SIGN_RECT, spiral_ball
 from src.ui.football_ui_kit import text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.motion import CardMotion, MotionClock, TitleFlip
+from src.ui.motion import CardMotion, MotionClock, TitleFlip, TitleWaves
 from src.ui.scaling import SharpScaler, sharp_scale
 from src.ui.style import (
     BALL_EVERY_MS,
@@ -314,6 +314,13 @@ def _follow(desktop, now: list[int], steps: int, tick: int = MOTION_FRAME_MS) ->
     return areas
 
 
+@pytest.fixture
+def no_title_waves(monkeypatch) -> None:
+    """Gold titles wave on their own clock (tests/test_football_perk_ui.py)."""
+    monkeypatch.setattr(TitleWaves, "lifts", lambda *_args: ())
+
+
+@pytest.mark.usefixtures("no_title_waves")
 @pytest.mark.slow
 @pytest.mark.parametrize("where", ["coach", "draft", "shop", "match"])
 def test_the_ripple_moves_only_pictures(tmp_path: Path, now, where: str) -> None:
@@ -395,6 +402,7 @@ def test_a_click_at_a_cards_edge_lands_mid_ripple(tmp_path: Path, now) -> None:
     assert desktop.football_controller.state.shop.remaining_ap == before - _cost(card)
 
 
+@pytest.mark.usefixtures("no_title_waves")
 def test_the_hand_only_ripples_while_the_game_waits_for_a_card(tmp_path: Path, now) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)

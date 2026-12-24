@@ -87,7 +87,7 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 * Remove One Card, Power Upgrade, and No-Tire Upgrade are ordinary items in the PLAYBOOK
   pool with their limits above. An item that can't be offered (locked, not
   eligible, already in the offer where repeats aren't allowed) is out of the total.
-* Transfers count as one item per position and rarity; the type is then picked evenly.
+* Transfers count as one item per position and rarity; the perks are then picked evenly.
   At most one Transfer per position is visible at a time.
 * Sponsor is one item, not eight: once drawn, the shop's stream picks evenly among the
   positions without one.
@@ -110,7 +110,7 @@ button; Enter, Esc, or a click outside closes it.
 
 The coach pair picked at the start. Each non-balanced coach gives its two favored positions +10%
 power and nothing else (no penalty); balanced coaches give all four positions +5%. Their perks
-are paused until step 26 ([perks.md](perks.md#paused-until-steps-25-and-26)).
+are paused until step 26 ([perks.md](perks.md#paused-until-step-26)).
 
 ## Paused
 
@@ -266,8 +266,8 @@ a tile:
 * Left: position title and "N OF 8 · OFFENSE", the sprite (TRANSFER ribbon and tier line
   when signed), the name, and DRAFTED -> NOW power / volatility / stamina in the Depth
   Chart's colors.
-* Right, scrolling when tall (wheel, Page Up/Down, Home/End): the perk (tags, card line,
-  full rules); the upgrades (the Depth Chart card back's rows, and the Sponsor); the coach bonus (the
+* Right, scrolling when tall (wheel, Page Up/Down, Home/End): each perk (its name and sentence, and
+  Bounty Hunter's AP so far during a game); the upgrades (the Depth Chart card back's rows, and the Sponsor); the coach bonus (the
   side's draft coach and its position modifier, plus owned coaches that change that
   side's player stats, the whole-team ones included).
 * Prev/next arrows and Left/Right step through all eight and wrap. Esc, the close button,

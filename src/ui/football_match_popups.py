@@ -15,7 +15,7 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_boxes import card_boxes
+from src.ui.football_card_boxes import card_boxes, lead_of, perk_lines
 from src.ui.football_card_faces import card_definition, card_edge, card_rarity, copy_face, draw_card_face
 from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
@@ -64,7 +64,7 @@ from src.ui.football_match_piles import card_tag, pile_cards
 USED_TAG = "USED · BACK AT HALFTIME"
 from src.ui.football_match_scoreboard import clock_text
 from src.ui.football_shop_review import ShopReviewInteraction
-from src.ui.text import wrap_text_lines, fit_text
+from src.ui.text import fit_text
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -348,7 +348,8 @@ def draw_pile_popup(
         definition = card_definition(card.card_id, offensive)
         variants = card_variants(card_tag(card, offensive), card.upgrades, live=True)
         contents[card.copy_id] = (
-            card_boxes(definition, variants, rarity=card_rarity(card.card_id)), card_rect)
+            card_boxes(definition, variants, rarity=card_rarity(card.card_id),
+                       perks=perk_lines(lead_of(definition, match.team_a.players))), card_rect)
         # Read only: a card is a button just so the pointer and Tab can reach its boxes.
         card_buttons.append(Button(definition.name.upper(), lambda: None, card_rect, variant=PILE_CARD_VARIANT))
     shown = tuple(contents)

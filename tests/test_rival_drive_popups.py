@@ -21,6 +21,7 @@ from src.engine.football_enums import (
     FootballPlayerPerkKind, FootballTeamSide,
 )
 from src.ui.football_match_energy import human_energy
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.ui import frame_clock
 from src.ui.football_match_badges import PERK_BADGE_VARIANT
 from src.ui.football_match_drive import (
@@ -40,12 +41,12 @@ from src.ui.football_match_playback import (
 from src.ui.football_match_replay import (
     drive_play_number, kickoff_pending, replay_label, snapshot_state,
 )
-from src.ui.football_player_perks import activation_result, player_perk
+from src.ui.football_player_perks import activation_result
 from src.ui.style import (
     BADGE_QUICK_FROM_MS, BADGE_QUICK_SLIDE_MS, BADGE_SLIDE_MS, BANNER_LANDED_MS, BANNER_OPEN_MS,
     BANNER_STAY_MS, PLATE_FLIP_MS,
 )
-from tests.perk_helpers import ScriptedRNG, match as perk_match
+from tests.perk_helpers import ScriptedRNG, act, match as perk_match
 from tests.test_football_match_presentation import _event, _snap
 from tests.test_rival_drive_end import _Match
 from tests.test_football_perk_ui import _select
@@ -54,16 +55,13 @@ from tests.test_match_popups import (
     Game, results, with_perks,
 )
 
-# Player perks are paused in the game until step 25; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("player_perks_on")
-
 K = FootballPlayerPerkKind
 SCHEME = DefensiveSchemeAction.STOP_INSIDE_RUN_DL
-STICKS = FootballPerkActivation(K.MOVE_THE_STICKS, B, 1.0)
-# A power bonus gets a badge but no plate line and no extra time; BIG gets all three.
-BIG = FootballPerkActivation(K.CHECKDOWN, B, 2.0)
-MOMENTUM = FootballPerkActivation(K.MOMENTUM, B, 1.0, True)
-MINE = FootballPerkActivation(K.DEEP_LOCK, A, 8.0, True)
+STICKS = act(K.SPARK_PLUG, B)
+# A quiet perk gets a badge but no plate line and no extra time; BIG gets all three.
+BIG = act(K.CLUTCH, B, 6.0)
+QUIET = act(K.BULLDOZER, B, 2.0)
+MINE = act(K.LAST_STAND, A, 5.0)
 
 
 def drive(tmp_path: Path, *perks: tuple, punt: bool = True, clock: int = 700) -> Game:
@@ -101,7 +99,7 @@ def next_play(game: Game, ms: int = 500) -> None:
 
 
 def on_plate(game: Game, perk: FootballPerkActivation) -> bool:
-    return f"{player_perk(perk.kind).name.upper()} · {activation_result(perk)}" in game.texts
+    return f"{PLAYER_PERKS[perk.kind].name.upper()} · {activation_result(perk)}" in game.texts
 
 
 # -- 1. never how long the drive is --------------------------------------------------------
@@ -168,12 +166,12 @@ def test_numbers_carry_on_after_a_two_minute_warning_and_no_chart_shows(tmp_path
 # -- 2. a perk shows on its own play, which lasts two seconds -------------------------------
 
 def test_badges_leave_with_their_play_and_only_perk_plays_last_two_seconds(tmp_path: Path) -> None:
-    game = drive(tmp_path, (STICKS, MINE), (), (BIG, MOMENTUM), (MOMENTUM,), punt=False)
+    game = drive(tmp_path, (MINE, STICKS), (), (BIG, QUIET), (QUIET,), punt=False)
     playback = game.screen.playback
     start, first = game.now, playback.shown
     # Each play: when it starts and ends, and its badges (the closest to the result first).
-    plays = [(0, 2_000, ["DEEP LOCK", "MOVE THE STICKS"]), (2_000, 3_000, []),
-             (3_000, 5_000, ["CHECKDOWN", "MOMENTUM"]), (5_000, 6_000, ["MOMENTUM"])]
+    plays = [(0, 2_000, ["LAST STAND", "SPARK PLUG"]), (2_000, 3_000, []),
+             (3_000, 5_000, ["CLUTCH", "BULLDOZER"]), (5_000, 6_000, ["BULLDOZER"])]
     for number, (begins, ends, names) in enumerate(plays):
         game.now = start + begins + BADGE_QUICK_FROM_MS - 1
         game.draw()
@@ -187,13 +185,13 @@ def test_badges_leave_with_their_play_and_only_perk_plays_last_two_seconds(tmp_p
     assert not playback.replaying and game.now == start + 6_000
 
 
-def test_a_play_with_only_power_bonuses_has_badges_a_plain_plate_and_one_second(tmp_path: Path) -> None:
-    decoy = FootballPerkActivation(K.DECOY, B, 2.0)
-    plain, power = drive(tmp_path / "a", (), ()), drive(tmp_path / "b", (MOMENTUM, decoy), ())
+def test_a_play_with_only_quiet_perks_has_badges_a_plain_plate_and_one_second(tmp_path: Path) -> None:
+    wild = act(K.WILD_CARD, B, 2.0)
+    plain, power = drive(tmp_path / "a", (), ()), drive(tmp_path / "b", (QUIET, wild), ())
     for game in (plain, power):
         game.after(EVENT_DURATION_MS - 1)
-    assert badges(plain) == [] and sorted(badges(power)) == ["DECOY", "MOMENTUM"]
-    assert not on_plate(power, MOMENTUM) and not on_plate(power, decoy)
+    assert badges(plain) == [] and sorted(badges(power)) == ["BULLDOZER", "WILD CARD"]
+    assert not on_plate(power, QUIET) and not on_plate(power, wild)
     field = [pygame.image.tobytes(game.draw().subsurface(FIELD_RECT), "RGB") for game in (plain, power)]
     assert field[0] == field[1]
     for game in (plain, power):
@@ -214,14 +212,14 @@ def test_a_long_jump_in_time_counts_each_plays_own_length(tmp_path: Path) -> Non
 @pytest.mark.slow
 @pytest.mark.parametrize("count", (1, 2, 3, 4))
 def test_one_to_four_perks_are_each_seen_once_in_equal_turns(tmp_path: Path, count: int) -> None:
-    perks = (BIG, MINE, STICKS, FootballPerkActivation(K.HOLD_THE_LINE, A, 1.0))[:count]
+    perks = (BIG, MINE, STICKS, act(K.BALL_HAWK, A))[:count]
     game = drive(tmp_path, perks, (), punt=False)
     game.after(BADGE_QUICK_FROM_MS + BADGE_QUICK_SLIDE_MS)
     seen: list[list[str]] = [badges(game)]
     times = [game.elapsed]
     while game.elapsed < PERK_EVENT_DURATION_MS - 20:
         game.after(20)
-        assert on_plate(game, perks[-1] if count > 1 else BIG) == (game.elapsed > 400)
+        assert on_plate(game, BIG) == (game.elapsed > 400)
         if badges(game) != seen[-1]:
             seen.append(badges(game))
             times.append(game.elapsed)
@@ -234,7 +232,7 @@ def test_one_to_four_perks_are_each_seen_once_in_equal_turns(tmp_path: Path, cou
 
 
 def test_skip_ends_on_the_last_play_and_its_own_perks_only(tmp_path: Path) -> None:
-    for name, last, shown in (("none", (), []), ("perk", (BIG,), ["CHECKDOWN"])):
+    for name, last, shown in (("none", (), []), ("perk", (BIG,), ["CLUTCH"])):
         game = drive(tmp_path / name, (STICKS,), last, punt=False)
         game.after(50)
         game.key(pygame.K_s)
@@ -247,7 +245,7 @@ def test_the_result_box_waits_for_a_perk_play_and_the_released_play_has_its_own_
     game = drive(tmp_path, (), (BIG,))
     playback = game.screen.playback
     game.after(EVENT_DURATION_MS + PERK_EVENT_DURATION_MS - 1)
-    assert not playback.box_open and badges(game) == ["CHECKDOWN"]
+    assert not playback.box_open and badges(game) == ["CLUTCH"]
     game.after(1)
     assert playback.box_open and badges(game) == [] and not on_plate(game, BIG)
     game.key(pygame.K_RETURN)
@@ -262,7 +260,7 @@ def test_the_result_box_waits_for_a_perk_play_and_the_released_play_has_its_own_
         _event(1, SCHEME, B, 25.0),
         _snap(2, RUN, B, 31.0, 6.0),
         with_perks(_snap(3, PASS, A, 45.0, 15.0, turnover_type=INT, **GIVES),
-                   FootballPerkActivation(K.TIP_DRILL, A, 1.0)),
+                   act(K.BALL_HAWK, A)),
         _event(4, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB, A, 45.0),
     )
     playback = MatchPlayback()
@@ -282,10 +280,10 @@ def test_rules_read_past_a_plays_end_hold_it_and_its_time_goes_on(tmp_path: Path
     game = drive(tmp_path, (BIG,), ())
     shown = game.screen.playback.shown
     game.after(1_700)
-    game.click("PERK CHECKDOWN")
+    game.click("PERK CLUTCH")
     game.after(20_000)
     assert game.screen.playback.shown == shown and game.elapsed == 1_700
-    assert game.screen.perk_popup_rect is not None and badges(game) == ["CHECKDOWN"]
+    assert game.screen.perk_popup_rect is not None and badges(game) == ["CLUTCH"]
     game.key(pygame.K_ESCAPE)
     game.draw()
     game.after(299)
@@ -324,19 +322,19 @@ def test_my_own_single_play_with_a_perk_blocks_nothing(tmp_path: Path) -> None:
     game.draw()
     game.snap(A, "inside_run_rb", 4.0)
     state = game.sim.state
-    last = with_perks(state.match_events[-1], FootballPerkActivation(K.CHECKDOWN, A, 2.0))
+    last = with_perks(state.match_events[-1], act(K.CLUTCH, A, 6.0))
     game.sim.state = replace(state, match_events=(*state.match_events[:-1], last))
     game.draw()
     assert not game.screen.playback.blocking() and badges(game) == []
     game.after(LINE_DRAW_MS + PLATE_FLIP_MS - 1)
-    assert badges(game) == [] and on_plate(game, FootballPerkActivation(K.CHECKDOWN, A, 2.0))
+    assert badges(game) == [] and on_plate(game, act(K.CLUTCH, A, 6.0))
     game.after(1 + BADGE_SLIDE_MS)
-    assert badges(game) == ["CHECKDOWN"]
+    assert badges(game) == ["CLUTCH"]
     game.after(60_000)
-    assert badges(game) == ["CHECKDOWN"]  # until my next play
+    assert badges(game) == ["CLUTCH"]  # until my next play
     game.snap(A, "inside_run_rb", 2.0)
     game.draw()
-    assert badges(game) == [] and not any("CHECKDOWN ·" in text for text in game.texts)
+    assert badges(game) == [] and not any("CLUTCH ·" in text for text in game.texts)
 
 
 def touchdown(tmp_path: Path, side: FootballTeamSide, *perks: FootballPerkActivation) -> Game:
@@ -356,37 +354,37 @@ def touchdown(tmp_path: Path, side: FootballTeamSide, *perks: FootballPerkActiva
 @pytest.mark.parametrize("side", (A, B))
 @pytest.mark.parametrize("perk", (False, True))
 def test_a_touchdowns_perk_hangs_under_the_banner_then_joins_the_plate(tmp_path, side, perk) -> None:
-    act = FootballPerkActivation(K.PYLON_REACH, side, 1.0)
-    game = touchdown(tmp_path, side, *((act,) if perk else ()))
-    assert not on_plate(game, act)
+    hit = act(K.CLUTCH, side, 6.0)
+    game = touchdown(tmp_path, side, *((hit,) if perk else ()))
+    assert not on_plate(game, hit)
     game.after(LINE_DRAW_MS + BANNER_LANDED_MS)
-    assert BANNER_TEXT in game.texts and on_plate(game, act) == perk
+    assert BANNER_TEXT in game.texts and on_plate(game, hit) == perk
     if side is B:  # a rival's is replayed for its own time, and then the drive's result box opens
         length = PERK_EVENT_DURATION_MS if perk else EVENT_DURATION_MS
         game.after(900 - game.elapsed)
         area = field_geometry(FIELD_RECT).playing.inflate(-8, -8)  # (the end zone still flashes)
         opened = pygame.image.tobytes(game.draw().subsurface(area), "RGB")
         game.after(length - game.elapsed - 1)
-        assert BANNER_TEXT in game.texts and on_plate(game, act) == perk
+        assert BANNER_TEXT in game.texts and on_plate(game, hit) == perk
         # Still wide open on the play's last millisecond.
         assert pygame.image.tobytes(game.draw().subsurface(area), "RGB") == opened
         game.after(1)
         assert game.screen.playback.box_open
-        assert BANNER_TEXT not in game.texts and not on_plate(game, act)
+        assert BANNER_TEXT not in game.texts and not on_plate(game, hit)
         return
     game.after(BANNER_STAY_MS - BANNER_LANDED_MS - 1)
-    assert BANNER_TEXT in game.texts and on_plate(game, act) == perk
+    assert BANNER_TEXT in game.texts and on_plate(game, hit) == perk
     game.after(1 + BANNER_OPEN_MS)
-    assert BANNER_TEXT not in game.texts and not on_plate(game, act)  # it closed with the banner
+    assert BANNER_TEXT not in game.texts and not on_plate(game, hit)  # it closed with the banner
     game.after(PLATE_FLIP_MS)
-    assert "TOUCHDOWN" in game.texts and on_plate(game, act) == perk
+    assert "TOUCHDOWN" in game.texts and on_plate(game, hit) == perk
 
 
 def test_a_reversed_plays_perk_line_goes_with_its_plate(tmp_path: Path) -> None:
-    act = FootballPerkActivation(K.PYLON_REACH, A, 1.0)
-    game = touchdown(tmp_path, A, act)
+    hit = act(K.CLUTCH, A, 6.0)
+    game = touchdown(tmp_path, A, hit)
     game.after(10_000)
-    assert on_plate(game, act)
+    assert on_plate(game, hit)
     last = game.sim.state.match_events[-1]
     undone = replace(last, sequence=last.sequence + 1, action=FootballBonusCardAction.CHALLENGE,
                      reverses_event_sequences=(last.sequence,), card_id="challenge", play_result=None,
@@ -395,7 +393,7 @@ def test_a_reversed_plays_perk_line_goes_with_its_plate(tmp_path: Path) -> None:
     game.sim.state = replace(game.before, match_events=(*game.sim.state.match_events, undone))
     for ms in (0, 500, 3_000):
         game.after(ms)
-        assert not on_plate(game, act) and badges(game) == []
+        assert not on_plate(game, hit) and badges(game) == []
 
 
 def _film(game: Game, events: tuple, asked: list) -> tuple:
@@ -416,9 +414,9 @@ def _film(game: Game, events: tuple, asked: list) -> tuple:
 
 @pytest.mark.slow
 def test_a_hidden_perk_changes_no_play_of_a_drive_nor_its_length(tmp_path: Path, monkeypatch) -> None:
-    """Shown perks on plays 1, 3, and 4 of a drive (the last only a power bonus), hidden ones
+    """Shown perks on plays 1, 3, and 4 of a drive (the last only a quiet one), hidden ones
     on plays 1, 2, and 4: the same pictures at the same times as with no hidden perk at all."""
-    game = drive(tmp_path, (BIG,), (), (STICKS,), (MOMENTUM,), punt=False)
+    game = drive(tmp_path, (BIG,), (), (STICKS,), (QUIET,), punt=False)
     asked: list = []
     monkeypatch.setattr(frame_clock, "now", lambda: 0)
     monkeypatch.setattr(frame_clock, "visible", lambda: True)
@@ -427,23 +425,22 @@ def test_a_hidden_perk_changes_no_play_of_a_drive_nor_its_length(tmp_path: Path,
     clean = _film(game, events, asked)
     seen = (*events[:first + 1], with_perks(events[first + 1], STICKS), *events[first + 2:])
     assert _film(game, seen, asked) != clean  # a perk that shows does change the film
-    for kind, side, applied in HIDDEN:
-        hidden = FootballPerkActivation(kind, side, 3.0, applied)
+    for hidden in HIDDEN:
         edited = list(events)
         for at in (0, 1, 3):
             edited[first + at] = with_perks(
                 edited[first + at], hidden, *edited[first + at].perk_activations)
             assert play_ms(edited[first + at]) == play_ms(events[first + at]) == (
                 PERK_EVENT_DURATION_MS if at == 0 else EVENT_DURATION_MS)
-        assert _film(game, tuple(edited), asked) == clean, (kind, applied)
+        assert _film(game, tuple(edited), asked) == clean, hidden.kind
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("side", (A, B))
 def test_a_hidden_perk_leaves_no_tag_under_a_touchdown_banner(tmp_path: Path, side) -> None:
     pictures, looks = [], None
-    seen = FootballPerkActivation(K.PYLON_REACH, side, 1.0)
-    hidden = [FootballPerkActivation(kind, team, 3.0, applied) for kind, team, applied in HIDDEN]
+    seen = act(K.CLUTCH, side, 6.0)
+    hidden = HIDDEN
     for number, perks in enumerate(((), hidden, (seen,), (hidden[0], seen, *hidden[1:]))):
         game = touchdown(tmp_path / str(number), side, *perks)
         # Every new game rolls its own players' looks, which the plate shows: use one set.
@@ -523,7 +520,7 @@ def test_a_half_ending_kickoff_after_a_score_is_drawn_the_right_way() -> None:
     import random
     from tests.football_run_driver import new_controller, step
 
-    controller, rng = new_controller(5), random.Random(5)
+    controller, rng = new_controller(11), random.Random(11)
     events = ()
     while step(controller, rng):
         match = controller.state.match
@@ -619,7 +616,7 @@ def test_your_defense_never_covers_the_down_marker(scheme: DefensiveSchemeAction
 
 @pytest.mark.slow
 def test_a_drives_partial_frames_match_whole_ones_and_a_pause_draws_nothing(tmp_path: Path, monkeypatch) -> None:
-    game = drive(tmp_path, (STICKS, MINE), (), (BIG, MOMENTUM), (MOMENTUM,), punt=False)
+    game = drive(tmp_path, (MINE, STICKS), (), (BIG, QUIET), (QUIET,), punt=False)
     monkeypatch.setattr(frame_clock, "now", lambda: game.now)
     monkeypatch.setattr(frame_clock, "visible", lambda: True)
     frame_clock.begin_frame()

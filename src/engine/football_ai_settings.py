@@ -34,6 +34,7 @@ CLOCK_KIND_BARS = 1.5  # late: a pass when behind, a run when ahead
 # A card effect's or upgrade's expected yards this snap, as bars: about what a bar costs
 # an average lead (50 power, 50 stamina: 2 yards).
 BARS_PER_YARD = 0.5
+PERK_PLAY_BARS = 0.3  # the least a working perk of the lead's is worth to Easy and Standard
 # Easy is looser: a random amount up to this many bars on every card.
 EASY_PLAY_NOISE_BARS = 3.0
 

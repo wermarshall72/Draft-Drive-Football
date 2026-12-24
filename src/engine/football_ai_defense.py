@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football import FootballCardCopy, FootballMatchState
 from src.engine.football_ai_settings import HABIT_LEANS, FootballAIDifficulty
-from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
+from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
     DefensiveSchemeAction,
     FootballCardFamily,
-    FootballPlayerPerkKind,
-    OffensivePlayAction,
 )
 from src.engine.football_habits import call_weights, recent_families
 from src.engine.football_match_flow import defense_reset_allowed
-from src.engine.football_perk_context import team_perks
 
 
 class AIDefenseMixin:
@@ -22,34 +19,14 @@ class AIDefenseMixin:
     toward the rival's recent plays by ``HABIT_LEANS``. No difficulty ever just takes
     its best guess, which would punish repeating a play."""
 
-    def revealed_rival_plays(
-        self, state: FootballMatchState
-    ) -> tuple[OffensivePlayAction, ...] | None:
-        """Read Keys (L4): the rival's offensive hand while this AI picks a scheme."""
-        if FootballPlayerPerkKind.READ_KEYS not in team_perks(state, self.team_side):
-            return None
-        rival = self._opponent(self.team_side)
-        deck = getattr(state, f"{rival.value}_offense_deck")
-        if not isinstance(deck, FootballDeckState):
-            return None
-        return tuple(
-            OFFENSIVE_PLAY_CATALOG[card.card_id].action
-            for card in deck.hand
-            if card.card_id in OFFENSIVE_PLAY_CATALOG
-        )
-
     def _hand_schemes(self, state: FootballMatchState) -> tuple[DefensiveSchemeAction, ...]:
         deck = self._deck_for_state(state, offensive=False)
         return tuple(DEFENSIVE_SCHEME_CATALOG[card.card_id].action for card in deck.hand)
 
     def call_likes(self, state: FootballMatchState) -> dict[FootballCardFamily, float]:
         """How much this AI likes stopping each play next: its lean toward the rival's
-        last 6 snaps (or, with Read Keys, the plays in the rival's revealed hand)."""
-        revealed = self.revealed_rival_plays(state)
-        plays = (
-            tuple(OFFENSIVE_PLAY_CATALOG[play.value].family for play in revealed) if revealed
-            else recent_families(state.match_events, self._opponent(self.team_side))
-        )
+        last 6 snaps."""
+        plays = recent_families(state.match_events, self._opponent(self.team_side))
         return call_weights(plays, HABIT_LEANS[self.difficulty])
 
     def _choose_defensive_scheme(

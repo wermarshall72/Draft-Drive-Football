@@ -275,7 +275,7 @@ def summarize(run: RunSummary) -> list[str]:
             names += list(shop.get("coach_upgrades", []))
             names += run.shop_notes(shop.get("week"))
             transfers += [f"wk{shop.get('week')} {t.get('position')} {t.get('tier')} "
-                          f"({t.get('type_id')})" for t in shop.get("transfers", [])]
+                          f"({' + '.join(t.get('perks', [])) or t.get('type_id')})" for t in shop.get("transfers", [])]
             coach += [f"wk{shop.get('week')} {card}" for card in shop.get("coach_upgrades", [])]
             out.append(
                 f"{shop.get('week', '?'):<3} {shop.get('ap_start', '?'):>3} "

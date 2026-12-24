@@ -46,7 +46,6 @@ from src.engine.football_fatigue import (
     power_kept,
     team_energy,
 )
-from src.engine.football_perk_context import FootballPerkEstimateInputs
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
@@ -199,17 +198,16 @@ def test_effective_stamina_sets_the_power_each_bar_costs() -> None:
     assert player_power_kept(boosted.state, B, DL) == player_power_kept(plain.state, B, DL)
 
 
-def test_energy_scales_power_after_flat_perk_power_and_before_coach_power() -> None:
+def test_energy_scales_power_before_coach_power() -> None:
     boost = FootballCoachUpgradeEffect(
         "two_minute_drill", FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, 0.10,
     )
     roster = _roster("Home", stamina=0.5)
-    inputs = FootballPerkEstimateInputs(power=(("offense", QB, 5.0),))
     matchup = calculate_matchup_power(
         roster, _roster("Away"), P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL,
-        offense_energy={QB: 2.0, WR: FULL_BARS}, offense_coach_upgrades=(boost,), perk_inputs=inputs,
+        offense_energy={QB: 2.0, WR: FULL_BARS}, offense_coach_upgrades=(boost,),
     )
-    assert matchup.offense == pytest.approx((10.0 + 5.0) * 0.5 * 1.10)
+    assert matchup.offense == pytest.approx(10.0 * 0.5 * 1.10)
     with pytest.raises(ValueError):
         calculate_matchup_power(roster, roster, P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL, offense_energy={QB: 4.5})
 
@@ -372,8 +370,8 @@ def test_the_hand_tooltip_carries_the_energy_line() -> None:
 
     sim = _sim(D.STOP_INSIDE_RUN_DL)
     estimate = calculate_blind_play_estimate(sim.state, P.DEEP_PASS_QB)
-    lines = tooltip_lines(sim.state, estimate, 28, "WR 2 bars: 50% power", "MOTION JUMP +8")
-    assert lines[3:] == ("WR 2 bars: 50% power", "MOTION JUMP +8", SECRET_DEFENSE_LINE)
+    lines = tooltip_lines(sim.state, estimate, 28, "WR 2 bars: 50% power")
+    assert lines[3:] == ("WR 2 bars: 50% power", SECRET_DEFENSE_LINE)
     assert len(tooltip_lines(sim.state, estimate, 28)) == 4
 
 

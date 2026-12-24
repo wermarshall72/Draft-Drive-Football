@@ -27,7 +27,6 @@ from src.engine.football_decks import (
 )
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
-from src.engine.football_player_catalog import player_type_for_id
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import (
     _player_upgrade_catalog,
@@ -542,7 +541,7 @@ def test_roster_updates_are_immutable_valid_and_seeded_outcomes_match() -> None:
     )
 
 
-def test_shop_upgrade_preserves_specialist_identity_and_perk() -> None:
+def test_a_shop_upgrade_keeps_the_players_name_and_perk() -> None:
     original_roster = _drafted_roster()
     shop = FootballShop(original_roster, 19)
     card = next(card for card in _player_upgrade_catalog()
@@ -552,18 +551,13 @@ def test_shop_upgrade_preserves_specialist_identity_and_perk() -> None:
     shop = FootballShop(original_roster, 19, catalogs={FootballShopSection.TEAM: (card,)})
     upgrade = shop.offer[0]
     original_player = original_roster.players[upgrade.position]
-    assert original_player.player_type_id is not None
-    original_type = player_type_for_id(original_player.player_type_id)
+    assert len(original_player.perks) == 1
 
     updated_roster = shop.buy_upgrade(upgrade).roster
     updated_player = updated_roster.players[upgrade.position]
 
     assert updated_player is not original_player
-    assert updated_player.player_type_id == original_player.player_type_id
-    updated_type = player_type_for_id(updated_player.player_type_id)
-    assert updated_type is original_type
-    assert updated_type.specialist is original_type.specialist
-    assert updated_type.perk == original_type.perk
+    assert (updated_player.name, updated_player.perks) == (original_player.name, original_player.perks)
 
 
 def test_builder_shop_roster_initializes_match_with_local_ai_opponent() -> None:

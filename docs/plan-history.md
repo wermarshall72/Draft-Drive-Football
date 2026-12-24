@@ -315,6 +315,34 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 25 (2026-12-24)
+
+The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perks.md),
+[match-screen.md](rules/match-screen.md), [defense.md](rules/defense.md). Measurements:
+[player-perk-balance.md](player-perk-balance.md). Screenshots in a dark and a light team color:
+`docs/mockups/balatro/step25/`.
+
+* **Perks:** 10 for offense and 10 for defense, any perk at any position of its side, working only on
+  plays or calls that player leads. The 56 named types, their perks, the transfer-only types, and
+  the Basic players are gone, with the `PLAYER_PERKS_ON` pause.
+* **Draft:** three choices with different perks, never one already drafted, no rerolls, equal
+  stats for every position. The perk is read first, the stats second.
+* **Transfers:** Rare has one perk and about +10% stats; Very Rare two perks and about +20%, named
+  "Dual-Threat".
+* **Cards:** a gold, gently waving title when the lead's perk affects the play now; the gold star
+  and the row kept for a perk's name are gone. The hover box names the perk.
+* **Secrecy:** every rival defense perk is hidden. Bruiser's drain and Pickpocket's "YOU DISCARD A
+  CARD" are the two exceptions. A new picture test draws one snap under eight calls and leads.
+  Read Keys and its panel are gone.
+* **Rivals** draft and sign by the same rules. Moneybags counts a rival's real leftover AP; Bounty
+  Hunter brings it a flat 1 AP a pretend game.
+* **Saves:** format 19; older runs are set aside with a message, never deleted.
+* **Checked:** 12 seeded seasons with a strong team (9 titles, 3 playoff losses), saved and reloaded
+  416 times, matched uninterrupted ones exactly. They found one bug: a perk's amount could be saved as
+  1 and come back as 1.0.
+* **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
+  once a frame, not once a card.
+
 ## Plan step 24C (2026-12-23)
 
 The finished card look; drawing only, no rule, number, or save change. Rules:

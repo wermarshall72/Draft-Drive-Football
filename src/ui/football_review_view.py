@@ -27,7 +27,7 @@ from src.engine.football_shop_models import (
     MIN_PLAYBOOK_DECK_SIZE,
 )
 from src.ui import pixel
-from src.ui.football_card_boxes import card_boxes
+from src.ui.football_card_boxes import card_boxes, lead_of, perk_lines
 from src.ui.football_card_faces import draw_play_card_face
 from src.ui.football_card_tags import card_title, plain_tag
 from src.ui.football_card_variants import card_variants
@@ -306,7 +306,8 @@ class FootballReviewView:
             key = ("playbook", entry.copy.copy_id)
             copy_text = f"Copy {copy_numbers[entry.copy.copy_id]} of {counts[(entry.category, entry.copy.card_id)]}"
             variants = card_variants(plain_tag(entry.definition), entry.copy.upgrades)
-            contents[key] = (card_boxes(entry.definition, variants, rarity=entry.rarity, extra=(copy_text,)), rect)
+            contents[key] = (card_boxes(entry.definition, variants, rarity=entry.rarity, extra=(copy_text,),
+                                        perks=perk_lines(lead_of(entry.definition, shop.roster.players))), rect)
             remove_rect = hit_rect(pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30))
             buttons.append(PaintedButton(
                 ("UPGRADE" if upgrade is not None else "REMOVE") if pending

@@ -53,7 +53,7 @@ DAMAGED_NOTICE = MenuSaveNotice(
 )
 OLD_RULES_NOTICE = MenuSaveNotice(
     "YOUR OLD RUN WAS SET ASIDE",
-    "Every play is new, so it can't continue fairly. The file and your record are safe.",
+    "The rules are new, so it can't continue fairly. The file and your record are safe.",
 )
 NEWER_VERSION_NOTICE = MenuSaveNotice(
     "SAVED BY A NEWER VERSION",

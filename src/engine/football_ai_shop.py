@@ -29,7 +29,6 @@ from src.engine.football_enums import (
     FootballCoachUpgradeKind,
     FootballPlayerPerkKind,
     FootballPosition,
-    FootballTransferTier,
     PASS_FAMILIES,
     RUN_FAMILIES,
     DefensiveSchemeAction,
@@ -83,9 +82,7 @@ from src.engine.football_decks import (
 )
 from src.engine.football_player_catalog import (
     OFFENSIVE_POSITIONS,
-    grows_each_game,
     player_contribution_modifier,
-    player_type_for_id,
 )
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER,
@@ -148,27 +145,12 @@ STAMINA_VALUE_STEP = 0.10
 # effect (stamina by the power it protects, volatility only lightly).
 SCORE_STAT_WEIGHTS = (1.0, 40.0, 100.0)
 HARD_STAT_WEIGHTS = (1.0, None, 10.0)
-VERY_RARE_PERK_POWER = 3.0
-RARE_FROM_BASIC_PERK_POWER = 2.0  # any other drafted specialist's perk
-# The power perks (plan step 22C), in power on each of their owner's snaps: the
-# average bonus over a game (Closer's last 2:00, Wakes Up Late's -3 then +5,
-# Momentum's climb to +5, Fresh Legs and Inspire while fresh), with the boosts
-# to other players (Decoy, Inspire, Sideline Help) counted on the owner's snaps.
-# First guesses; step 23 tunes them.
-PERK_POWER = MappingProxyType({
-    FootballPlayerPerkKind.CLOSER: 1.0,
-    FootballPlayerPerkKind.WAKES_UP_LATE: 1.0,
-    FootballPlayerPerkKind.MOMENTUM: 2.5,
-    FootballPlayerPerkKind.DECOY: 4.5,
-    FootballPlayerPerkKind.FRESH_LEGS: 4.0,
-    FootballPlayerPerkKind.INSPIRE: 4.0,
-    FootballPlayerPerkKind.SIDELINE_HELP: 5.0,
-    # Plan step 22G: Hot Hand's +2 a QB touchdown, about one and a half a game,
-    # averaged over the game. Grows Each Week has no per-snap bonus: its growth
-    # is valued over the Transfer's horizon (``_TeamValues._transfer_value``).
-    FootballPlayerPerkKind.HOT_HAND: 1.5,
-    FootballPlayerPerkKind.GROWS_EACH_WEEK: 0.0,
-})
+# Each perk a player has, in power on their own snaps: a yard or so a snap. All 20 count the
+# same; choosing perks that fit the team is plan step 32.
+PERK_POWER = 5.0
+# What Bounty Hunter pays a rival: its pretend games are not played, so each of its Bounty
+# Hunters brings a flat 1 AP after every one.
+RIVAL_BOUNTY_AP = 1
 # A Sponsor's +1 AP, for each later rival shop.
 FUTURE_AP_VALUE_PER_SHOP = 10.0
 # Special Teams Coach (plan step 22K): kicks a team receives and field goals it tries
@@ -334,6 +316,7 @@ class FootballRivalTeam:
     shops: int = 0
     # AP left at the end of each shop, carried into the next one.
     saved_ap: tuple[int, ...] = ()
+    unspent_ap: int = 0  # at kickoff: what its Moneybags and War Chest count
     next_days: int = 0
     unlocks: int = 0
     removals: int = 0
@@ -414,12 +397,13 @@ def _build_steps(
     shops = game_number - 1
     for week in range(1, shops + 1):
         if week > 1:
-            shop.complete_match()
+            shop.complete_match(bounty_ap=rival_bounty_ap(shop.roster))
             shop.open_next_visit(week)
         policy.shop_visit(shop)
         yield
     if shops:
-        shop.complete_match()  # its last pretend game: temporaries expire
+        # Its last pretend game: temporaries expire.
+        shop.complete_match(bounty_ap=rival_bounty_ap(shop.roster))
     playoff_round = playoff_round_for_game(game_number)
     bonus = difficulty_power_offset(difficulty, game_number) + (
         PLAYOFF_POWER_STEP * playoff_round.value if playoff_round is not None else 0.0
@@ -435,6 +419,7 @@ def _build_steps(
         defensive_deck=shop.defensive_deck,
         coach_upgrades=coach_upgrades,
         coach_power=match_start_power(coach_upgrades, saved_ap=shop.remaining_ap),
+        unspent_ap=shop.remaining_ap,
         coaches_sold=policy.coaches_sold,
         purchases=tuple(policy.purchases),
         shops=shops,
@@ -861,27 +846,14 @@ class _TeamValues:
     def _transfer_value(self, card: FootballShopCard, horizon: int) -> float | None:
         transfer = card.transfer
         assert transfer is not None
-        stats = self.shop.state.transfer_offer_stats.get(card.card_id)
-        if stats is None:
+        player = self.shop.state.transfer_offers.get(card.card_id)
+        if player is None:
             return None
-        power, volatility_pct, stamina_pct = stats
         current = self.shop.roster.players[transfer.position]  # run stats, no temporaries
         equivalent = self.power_equivalent(
-            transfer.position, power - current.power,
-            stamina_pct / 100 - current.stamina, current.volatility - volatility_pct / 100,
-        )
-        if transfer.tier is FootballTransferTier.VERY_RARE:
-            if player_type_for_id(transfer.type_id).perk is not None:
-                equivalent += VERY_RARE_PERK_POWER
-        else:
-            equivalent += perk_power(transfer.type_id) - perk_power(current.player_type_id)
-        # A Late Bloomer grows +1 after each game: over the horizon a new one
-        # averages half its growth to come; a current one would lose the same.
-        growth = (horizon - 1) / 2
-        perk = player_type_for_id(transfer.type_id).perk
-        if perk is not None and perk.kind is FootballPlayerPerkKind.GROWS_EACH_WEEK:
-            equivalent += perk.value("power") * growth
-        equivalent -= grows_each_game(current) * growth
+            transfer.position, player.power - current.power,
+            player.stamina - current.stamina, current.volatility - player.volatility,
+        ) + PERK_POWER * (len(player.perks) - len(current.perks))
         lost = sum(
             self.upgrade_per_game(upgrade)
             for upgrade in self.shop.state.pending_player_upgrades
@@ -1157,13 +1129,10 @@ def _knapsack(options: list[tuple[float, int, tuple]], capacity: int) -> list:
     return max(best.values(), key=lambda item: item[0])[1]
 
 
-def perk_power(type_id: str | None) -> float:
-    """A drafted type's perk in power per owner snap: ``PERK_POWER`` for the power
-    perks, ``RARE_FROM_BASIC_PERK_POWER`` for any other perk, 0 for Basic."""
-    perk = player_type_for_id(type_id).perk if type_id is not None else None
-    if perk is None:
-        return 0.0
-    return PERK_POWER.get(perk.kind, RARE_FROM_BASIC_PERK_POWER)
+def rival_bounty_ap(roster: FootballRoster) -> int:
+    return RIVAL_BOUNTY_AP * sum(
+        FootballPlayerPerkKind.BOUNTY_HUNTER in player.perks for player in roster.players.values()
+    )
 
 
 class FootballAIShopPolicy:

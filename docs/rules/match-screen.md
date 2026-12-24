@@ -18,23 +18,27 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   never hide its tip or its turn. The player gets smaller before the arrow does (`place_scene`).
 * **Position tag:** gold, top left for offense and top right for defense, never over the face.
   It is the only place a hand card names its lead; the shop's wide cards also say "LED BY RB".
-* **Whose player:** the user's own at that position (colors, skin, Transfer gear). Read Keys
-  shows the rival's, in the rival's colors, with no energy and nothing tired. Payday cards,
+* **Whose player:** the user's own at that position (colors, skin, Transfer gear). Payday cards,
   which stand for no one player, show the arrow alone.
 * **TIRED lead** (match only, [energy.md](energy.md)): the player turns gray and dark and the tag
   orange, while the band and arrow stay bright. A card that can't be played is dim all over.
 * A bonus card has one of nine object pictures (`football_card_art.py`) with its short text
   (`bonus_short_text`).
 * The same face is used everywhere a card appears: hand, active slot, shop, Playbook, card picks,
-  pile tops, pile popups, drag image, and Read Keys. Finished pictures are cached and shared.
-* A perk's name (step 25) gets a row under the energy: the picture takes whatever the rows
-  leave, so it needs no space kept for it.
+  pile tops, pile popups, and drag image. Finished pictures are cached and shared.
+* **Gold title** (plan step 25): in the offense hand a play's title is gold when its lead's perk
+  would affect it as things stand now (`CardPreview.perks_on`): Bulldozer on runs, Clutch on 4th
+  down, Broken Record when the play repeats, Moneybags with AP saved. Iron Man never lights it. Dark
+  outlines keep the gold readable on red and blue. No perk name or symbol is ever on a card.
+* Its letters wave (`motion.TitleWaves`): once when the title turns gold and when the human's turn
+  begins, then about every 3 s (`TITLE_WAVE_EVERY_MS`), only on cards that can be played, and
+  never during a replay, drag, or popup. Between waves it asks for no frames.
+* **Defense cards never turn gold, light up, or wave.**
 * Titles are whole, breaking only at spaces and the name's own hyphens, and fitted inside
   the thick selected frame, so selecting a card never changes its font or line breaks.
 * **Hand play card:** band, picture, four energy pips (half pips for half bars), then variants at
   the bottom left and the clock at the bottom right.
-  No expected yards: they show only in the hover box. A gold star leads the pips when a perk
-  of the lead's is ready.
+  No expected yards: they show only in the hover box.
 * **Hand defense call:** the same without a clock. STOPS wording is never cut, and every title in a
   hand is the same size.
 * A play's football name ("Toss Run") is only in the hover box and the Collection.
@@ -62,8 +66,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   the card and one per variant, with its symbol, its name and any count, and one plain
   sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). They never cover the card or leave the window.
   This holds in the hand, active slot, shop, Playbook, and pile popups.
-* Secret: a rival call's art, variants, and effect are never shown. Read Keys shows the
-  rival's effect variants but never its upgrades.
+* In a match the card's box names each of the lead's perks in gold with its sentence
+  (`perk_lines`). A play adds "On for this play" or "Off for this play" while the human has the
+  ball; a defense call says only what the perk does.
+* Secret: a rival call's art, variants, and effect are never shown.
 * A special card has its plain card's name. Where there is one line and no card to hover
   (strip, Play Log, messages) it reads "OUTSIDE RUN · LAST 2:00" (`card_title`); when the
   strip's detail row can't hold it beside a very long team name, the team name gives way.
@@ -110,7 +116,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 ## Replays
 
 * Multi-event updates replay one event at a time, blocking input until done or skipped. A play
-  lasts 1 second, or 2 when it shows a perk, either team's, that did more than add power
+  lasts 1 second, or 2 when it shows a perk, either team's, that did more than nudge the yards
   (`EVENT_DURATION_MS`, `PERK_EVENT_DURATION_MS`, `play_ms`). Only the hold at the end is
   longer: the arrow, plate, and banner open at their usual speed. Everything that depends on a play's
   time uses that play's own (`MatchPlayback.step_ms`). The human's own single plays block
@@ -167,12 +173,13 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   1.5 s after the arrow it closes to a TOUCHDOWN plate. It never holds input, the next play or
   card clears it, and in a replay the next event does: there it stays wide open until its
   play ends. The end zone still flashes.
-* A play that shows a perk that did more than add power gets a second line on its plate: the perk's name in gold, then what
-  it did in white ("ORBIT BREAKAWAY · +8 YDS", the badge's text), always whole. It opens with the
+* A play that shows a perk that did more than nudge the yards gets a second line on its plate: the perk's name in gold, then what
+  it did in white ("CLUTCH · +6 YDS", the badge's text), always whole. It opens with the
   plate. For a touchdown it hangs on a small tag under the banner, opening and closing with
   it, then goes on the TOUCHDOWN plate. The plate grows upward for it.
 * One perk only, `main_perk`: the one closest to the result (see the box, below).
-* Power bonuses (`_POWER_PERKS`: Inspire, Decoy, Momentum, and the like) fire on most plays, so
+* The perks that work on many plays (`_QUIET_PERKS`: the yard perks except Clutch and Last Stand,
+  Clock Killer, Bruiser) are quiet:
   a badge is all they get: no plate line and no extra second.
 * A play that a Challenge reverses loses its plate or banner, perk line included, with its arrow.
 * The plate stays between the end zones and off the ball, arrow, down marker, down tag, YOUR
@@ -187,10 +194,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * It leads with the play's name in its run or pass color. Under it: what the field doesn't
   say (FIRST DOWN, touchdown yards, HALFTIME, WHY reasons), then the team.
 * Every perk in `shown_perks` gets a framed badge: the player's picture in the team's colors
-  (the human's real look; a rival's position art), the perk's name, and what it did. First
-  the perks that changed the yards or the result itself (`_RESULT_PERKS`; the last to act had
-  the final say, so it leads), then others that triggered, power bonuses after the rest, then
-  standing bonuses.
+  (the human's real look; a rival's position art), the perk's name, and what it did. The
+  quiet ones come last. A rival's defense perks are never among them ([defense.md](defense.md)).
 * Two badges stand side by side when both fit whole; otherwise they take turns with
   a "1/2" count: in a replay the play's time is split evenly, so each is seen once;
   on the human's own plays, and while a replay is paused, a turn is 1.5 s.
@@ -229,13 +234,11 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   edge) and bobs by whole dots, never smooth-scaled, and asks for frames only while
   spinning. The coin toss and 2:00 WARNING use the popups' kit panel, like the pause menu, kick confirm, and Play Log.
 
-## Perk tray (empty while perks are paused, [perks.md](perks.md))
+## Perk tray
 
-* A chip for every perk the human's roster carries, offense on the top row and defense
-  below; limited perks have a status dot.
-* Momentum's and Hot Hand's chips show the current bonus ("RB +3", "QB +4"); their
-  status, the tooltip, and the Depth Chart and player popup tag read "NOW +3" during a
-  game. A Late Bloomer's Depth Chart tag reads "GREW +N" in and out of a game.
+* One chip per player, with the position: offense on the top row and defense below.
+* The tooltip and popup name each perk (both, for a Dual-Threat player) with its sentence. A
+  Bounty Hunter also says the AP earned this game ("+3 AP SO FAR"), as in the Depth Chart.
 * Hover or focus shows a tooltip; click or Enter toggles a rules popup that takes keys and
   clicks until Esc, Enter, or a click outside closes it. It never makes a decision or
   advances a replay.

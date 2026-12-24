@@ -460,6 +460,11 @@ RIPPLE_HEIGHT = 6  # shop cards
 RIPPLE_HEIGHT_SMALL = 4  # coach pairs, draft candidates, the match hand
 RIPPLE_ACROSS = 130 / 220  # how much later a card starts, per pixel to the right ...
 RIPPLE_DOWN = 130 / 173  # ... and per pixel down
+# A gold card title's wave (plan step 25): its lead's perk works on this play.
+TITLE_WAVE_EVERY_MS = 3000
+TITLE_WAVE_LETTER_MS = 340  # one letter up and down
+TITLE_WAVE_STEP_MS = 45  # how much later the next letter starts
+TITLE_WAVE_HEIGHT = 3
 # The SHOP sign's ball: a tight spiral in a shallow arc, over bulbs that flash white.
 BALL_EVERY_MS = 8000
 BALL_FLIGHT_MS = 1100

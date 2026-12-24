@@ -8,7 +8,6 @@ import pygame
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballFourthDownAction
 from src.engine.football_run_state import FootballGameControllerState
-from src.ui import pixel
 from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.football_lead_scene import team_looks
 from src.ui.football_match_badges import PERK_BADGE_VARIANT, Badge
@@ -277,7 +276,7 @@ class MatchOverlaysMixin:
         self, surface: pygame.Surface, display: FootballMatchState, offset: int,
         focus_index: int, hover_index: int | None,
     ) -> list[Button]:
-        """The perk chips, focusable right after the hand; each opens its rules popup."""
+        """The perk chips, focusable right after the hand; each opens its perks' popup."""
         def local(index: int | None) -> int | None:
             return index - offset if index is not None and index >= offset else None
 
@@ -291,7 +290,7 @@ class MatchOverlaysMixin:
             focused=local(focus_index), hovered=local(hover_index), open_index=open_index,
         )
         return [
-            Button(f"PERK {item.perk.name.upper()}", lambda key=item.key: self.toggle_perk_popup(key),
+            Button(f"PERKS {item.title}", lambda key=item.key: self.toggle_perk_popup(key),
                    rect, variant=PERK_CHIP_VARIANT)
             for item, rect in self._tray
         ]
@@ -306,9 +305,9 @@ class MatchOverlaysMixin:
 
     def _draw_badge_rules(self, surface: pygame.Surface, display: FootballMatchState,
                           badge: Badge, rect: pygame.Rect) -> pygame.Rect:
-        """A badge's full rules just under it. No status: a rival's stays its own business."""
-        item = TrayPerk(badge.position, badge.perk, None, badge.transfer, rules_only=True)
-        return draw_perk_popup(surface, item, display, (rect.left, BADGE_RULES_TOP), badge.side)
+        """A badge's sentence just under it. No progress: a rival's stays its own business."""
+        item = TrayPerk(badge.position, (badge.perk,), (None,), badge.transfer)
+        return draw_perk_popup(surface, item, (rect.left, BADGE_RULES_TOP))
 
     def _draw_perk_overlays(
         self, surface: pygame.Surface, display: FootballMatchState, buttons: list[Button],
@@ -330,7 +329,7 @@ class MatchOverlaysMixin:
                 return
             item, rect = by_key[self.perk_popup_key]
             self.perk_popup_rect = draw_perk_popup(
-                surface, item, display, (rect.left - 12, PERK_OVERLAY_TOP),
+                surface, item, (rect.left - 12, PERK_OVERLAY_TOP),
             )
             return
         chip_keys = {

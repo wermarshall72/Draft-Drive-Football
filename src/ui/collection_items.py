@@ -28,12 +28,12 @@ from src.engine.football_decks import (
     FootballPlayDefinition,
     FootballSchemeDefinition,
 )
-from src.engine.football_enums import FootballPosition
+from src.engine.football_enums import FootballPosition, FootballTransferTier
 from src.engine.football_player_catalog import (
-    BASIC_BASE_STATS,
-    PLAYER_TYPES_BY_POSITION,
+    DEFENSE_PERKS,
+    DRAFT_BASE_STATS,
+    OFFENSE_PERKS,
     TRANSFER_BASE_STATS,
-    player_type_for_id,
 )
 from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_shop_catalog import (
@@ -56,8 +56,8 @@ from src.ui.collection_text import SENTENCES
 from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
 from src.ui.football_coach_perks import COACH_POSITION_ORDER, coach_perk_rules, modifier_text
 from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspect
-from src.ui.football_player_perks import POSITION_SHORT, limit_label, perk_rules
-from src.ui.football_transfer_view import POSITION_NAMES, TIER_LABELS
+from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
+from src.ui.football_transfer_view import TIER_LABELS
 
 STATS_NOTE = "Each player's stats vary a little from these."
 
@@ -74,6 +74,7 @@ TABS = (PLAYS, BONUS, PLAYERS, COACHES, UPGRADES)
 PLAY_GROUP, CALL_GROUP, SPECIAL_GROUP = "PLAYS", "DEFENSE CALLS", "SPECIAL VERSIONS"
 BONUS_GROUP, ENERGY_GROUP, SERVICE_GROUP = "BONUS CARDS", "ENERGY CARDS", "CARD SERVICES"
 PAYDAY_GROUP, BYE_GROUP = "PAYDAY CARDS", "BYE WEEK"
+OFFENSE_PERK_GROUP, DEFENSE_PERK_GROUP = "OFFENSE PERKS", "DEFENSE PERKS"
 HEAD_GROUP, SHOP_COACH_GROUP = "HEAD COACHES", "SHOP COACHES"
 NEXT_GROUP, RUN_GROUP, SPONSOR_GROUP = "NEXT GAME", "REST OF THE RUN", "SPONSOR"
 
@@ -129,20 +130,22 @@ class CollectionItem:
     facts: tuple[str, ...] = ()
     stats: tuple[StatLine, ...] = ()
     rarity_rows: tuple[RarityRow, ...] = ()
-    perk: str | None = None  # a player's perk, with its limit
-    limit: str | None = None
-    # Said instead of the item's own sentence while its perk is paused (``football_pauses``).
+    # A player perk's own sentence (``football_player_perks``); the rest are in ``SENTENCES``.
+    perk_sentence: str | None = None
+    # Said instead of a head coach's own sentence while its perk is paused (``football_pauses``).
     paused_sentence: str | None = None
 
     @property
     def sentence(self) -> str:
         """The plain sentence, or the game's own text where that is short and plain."""
-        return self.paused_sentence or SENTENCES[self.key] or self.rules
+        return self.paused_sentence or self.perk_sentence or SENTENCES[self.key] or self.rules
 
     @property
     def shown_rules(self) -> str | None:
         """The exact rules under the sentence; None when they are the sentence."""
-        return self.rules if SENTENCES[self.key] and not self.paused_sentence else None
+        if self.paused_sentence:
+            return None
+        return self.rules if self.perk_sentence or SENTENCES[self.key] else None
 
 
 def first_week(card: FootballShopCard) -> int:
@@ -218,42 +221,20 @@ def _bonus_items() -> list[CollectionItem]:
 
 
 def _player_items() -> list[CollectionItem]:
-    transfers: dict[str, list[FootballShopCard]] = {}
-    for card in TRANSFER_CATALOG:
-        transfers.setdefault(card.transfer.type_id, []).append(card)
-    drafted = {item.type_id for types in PLAYER_TYPES_BY_POSITION.values() for item in types if item.specialist}
-    items = []
-    for position in FootballPosition:
-        types = [item for item in PLAYER_TYPES_BY_POSITION[position] if item.specialist]
-        ids = {item.type_id for item in types}
-        for card in TRANSFER_CATALOG:  # the ones only a Transfer brings
-            if card.transfer.position is position and card.transfer.type_id not in ids:
-                types.append(player_type_for_id(card.transfer.type_id))
-                ids.add(card.transfer.type_id)
-        for player in types:
-            cards = transfers.get(player.type_id, [])
-            in_draft = player.type_id in drafted
-            stats = []
-            if in_draft:
-                stats.append(StatLine("DRAFT", player.base_power, player.base_volatility_pct,
-                                      player.base_stamina_pct))
-            for card in cards:
-                stats.append(StatLine(TIER_LABELS[card.transfer.tier],
-                                      *TRANSFER_BASE_STATS[position][card.transfer.tier], **_shop_fields(card)))
-            how = "DRAFT OR TRANSFER" if in_draft and cards else "DRAFT" if in_draft else "TRANSFER ONLY"
-            perk = player.perk
-            items.append(CollectionItem(
-                player.type_id, PLAYERS, POSITION_SHORT[position], player.name, player,
-                (*((player.type_id,) if in_draft else ()), *(card.card_id for card in cards)),
-                perk_rules(perk) if perk is not None else "", kind=f"{POSITION_NAMES[position].upper()} · {how}",
-                rarity=None if in_draft else cards[0].rarity, stats=tuple(stats),
-                perk=perk.name if perk is not None else None,
-                limit=limit_label(perk) if perk is not None else None,
-                paused_sentence=None if perk is not None else (
-                    "Starts with more power than a Basic player." if in_draft
-                    else "Joins with better stats than any drafted player."),
-            ))
-    return items
+    """The 20 player perks. Any player of a side can have any of its perks, so the stats of
+    a drafted player and of each Transfer are the same for all of them."""
+    prices = {card.transfer.tier: _shop_fields(card) for card in TRANSFER_CATALOG}
+    stats = (StatLine("DRAFT", *DRAFT_BASE_STATS), *(
+        StatLine(TIER_LABELS[tier], *TRANSFER_BASE_STATS[tier], **prices[tier]) for tier in FootballTransferTier))
+    return [
+        CollectionItem(
+            f"perk:{perk.kind.value}", PLAYERS, group, perk.name, perk, (perk.kind.value,), perk_rules(perk),
+            kind=f"{side} PERK · DRAFT OR TRANSFER", stats=stats, perk_sentence=perk_sentence(perk),
+        )
+        for group, side, perks in ((OFFENSE_PERK_GROUP, "OFFENSE", OFFENSE_PERKS),
+                                   (DEFENSE_PERK_GROUP, "DEFENSE", DEFENSE_PERKS))
+        for perk in perks
+    ]
 
 
 def head_coach_key(coach: FootballCoachProfile) -> str:
@@ -349,16 +330,10 @@ def tab_count(tab: str) -> str:
         cards = groups[BONUS_GROUP] + groups[ENERGY_GROUP]
         return f"{cards} BONUS CARDS · {len(items) - cards} SHOP CARDS"
     if tab == PLAYERS:
-        return f"{len(items)} PLAYERS"
+        return f"{len(items)} PLAYER PERKS"
     if tab == COACHES:
         return f"{groups[HEAD_GROUP]} HEAD COACHES · {groups[SHOP_COACH_GROUP]} SHOP COACHES"
     return f"{len(items)} UPGRADES"
-
-
-BASIC_NOTE = (
-    "The draft can also offer a Basic player with about "
-    f"{BASIC_BASE_STATS[0]} power."
-)
 
 
 # -- what the human has -------------------------------------------------------------------
@@ -383,11 +358,12 @@ def owned_marks(state: FootballGameControllerState | None) -> dict[str, Owned]:
             marks[head_coach_key(coach)] = Owned("ON YOUR TEAM NOW")
     shop = state.shop
     players = state.drafted_players if shop is None else shop.roster.players
-    with_perks = {item.key for item in tab_items(PLAYERS)}
-    for player in players.values():
-        if player.player_type_id in with_perks:  # a Basic player has no tile
-            marks[player.player_type_id] = Owned(
-                "ON YOUR TEAM NOW, AS A TRANSFER" if player.transfer is not None else "ON YOUR TEAM NOW")
+    leaders: dict[str, list[str]] = {}
+    for position in FootballPosition:
+        for kind in players[position].perks if position in players else ():
+            leaders.setdefault(f"perk:{kind.value}", []).append(POSITION_SHORT[position])
+    for key, positions in leaders.items():
+        marks[key] = Owned(f"ON YOUR TEAM NOW: {', '.join(positions)}")
     if shop is None:
         return marks
 

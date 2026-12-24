@@ -5,6 +5,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from src.engine.football_enums import (
+    FootballPlayerPerkKind,
     FootballPosition,
     FootballTransferTier,
     _validate_finite_number,
@@ -28,22 +29,14 @@ class FootballPlayer:
     power: float
     volatility: float
     stamina: float
-    player_type_id: str | None = None
-    # Set when the player joined through a shop Transfer; Very Rare Transfers use
-    # a transfer-only type, Rare Transfers a drafted specialist type.
+    # What they are good at (docs/rules/perks.md): one, or two different ones on a Very
+    # Rare Transfer. None only on hand-built rosters.
+    perks: tuple[FootballPlayerPerkKind, ...] = ()
+    # Set when the player joined through a shop Transfer.
     transfer: FootballTransferTier | None = None
-    # Games played for the team this run, counted only for players whose perk grows
-    # with them (Late Bloomer, plan step 22G); their power already includes the growth.
-    games_played: int = 0
 
     def __post_init__(self) -> None:
         _validate_name(self.name, "Player name")
-        if (
-            isinstance(self.games_played, bool)
-            or not isinstance(self.games_played, int)
-            or self.games_played < 0
-        ):
-            raise ValueError("Player games played must be a non-negative integer.")
         if not isinstance(self.position, FootballPosition):
             raise ValueError("Player position must be a FootballPosition.")
         _validate_finite_number(self.power, "Power")
@@ -55,27 +48,25 @@ class FootballPlayer:
         _validate_finite_number(self.stamina, "Stamina")
         if not 0 <= self.stamina <= 1:
             raise ValueError("Stamina must be between 0 and 1.")
-        if self.player_type_id is not None:
-            _validate_name(self.player_type_id, "Player type identifier")
-            from src.engine.football_player_catalog import player_type_for_id
-
-            player_type = player_type_for_id(self.player_type_id)
-            if player_type.position is not self.position:
-                raise ValueError("Player type position must match the player's position.")
         if self.transfer is not None and not isinstance(self.transfer, FootballTransferTier):
             raise ValueError("Player transfer must be a FootballTransferTier or None.")
-        from src.engine.football_player_catalog import TRANSFER_TYPE_IDS
+        self._validate_perks()
 
-        transfer_only = self.player_type_id in TRANSFER_TYPE_IDS
-        if self.transfer is FootballTransferTier.VERY_RARE and not transfer_only:
-            raise ValueError("A Very Rare Transfer must use a transfer-only player type.")
-        if transfer_only and self.transfer is not FootballTransferTier.VERY_RARE:
-            raise ValueError("Transfer-only player types are always Very Rare Transfers.")
-        if self.transfer is FootballTransferTier.RARE and (
-            self.player_type_id is None
-            or not player_type_for_id(self.player_type_id).specialist
+    def _validate_perks(self) -> None:
+        from src.engine.football_player_catalog import TRANSFER_PERKS, perks_for_position
+
+        if not isinstance(self.perks, tuple) or any(
+            not isinstance(kind, FootballPlayerPerkKind) for kind in self.perks
         ):
-            raise ValueError("A Rare Transfer must use a drafted specialist type.")
+            raise ValueError("Player perks must be a tuple of FootballPlayerPerkKind.")
+        if len(set(self.perks)) != len(self.perks):
+            raise ValueError("A player cannot have the same perk twice.")
+        if not set(self.perks) <= {perk.kind for perk in perks_for_position(self.position)}:
+            raise ValueError("A player's perks must be their side's.")
+        if self.transfer is not None and len(self.perks) != TRANSFER_PERKS[self.transfer]:
+            raise ValueError("A Transfer must have its rarity's number of perks.")
+        if self.transfer is None and len(self.perks) > 1:
+            raise ValueError("Only a Very Rare Transfer has two perks.")
 
     def to_save_data(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -84,23 +75,19 @@ class FootballPlayer:
             "power": self.power,
             "volatility": self.volatility,
             "stamina": self.stamina,
+            "perks": [kind.value for kind in self.perks],
         }
-        if self.player_type_id is not None:
-            data["player_type_id"] = self.player_type_id
         if self.transfer is not None:
             data["transfer"] = self.transfer.value
-        if self.games_played:
-            data["games_played"] = self.games_played
         return data
 
     @classmethod
     def from_save_data(cls, data: Any) -> "FootballPlayer":
-        from src.engine.football_player_catalog import PLAYER_TYPES_BY_ID
-
         what = "Player"
-        type_id = optional(data, "player_type_id", str, what)
-        if type_id is not None:
-            lookup(PLAYER_TYPES_BY_ID, type_id, "player type")
+        perks = tuple(
+            enum_value(FootballPlayerPerkKind, item, "player perk")
+            for item in items(required(data, "perks", list, what), "Player perks")
+        )
         transfer_value = optional(data, "transfer", str, what)
         transfer = (
             enum_value(FootballTransferTier, transfer_value, "transfer tier")
@@ -116,9 +103,8 @@ class FootballPlayer:
                 power=required(data, "power", float, what),
                 volatility=required(data, "volatility", float, what),
                 stamina=required(data, "stamina", float, what),
-                player_type_id=type_id,
+                perks=perks,
                 transfer=transfer,
-                games_played=optional(data, "games_played", int, what, 0),
             ),
         )
 

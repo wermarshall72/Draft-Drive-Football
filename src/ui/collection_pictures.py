@@ -12,7 +12,7 @@ from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearanc
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
 from src.engine.football_enums import FootballCardEffect, FootballPosition
-from src.engine.football_player_catalog import FootballPlayerType
+from src.engine.football_player_catalog import OFFENSIVE_POSITIONS, FootballPlayerPerk
 from src.engine.football_shop_models import SPONSOR_AP, FootballShopCard, FootballUpgradeStat
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
@@ -57,6 +57,7 @@ from src.ui.theme import Theme
 
 MARK_RADIUS = 11
 LINE = 17
+_SIDES = {offense: [p for p in FootballPosition if (p in OFFENSIVE_POSITIONS) is offense] for offense in (True, False)}
 
 
 @dataclass(frozen=True)
@@ -129,7 +130,7 @@ class CollectionArt:
             pixel.rect(surface, COLLECTION_HOVER, rect.inflate(6, 6), pixel.DOT, border_radius=RADIUS_12)
         if isinstance(subject, FootballCardEffect):
             self._effect_tile(surface, rect, item, look.chosen)
-        elif isinstance(subject, FootballPlayerType):
+        elif isinstance(subject, FootballPlayerPerk):
             self._player_tile(surface, rect, item, look.chosen, index)
         elif isinstance(subject, FootballCoachProfile):
             inner = _frame(surface, rect, _edge(item), look.chosen)
@@ -233,15 +234,18 @@ class CollectionArt:
     def _player_tile(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem, chosen: bool,
                      index: int) -> None:
         inner = _frame(surface, rect, _edge(item), chosen)
-        text = inner.inflate(-10, 0)
-        name, perk = item.name.upper(), item.perk or ""
-        below = _lines_height(name, text.width) + (_lines_height(perk, text.width) if perk else 0) + 10
-        art = pygame.Rect(inner.left + 4, inner.top + 6, inner.width - 8, inner.height - below - 10)
-        self._head(surface, art, item.subject.position, index, item.rarity is not None)
+        name = item.name.upper()
+        below = _lines_height(name, inner.width - 8)
+        art = pygame.Rect(inner.left + 4, inner.top + 4, inner.width - 8, inner.height - below - 11)
+        self._head(surface, art, self._perk_position(item.subject, index), index)
         pixel.rect(surface, PANEL_EDGE, (inner.left + 8, art.bottom, inner.width - 16, pixel.DOT))
-        top = _centered(surface, name, MATCH_TEXT, text, art.bottom + 6)
-        if perk:
-            _centered(surface, perk, MATCH_GOLD, text, top + 1)
+        _centered(surface, name, MATCH_GOLD, inner.inflate(-8, 0), art.bottom + 5)
+
+    @staticmethod
+    def _perk_position(perk: FootballPlayerPerk, index: int) -> FootballPosition:
+        """Any player of the side can have it: a different one on each tile."""
+        positions = _SIDES[perk.offense]
+        return positions[index % len(positions)]
 
     def _upgrade_tile(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem,
                       chosen: bool) -> None:
@@ -283,11 +287,11 @@ class CollectionArt:
         elif isinstance(subject, FootballCardEffect):
             image = big_symbol(EFFECT_SYMBOLS[subject], max(2, min(6, box.height // 20)))
             surface.blit(image, image.get_rect(center=box.center))
-        elif isinstance(subject, FootballPlayerType):
+        elif isinstance(subject, FootballPlayerPerk):
             frame = pygame.Rect(0, 0, box.height, box.height)
             frame.center = box.center
             inner = _frame(surface, frame, _edge(item), False)
-            self._head(surface, inner.inflate(-4, -4), subject.position, index, item.rarity is not None)
+            self._head(surface, inner.inflate(-4, -4), self._perk_position(subject, index), index)
         elif isinstance(subject, FootballCoachProfile):
             draw_coach_portrait(surface, box, subject.coach_id, self.theme.primary)
         elif isinstance(subject, FootballUpgradeStat):

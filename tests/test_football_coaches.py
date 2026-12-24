@@ -744,12 +744,8 @@ def test_ai_generates_a_reproducible_coach_pair_used_by_the_roster() -> None:
     simulator = FootballMatchSimulator(state)
     simulator.rng = FixedRNG()
     simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
-    from src.engine.football_perk_context import estimate_perk_inputs
     from src.engine.football_player_catalog import player_contribution_modifier
 
-    perks = estimate_perk_inputs(
-        simulator.state, FootballTeamSide.TEAM_B, OffensivePlayAction.INSIDE_RUN_RB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
     result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     play_result = result.match_events[-1].play_result
     offense_profile = COACHES_BY_ID[offense_id]
@@ -757,10 +753,10 @@ def test_ai_generates_a_reproducible_coach_pair_used_by_the_roster() -> None:
         first_roster.players[position] for position in (FootballPosition.RB,)
     )
     assert play_result is not None
-    # The roster's coach modifiers (plus any flat perk power) set the power.
+    # The roster's coach modifiers set the power.
     assert play_result.offense_power == pytest.approx(
         sum(
-            (player.power + perks.power_delta("offense", player.position))
+            player.power
             * player_contribution_modifier(offense_profile.position_modifiers[player.position])
             for player in contributors
         )

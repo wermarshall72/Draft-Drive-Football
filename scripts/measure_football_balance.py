@@ -3,11 +3,10 @@
 Single-play samples cover every named offensive card; full-game samples cover
 Easy, Standard, and Hard local AI opponents. ``--perks off`` disables every
 player perk (rosters, drafting, and decks are unchanged) so the two runs can be
-compared; with perks on, the report adds how often each perk fires per team
-per game for the teams that carry it, against its intended tier.
+compared; with perks on, the reports add how often each perk works per game, per
+player who has it.
 ``--transfers QB,O_LINE:very_rare`` gives Team A a Transfer at each listed
-position (Rare unless ``:very_rare``) at the tier's base stats: a Rare Transfer
-keeps the drafted type, a Very Rare one is the position's transfer-only type.
+position (Rare unless ``:very_rare``), rolled like a shop offer.
 
 ``--season`` plays a whole schedule instead (docs/ai-shopping-proposal.md §6.1):
 a human proxy that drafts and shops like the Standard AI meets each week's
@@ -37,7 +36,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from math import sqrt
 
-from src.engine import football_perk_context
+from src.engine import football_fatigue, football_perk_context, football_play_resolution
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_draft import draft_roster, with_power_bonus
@@ -46,6 +45,7 @@ from src.engine.football_ai_shop import (
     REFERENCE_ROSTER,
     FootballAIShopPolicy,
     build_rival,
+    rival_bounty_ap,
     stable_seed,
 )
 from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
@@ -88,10 +88,9 @@ from src.engine.football_kicking import (
 from src.engine.football_match_flow import toss_winner
 from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_player_catalog import (
-    TRANSFER_BASE_STATS,
+    PLAYER_PERKS,
     player_contribution_modifier,
-    player_types_for_position,
-    transfer_player,
+    roll_transfer,
 )
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER, PLAYOFF_POWER_STEP, REGULAR_SEASON_GAMES, playoff_round_for_game,
@@ -112,22 +111,13 @@ TEAM_A_TRANSFERS: dict[FootballPosition, FootballTransferTier] = {}
 _PERKS_DISABLED = False  # set by disable_player_perks, repeated in worker processes
 
 
-def _with_transfers(roster: FootballRoster) -> FootballRoster:
+def _with_transfers(roster: FootballRoster, seed: int) -> FootballRoster:
     if not TEAM_A_TRANSFERS:
         return roster
-    players = dict(roster.players)
-    for position, tier in TEAM_A_TRANSFERS.items():
-        drafted = players[position]
-        type_id = drafted.player_type_id if tier is FootballTransferTier.RARE else None
-        if tier is FootballTransferTier.RARE and (
-            type_id is None or type_id.startswith("basic_")
-        ):
-            type_id = next(item.type_id for item in player_types_for_position(position)
-                           if item.specialist)
-        players[position] = transfer_player(
-            position, tier, type_id, TRANSFER_BASE_STATS[position][tier],
-        )
-    return replace(roster, players=players)
+    rng = random.Random(stable_seed(seed, "transfers"))
+    return replace(roster, players={**roster.players, **{
+        position: roll_transfer(position, tier, rng) for position, tier in TEAM_A_TRANSFERS.items()
+    }})
 
 
 @dataclass(frozen=True)
@@ -136,7 +126,7 @@ class Scenario:
     offense_power: float
     defense_power: float
     stamina: float = 0.75
-    coach_and_specialists: bool = False
+    coached: bool = False
 
 
 SCENARIOS = (
@@ -146,7 +136,7 @@ SCENARIOS = (
     Scenario("same edge, countered", 65.0, 55.0),
     Scenario("offense -20% / defense +20%", 40.0, 60.0),
     Scenario("equal, low stamina", 50.0, 50.0, stamina=0.5),
-    Scenario("Ground and Pound + Run Stop + RB/O-line specialists", 50.0, 50.0, coach_and_specialists=True),
+    Scenario("Ground and Pound + Run Stop", 50.0, 50.0, coached=True),
 )
 
 PLAYS = tuple(play for play, key in PLAY_KEYS.items() if key.effect is None)
@@ -161,12 +151,9 @@ def _roster(
     coached: bool = False,
     offense: bool = False,
 ) -> FootballRoster:
-    specialists = {
-        position: next(
-            player_type for player_type in player_types_for_position(position)
-            if player_type.specialist
-        )
-        for position in (FootballPosition.RB, FootballPosition.O_LINE)
+    perks = {
+        FootballPosition.RB: (FootballPlayerPerkKind.BULLDOZER,),
+        FootballPosition.O_LINE: (FootballPlayerPerkKind.HOME_RUN,),
     } if coached else {}
     players = {
         position: FootballPlayer(
@@ -175,11 +162,7 @@ def _roster(
             power=power,
             volatility=0.1,
             stamina=stamina,
-            player_type_id=(
-                specialists[position].type_id
-                if position in specialists
-                else None
-            ),
+            perks=perks.get(position, ()),
         )
         for position in FootballPosition
     }
@@ -241,14 +224,14 @@ def _one_play(
             "Offense",
             scenario.offense_power,
             scenario.stamina,
-            coached=scenario.coach_and_specialists,
+            coached=scenario.coached,
             offense=True,
         ),
         team_b=_roster(
             "Defense",
             scenario.defense_power,
             scenario.stamina,
-            coached=scenario.coach_and_specialists,
+            coached=scenario.coached,
         ),
         random_seed=seed,
         team_a_score=0,
@@ -538,7 +521,7 @@ def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> Footba
 
 
 def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_upgrades=(),
-               a_coach_power=0.0, b_coach_power=0.0):
+               a_coach_power=0.0, b_coach_power=0.0, a_saved_ap=0, b_saved_ap=0):
     return FootballMatchState(
         team_a=team_a,
         team_b=team_b,
@@ -560,6 +543,8 @@ def _new_match(team_a, team_b, seed: int, *, a_decks, b_decks, a_upgrades=(), b_
         team_b_coach_upgrades=b_upgrades,
         team_a_coach_power=a_coach_power,
         team_b_coach_power=b_coach_power,
+        team_a_saved_ap=a_saved_ap,
+        team_b_saved_ap=b_saved_ap,
     )
 
 
@@ -570,7 +555,7 @@ def _full_game(seed: int, difficulty: FootballAIDifficulty) -> tuple[object, tup
         FootballAI(FootballTeamSide.TEAM_B, difficulty, seed + 2, "Team B"),
     )
     rosters = tuple(ai.generate_opponent_roster() for ai in ais)
-    rosters = (_with_transfers(rosters[0]), rosters[1])
+    rosters = (_with_transfers(rosters[0], seed), rosters[1])
     decks = tuple(legacy_opponent_decks(ai, 1, roster) for ai, roster in zip(ais, rosters))
     state = _new_match(rosters[0], rosters[1], seed, a_decks=decks[0], b_decks=decks[1])
     return _play_out(state, ais), (ais[0], ais[1])
@@ -588,7 +573,7 @@ WEEK_BUCKETS = (("1-3", range(1, 4)), ("4-6", range(4, 7)), ("7-10", range(7, 11
 
 def _proxy_weeks(seed: int):
     """The human proxy after each of its 13 shops: (roster, decks, coaches, their
-    flat power). It has no schedule, so it never buys Win Streak."""
+    flat power, unspent AP). It has no schedule, so it never buys Win Streak."""
     roster = draft_roster(random.Random(stable_seed(seed, "proxy", "draft")), "Proxy")
     shop = FootballShop(roster, rng=random.Random(stable_seed(seed, "proxy", "shop")))
     policy = FootballAIShopPolicy(
@@ -597,13 +582,14 @@ def _proxy_weeks(seed: int):
     weeks = {}
     for week in range(1, FINAL_GAME_NUMBER + 1):
         if week > 1:
-            shop.complete_match()
+            shop.complete_match(bounty_ap=rival_bounty_ap(shop.roster))
             shop.open_next_visit(week)
         policy.shop_visit(shop)
         weeks[week] = (
             shop.match_roster(), (shop.offensive_deck, shop.defensive_deck),
             coaches := tuple(card.coach_upgrade_effect for card in shop.owned_coach_upgrades),
             match_start_power(coaches, saved_ap=shop.remaining_ap),
+            shop.remaining_ap,
         )
     return weeks
 
@@ -619,14 +605,14 @@ def _season_rival(seed: int, week: int, difficulty: FootballAIDifficulty, rivals
     if rivals == "shopping":
         rival = build_rival(ai_seed, team_id, week, difficulty)
         return (rival.roster, (rival.offensive_deck, rival.defensive_deck), rival.coach_upgrades,
-                rival.coach_power)
+                rival.coach_power, rival.unspent_ap)
     ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, ai_seed)
     roster = with_power_bonus(
         draft_roster(ai._rng, ai_team(team_id).name),
         LEGACY_POWER_OFFSETS[difficulty] + (PLAYOFF_POWER_STEP * playoff.value if playoff else 0.0),
     )
     decks = legacy_opponent_decks(ai, week, roster, bonus_cards=playoff.value if playoff else 0)
-    return roster, decks, (), 0.0
+    return roster, decks, (), 0.0, 0
 
 
 def _season_run(args):
@@ -634,8 +620,8 @@ def _season_run(args):
     proxy = _proxy_weeks(seed)
     rows = []
     for week in range(1, FINAL_GAME_NUMBER + 1):
-        team_b, b_decks, b_upgrades, b_power = _season_rival(seed, week, difficulty, rivals)
-        team_a, a_decks, a_upgrades, a_power = proxy[week]
+        team_b, b_decks, b_upgrades, b_power, b_ap = _season_rival(seed, week, difficulty, rivals)
+        team_a, a_decks, a_upgrades, a_power, a_ap = proxy[week]
         match_seed = stable_seed(seed, "match", week) & 0xFFFFFFFF
         ais = (
             FootballAI(FootballTeamSide.TEAM_A, FootballAIDifficulty.STANDARD, match_seed + 1),
@@ -645,6 +631,7 @@ def _season_run(args):
             team_a, team_b, match_seed, a_decks=a_decks, b_decks=b_decks,
             a_upgrades=a_upgrades, b_upgrades=b_upgrades,
             a_coach_power=a_power, b_coach_power=b_power,
+            a_saved_ap=a_ap, b_saved_ap=b_ap,
         ), ais, proxy_kind)
         result = state.final_result
         snaps = {side: [event.play_result.yards_gained for event in state.match_events
@@ -664,6 +651,7 @@ def _season_run(args):
             snaps=sum(len(v) for v in snaps.values()),
             transfers=sum(player.transfer is not None for player in team_b.players.values()),
             coach=len(b_upgrades),
+            perks=perk_counts(state),
         ))
     return difficulty, rows
 
@@ -803,6 +791,7 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str =
                               for a in ENERGY_BONUS_ACTIONS_ORDER)
             cells.append(f"{total:.2f} ({energy})")
         print(f"{difficulty.value} | " + "; ".join(cells))
+    print_perk_counts([row["perks"] for rows in by_difficulty.values() for row in rows])
     print_season_drive_stats(by_difficulty)
     print("\nrival Transfers (share with 1+ / mean) and coach upgrades (mean), by week")
     print("rival | " + " | ".join(f"W{week}" for week in range(1, FINAL_GAME_NUMBER + 1)))
@@ -855,32 +844,29 @@ def print_season_drive_stats(by_difficulty: dict) -> None:
                       + f" | {total.breakaways / games:.2f} | {total.drives / games:.1f}")
 
 
-_K = FootballPlayerPerkKind
-# Intended tiers (docs/player-perks-proposal.md §3): fires per team per game.
-INTENDED_TIERS = {
-    **{kind: "frequent" for kind in (
-        _K.HURRY_UP_CAPTAIN, _K.POCKET_PRESENCE, _K.CHECKDOWN, _K.OUTLET_REPEAT, _K.DOWNHILL,
-        _K.DECOY, _K.MOTION_JUMP, _K.TEMPO_READ, _K.PULL_LEAD, _K.SCREEN_WALL, _K.EDGE_SET,
-        _K.COLLAPSE, _K.FIT_AND_SHED, _K.CAPTAINS_ADJUSTMENT, _K.READ_KEYS, _K.KEEP_IT_INBOUNDS,
-        _K.NICKEL_LOCK, _K.DEEP_LOCK, _K.SAFETY_BLITZ, _K.DOWNHILL_FILL,
-        _K.WAKES_UP_LATE, _K.MOMENTUM, _K.FRESH_LEGS, _K.INSPIRE, _K.SIDELINE_HELP,
-    )},
-    **{kind: "moderate" for kind in (
-        _K.HOT_HAND, _K.CLOSER, _K.RELEASE_READ, _K.FOUR_MINUTE_DRILL, _K.CONTAIN,
-        _K.STUNT_SACK, _K.SHORT_FIELD, _K.SUDDEN_CHANGE,
-    )},
-    **{kind: "rare" for kind in (
-        _K.OPTION_LEDGER, _K.ORBIT_BREAKAWAY, _K.FALL_FORWARD,
-        _K.CONTESTED_CATCH, _K.MOVE_THE_STICKS, _K.PYLON_REACH, _K.PASS_PRO, _K.BREATHING_ROOM,
-        _K.KICK_RUSH, _K.HOLD_THE_LINE, _K.BRACKET,
-        _K.LAST_LINE, _K.TIP_DRILL, _K.RANGE_DENIAL,
-        # Very Rare Transfer perks: big moments, about 0.3-1.0 a game.
-        _K.SHORT_MEMORY, _K.SECOND_GEAR, _K.SPECTACULAR_GRAB, _K.PUSH_THE_PILE,
-        _K.WRECKING_BALL, _K.FILM_STUDY, _K.HOUSE_CALL, _K.ANGLE_TACKLE,
-    )},
-}
-# A rate is "far outside" its tier when it leaves these generous bands.
-FAR_OUTSIDE = {"frequent": (1.0, 99.0), "moderate": (0.4, 4.0), "rare": (0.0, 2.0)}
+def perk_counts(state: FootballMatchState) -> tuple[Counter, Counter]:
+    """One game's (players with each perk, times each perk worked). Iron Man never adds an
+    activation: count the plays he led."""
+    carriers, worked = Counter(), Counter()
+    for side, roster in zip(FootballTeamSide, (state.team_a, state.team_b)):
+        for player in roster.players.values():
+            carriers.update(player.perks)
+    for index, event in enumerate(state.match_events):
+        worked.update(activation.kind for activation in event.perk_activations)
+        result = event.play_result
+        if result is not None and not result.conversion_attempt and isinstance(event.action, OffensivePlayAction):
+            offense = state.team_a if state.match_events[index - 1].possession is FootballTeamSide.TEAM_A else state.team_b
+            lead = offense.players[PLAY_KEYS[result.offensive_play].lead]
+            worked[FootballPlayerPerkKind.IRON_MAN] += FootballPlayerPerkKind.IRON_MAN in lead.perks
+    return carriers, worked
+
+
+def print_perk_counts(games: list[tuple[Counter, Counter]]) -> None:
+    carriers = sum((game[0] for game in games), Counter())
+    worked = sum((game[1] for game in games), Counter())
+    print("\nHOW OFTEN EACH PERK WORKED (both teams): perk | player games | times per game")
+    for kind, perk in PLAYER_PERKS.items():
+        print(f"{perk.name} | {carriers[kind]} | {worked[kind] / max(1, carriers[kind]):.2f}")
 
 
 def _game_sample(job) -> dict:
@@ -892,16 +878,6 @@ def _game_sample(job) -> dict:
         raise RuntimeError("A sampled game has no final result.")
     snaps = [event.play_result for event in state.match_events
              if event.play_result is not None and isinstance(event.action, OffensivePlayAction)]
-    fires: Counter = Counter()
-    carriers: Counter = Counter()
-    if perks:
-        for side in FootballTeamSide:
-            for kind in football_perk_context.team_perks(state, side):
-                carriers[kind] += 1
-        for event in state.match_events:
-            for activation in event.perk_activations:
-                if not activation.applied:
-                    fires[activation.kind] += 1
     return dict(
         score_a=result.team_a_score,
         score_b=result.team_b_score,
@@ -921,8 +897,7 @@ def _game_sample(job) -> dict:
             snap.points_scored >= 6 and not snap.turnover and snap.yards_gained >= 20
             for snap in snaps
         ),
-        fires=fires,
-        carriers=carriers,
+        perks=perk_counts(state),
     )
 
 
@@ -935,8 +910,7 @@ def measure_games(games: int, seed: int, *, perks: bool = True, workers: int = 1
         "2-point attempts/game | overtime games | yards/snap | turnovers/game | "
         "20+ gains/game | 40+ gains/game | breakaways/game | TDs of 20+ yds/game"
     )
-    fires: Counter = Counter()
-    carriers: Counter = Counter()
+    perk_games = []
     results = _ordered_map(_game_sample, [
         (seed + difficulty_index * 1_000_000 + index, difficulty, perks)
         for difficulty_index, difficulty in enumerate(FootballAIDifficulty)
@@ -968,8 +942,7 @@ def measure_games(games: int, seed: int, *, perks: bool = True, workers: int = 1
             big40 += game["big40"]
             breakaways += game["breakaways"]
             long_tds += game["long_tds"]
-            fires.update(game["fires"])
-            carriers.update(game["carriers"])
+            perk_games.append(game["perks"])
         ordered_points = sorted(combined_points)
         median = ordered_points[len(ordered_points) // 2]
         p10 = ordered_points[int((len(ordered_points) - 1) * 0.10)]
@@ -985,21 +958,16 @@ def measure_games(games: int, seed: int, *, perks: bool = True, workers: int = 1
             f"{long_tds / games:.2f}"
         )
     if perks:
-        print("\nPERK FIRES PER CARRYING TEAM PER GAME (all difficulties; * = far outside its tier)")
-        print("perk | intended tier | carrier games | fires/game")
-        for kind in sorted(INTENDED_TIERS, key=lambda item: -fires[item] / max(1, carriers[item])):
-            tier = INTENDED_TIERS[kind]
-            rate = fires[kind] / max(1, carriers[kind])
-            low, high = FAR_OUTSIDE[tier]
-            flag = " *" if not low <= rate <= high else ""
-            print(f"{kind.value} | {tier} | {carriers[kind]} | {rate:.2f}{flag}")
+        print_perk_counts(perk_games)
 
 
 def disable_player_perks() -> None:
     """Every roster reports no perks, so no perk can fire anywhere."""
     global _PERKS_DISABLED
     _PERKS_DISABLED = True
-    football_perk_context._roster_perks = lambda slots: ()
+    football_perk_context.lead_perks = lambda state, side, position: ()
+    football_play_resolution.lead_perks = lambda state, side, position: ()
+    football_fatigue.energy_perks = lambda state: (frozenset(), frozenset())
 
 
 def main() -> None:

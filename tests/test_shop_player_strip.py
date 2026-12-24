@@ -31,6 +31,8 @@ from src.ui.football_shop_roster import POWER_FLASH_MS, SQUAD_PANEL, PositionTil
 from src.ui.stat_text import format_power
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.football_shop_view import FIRST_TILE, FOOTER_TOP, PANELS
+from src.engine.football_player_catalog import player_perks
+from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import text_audit
 
 from test_football_desktop import _assert_text_fits, _new_desktop, _start_run, _draft_to_shop, _surface
@@ -335,11 +337,10 @@ def test_shop_and_popup_text_fits_for_every_player(tmp_path: Path) -> None:
         _key(desktop, pygame.K_RIGHT)
 
 
-@pytest.mark.usefixtures("player_perks_on")
 def test_popup_scrolls_when_its_right_column_is_tall(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     long_rules = "A very long rule sentence that keeps going. " * 30
-    monkeypatch.setattr(popup_module, "perk_rules", lambda perk: long_rules)
+    monkeypatch.setattr(popup_module, "perk_sentence", lambda perk: long_rules)
     _click(desktop, _tile(desktop, FootballPosition.QB).rect.center)
     _draw(desktop)
     popup = _popup(desktop)
@@ -374,7 +375,9 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
         coach, modifier, line, _owned = popup_module.coach_lines(state, position)
         assert coach is not None and coach.name.upper() in texts
         assert line in texts
-        assert "PERK" not in texts and "COACH BONUS" in texts  # perks are paused
+        assert "COACH BONUS" in texts
+        perk = player_perks(state.shop.roster.players[position])[0]
+        assert perk.name.upper() in texts and perk_sentence(perk) in joined
         assert not any("partner" in text.lower() or text.startswith("WITH ") for text in texts)
         assert "ACTIVE" not in texts and "NOT IN YOUR DECK" not in texts
         assert "TRANSFER" not in joined  # the tier line appears only for a signed Transfer

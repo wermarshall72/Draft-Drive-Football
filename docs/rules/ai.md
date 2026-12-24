@@ -29,13 +29,16 @@ Always blind: nothing reads the human's defense call.
   (`EASY_PLAY_NOISE_BARS`).
 * Hard adds the blind estimate's yards, first-down odds, and turnover odds
   (`_hard_play_score`).
+* Its own offense perks count when choosing: Easy and Standard add their yards as bars, at least
+  `PERK_PLAY_BARS` (0.3) for any that would work now (`_perk_play_bonus`); Hard has them in its
+  estimate. No choice reads the human's call or defense perks.
 * A two-point try prefers a safe play.
 
 ## Drafting
 
-A seeded weighted choice at every difficulty (`draft_weight`): a specialist weighs 1.0, a Basic
-0.6. Perks are paused, so none fits a coach better than another. Drafts and rosters stay
-deterministic from their seeds.
+By the human's rules ([perks.md](perks.md#drafting)): three choices with different perks, never a
+perk it already has. It picks one of the three evenly at every difficulty; building toward a plan
+is step 32. Drafts and rosters stay deterministic from their seeds.
 
 ## Building a rival (save format 9)
 
@@ -56,7 +59,7 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
   (`FootballGameController.prepare_rival`), so START MATCH doesn't wait.
 * Nothing new is saved between weeks. The run records `rival_builder` (1), and a match in
   progress keeps its rival.
-* No new screens: a rival's purchases show only on the field (perk tray TRANSFER tags,
+* No new screens: a rival's purchases show only on the field (their pictures' Transfer gear,
   Play Log bonus lines), and none reveals its defense call.
 * AI-vs-AI bracket games stay decided by the bracket RNG, not team strength.
 
@@ -115,11 +118,12 @@ prices, slots, five-coach limit, and selling.
   card's own bars are valued for its 4 offensive players with `restored_drive_power` at a
   tired moment (the average drive's midpoint plus `ENERGY_CARD_EXTRA_LOST` bars per own
   bar, the AI's play rule).
-* A Rare Transfer adds the gap between its perk's worth and the current player's
-  (`perk_power`: the plan step 22C power perks and Hot Hand (1.5) by `PERK_POWER`, other
-  specialist perks 2.0, Basic 0); 0 while player perks are paused. Grows Each Week is 0 a snap; instead a Late Bloomer
-  Transfer adds half the growth still to come over the horizon ((horizon − 1) / 2), and
-  replacing one loses the same.
+* A Transfer is worth its better stats plus `PERK_POWER` (5 power, about a yard a snap) for each
+  perk more than the current player has. All 20 perks count the same (plan step 32 changes that).
+* **Moneybags and Bounty Hunter for a rival** (plan step 25): `FootballRivalTeam.unspent_ap`, the AP
+  its last pretend shop really left, is what its Moneybags counts. Its pretend games are not
+  played, so each Bounty Hunter it owns brings a flat `RIVAL_BOUNTY_AP` (1) after every one, about
+  what one earns in a real game. Neither changes how it shops.
 * Card upgrades (plan step 22G): a copy's value adds its players' extra power in yards a
   snap (`POWER_YARDAGE_MULTIPLIER` × power, for its lead; No-Tire counted as
   `NO_TIRE_POWER_EQUIVALENT`, 1.5 power on a play, and `NO_TIRE_CALL_POWER_EQUIVALENT`,

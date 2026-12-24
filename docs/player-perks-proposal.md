@@ -1,5 +1,8 @@
 # Specialist Player Perks: Proposal
 
+> History: plan step 25 (2026-12-24) replaced these player types and perks. Current rules:
+> [rules/perks.md](rules/perks.md).
+
 Status: **approved and implemented.** The 48 type IDs and partner pairings in
 `_SPECIALISTS` (`src/engine/football_player_catalog.py`) are unchanged; each
 specialist now carries a typed perk with these values. Two display names changed

@@ -24,7 +24,6 @@ from src.engine.football_enums import (
 from src.engine.football_run_state import (
     FootballGameControllerState,
     FootballRunPhase,
-    FootballHumanDecision,
 )
 from src.ui.football_match_events import (
     Outcome, OutcomeEmphasis, bonus_owner, clock_note, offense_side, offensive_lead,
@@ -79,7 +78,7 @@ from src.ui.football_match_kick import (
     KICK_LABEL, KICK_POPUPS, KICK_VARIANT, draw_kick_button, kick_button_rect, kick_ready,
 )
 from src.ui.football_match_perks import (
-    TrayPerk, draw_read_keys_panel, has_read_keys,
+    TrayPerk,
 )
 from src.ui.football_match_piles import draw_pile_panel
 from src.ui.football_match_plate import moving_spans, result_plate
@@ -93,7 +92,7 @@ from src.ui.football_pause_menu import (
 from src.ui.football_match_scoreboard import draw_scoreboard
 from src.ui.text import fit_text
 from src.ui.football_ai_team_colors import opponent_colors
-from src.ui.motion import CardMotion, MotionClock, TitleFlip
+from src.ui.motion import CardMotion, MotionClock, TitleFlip, TitleWaves
 from src.ui.theme import Theme, readable_ink
 from src.ui.widgets import Button
 from src.ui.football_match_alerts import MatchAlertsMixin
@@ -136,11 +135,11 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         self.popup = PopupState()
         self.motion = MotionClock(lambda: self.clock())  # the hand's: a popup stops it
         self.title_flip = TitleFlip(MotionClock(lambda: self.clock()))  # the Depth Chart popup's
-        self.hand = HandView(motion=CardMotion(self.motion, RIPPLE_HEIGHT_SMALL, RAISE))
+        self.hand = HandView(motion=CardMotion(self.motion, RIPPLE_HEIGHT_SMALL, RAISE), waves=TitleWaves(self.motion))
         # Hover/focus tooltip for offense cards, after the shop's inspect delay.
         self.card_tip = InspectState(lambda: self.clock())
         self.card_tip_rect: pygame.Rect | None = None
-        # The perk tray: hover tooltip (same delay) and the click/Enter rules popup.
+        # The perk tray: hover tooltip (same delay) and the click/Enter popup.
         self.perk_tip = InspectState(lambda: self.clock())
         self.perk_tip_rect: pygame.Rect | None = None
         self.perk_popup_key: tuple[str, ...] | None = None
@@ -154,8 +153,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         # perk's rules are open), and when it stopped.
         self._holds: set[str] = set()
         self._frozen_at: int | None = None
-        self.read_keys_hidden = False
-        self._popup_from_pause = False
+
         self._selectable_cards: list[Button] = []
         self.buttons: list[Button] = []
         self._match_events: tuple = ()
@@ -349,14 +347,9 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             if event.type == pygame.KEYDOWN and event.key == pygame.K_p:
                 self.toggle_replay_pause()
                 return HandEvent(HandEventKind.HANDLED)
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                return HandEvent(HandEventKind.HANDLED)
             if event.type == pygame.MOUSEMOTION:
                 self.interaction.pointer = event.pos
             return HandEvent(HandEventKind.IGNORED)
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-            self.read_keys_hidden = not self.read_keys_hidden  # show or hide Read Keys
-            return HandEvent(HandEventKind.HANDLED)
         if event.type == pygame.KEYDOWN and event.key == pygame.K_k and self.kick_shown:
             self.open_kick_menu()
             return HandEvent(HandEventKind.HANDLED)
@@ -503,15 +496,6 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
                     state.opponent_team.abbreviation if state.opponent_team is not None else None
                 ),
             )
-        decision = state.human_decision
-        if not blocked and not self.popup.open:
-            if (
-                decision is FootballHumanDecision.DEFENSIVE_SCHEME
-                and has_read_keys(match)
-                and not self.read_keys_hidden
-            ):
-                draw_read_keys_panel(surface, FIELD_RECT, match, rival)
-
         callbacks = StripCallbacks(
             actions.fourth_down, actions.conversion, actions.challenge, actions.challenge_touchdown,
         )
@@ -603,7 +587,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             choose_card=actions.play_card,
             choose_fallback=actions.fallback,
             now=self.clock(),
-            # The ripple runs only while the game waits for a card.
+            # The ripple and the title waves run only while the game waits for a card.
             ripple=self.toss is None and not playback.warning_open(now),
             hover_point=self.pointer if not self.popup.open else None,
         )

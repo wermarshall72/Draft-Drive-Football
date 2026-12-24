@@ -76,6 +76,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "On any down you can punt or kick a field goal from the KICK menu.",
     )),
     ("Players", (
+        "A player's perk works only on cards they lead. A gold card title means it's on.",
         "Power is strength. Volatility is how swingy results are; lower is steadier.",
         "Stamina is how much power a tired player keeps. Bonus cards give both teams 1 "
         "stamina back; Breather, Water Break, and Second Wind give your team more.",

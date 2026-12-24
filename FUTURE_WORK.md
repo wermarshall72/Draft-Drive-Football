@@ -352,8 +352,11 @@ its rules files, and leaves a game that can be played from start to finish.
     - 24C. [x] Card look (done 2026-12-23): the whole lead in front of the play's arrow on every
       card, tired leads, and the lead on the yards plate; the X's and O's are gone. Details in
       [plan-history.md](docs/plan-history.md#plan-step-24c-2026-12-23).
-25. [ ] Player perks: 10 offense and 10 defense perks paired with positions at random, the new
-    draft, perk + position names, and Transfers with one or two perks. Today's art for now.
+25. [x] Player perks (done 2026-12-24): 10 offense and 10 defense perks that work only on cards
+    their player leads, any perk at any position; the new draft; perk + position names; Transfers
+    with one or two perks; gold titles; new save format (older runs set aside). Values are starting
+    points: [docs/player-perk-balance.md](docs/player-perk-balance.md). Details in
+    [plan-history.md](docs/plan-history.md#plan-step-25-2026-12-24).
 26. [ ] Head coaches, first four: the +10% bonus with no penalties, plus two offense and two
     defense coaches with new rules (suggested: Run Heavy, Many Plays, Takeaways, Same Call).
 27. [ ] Playtest checkpoint. The user and a friend play several runs. Do the builds differ, and
@@ -364,7 +367,8 @@ its rules files, and leaves a game that can be played from start to finish.
 30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.
-32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own.
+32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
+    drafts evenly and values all 20 perks the same (`PERK_POWER`).
 33. [ ] Difficulty retune and playtests (was step 23). Known from 24A: Easy is hardly
     easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
     one-play decks to 31-38%. Set every number from steps 23-32,
@@ -391,7 +395,12 @@ its rules files, and leaves a game that can be played from start to finish.
       visibly wilts. Since step 9 every team plays many bonus cards (about
       6-9 a game, mostly energy cards); decide whether that is too many
       (energy-card values, a per-deck limit) before retuning the offsets.
-    - AI shopping dials, Transfer strength, rare and Very Rare perk values,
+    - The 20 perks' values ([docs/player-perk-balance.md](docs/player-perk-balance.md)):
+      Shapeshifter, Ball Hawk, Moneybags (56.4% at its cap), and
+      Brick Wall are strongest; Iron Man, Clock Killer,
+      Clutch, Stubborn, and Pickpocket weakest. Easy rivals leave the most AP unspent, so a
+      Moneybags is strongest on them.
+    - AI shopping dials, Transfer strength,
       playoff difficulty, whether Hard feels distinct, and the coach
       mismatches from the rebalance.
     - Test player: `test_run_save.py` pins the old Easy / Standard offsets
@@ -399,8 +408,7 @@ its rules files, and leaves a game that can be played from start to finish.
       remove the pin. `summarize_playtest_log.py`'s 12-minute projection only
       fits pre-step-6 logs.
     - Card faces: the tooltip keeps "~" on its yards; long names on 72 px
-      cards are squeezed to 75% width. Bracket (C4) lasts until halftime but
-      docs/player-perks-proposal.md still says "until its drive ends".
+      cards are squeezed to 75% width.
 34. [ ] How to Play walkthrough, mockups first: pages with a picture of each
     screen, highlights, and NEXT buttons: coach pick, player draft, three
     shop pages (player upgrades, plays and schemes, coach upgrades), offense
@@ -423,11 +431,8 @@ its rules files, and leaves a game that can be played from start to finish.
 
 ## Player redesign
 
-- [ ] Balance follow-up for the least frequent rare perks (proposal §8): Kick
-  Rush (D5), Range Denial (S6), Pass Pro (O1), Fall Forward (R6), and Hold the
-  Front (D1). Revisit after human playtesting; values are unchanged.
-- [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
-  Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
+- [ ] Playtest the end-of-drive hand reset with Draw bonus cards and Spark Plug, whose extra
+  cards last one drive.
 - [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
   plan step 33. The AI offsets were retuned with AI shopping (see Planned
   features).
@@ -517,10 +522,7 @@ one run should take 15-30 minutes, so defense stays light.
 ## Planned features (2026-11-27)
 
 - [ ] Transfer follow-ups: (AI rivals now sign Transfers in their simulated
-  shopping; the old `transfers=` hook is retired.) Push the
-  Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
-  playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
-  Angle Tackle's 10 are provisional; three Transfers swing a Standard game
+  shopping; the old `transfers=` hook is retired.) Three Transfers swing a Standard game
   strongly, so revisit +10% / +20% in difficulty tuning (step 33).
 - [ ] AI shopping follow-ups for difficulty tuning (step 33): the dials are the
   power offsets and their week-1 values and ramp (`football_ai.py`), the policy thresholds, horizons, Next Day

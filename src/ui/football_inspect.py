@@ -33,11 +33,6 @@ from src.ui.style import (
 )
 from src.ui import frame_clock
 from src.engine.football_coaches import FootballCoachProfile
-from src.engine.football_decks import (
-    FootballBonusCardDefinition,
-    FootballPlayDefinition,
-    FootballSchemeDefinition,
-)
 from src.engine.football_shop_models import (
     SPONSOR_AP,
     FootballShopCard,
@@ -46,7 +41,6 @@ from src.engine.football_shop_models import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
-from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.ui.football_coach_perks import (
     coach_modifier_rows, coach_perk_rules, coach_perk_short, coach_text_title,
     modifier_text,
@@ -326,27 +320,21 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     """A Transfer offer: who joins, the rolled stats against the current player's,
     the perk, and everything that leaves with the current player. Once
     ``signed`` it only describes the player who joined (no departure, no changes)."""
-    from src.engine.football_player_catalog import player_type_for_id
-    from src.ui.football_player_perks import limit_label, perk_rules
+    from src.engine.football_player_catalog import player_perks
+    from src.ui.football_player_perks import perk_sentence
     from src.ui.football_transfer_view import (
-        POSITION_NAMES, TIER_LABELS, loss_lines, player_type_name, stat_rows,
+        POSITION_NAMES, TIER_LABELS, loss_lines, player_and_perks, stat_rows,
     )
 
     transfer = card.transfer
     assert transfer is not None
     incoming = shop.transfer_player(card)
-    player_type = player_type_for_id(transfer.type_id)
-    perk = player_type.perk
-    limit = limit_label(perk) if perk is not None else ""
-    perk_rows = () if perk is None else (
-        (f"Perk: {perk.name}" + (f" ({limit})" if limit else ""), perk_rules(perk)),
-    )
+    player = incoming or shop.roster.players[transfer.position]
+    perk_rows = tuple((f"Perk: {perk.name}", perk_sentence(perk)) for perk in player_perks(player))
     title = f"{TIER_LABELS[transfer.tier].title()} · {POSITION_NAMES[transfer.position]}"
     if signed:
-        player = incoming or shop.roster.players[transfer.position]
         return InspectContent(title, card.rarity, card.cost, (
-            ("Signed", f"{player_type.name} joined at {POSITION_NAMES[transfer.position]} for "
-                       "the rest of the run."),
+            ("Signed", f"{player.name} joined for the rest of the run."),
             ("Stats", f"Power {format_power(player.power)} · Volatility {player.volatility * 100:.0f}% · "
                       f"Stamina {player.stamina * 100:.0f}%"),
             *perk_rows,
@@ -354,8 +342,7 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
         ), art, tag="Transfer")
     loss = shop.transfer_loss(transfer.position)
     sections: list[tuple] = [
-        ("Joins", f"{player_type.name} at {POSITION_NAMES[transfer.position]} for the rest of "
-                  "the run, replacing " + player_type_name(loss.player) + "."),
+        ("Joins", f"{player.name} for the rest of the run, replacing {player_and_perks(loss.player)}."),
     ]
     if incoming is not None:
         sections.append(("Stats", " · ".join(

@@ -513,7 +513,7 @@ SAMPLE_LOG = [
     {"event": "shop", "utc": "2026-11-29T10:13:00Z", "week": 2, "active_seconds": 45,
      "wall_seconds": 45, "ap_start": 12, "ap_spent": 12, "ap_wasted": 0, "purchases": [],
      "next_days": 0, "unlocks": [], "removals": [],
-     "transfers": [{"position": "qb", "tier": "rare", "type_id": "mesh_reader", "cost": 4}],
+     "transfers": [{"position": "qb", "tier": "rare", "perks": ["clutch"], "cost": 4}],
      "coach_upgrades": ["film_room"]},
     "this line was cut short by a crash {",
     {"event": "run_end", "utc": "2026-11-29T10:14:00Z", "outcome": "quit", "record": "1-0",
@@ -545,7 +545,7 @@ def test_summary_script_reports_a_sample_log(tmp_path: Path) -> None:
         assert "Cobras (S)" in report and "28-10" in report and "7.94" in report
         assert "67%" in report  # 4 of 6 drives scored
         assert "AP wasted per visit: 1.0" in report
-        assert "wk2 qb rare (mesh_reader)" in report and "wk2 film_room" in report
+        assert "wk2 qb rare (clutch)" in report and "wk2 film_room" in report
         assert "Replays 2x faster: saves 1.5 min" in report
         assert "12-minute halves" in report
         assert "open next shop" not in report

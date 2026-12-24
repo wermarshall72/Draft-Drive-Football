@@ -18,10 +18,11 @@ import pygame
 
 from src.ui import pixel
 from src.ui.collection_items import (
-    BASIC_NOTE,
     BONUS,
     COACHES,
     HEAD_GROUP,
+    DEFENSE_PERK_GROUP,
+    OFFENSE_PERK_GROUP,
     PLAYERS,
     PLAYS,
     SPECIAL_GROUP,
@@ -76,18 +77,18 @@ GRID = pygame.Rect(24, 130, 846, 574)
 DETAILS = pygame.Rect(884, 130, 372, 574)
 INNER = DETAILS.inflate(-40, -32)
 PICTURE_HEIGHT = 190  # the panel's picture at most; long rules leave it less
-PLAYER_PICTURE = 136  # every player's: the names stay put from tile to tile
+PLAYER_PICTURE = 122  # every perk's: the names stay put from tile to tile
+PERK_NOTE = "A perk works only on the plays or defense calls its player leads."
 LEFT, WIDTH = GRID.left + 16, GRID.width - 32
 
 TAB_VARIANT = "collection-tab"
-POSITION_VARIANT = "collection-position"
 ITEM_VARIANT = "collection-item"
 BACK_VARIANT = "collection-back"
 
 
 @dataclass
 class CollectionButton(Button):
-    key: str = ""  # what it picks: a tab, a position, or an item's key
+    key: str = ""  # what it picks: a tab or an item's key
 
     @property
     def spot(self) -> tuple[str, str]:
@@ -122,6 +123,10 @@ _GRIDS: dict[str, tuple[tuple[_Grid, tuple[str, ...]], ...]] = {
         (_Grid(326, **_CARD_ROW), ("ENERGY CARDS", "CARD SERVICES")),
         (_Grid(512, **_CARD_ROW), ("PAYDAY CARDS", "BYE WEEK")),
     ),
+    PLAYERS: (
+        (_Grid(140, 5, (154, 108), (164, 116)), (OFFENSE_PERK_GROUP,)),
+        (_Grid(412, 5, (154, 108), (164, 116)), (DEFENSE_PERK_GROUP,)),
+    ),
     COACHES: (
         (_Grid(140, 10, (75, 108), (82, 0)), (HEAD_GROUP,)),
         (_Grid(290, 7, (110, 118), (117, 127)), ("SHOP COACHES",)),
@@ -132,16 +137,12 @@ _GRIDS: dict[str, tuple[tuple[_Grid, tuple[str, ...]], ...]] = {
         (_Grid(512, **_UPGRADE_ROW), ("SPONSOR",)),
     ),
 }
-_PLAYER_TILES = _Grid(202, 4, (194, 238), (206, 249))
-_POSITION_ROW = pygame.Rect(LEFT, 144, WIDTH, 42)
+_PLAYER_NOTE = pygame.Rect(LEFT, 676, WIDTH, 22)
 
 
-def tile_rects(tab: str, position: str) -> tuple[tuple[CollectionItem, pygame.Rect, int], ...]:
+def tile_rects(tab: str) -> tuple[tuple[CollectionItem, pygame.Rect, int], ...]:
     """Every tile a tab shows: the item, its place, and its number in its group."""
     items = tab_items(tab)
-    if tab == PLAYERS:
-        shown = [item for item in items if item.group == position]
-        return tuple((item, _cell(_PLAYER_TILES, index, 0), index) for index, item in enumerate(shown))
     placed = []
     for grid, groups in _GRIDS[tab]:
         first = 0
@@ -152,13 +153,9 @@ def tile_rects(tab: str, position: str) -> tuple[tuple[CollectionItem, pygame.Re
     return tuple(placed)
 
 
-def _cell(grid: _Grid, index: int, heading: int = HEADING_HEIGHT) -> pygame.Rect:
+def _cell(grid: _Grid, index: int) -> pygame.Rect:
     row, column = divmod(index, grid.columns)
-    return pygame.Rect(grid.left + column * grid.step[0], grid.top + heading + row * grid.step[1], *grid.size)
-
-
-def _positions() -> tuple[str, ...]:
-    return tuple(dict.fromkeys(item.group for item in tab_items(PLAYERS)))
+    return pygame.Rect(grid.left + column * grid.step[0], grid.top + HEADING_HEIGHT + row * grid.step[1], *grid.size)
 
 
 class CollectionView:
@@ -173,7 +170,6 @@ class CollectionView:
 
     def open(self) -> None:
         """Start afresh: the first tab, its first item, and the keyboard on it."""
-        self.position = _positions()[0]
         self.hover: tuple[str, str] | None = None
         self.pressed: tuple[str, str] | None = None
         self.keyboard = True  # shows the focus ring on a tile; the mouse hides it
@@ -187,13 +183,9 @@ class CollectionView:
         self.tab = tab
         self._restart_grid()
 
-    def _show_position(self, position: str) -> None:
-        self.position = position
-        self._restart_grid()
-
     def _restart_grid(self) -> None:
         """New tiles: the first one is chosen, so the panel is never empty."""
-        self.tiles = tile_rects(self.tab, self.position)
+        self.tiles = tile_rects(self.tab)
         self.chosen = self.tiles[0][0].key
         self.buttons = self._build()
 
@@ -207,7 +199,7 @@ class CollectionView:
         return next(item for item, _rect, _index in self.tiles if item.key == key)
 
     def _build(self) -> list[CollectionButton]:
-        """Every control in Tab order: BACK, the tabs, the positions, the tiles."""
+        """Every control in Tab order: BACK, the tabs, the tiles."""
         def button(label, action, rect, variant, key="", role=None):
             return CollectionButton(label, action, pygame.Rect(rect), variant=variant, role=role, key=key)
 
@@ -219,14 +211,6 @@ class CollectionView:
                 tab, lambda tab=tab: self._show_tab(tab),
                 (page.left + index * (width + COLLECTION_TAB_GAP), TAB_TOP, width, TAB_HEIGHT),
                 TAB_VARIANT, tab, "open" if tab == self.tab else "back"))
-        if self.tab == PLAYERS:
-            positions, gap = _positions(), 8
-            width = (_POSITION_ROW.width - gap * (len(positions) - 1)) // len(positions)
-            for index, position in enumerate(positions):
-                buttons.append(button(
-                    position, lambda position=position: self._show_position(position),
-                    (_POSITION_ROW.left + index * (width + gap), _POSITION_ROW.top, width, _POSITION_ROW.height),
-                    POSITION_VARIANT, position, "open" if position == self.position else "back"))
         buttons.extend(button(item.name, lambda key=item.key: self._choose(key), rect, ITEM_VARIANT, item.key)
                        for item, rect, _index in self.tiles)
         return buttons
@@ -296,10 +280,9 @@ class CollectionView:
             return
         nearest = min(abs(button.rect.centery - here.centery) for button in ahead)
         row = [button for button in ahead if abs(button.rect.centery - here.centery) == nearest]
-        active = {self.tab, self.position}
-        # Going up to the tabs or positions lands on the open one.
-        open_one = next((button for button in row if button.variant in (TAB_VARIANT, POSITION_VARIANT)
-                         and button.key in active), None)
+        # Going up to the tabs lands on the open one.
+        open_one = next((button for button in row if button.variant == TAB_VARIANT
+                         and button.key == self.tab), None)
         self._set_focus(open_one if down < 0 and open_one is not None else min(
             row, key=lambda button: abs(button.rect.centerx - here.centerx)))
 
@@ -332,9 +315,6 @@ class CollectionView:
 
     def _draw_grid(self, surface: pygame.Surface, art: CollectionArt, owned: Mapping[str, Owned]) -> None:
         pixel.panel(surface, GRID)
-        for button in self.buttons:
-            if button.variant == POSITION_VARIANT:
-                self._draw_button(surface, button)
         self._draw_headings(surface)
         for item, rect, index in self.tiles:
             spot = (ITEM_VARIANT, item.key)
@@ -343,10 +323,7 @@ class CollectionView:
             art.tile(surface, rect, item, TileState(item.key == self.chosen, self.hover == spot,
                                                     owned.get(item.key)), index)
         if self.tab == PLAYERS:
-            note = _cell(_PLAYER_TILES, len(self.tiles), 0).inflate(-20, 0)
-            lines = balanced_lines(BASIC_NOTE, narrow_font(), note.width)
-            _lines(surface, narrow_font(), lines, MATCH_MUTED, note,
-                   note.centery - len(lines) * COLLECTION_LINE // 2)
+            blit_text(surface, narrow_font(), PERK_NOTE, MATCH_MUTED, _PLAYER_NOTE, center=_PLAYER_NOTE.center)
 
     def _draw_headings(self, surface: pygame.Surface) -> None:
         for grid, groups in _GRIDS.get(self.tab, ()):
@@ -399,13 +376,12 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
         26 + step * (bool(item.kind) + has_terms) + 6
         + sum(2 * step + 4 for _line in item.stats) + (step + 4 if item.stats else 0)
         + (step * (len(item.rarity_rows) + 1) + 6 if item.rarity_rows else 0)
-        + (28 if item.perk else 0)
         + len(sentence) * COLLECTION_SENTENCE_LINE + 6
         + (len(facts) * step + 6 if facts else 0)
         + len(rules) * step
         + (len(gold) * step + 6 if gold else 0)
     )
-    picture = pygame.Rect(box.left, box.top, box.width, min(PLAYER_PICTURE if item.perk else PICTURE_HEIGHT, box.height - height - 10))
+    picture = pygame.Rect(box.left, box.top, box.width, min(PLAYER_PICTURE if item.stats else PICTURE_HEIGHT, box.height - height - 10))
     art.large(surface, picture, item, index)
     y = picture.bottom + 10
     name = item.name.upper()
@@ -437,14 +413,6 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
             blit_text(surface, narrow, f"FROM WEEK {row.week}", color, box, topleft=(box.left + 200, y))
             y += step
         y += 6
-    if item.perk:
-        title = item.perk.upper()
-        limit = item.limit or ""
-        room = pygame.Rect(box.left, y, box.width - (narrow.size(limit)[0] + 12 if limit else 0), 24)
-        drawn = blit_text(surface, fitting_font(title, room.width, TEXT_16), title, MATCH_GOLD, room, topleft=(box.left, y))
-        if limit:
-            blit_text(surface, narrow, limit, MATCH_MUTED, box, midright=(box.right, drawn.centery))
-        y += 28
     y = _lines(surface, big, sentence, MATCH_TEXT, box, y, COLLECTION_SENTENCE_LINE) + 6
     if facts:
         y = _lines(surface, narrow, facts, MATCH_TEXT, box, y) + 6

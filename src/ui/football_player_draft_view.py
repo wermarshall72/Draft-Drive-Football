@@ -4,10 +4,10 @@ kit (docs/mockups/retro/draft_pool_8bit_mockup.png).
 The header matches coach selection. The sidebar lists the staff and every pick in draft
 order: an open pick shows its position, UP NEXT or PICKING NOW, the coach pips, and the
 coach bonus; a drafted one shows a position tag and the player's name, then coached
-power, with the bonus on the right. Each candidate card shows the
-name and position tag in its title strip, a portrait (Heisman pose while selected), the
-stat box (power base to coached with the coach tag, then volatility and stamina bars),
-and the perk: its name with its limit tag, its card line, and its full rules.
+power, with the bonus on the right. Each candidate card reads from the top: the player's
+name, which is their perk and position ("BULLDOZER RB"), a portrait (Heisman pose while
+selected), the perk's sentence in a gold box, then the stat box (power base to coached with
+the coach tag, then volatility and stamina bars).
 """
 
 from collections.abc import Callable
@@ -32,7 +32,6 @@ from src.ui.style import (
     DRAFT_HEADING_STACK_GAP,
     DRAFT_ROW_GAP,
     MATCH_GOLD,
-    MATCH_GOOD,
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_TEXT,
@@ -47,6 +46,8 @@ from src.ui.style import (
     TEXT_13,
     TEXT_14,
     TEXT_18,
+    TEXT_20,
+    TEXT_28,
     TEXT_40,
     YELLOW,
     RADIUS_7,
@@ -56,13 +57,14 @@ from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_run_state import FootballGameControllerState
-from src.engine.football_player_catalog import coached_player_power, player_type_for_id
+from src.engine.football_player_catalog import PLAYER_PERKS, coached_player_power
 from src.engine.football_team_builder import (
     PLAYER_DRAFT_ORDER, FootballPlayerCandidate, FootballTeamBuilderState,
 )
 from src.ui.football_coach_perks import COACH_POSITION_LABELS, modifier_text
-from src.ui.football_display import _POSITION_LABELS, player_perk_text
+from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_draft_interaction import PlayerInspection
+from src.ui.football_player_perks import perk_names, perk_sentence
 from src.ui.football_ui_kit import (
     fitted,
     fitting_font,
@@ -107,12 +109,15 @@ _LINE2 = 30
 
 # Offsets inside a candidate card.
 _INSET = 14
-_PORTRAIT_TOP = 42
-_PORTRAIT_HEIGHT = 112
-_STATS_TOP = 162
-_STATS_HEIGHT = 92
-_PERK_TOP = 262
-_PERK_SIZES = (TEXT_14, TEXT_13, TEXT_12, TEXT_11)
+_NAME_SIZES = (TEXT_28, TEXT_18)  # one size for all three cards
+_NAME_PAD = 10
+_PORTRAIT_TOP = 48
+_PORTRAIT_HEIGHT = 230
+_PERK_TOP = 288
+_PERK_HEIGHT = 124
+_STATS_TOP = 422
+_STATS_HEIGHT = 108
+_PERK_SIZES = (TEXT_20, TEXT_18)
 _BUTTON_HEIGHT = 48
 # Bars: volatility runs 0-20%, stamina 0-100%.
 VOLATILITY_BAR_FULL = 0.2
@@ -144,7 +149,7 @@ class TrackerRow:
     modifier: float
     chip: str  # the coach bonus, e.g. "+20%"
     status: str  # "drafted", "current", or "up_next"
-    name: str | None = None
+    name: str | None = None  # the drafted player's perk
     power: str | None = None  # coached power, e.g. "55"
 
 
@@ -155,7 +160,7 @@ def tracker_row(builder: FootballTeamBuilderState, position: FootballPosition) -
         status = "current" if position is builder.required_position else "up_next"
         return TrackerRow(position, modifier, modifier_text(modifier), status)
     return TrackerRow(
-        position, modifier, modifier_text(modifier), "drafted", drafted.name,
+        position, modifier, modifier_text(modifier), "drafted", perk_names(drafted),
         format_power(draft_coached_power(builder, drafted)),
     )
 
@@ -231,7 +236,7 @@ class FootballPlayerDraftView:
         self.card_motion = card_motion
         self.accent = team_accent(theme.primary)
         self.tracker_rects: dict[FootballPosition, pygame.Rect] = {}
-        self._perk_size = _PERK_SIZES[0]
+        self._name_size = _NAME_SIZES[0]
 
     # -- header ------------------------------------------------------------------
 
@@ -263,9 +268,9 @@ class FootballPlayerDraftView:
         cards = [raised(card, index == active) for index, card in enumerate(places)]
         self._draw_sidebar(surface, builder)
 
-        # One perk text size for all three cards, so the row reads evenly.
-        self._perk_size = min((_perk_size(_player_type(c.player), _perk_text_rect(rect, _player_type(c.player).perk))
-                               for c, rect in zip(offers, places)), default=_PERK_SIZES[0])
+        room = (places[0].width if places else 0) - 2 * _NAME_PAD
+        self._name_size = next((size for size in _NAME_SIZES if all(
+            plain_font(size).size(offer.name.upper())[0] <= room for offer in offers)), _NAME_SIZES[-1])
         buttons: list[Button] = []
         self.player_inspection.portraits = [None] * len(offers)
         appearances = [
@@ -371,14 +376,10 @@ class FootballPlayerDraftView:
         draw_title_panel(surface, rect, "", active=active)
         if active:
             pixel.selection_arrow(surface, rect)
-        strip_middle = rect.top + 20
-        tag_text = short_position(candidate.position)
-        tag_width = plain_font(TEXT_18).size(tag_text)[0] + 8
-        tag = _position_tag(surface, rect.right - 12 - tag_width, strip_middle, tag_text, rect)
-        name_room = tag.left - 8 - (rect.left + 12)
-        font = fitting_font(candidate.name, name_room, TEXT_18)
-        blit_text(surface, *fitted(font, candidate.name, name_room), YELLOW if active else MATCH_TEXT,
-                  pygame.Rect(rect.left + 12, rect.top, name_room, 40), midleft=(rect.left + 12, strip_middle + 1))
+        name = candidate.name.upper()
+        room = rect.inflate(-2 * _NAME_PAD, 0)
+        blit_text(surface, fitting_font(name, room.width, self._name_size), name,
+                  YELLOW if active else MATCH_TEXT, room, center=(rect.centerx, rect.top + 24))
 
         inner = rect.inflate(-2 * _INSET, 0)
         portrait = pygame.Rect(inner.left, rect.top + _PORTRAIT_TOP, inner.width, _PORTRAIT_HEIGHT)
@@ -387,9 +388,9 @@ class FootballPlayerDraftView:
         draw_draft_player(surface, art, appearance, active)
         self.player_inspection.portraits[index] = (art, appearance, active)
 
+        self._draw_perk(surface, _perk_box(rect), candidate.player)
         self._draw_stats(surface, pygame.Rect(inner.left, rect.top + _STATS_TOP, inner.width, _STATS_HEIGHT),
                          candidate.player, builder)
-        self._draw_perk(surface, _perk_box(rect), _player_type(candidate.player))
 
     def _draw_stats(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer,
                     builder: FootballTeamBuilderState) -> None:
@@ -413,32 +414,16 @@ class FootballPlayerDraftView:
             pixel.stat_bar(surface, bar, min(1.0, value / full), color)
             blit_text(surface, font, text, MATCH_TEXT, box, topleft=rect.topleft)
 
-    def _draw_perk(self, surface: pygame.Surface, box: pygame.Rect, player_type) -> None:
+    def _draw_perk(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer) -> None:
+        """The perk's sentence, large and centered, in a gold frame."""
         pixel.inset(surface, box)
-        perk = player_type.perk
-        inner = _perk_text_rect_in(box, perk)
-        paragraphs = _perk_paragraphs(player_type)
-        if perk is not None:
-            heading_top = box.inflate(-20, -14).top
-            star = pixel.draw_icon(surface, "star", topleft=(inner.left - 2, heading_top))
-            draw_perk_heading(surface, pygame.Rect(star.right + 6, heading_top, inner.right - star.right - 6, 18),
-                              perk, color=YELLOW)
-        else:
-            inner.top -= _PERK_TAG_SPACE
-        # The shared size fits every card; a card whose text alone runs longer shrinks itself.
-        size = min(self._perk_size, _perk_size(player_type, _perk_text_rect_in(box, perk)))
-        line_height = _perk_line_height(player_type, inner, size)
-        y = inner.top
-        for index, text in enumerate(paragraphs):
-            # The card line is prominent; the full rules follow in a muted color.
-            emphasis = perk is not None and index == 0
-            font, lines = fit_wrapped(text, inner.width, (size,), 99)
-            for line in lines:
-                blit_text(surface, font, line, MATCH_TEXT if emphasis else MATCH_MUTED, box,
-                          topleft=(inner.left, y))
-                y += line_height
-            if emphasis:
-                y += 4
+        pixel.rect(surface, YELLOW, box, pixel.DOT)
+        text = " ".join(perk_sentence(PLAYER_PERKS[kind]) for kind in player.perks)
+        font, lines = fit_wrapped(text, box.width - 24, _PERK_SIZES, 4)
+        step = font.get_height() + 6
+        top = box.centery - (step * len(lines) - 6) // 2
+        for index, line in enumerate(lines):
+            blit_text(surface, font, line, MATCH_TEXT, box, midtop=(box.centerx, top + index * step))
 
     # -- buttons -----------------------------------------------------------------
 
@@ -537,26 +522,16 @@ def stat_box_layout(box: pygame.Rect, player: FootballPlayer, builder: FootballT
     )
 
 
-_PERK_TAG_SPACE = 24
-
-
 def _perk_box(card: pygame.Rect) -> pygame.Rect:
-    inner = card.inflate(-2 * _INSET, 0)
-    top = card.top + _PERK_TOP
-    return pygame.Rect(inner.left, top, inner.width, draft_button_rect(card).top - 8 - top)
+    return pygame.Rect(card.left + _INSET, card.top + _PERK_TOP, card.width - 2 * _INSET, _PERK_HEIGHT)
 
 
 _HEADING_NAME_SIZES = (TEXT_14, TEXT_13, TEXT_12, TEXT_11)
 _HEADING_TAG_ROW = 18  # height of the stacked tag row
 
 
-def _perk_heading_tags(perk, status: str | None) -> list[str]:
-    from src.ui.football_player_perks import limit_label
-
-    limit = limit_label(perk)
-    if limit and status:
-        limit = f"{limit} {status}"
-    return [limit] if limit else []
+def _perk_heading_tags(status: str | None) -> list[str]:
+    return [status] if status else []
 
 
 def perk_heading_layout(perk, status: str | None, width: int) -> tuple[int, bool]:
@@ -567,7 +542,7 @@ def perk_heading_layout(perk, status: str | None, width: int) -> tuple[int, bool
     the tags sit on a small row under it. The name is never shortened.
     """
     tag_font = plain_font(TEXT_10)
-    tags = _perk_heading_tags(perk, status)
+    tags = _perk_heading_tags(status)
     tags_width = sum(tag_font.size(text)[0] + 8 + 3 for text in tags)
     name = perk.name.upper()
     for size in _HEADING_NAME_SIZES:
@@ -590,14 +565,13 @@ def perk_heading_extra(perk, status: str | None, width: int) -> int:
 
 def draw_perk_heading(surface: pygame.Surface, row: pygame.Rect, perk, status: str | None = None,
                       *, color=MATCH_TEXT) -> int:
-    """The perk name with its limit tag ('1/DRIVE').
+    """The perk name, with what it is worth so far this match (``perk_progress``) on a tag.
 
-    In a match, ``status`` (READY or USED, or Momentum's 'NOW +3') joins the tag.
     Returns the bottom of the heading, which is below ``row`` when the tags
     stack under a long name (see ``perk_heading_extra``).
     """
     size, stacked = perk_heading_layout(perk, status, row.width)
-    tags = _perk_heading_tags(perk, status)
+    tags = _perk_heading_tags(status)
     tag_font = plain_font(TEXT_10)
     name_font = plain_font(size)
     if stacked:
@@ -625,59 +599,10 @@ def draw_perk_heading(surface: pygame.Surface, row: pygame.Rect, perk, status: s
 
 
 def _draw_perk_tag(surface: pygame.Surface, tag: pygame.Rect, text: str, font) -> None:
-    color = MATCH_GOOD if text.endswith("READY") else MATCH_MUTED
-    if "NOW +" in text and not text.endswith("NOW +0"):
-        color = MATCH_GOLD  # Momentum has grown
+    color = MATCH_MUTED if text.startswith("+0 ") else MATCH_GOLD
     pixel.rect(surface, MATCH_PANEL, tag, border_radius=RADIUS_9)
     pixel.rect(surface, color, tag, STROKE_1, border_radius=RADIUS_9)
     blit_text(surface, font, text, color, tag, center=tag.center)
-
-
-def _perk_text_rect_in(box: pygame.Rect, perk=None) -> pygame.Rect:
-    """The perk text area below the perk name and its tags (stacked when long)."""
-    inner = box.inflate(-20, -14)
-    space = _PERK_TAG_SPACE + (perk_heading_extra(perk, None, inner.width) if perk is not None else 0)
-    return pygame.Rect(inner.left, inner.top + space, inner.width, inner.height - space)
-
-
-def _perk_text_rect(card: pygame.Rect, perk=None) -> pygame.Rect:
-    return _perk_text_rect_in(_perk_box(card), perk)
-
-
-def _perk_paragraphs(player_type) -> list[str]:
-    """The card line and the full rules; the perk name is drawn in the heading row."""
-    paragraphs = player_perk_text(player_type).split("\n")
-    if player_type.perk is not None:
-        return paragraphs[1:]
-    return paragraphs
-
-
-def _perk_size(player_type, rect: pygame.Rect) -> int:
-    """The largest perk text size whose wrapped lines fit ``rect``."""
-    paragraphs = _perk_paragraphs(player_type)
-    for size in _PERK_SIZES:
-        height = 0
-        for index, text in enumerate(paragraphs):
-            emphasis = player_type.perk is not None and index == 0
-            font, lines = fit_wrapped(text, rect.width, (size,), 99)
-            height += len(lines) * font.get_height() + (4 if emphasis else 0)
-        if height <= rect.height:
-            return size
-    return _PERK_SIZES[-1]
-
-
-def _perk_line_height(player_type, rect: pygame.Rect, size: int) -> int:
-    """The font's own line height, or a little less for the few longest perks."""
-    height = plain_font(size).get_height()
-    lines = sum(len(fit_wrapped(text, rect.width, (size,), 99)[1])
-                for text in _perk_paragraphs(player_type))
-    return height if lines * height + 4 <= rect.height else max(height - 2, (rect.height - 4) // lines)
-
-
-def _player_type(player: FootballPlayer):
-    if player.player_type_id is None:
-        raise RuntimeError("Drafted players must have a catalog player type.")
-    return player_type_for_id(player.player_type_id)
 
 
 def _draft_percentage(value: float) -> str:

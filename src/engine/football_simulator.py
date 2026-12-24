@@ -317,7 +317,6 @@ class FootballMatchSimulator(HandsMixin, BonusCardsMixin, KickingMixin, Conversi
         selected_scheme, selected_card = self._select_scheme_card(scheme)
         offense = self.state.possession
         defense = _opponent(offense)
-        activations = self._drive_start_perks(offense, selected_scheme)
         updated = replace(
             self.state,
             current_drive_defensive_scheme=selected_scheme,
@@ -330,7 +329,6 @@ class FootballMatchSimulator(HandsMixin, BonusCardsMixin, KickingMixin, Conversi
             card_copy_id=(
                 selected_card.copy_id if selected_card is not None else None
             ),
-            perk_activations=tuple(activations),
         )
         self._cycle_played_card(defense, offensive=False, card=selected_card)
         return self.state

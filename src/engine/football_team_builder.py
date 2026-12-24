@@ -16,17 +16,13 @@ from src.engine.football_roster import (
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
 from src.engine.football_player_catalog import (
-    PLAYER_TYPES_BY_ID,
-    player_from_type,
-    player_type_offer,
-    roll_prospect,
+    draft_offer,
 )
 from src.engine.save_data import (
     UnsupportedSave,
     build,
     required,
     items,
-    lookup,
     optional,
     optional_enum,
     rng_from_data,
@@ -46,10 +42,9 @@ PLAYER_DRAFT_ORDER = (
 
 @dataclass(frozen=True)
 class FootballPlayerCandidate:
-    """An offered player plus a description limited to its simulated stats."""
+    """An offered player."""
 
     player: FootballPlayer
-    description: str
 
     @property
     def name(self) -> str:
@@ -190,11 +185,9 @@ class FootballTeamBuilder:
     def _player_offer(
         self, position: FootballPosition
     ) -> tuple[FootballPlayerCandidate, ...]:
-        offered = player_type_offer(position, self._rng)
-        # Each prospect's stats are rolled once, here, and stay fixed when drafted.
+        drafted = [kind for player in self._selected_players.values() for kind in player.perks]
         return tuple(
-            _candidate_for_player(roll_prospect(player_type, self._rng))
-            for player_type in offered
+            FootballPlayerCandidate(player) for player in draft_offer(position, self._rng, drafted)
         )
 
     def _build_completed_roster(self) -> FootballRoster:
@@ -213,23 +206,16 @@ class FootballTeamBuilder:
     # -- save data -------------------------------------------------------------
     # Saved: team name, seed, special teams, the exact draft RNG state, the coach
     # offer and chosen pair (by coach IDs), drafted players, the required
-    # position, and the current offer (each prospect's player type ID and its
-    # rolled power, volatility, and stamina; save format 5).
+    # position, and the current offer (each prospect, rolled).
     # Rebuilt: the completed roster, which is derived from the saved picks the
     # same way ``choose_player`` builds it.
 
     def to_save_data(self) -> dict[str, Any]:
         if self._current_offer is self._coach_offer:
-            current_offer: str | list[str] = "coach_offer"
+            current_offer: str | list[dict[str, Any]] = "coach_offer"
         else:
             current_offer = [
-                {
-                    "type_id": candidate.player.player_type_id,
-                    "power": candidate.player.power,
-                    "volatility": candidate.player.volatility,
-                    "stamina": candidate.player.stamina,
-                }
-                for candidate in self._current_offer
+                candidate.player.to_save_data() for candidate in self._current_offer
             ]
         return {
             "team_name": self.team_name,
@@ -281,7 +267,7 @@ class FootballTeamBuilder:
             builder._current_offer = builder._coach_offer
         elif isinstance(offer, list):
             builder._current_offer = tuple(
-                _candidate_from_save_data(item)
+                FootballPlayerCandidate(FootballPlayer.from_save_data(item))
                 for item in items(offer, "Draft offer")
             )
         else:
@@ -317,29 +303,6 @@ class FootballTeamBuilder:
     def _require_active(self) -> None:
         if self.completed:
             raise ValueError("The team-building flow is already complete.")
-
-
-def _candidate_from_save_data(data: Any) -> FootballPlayerCandidate:
-    what = "Draft prospect"
-    player_type = lookup(PLAYER_TYPES_BY_ID, required(data, "type_id", str, what), "player type")
-    return _candidate_for_player(build("draft prospect", lambda: player_from_type(
-        player_type,
-        power=required(data, "power", float, what),
-        volatility=required(data, "volatility", float, what),
-        stamina=required(data, "stamina", float, what),
-    )))
-
-
-def _candidate_for_player(player: FootballPlayer) -> FootballPlayerCandidate:
-    player_type = PLAYER_TYPES_BY_ID[player.player_type_id]
-    return FootballPlayerCandidate(
-        player=player,
-        description=(
-            f"Perk: {player_type.perk.name}."
-            if player_type.perk is not None
-            else f"{player_type.name}."
-        ),
-    )
 
 
 def _coach_pair_to_save_data(pair: FootballCoachPair) -> list[str]:

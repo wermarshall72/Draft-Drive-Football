@@ -33,13 +33,14 @@ from src.ui.style import (
 )
 from src.engine.football_enums import FootballPosition, FootballTransferTier
 from src.engine.football_roster import FootballPlayer
-from src.engine.football_player_catalog import player_type_for_id
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.engine.football_shop_models import (
     FootballShopCard,
     FootballShopState,
     FootballTransferLoss,
     SPONSOR_AP,
 )
+from src.ui.football_player_perks import perk_names, perk_sentence
 from src.ui.football_ui_kit import (
     balanced_lines,
     blit_text,
@@ -53,10 +54,10 @@ from src.ui.football_ui_kit import (
 
 YES_LABEL = "YES"
 NO_LABEL = "NO"
-CONFIRM_SIZE = (760, 214)
+CONFIRM_SIZE = (760, 262)
 RIBBON_TEXT = "TRANSFER"
 
-# The roster's own position words (the Basic types' names without "Basic").
+# The roster's own position words.
 POSITION_NAMES = {
     FootballPosition.QB: "QB",
     FootballPosition.RB: "RB",
@@ -73,16 +74,19 @@ TIER_LABELS = {
 }
 
 
-def player_type_name(player: FootballPlayer) -> str:
-    """The player's type name ("Hot Hand QB", "Basic QB"); the stored name if untyped."""
-    if player.player_type_id is None:
-        return player.name
-    return player_type_for_id(player.player_type_id).name
+def player_and_perks(player: FootballPlayer) -> str:
+    """'Bulldozer RB', or 'Dual-Threat RB (Clutch + Home Run)': both perks are always named."""
+    return f"{player.name} ({perk_names(player)})" if len(player.perks) > 1 else player.name
 
 
-def confirm_question(position: FootballPosition, current: FootballPlayer) -> str:
-    """'Are you sure you want to replace your QB - Hot Hand QB?'"""
-    return f"Are you sure you want to replace your {POSITION_NAMES[position]} - {player_type_name(current)}?"
+def perk_lines(player: FootballPlayer) -> tuple[str, ...]:
+    """'Clutch: Gains more yards on 4th down.' for each of the player's perks."""
+    return tuple(f"{PLAYER_PERKS[kind].name}: {perk_sentence(PLAYER_PERKS[kind])}" for kind in player.perks)
+
+
+def confirm_question(current: FootballPlayer) -> str:
+    """'Are you sure you want to replace your Bulldozer RB?'"""
+    return f"Are you sure you want to replace your {player_and_perks(current)}?"
 
 
 def upgrades_phrase(count: int) -> str:
@@ -92,14 +96,14 @@ def upgrades_phrase(count: int) -> str:
 
 
 def confirm_detail(incoming: FootballPlayer, loss: FootballTransferLoss) -> str:
-    """'Pocket Anchor joins. Hot Hand QB leaves with 3 upgrades.'"""
-    return (f"{player_type_name(incoming)} joins. {player_type_name(loss.player)} leaves with "
+    """'Clutch RB joins. Bulldozer RB leaves with 3 upgrades.'"""
+    return (f"{player_and_perks(incoming)} joins. {loss.player.name} leaves with "
             f"{upgrades_phrase(loss.upgrade_count)}.")
 
 
 def leaves_strip(loss: FootballTransferLoss) -> str:
-    """The card's bottom strip: 'LEAVES: MESH READER +3'."""
-    name = player_type_name(loss.player).upper()
+    """The card's bottom strip: 'LEAVES: BULLDOZER RB +3'."""
+    name = loss.player.name.upper()
     return f"LEAVES: {name} +{loss.upgrade_count}" if loss.upgrade_count else f"LEAVES: {name}"
 
 
@@ -112,9 +116,9 @@ def transfer_signed(shop: FootballShopState, card: FootballShopCard, purchased: 
     player, never a departure."""
     transfer = card.transfer
     assert transfer is not None
-    player = shop.roster.players[transfer.position]
+    player, offer = shop.roster.players[transfer.position], shop.transfer_player(card)
     return purchased or (
-        player.transfer is transfer.tier and player.player_type_id == transfer.type_id
+        player.transfer is transfer.tier and offer is not None and player.perks == offer.perks
     )
 
 
@@ -153,14 +157,9 @@ def stat_rows(current: FootballPlayer, incoming: FootballPlayer) -> tuple[tuple[
 
 def loss_lines(loss: FootballTransferLoss) -> tuple[str, ...]:
     """Every line of the inspect panel's 'You will lose' section."""
-    from src.engine.football_player_catalog import player_type_for_id as type_for
     from src.engine.football_shop_models import player_upgrade_effect_text
 
-    player = loss.player
-    perk = type_for(player.player_type_id).perk if player.player_type_id else None
-    head = (f"{player_type_name(player)} · {perk.name}" if perk is not None
-            else player_type_name(player))
-    lines = [head + ("" if loss.upgrade_count else ", no upgrades")]
+    lines = [player_and_perks(loss.player) + ("" if loss.upgrade_count else ", no upgrades")]
     lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, permanent"
                  for upgrade in loss.permanent_upgrades)
     lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, next match only (pending)"
@@ -196,17 +195,17 @@ def draw_transfer_confirm(
     rect = confirm_rect(surface.get_size())
     pixel.panel(surface, rect)
     title_box = pygame.Rect(rect.left + 24, rect.top + 10, rect.width - 48, 70)
-    font, lines = fit_wrapped(confirm_question(transfer.position, loss.player), title_box.width,
+    font, lines = fit_wrapped(confirm_question(loss.player), title_box.width,
                               (TEXT_26, TEXT_24, TEXT_22, TEXT_20), 2)
     lines = balanced_lines(" ".join(lines), font, title_box.width)  # no word alone on line 2
     top = title_box.centery + 2 - font.get_height() * len(lines) // 2
     for line in lines:
         blit_text(surface, font, line, MATCH_TEXT, title_box, topleft=(title_box.left, top))
         top += font.get_height()
-    detail = pygame.Rect(rect.left + 26, rect.top + 84, rect.width - 52, 58)
+    detail = pygame.Rect(rect.left + 26, rect.top + 84, rect.width - 52, 104)
     small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (TEXT_15, TEXT_14, TEXT_13), 1)
     y = detail.top + (0 if loss.sponsor else 12)
-    for line, color in ((detail_lines[0], MATCH_TEXT), *(((SPONSOR_LOSS, MATCH_GOLD),) if loss.sponsor else ()),
+    for line, color in ((detail_lines[0], MATCH_TEXT), *((line, MATCH_GOLD) for line in perk_lines(incoming)), *(((SPONSOR_LOSS, MATCH_GOLD),) if loss.sponsor else ()),
                         ("This can't be undone.", MATCH_MUTED)):
         blit_text(surface, small, line, color, detail, topleft=(detail.left, y))
         y += small.get_height() + 2

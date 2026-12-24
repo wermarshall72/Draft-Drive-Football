@@ -25,7 +25,7 @@ from src.engine.football_enums import (
     FootballBonusCardAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballPlayerPerkKind,
+    FootballPosition,
     OffensivePlayAction,
 )
 from src.engine.football_run_state import FootballHumanDecision
@@ -222,13 +222,15 @@ def test_once_per_half_never_in_overtime_or_on_conversions() -> None:
     assert conversion.clock_seconds_used == 0 and not is_two_minute_warning(conversion)
 
 
-@pytest.mark.usefixtures("player_perks_on")
-def test_hurry_up_and_clock_upgrades_apply_before_the_stop() -> None:
-    sim = simulator((K.HURRY_UP_CAPTAIN,), game_clock_seconds=WARNING + 5)
-    snap(sim, "short_pass_wr", yards=4.0)
-    event = _last(sim.state)
-    hurry = [a for a in event.perk_activations if a.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN]
-    assert hurry and event.clock_seconds_used == 5 and event.game_clock_seconds == WARNING
+def test_clock_killer_applies_before_the_stop() -> None:
+    P = FootballPosition
+    plain = simulator(team_a_score=7, game_clock_seconds=400)
+    killer = simulator(((P.WR, K.CLOCK_KILLER),), team_a_score=7, game_clock_seconds=400)
+    used = [_last(snap(sim, "short_pass_wr", yards=4.0)).clock_seconds_used for sim in (plain, killer)]
+    assert used[1] - used[0] == 12
+    late = simulator(((P.WR, K.CLOCK_KILLER),), team_a_score=7, game_clock_seconds=WARNING + 5)
+    event = _last(snap(late, "short_pass_wr", yards=4.0))
+    assert event.clock_seconds_used == 5 and event.game_clock_seconds == WARNING
 
 
 def test_a_restored_match_continues_identically_after_a_warning() -> None:
@@ -451,8 +453,7 @@ def test_the_popup_pauses_a_rival_drive_and_reshows_after_a_restart(tmp_path: Pa
 # -- part C: why a snap took little time --------------------------------------------------
 
 
-@pytest.mark.usefixtures("player_perks_on")
-def test_incomplete_and_hurry_up_reasons() -> None:
+def test_the_incomplete_reason() -> None:
     sim = simulator()
     snap(sim, "short_pass_wr", randoms=("incomplete",))
     events = sim.state.match_events
@@ -460,10 +461,6 @@ def test_incomplete_and_hurry_up_reasons() -> None:
     assert clock_note(sim.state, len(events) - 1) == "5 S · INCOMPLETE"
     told = outcome(events[-1], events[-2], "Owls", "Hawks", clock=clock_note(sim.state, len(events) - 1))
     assert told.detail.endswith(" · 5 S · INCOMPLETE")
-
-    hurry = simulator((K.HURRY_UP_CAPTAIN,), game_clock_seconds=170)
-    snap(hurry, "short_pass_wr", yards=4.0)
-    assert clock_note(hurry.state, len(hurry.state.match_events) - 1) == "8 S · HURRY-UP"
 
     normal = simulator()
     snap(normal, "inside_run_rb", yards=4.0)

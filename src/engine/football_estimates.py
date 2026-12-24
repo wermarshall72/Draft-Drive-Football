@@ -50,7 +50,6 @@ from src.engine.football_perk_context import (
     NO_PERK_INPUTS,
     FootballPerkEstimateInputs,
     estimate_perk_inputs,
-    scheme_keyed_defense,
 )
 from src.engine.football_player_catalog import (
     PLAYER_BASE_POWER,
@@ -102,7 +101,7 @@ class FootballPlayEstimate:
     breakaway_probability: float
     interception_return_yards: float = 0.0
     active_perks: frozenset[FootballCoachPerkKind] = frozenset()
-    # Player perks that shaped this estimate (power, the call's result, yards, odds).
+    # Player perks that would work on this snap.
     player_perks: tuple[FootballPerkActivation, ...] = ()
 
     @property
@@ -305,7 +304,6 @@ def calculate_play_estimate(
         defense_energy=defense_energy,
         offense_coach_upgrades=offense_coach_upgrades,
         defense_coach_upgrades=defense_coach_upgrades,
-        perk_inputs=perk_inputs,
         offense_card_power=offense_card_power,
         defense_card_power=defense_card_power,
     )
@@ -351,7 +349,7 @@ def calculate_play_estimate(
         1.0 - MAX_COACH_YARDAGE_DELTA,
         1.0 + MAX_COACH_YARDAGE_DELTA,
     )
-    turnover = profile.turnover[level] + turnover_bonus + perk_inputs.interception
+    turnover = profile.turnover[level] + turnover_bonus + perk_inputs.turnover
     incomplete = 0.0
     if definition.family in PASS_FAMILIES:
         turnover *= 1.0 - min(MAX_COACH_RISK_REDUCTION, coach_upgrade_magnitude(
@@ -360,7 +358,7 @@ def calculate_play_estimate(
         incomplete = _clamp(
             profile.incomplete[level]
             - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0
-            + incomplete_bonus + perk_inputs.incomplete,
+            + incomplete_bonus,
             MIN_INCOMPLETE_PROBABILITY,
             MAX_INCOMPLETE_PROBABILITY,
         )
@@ -372,7 +370,7 @@ def calculate_play_estimate(
         _clamp(turnover, 0.0, MAX_TURNOVER_PROBABILITY),
         profile.loss[level],
         incomplete,
-        profile.breakaway[level],
+        profile.breakaway[level] + perk_inputs.breakaway,
         interception_return_yards,
         active_perks,
         perk_inputs.activations,
@@ -419,8 +417,8 @@ def calculate_match_play_estimate(
     """The estimate for ``play`` against ``scheme`` (default: the call in force),
     with every player's real energy and both cards' situational effects;
     ``rested_defense`` is the blind estimate's view: the defenders count as fresh
-    (their energy would reveal past calls) and the call's own effect is left out
-    (it would reveal the call). The play's effect is always in, unless
+    (their energy would reveal past calls) and the call's own effect and its lead's
+    perks are left out (they would reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 
     ``offense_copy`` is the copy looked at or played: its Power Upgrade and its own
@@ -474,7 +472,7 @@ def calculate_match_play_estimate(
         is_conversion=is_conversion,
         perk_inputs=estimate_perk_inputs(
             state, side, play, active_scheme, is_conversion=is_conversion,
-            rested_defense=rested_defense,
+            blind=rested_defense,
         ),
         offense_coach_upgrades=(
             state.team_a_coach_upgrades
@@ -511,7 +509,7 @@ class FootballBlindPlayEstimate:
     ``components`` pairs each defense call the defending team owns (the play it stops
     and its lead) with its share of that team's whole owned defensive deck and the
     ordinary estimate against it. Every figure is the weighted average of those estimates.
-    ``player_perks`` keeps only perks whose firing does not depend on the call.
+    ``player_perks`` is the offense's own.
     """
 
     family: FootballCardFamily
@@ -638,31 +636,7 @@ def calculate_blind_play_estimate(
     return FootballBlindPlayEstimate(
         family=first.family,
         components=components,
-        player_perks=tuple(
-            activation for activation in first.player_perks
-            if scheme_keyed_defense(activation) is None
-        ),
-    )
-
-
-def blind_player_perks(
-    state: FootballMatchState,
-    play: OffensivePlayAction,
-    *,
-    offense_side: FootballTeamSide | None = None,
-    is_conversion: bool = False,
-) -> tuple[FootballPerkActivation, ...]:
-    """``calculate_blind_play_estimate(...).player_perks`` without the estimates:
-    the first possible call's perk activations, keeping those whose firing does
-    not depend on the call."""
-    side = offense_side or state.possession
-    scheme = defense_call_weights(state, _opponent(side))[0][0]
-    inputs = estimate_perk_inputs(
-        state, side, play, scheme, is_conversion=is_conversion, rested_defense=True,
-    )
-    return tuple(
-        activation for activation in inputs.activations
-        if scheme_keyed_defense(activation) is None
+        player_perks=first.player_perks,
     )
 
 

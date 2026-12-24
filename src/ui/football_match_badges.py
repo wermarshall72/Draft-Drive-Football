@@ -16,7 +16,7 @@ import pygame
 from src.engine.football import FootballMatchState, FootballPerkActivation
 from src.engine.football_appearance import FootballPlayerAppearance
 from src.engine.football_enums import FootballPosition, FootballTeamSide
-from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK, FootballPlayerPerk
+from src.engine.football_player_catalog import PLAYER_PERKS, FootballPlayerPerk
 from src.ui import pixel
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
 from src.ui.football_lead_scene import look_head, own_look, stand_in
@@ -67,16 +67,15 @@ class Badge:
         return self.perk.name.upper()
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        return (PERK_BADGE_VARIANT, self.side.value, self.perk.kind.value)
+    def key(self) -> tuple[str, str, str, str]:
+        return (PERK_BADGE_VARIANT, self.side.value, self.position.value, self.perk.kind.value)
 
 
 def _badge(
     activation: FootballPerkActivation, match: FootballMatchState,
     appearances: Mapping[FootballPosition, FootballPlayerAppearance], opponent: OpponentColors,
 ) -> Badge:
-    player_type = PLAYER_TYPES_BY_PERK[activation.kind]
-    position = player_type.position
+    position = activation.position
     rival = activation.team is FootballTeamSide.TEAM_B
     player = (match.team_b if rival else match.team_a).players[position]
     transfer = player.transfer is not None
@@ -88,7 +87,7 @@ def _badge(
     picture = look_head(look, BADGE_PICTURE[0])
     if picture.get_height() > BADGE_PICTURE[1]:
         picture = look_head(look, BADGE_PICTURE[0] * BADGE_PICTURE[1] // picture.get_height())
-    return Badge(activation.team, position, player_type.perk, transfer,
+    return Badge(activation.team, position, PLAYER_PERKS[activation.kind], transfer,
                  activation_result(activation), picture)
 
 

@@ -23,7 +23,6 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
@@ -47,7 +46,6 @@ _EVENT_ACTION_TYPES: Mapping[str, type[Enum]] = MappingProxyType({
     "fourth_down": FootballFourthDownAction,
     "conversion": FootballConversionAction,
     "automatic": FootballAutomaticAction,
-    "perk": FootballPerkDecision,
     "toss": FootballCoinTossAction,
 })
 
@@ -308,6 +306,8 @@ def match_state_to_save_data(
         "team_b_coach_upgrades": [
             effect.to_save_data() for effect in state.team_b_coach_upgrades
         ],
+        "team_a_saved_ap": state.team_a_saved_ap,
+        "team_b_saved_ap": state.team_b_saved_ap,
         "team_a_coach_power": float(state.team_a_coach_power),
         "team_b_coach_power": float(state.team_b_coach_power),
         "opening_possession": state.opening_possession.value,
@@ -387,6 +387,8 @@ def match_state_from_save_data(
             FootballCoachUpgradeEffect.from_save_data(item)
             for item in items(required(data, "team_b_coach_upgrades", list, what), "Upgrades")
         ),
+        team_a_saved_ap=required(data, "team_a_saved_ap", int, what),
+        team_b_saved_ap=required(data, "team_b_saved_ap", int, what),
         team_a_coach_power=required(data, "team_a_coach_power", float, what),
         team_b_coach_power=required(data, "team_b_coach_power", float, what),
         opening_possession=enum_value(

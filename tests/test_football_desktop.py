@@ -1,5 +1,6 @@
 from dataclasses import replace
 import os
+import random
 import re
 from pathlib import Path
 
@@ -35,13 +36,16 @@ from src.engine.football_enums import (
     FootballMatchStatus,
     FootballPosition,
     FootballTeamSide,
+    FootballTransferTier,
     OffensivePlayAction,
 )
 from src.engine.football_fatigue import team_energy
 from src.engine.football_player_catalog import (
-    PLAYER_TYPES_BY_POSITION,
-    player_from_type,
-    player_type_for_id,
+    PLAYER_PERKS,
+    draft_offer,
+    perks_for_position,
+    player_name,
+    player_perks,
 )
 from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.football_shop_catalog import (
@@ -94,7 +98,7 @@ from src.ui.football_match_scoreboard import (
     ball_spot_text, down_text, draw_scoreboard, opponent_hand_counts,
 )
 from src.ui.football_match_screen import FootballMatchScreen
-from src.ui.football_player_perks import limit_label, perk_card_line, perk_rules
+from src.ui.football_player_perks import perk_names, perk_sentence
 from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
@@ -357,7 +361,6 @@ def test_coach_and_eight_position_draft_are_controller_driven(
         assert len(state.team_builder.current_offer) == 3
         candidates = state.team_builder.current_offer
         assert all(candidate.position is position for candidate in candidates)
-        assert all(candidate.description for candidate in candidates)
         _activate(desktop, f"DRAFT {position.value}", keyboard=True)
 
     state = controller.state
@@ -381,41 +384,27 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
     screen = desktop.run_screen
     state = screen.state
     assert state is not None
-    for types in PLAYER_TYPES_BY_POSITION.values():
-        for player_type in types:
-            player = replace(player_from_type(player_type), power=63.25,
-                             volatility=0.125, stamina=0.735)
-            candidate = FootballPlayerCandidate(player, "test")
-            screen.state = replace(state, team_builder=replace(
-                state.team_builder, current_offer=(candidate, candidate, candidate)))
-            records = _draft_texts(desktop)
-            for index in range(3):
-                card = screen.player_inspection.card_rects[index]
-                button = screen.buttons[index].rect
-                inside = [(text, rect) for text, rect, _ in records if card.contains(rect)]
-                texts = [text for text, _ in inside]
-                assert player_type.name in texts
-                perk_lines = [text for text, rect in inside
-                              if rect.top >= card.top + football_player_draft_module._PERK_TOP
-                              and not rect.colliderect(button)]
-                assert all(not rect.colliderect(button) for text, rect in inside
-                           if text in perk_lines)
-                joined = " ".join(perk_lines)
-                if player_type.perk is None:
-                    assert "perk" not in joined.lower()
-                else:
-                    assert "PLANNED" not in joined and "INACTIVE" not in joined
-                    assert player_type.perk.name.upper() in joined
-                    rules = " ".join(perk_rules(player_type.perk).split())
-                    assert perk_card_line(player_type.perk) in joined
-                    words = joined.split()
-                    assert " ".join(words[-len(rules.split()):]) == rules
-                    limit = limit_label(player_type.perk)
-                    assert limit is None or limit in joined
-                    assert "WITH " not in joined and "PARTNER" not in joined.upper()
+    base = state.team_builder.current_offer[0].player
+    for perk in PLAYER_PERKS.values():
+        position = FootballPosition.QB if perk.offense else FootballPosition.SAFETIES
+        player = replace(base, position=position, perks=(perk.kind,), name=player_name(position, (perk.kind,)),
+                         power=63.25, volatility=0.125, stamina=0.735)
+        candidate = FootballPlayerCandidate(player)
+        screen.state = replace(state, team_builder=replace(
+            state.team_builder, current_offer=(candidate, candidate, candidate)))
+        records = _draft_texts(desktop)
+        for index in range(3):
+            card = screen.player_inspection.card_rects[index]
+            button = screen.buttons[index].rect
+            inside = sorted(((rect.top, text) for text, rect, _ in records
+                             if card.contains(rect) and not rect.colliderect(button)))
+            texts = [text for _top, text in inside]
+            # The perk's name, its whole sentence, and only then the stats.
+            texts = [text for text in texts if text]
+            assert player.name.upper() == texts[0]
+            assert " ".join(texts[1:]).upper().startswith(perk_sentence(perk).upper()), texts
 
 
-@pytest.mark.usefixtures("player_perks_on")
 def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_partner_text(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
@@ -433,10 +422,8 @@ def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_part
         rect = screen.player_inspection.card_rects[index]
         card_text = [(text, drawn) for text, drawn, _ in records if rect.contains(drawn)]
         texts = [text for text, _ in card_text]
-        player_type = player_type_for_id(candidate.player.player_type_id)
         assert not any("partner" in text.lower() or ("+10%" in text and "COACH" not in text) for text in texts)
-        if player_type.perk is not None:
-            assert player_type.perk.name.upper() in texts
+        assert candidate.player.name.upper() in texts
         assert format_power(candidate.player.power) in texts
         assert football_player_draft_module._draft_percentage(candidate.player.volatility) in texts
         assert football_player_draft_module._draft_percentage(candidate.player.stamina) in texts
@@ -452,7 +439,7 @@ def test_each_card_uses_its_actual_candidate_position(tmp_path: Path, monkeypatc
     screen = desktop.run_screen
     state = screen.state
     candidates = tuple(
-        FootballPlayerCandidate(player_from_type(PLAYER_TYPES_BY_POSITION[position][0]), "test")
+        FootballPlayerCandidate(draft_offer(position, random.Random(1))[0])
         for position in (FootballPosition.WR, FootballPosition.QB, FootballPosition.RB)
     )
     screen.state = replace(state, team_builder=replace(
@@ -684,7 +671,7 @@ def test_draft_progress_uses_selected_players_and_selection_actions(tmp_path: Pa
                 assert "UP NEXT" in row_texts
         candidate = controller.state.team_builder.current_offer[1]
         appearance = screen.player_inspection.skin_tones[1]
-        chosen.append(candidate.name)
+        chosen.append(perk_names(candidate.player))
         _activate(desktop, f"DRAFT {position.value}", index=1, keyboard=index % 2 == 0)
         assert controller.state.team_builder.selected_players[position] is candidate.player
         appearances[position] = controller.state.player_appearances[position]
@@ -880,24 +867,22 @@ def test_all_catalog_players_fit_standard_depth_chart(tmp_path: Path) -> None:
     )
     screen.shop_review.open_depth_chart()
     area = pygame.Rect(20, 15, 1240, 690)
-    for position in PLAYER_DRAFT_ORDER:
-        for player_type in PLAYER_TYPES_BY_POSITION[position]:
-            player = player_from_type(player_type)
-            roster = replace(state.shop.roster, players={**state.shop.roster.players, position: player})
-            candidate = replace(state, shop=replace(state.shop, roster=roster),
-                                drafted_players={**state.drafted_players, position: player})
-            view.draw_depth_chart(_surface(), area, candidate)
-            assert screen.shop_review.depth_max_scroll == 0, player_type.name
+    # Two perks a player, the most a card holds, the longest sentences first.
+    longest = {}
+    for start in range(0, 10, 2):
+        players = {}
+        for position, player in state.shop.roster.players.items():
+            perks = sorted(perks_for_position(position), key=lambda perk: -len(perk_sentence(perk)))
+            kinds = tuple(perk.kind for perk in perks[start:start + 2])
+            players[position] = replace(player, perks=kinds, name=player_name(position, kinds),
+                                        transfer=FootballTransferTier.VERY_RARE)
+            assert len(player_perks(players[position])) == 2
+        longest = longest or players
+        candidate = replace(state, shop=replace(state.shop, roster=replace(state.shop.roster, players=players)),
+                            drafted_players=players)
+        view.draw_depth_chart(_surface(), area, candidate)
+        assert screen.shop_review.depth_max_scroll == 0
 
-    long_names = {
-        "Boundary Captain", "Slot Outlet", "Release Specialist", "Max Protector",
-        "Rush Contain", "Robber Backer", "Underneath Bracket", "Robber Safety",
-    }
-    longest = {
-        position: player_from_type(next(player_type for player_type in PLAYER_TYPES_BY_POSITION[position]
-                                        if player_type.name in long_names))
-        for position in PLAYER_DRAFT_ORDER
-    }
     candidate = replace(state, shop=replace(state.shop, roster=replace(state.shop.roster, players=longest)),
                         drafted_players=longest)
     view.draw_depth_chart(_surface(), area, candidate)
@@ -1317,7 +1302,7 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
             match,
             # No rival perks (a drafted sack or swat would change the scripted rolls).
             team_b=replace(match.team_b, players={
-                position: replace(player, player_type_id=None)
+                position: replace(player, perks=())
                 for position, player in match.team_b.players.items()
             }),
             possession=FootballTeamSide.TEAM_A,
@@ -1565,7 +1550,8 @@ def test_match_piles_match_owned_cards_and_open_read_only_popups(tmp_path: Path)
     assert controller.state == unchanged
 
 
-def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: Path) -> None:
+def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 10_000)  # a gold title waves with time
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     controller = desktop.football_controller
@@ -1681,7 +1667,7 @@ def test_match_interaction_reset_between_runs(tmp_path: Path) -> None:
 def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
     tmp_path: Path,
 ) -> None:
-    desktop = _new_desktop(tmp_path)
+    desktop = _new_desktop(tmp_path, seeds=(17, 29, 4, 3))  # a match with a human touchdown
     _start_match(desktop)
     controller = desktop.football_controller
     assert controller is not None

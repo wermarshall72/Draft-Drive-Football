@@ -34,7 +34,6 @@ from src.engine.football_enums import (
     FootballCoinTossAction,
     FootballConversionAction,
     FootballFourthDownAction,
-    FootballPerkDecision,
     FootballTeamSide,
     OffensivePlayAction,
 )
@@ -227,8 +226,6 @@ def decision_kind(old: FootballGameControllerState, new: FootballGameControllerS
             return "challenge"
         if isinstance(action, FootballBonusCardAction):
             return "bonus_card"
-        if isinstance(action, FootballPerkDecision):
-            return "green_dog"  # only in matches saved before plan step 22G
         if isinstance(action, FootballCoinTossAction):
             return "toss_choice" if events[0].toss_result is None else "coin_toss"
     if old.phase is FootballRunPhase.PRE_MATCH_SHOP and old.shop is not None:
@@ -488,7 +485,8 @@ class PlaytestRecorder:
                     totals["transfers"].append({
                         "position": card.transfer.position.value,
                         "tier": card.transfer.tier.value,
-                        "type_id": card.transfer.type_id, "cost": card.cost,
+                        "perks": [kind.value for kind in old.transfer_offers[card.card_id].perks],
+                        "cost": card.cost,
                     })
                 if card.coach_upgrade_effect is not None:
                     totals["coach_upgrades"].append(card.card_id)

@@ -18,9 +18,12 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
 
 * The user chooses one defensive scheme at the start of each defensive drive; it
   stays active for the drive.
-* One perk exception: Read Keys (L4) shows its owner the rival's offensive hand while
-  choosing a scheme. (Green Dog, which swapped the call after a rival conversion, was
-  removed in plan step 22G; matches saved before it keep their old swap events.)
+* Two perk exceptions (plan step 25), because their effects can't be hidden. Neither ever shows the
+  perk's or a player's name:
+  * **Bruiser** drains the human's own energy bars (1 more bar for each play's lead), which are
+    always real, like Tires below.
+  * **Pickpocket** takes a card from the human's hand after a 3rd-down stop. The box and Play Log
+    say only "YOU DISCARD A CARD" (`PICKPOCKET_NOTE`).
 * One card exception (plan step 22E): while the rival's Tires call is in
   force, the human's own energy bars show its real extra drain (and YDS LIVE uses those
   bars, like any lost energy). Nothing else hints at it, and since a Tires
@@ -32,8 +35,7 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
 The human never sees the AI's call or its family: not on the field, the strip, the
 hand, the Play Log, or in replays.
 
-* Strip: "<RIVAL> SET THEIR DEFENSE" / "THEIR SCHEME IS HIDDEN". An old save's AI
-  Green Dog swap says only that the rival changed its defense.
+* Strip: "<RIVAL> SET THEIR DEFENSE" / "THEIR SCHEME IS HIDDEN".
 * Card upgrades (plan step 22G): a rival call's Power or No-Tire Upgrade counts only at
   resolution (and in its own energy). Nothing shows or hints at it: blind estimates
   (YDS LIVE, every AI offensive choice) never read the call in force or its copy, and
@@ -44,13 +46,14 @@ hand, the Play Log, or in replays.
   `shown_perks` alone). A play with nothing else to show lasts 1 second in a
   replay and has no perk line on its plate or under the TOUCHDOWN! banner; beside a visible
   perk it changes neither the time, the order, nor the turns. `tests/test_match_popups.py`
-  and `tests/test_rival_drive_popups.py` compare the pictures with and without.
-* Perk callouts and Play Log entries whose firing depends on the AI's call are
-  hidden, though the perks still work: the AI's call-keyed defensive perks (those
-  that read which defenders the call uses included: Fresh Legs, Inspire, Sideline
-  Help), the human's Screen Wall standing effect, and the coach perks Coverage,
-  Pressure / Blitz, and Run Stop. `scheme_keyed_defense` classifies them. The
-  human's own defensive perks show.
+  and `tests/test_rival_drive_popups.py` compare the pictures with and without;
+  `tests/test_secret_pictures.py` draws one snap under eight calls, every play and every lead
+  with two perks each, and wants the same pixels every time.
+* **Every rival defense perk is secret**, since each works only for the player leading the call:
+  no callout, badge, plate line, Play Log entry, hover box, preview, or replay timing names one or
+  hints that it worked, though it still does. `scheme_keyed_defense` classes all ten as call-keyed.
+  So are the coach perks Coverage, Pressure / Blitz, and Run Stop (paused). The human's own
+  defense perks show, and so do a rival's offense perks.
 * Whether the AI's call gave a big stop, a small stop, or nothing stays secret: a sack shows
   only as a loss, never "SACKED", "STOPPED", or "SLOWED". Neither words, colors, timing, energy, the
   Play Log, nor replays differ.
@@ -65,9 +68,8 @@ The human does see:
 * for a rival snap, what their own call did: STOPPED for a big stop, SLOWED for a small
   one, nothing when it was open (`STOP_WORDS`), at the end of the strip detail and Play Log line (`why_line` in
   `football_match_events.py`);
-* with Read Keys (L4), the deliberate exception, the rival's offensive hand;
-* their own bars, which show a rival Tires call's extra drain (the one card
-  exception above).
+* their own bars, which show a rival Bruiser's or Tires call's extra drain, and the card a
+  Pickpocket takes (the exceptions above).
 
 ## Special calls (plan step 22D)
 
@@ -125,7 +127,6 @@ Every AI defense picks its call at random from its hand, one weighted draw on it
 * Nothing else matters to the choice: not the down, leads, energy, or a call's special effect.
   Tries, kicks, and bonus cards do not count as snaps. It is rebuilt from events; nothing is
   saved.
-* With Read Keys (paused) the plays in the revealed hand replace the last 6 snaps.
 
 Only a Hard AI may change its call mid-drive, once per drive, right after an
 offensive snap that leaves the human on a new first down (`defense_reset_allowed`,

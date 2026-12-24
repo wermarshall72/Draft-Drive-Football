@@ -21,6 +21,7 @@ from src.engine.football_ai_shop import (
     LAST_RIVAL_SHOP_WEEK,
     FootballAIShopPolicy,
     build_rival,
+    rival_bounty_ap,
 )
 from src.engine.football_ai_teams import AI_TEAM_CATALOG
 from src.engine.football_controller import FootballGameController
@@ -138,13 +139,15 @@ def test_carried_ap_and_the_price_survive_a_save() -> None:
 @pytest.mark.slow
 @pytest.mark.parametrize("difficulty", list(D))
 def test_a_rivals_books_balance_under_the_human_rules(difficulty, monkeypatch) -> None:
-    """Every shop starts with what the last one left plus 12 and the Sponsors' AP."""
+    """Every shop starts with what the last one left plus 12, the Sponsors' AP, and its
+    Bounty Hunters' set pay (``rival_bounty_ap``)."""
     opened: list[int] = []
     real = FootballAIShopPolicy.shop_visit
 
     def visit(self, shop):
         saved = self.saved_ap[-1] if self.saved_ap else 0
-        assert shop.remaining_ap == saved + 12 + shop.state.future_shop_ap_bonus
+        bounty = rival_bounty_ap(shop.roster) if opened else 0
+        assert shop.remaining_ap == saved + 12 + shop.state.future_shop_ap_bonus + bounty
         assert shop.next_day_price == 1
         opened.append(shop.remaining_ap)
         real(self, shop)

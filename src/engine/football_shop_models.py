@@ -24,7 +24,6 @@ from src.engine.football_enums import (
     FootballPosition,
     FootballTransferTier,
 )
-from src.engine.football_player_catalog import transfer_player
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import coached_player_baseline_stats
@@ -192,17 +191,14 @@ class FootballUpgrade:
 
 @dataclass(frozen=True)
 class FootballTransfer:
-    """A Transfer offer: who joins at ``position`` (docs/transfers-proposal.md)."""
+    """A Transfer offer: someone joins at ``position``. The shop rolls who when it is drawn."""
 
     position: FootballPosition
     tier: FootballTransferTier
-    type_id: str
 
     @property
     def card_id(self) -> str:
-        if self.tier is FootballTransferTier.VERY_RARE:
-            return f"transfer_very_rare_{self.position.value.lower()}"
-        return f"transfer_rare_{self.type_id}"
+        return f"transfer_{self.tier.value}_{self.position.value.lower()}"
 
     @property
     def cost(self) -> int:
@@ -400,7 +396,7 @@ class FootballShopState:
     bye_week: FootballByeWeek | None = None
     pending_player_upgrades: tuple[FootballUpgrade, ...] = ()
     # Each visible Transfer offer's rolled stats (power, volatility %, stamina %).
-    transfer_offer_stats: Mapping[str, tuple[int, int, int]] = field(
+    transfer_offers: Mapping[str, FootballPlayer] = field(
         default_factory=lambda: MappingProxyType({})
     )
 
@@ -481,17 +477,9 @@ class FootballShopState:
     def purchased_upgrades(self) -> tuple[FootballUpgrade, ...]:
         return self.run_purchased_upgrades
 
-    def transfer_stats(self, card: FootballShopCard) -> tuple[int, int, int] | None:
-        """The rolled stats a visible Transfer offer brings, or None."""
-        return self.transfer_offer_stats.get(card.card_id) if card.transfer else None
-
     def transfer_player(self, card: FootballShopCard) -> FootballPlayer | None:
-        """The player a visible Transfer offer would bring, with its rolled stats."""
-        stats = self.transfer_stats(card)
-        if card.transfer is None or stats is None:
-            return None
-        return transfer_player(card.transfer.position, card.transfer.tier,
-                               card.transfer.type_id, stats)
+        """The player a visible Transfer offer would bring, or None."""
+        return self.transfer_offers.get(card.card_id) if card.transfer else None
 
     def transfer_loss(self, position: FootballPosition) -> FootballTransferLoss:
         """The current player at ``position`` and every upgrade that leaves with them."""

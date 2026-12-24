@@ -52,11 +52,11 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
   the prompt is never lost (`_normalize_hand`'s `keep_challenge`).
 * A hand below its size is never topped up. A discarded defense call (Opponent
   Discard, the discard half of the Draw & Discard cards) or a card lost without
-  replacement (Bracket) stays gone until the redeal. The strip says only "<TEAM>
+  replacement (Pickpocket) stays gone until the redeal. The strip says only "<TEAM>
   DISCARDED A DEFENSE CALL", never which.
 * All four decks are reshuffled and redealt to three and two at halftime and at the
   start of every overtime round.
-* Draw bonus cards and card-keeping perks help for the rest of that drive only.
+* Draw bonus cards and Spark Plug help for the rest of that drive only.
 
 ## Empty hands
 

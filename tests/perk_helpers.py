@@ -1,4 +1,4 @@
-"""Builders for player-perk scenarios: rosters with chosen specialists, scripted RNGs."""
+"""Builders for player-perk scenarios: rosters with chosen perks, scripted RNGs."""
 
 from __future__ import annotations
 
@@ -20,15 +20,17 @@ from src.engine.football_enums import (
     FootballTransferTier,
     OffensivePlayAction,
 )
-from src.engine.football_roster import FootballCoach, FootballRoster, FootballSpecialTeams
+from src.engine.football_roster import FootballCoach, FootballPlayer, FootballRoster, FootballSpecialTeams
 from src.engine.football_player_catalog import (
-    TRANSFER_TYPE_IDS,
+    DEFENSE_PERKS,
+    DEFENSIVE_POSITIONS,
+    OFFENSE_PERKS,
+    OFFENSIVE_POSITIONS,
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
     PLAYER_BASE_VOLATILITY,
-    PLAYER_TYPES_BY_PERK,
-    player_from_type,
-    player_types_for_position,
+    PLAYER_PERKS,
+    player_name,
 )
 from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football_simulator import FootballMatchSimulator
@@ -44,30 +46,40 @@ BASIC_PLAYS = ("outside_run_qb", "outside_run_wr", "inside_run_rb", "short_pass_
 BASIC_SCHEMES = ("stop_inside_run_dl", "stop_short_pass_lb", "stop_deep_pass_dl", "stop_outside_run_cb", "stop_outside_run_s", "stop_deep_pass_s")
 
 
-def type_id(kind: FootballPlayerPerkKind) -> str:
-    return PLAYER_TYPES_BY_PERK[kind].type_id
+def perk_places(*perks) -> dict[FootballPosition, tuple[FootballPlayerPerkKind, ...]]:
+    """Who has which perk. ``perks`` holds kinds, given to QB, RB, WR, OL (offense) and DL,
+    LB, CB, S (defense) in the order listed, or (position, kind, ...) for a chosen player."""
+    places: dict[FootballPosition, tuple[FootballPlayerPerkKind, ...]] = {
+        entry[0]: tuple(entry[1:]) for entry in perks if isinstance(entry, tuple)}
+    for kind in (entry for entry in perks if not isinstance(entry, tuple)):
+        side = OFFENSIVE_POSITIONS if PLAYER_PERKS[kind].offense else DEFENSIVE_POSITIONS
+        places[next(position for position in side if position not in places)] = (kind,)
+    return places
 
 
-def roster(name: str, *kinds: FootballPlayerPerkKind) -> FootballRoster:
-    """All basic players except one specialist per listed perk."""
+def roster(name: str, *perks) -> FootballRoster:
+    """Players with the same neutral stats and no perk except those listed (``perk_places``).
+    Two perks make a Very Rare Transfer."""
+    places = perk_places(*perks)
     players = {}
     for position in FootballPosition:
-        basic = next(item for item in player_types_for_position(position) if item.perk is None)
-        players[position] = player_from_type(
-            basic, name=f"{name} {position.value}", **NEUTRAL_STATS,
-        )
-    for kind in kinds:
-        player_type = PLAYER_TYPES_BY_PERK[kind]
-        if player_type.type_id in TRANSFER_TYPE_IDS:
-            # Transfer-only (Very Rare) types are always flagged as Transfers.
-            player = replace(
-                players[player_type.position], name=f"{name} {player_type.name}",
-                player_type_id=player_type.type_id, transfer=FootballTransferTier.VERY_RARE,
-            )
-        else:
-            player = player_from_type(player_type, name=f"{name} {player_type.name}", **NEUTRAL_STATS)
-        players[player_type.position] = player
+        kinds = places.get(position, ())
+        players[position] = FootballPlayer(
+            player_name(position, kinds) if kinds else f"{name} {position.value}", position, perks=kinds,
+            transfer=FootballTransferTier.VERY_RARE if len(kinds) == 2 else None, **NEUTRAL_STATS)
     return FootballRoster(name, players, FootballCoach(f"{name} Coach"), FootballSpecialTeams())
+
+
+def every_player() -> list[FootballPlayer]:
+    """Drafted players that together cover every perk (twice) and every position."""
+    players = []
+    for positions, perks in ((OFFENSIVE_POSITIONS, OFFENSE_PERKS), (DEFENSIVE_POSITIONS, DEFENSE_PERKS)):
+        order = [position for position in FootballPosition if position in positions]
+        for index, perk in enumerate(perks):
+            for position in (order[index % 4], order[(index + 1) % 4]):
+                players.append(FootballPlayer(
+                    player_name(position, (perk.kind,)), position, perks=(perk.kind,), **NEUTRAL_STATS))
+    return players
 
 
 def deck(prefix: str, card_ids, hand: int) -> FootballDeckState:
@@ -189,14 +201,19 @@ def snap(sim: FootballMatchSimulator, play: str, *, yards: float | None = None,
     return sim.resolve_offensive_play(action)
 
 
-def fired(state_or_event, kind: FootballPlayerPerkKind, team: FootballTeamSide | None = None,
-          *, applied: bool | None = None) -> list[FootballPerkActivation]:
+def act(kind: FootballPlayerPerkKind, team: FootballTeamSide, value: float = 1.0,
+        position: FootballPosition | None = None) -> FootballPerkActivation:
+    """An activation as a snap records it (the RB's or the LB's perk unless told)."""
+    lead = FootballPosition.RB if PLAYER_PERKS[kind].offense else FootballPosition.LINEBACKERS
+    return FootballPerkActivation(kind, team, position or lead, value)
+
+
+def fired(state_or_event, kind: FootballPlayerPerkKind,
+          team: FootballTeamSide | None = None) -> list[FootballPerkActivation]:
     event = state_or_event.match_events[-1] if isinstance(state_or_event, FootballMatchState) else state_or_event
     return [
         activation for activation in event.perk_activations
-        if activation.kind is kind
-        and (team is None or activation.team is team)
-        and (applied is None or activation.applied is applied)
+        if activation.kind is kind and (team is None or activation.team is team)
     ]
 
 

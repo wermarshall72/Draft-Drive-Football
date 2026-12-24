@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from src.engine.football import FootballCardCopy, FootballMatchState, FootballPerkActivation
+from src.engine.football import FootballCardCopy, FootballMatchState
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     PASS_FAMILIES,
@@ -12,12 +12,10 @@ from src.engine.football_enums import (
     FootballAwaitedAction,
     FootballConversionAction,
     FootballMatchStatus,
-    FootballPlayerPerkKind,
     FootballTeamSide,
     OffensivePlayAction,
 )
 from src.engine.football_estimates import _play_perk_effect_messages, calculate_match_play_estimate
-from src.engine.football_kicking import kick_rush_bonus
 from src.engine.football_match_flow import (
     _add_score,
     _advance_period_if_expired,
@@ -98,14 +96,8 @@ class ConversionsMixin:
         selected_play: OffensivePlayAction | None = None
         selected_card: FootballCardCopy | None = None
 
-        activations: list[FootballPerkActivation] = []
         if action is FootballConversionAction.EXTRA_POINT:
-            rush = kick_rush_bonus(self.state, team)
-            blocked = self.rng.random() < EXTRA_POINT_BLOCK_CHANCE + rush
-            if blocked and rush:
-                activations.append(FootballPerkActivation(
-                    FootballPlayerPerkKind.KICK_RUSH, _opponent(team),
-                ))
+            blocked = self.rng.random() < EXTRA_POINT_BLOCK_CHANCE
             if blocked:
                 description = "Extra point blocked"
                 if self.rng.random() < TWO_POINT_RETURN_TOUCHDOWN_CHANCE:
@@ -128,7 +120,6 @@ class ConversionsMixin:
                 is_conversion=True,
                 offense_copy=selected_card,
             )
-            activations.extend(estimate.player_perks)
             snap = roll_snap(self.rng, estimate)
             gross_yards = max(0.0, snap.yards)
             incomplete = snap.kind is SnapKind.INCOMPLETE
@@ -198,7 +189,6 @@ class ConversionsMixin:
             blocked=blocked,
             clock_seconds_used=0,
             perk_effects=perk_effects,
-            perk_activations=tuple(activations),
             card_id=selected_play.value if selected_play is not None else None,
             card_copy_id=(
                 selected_card.copy_id if selected_card is not None else None

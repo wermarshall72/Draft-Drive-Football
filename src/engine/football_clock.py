@@ -129,8 +129,8 @@ def full_clock_seconds(state: FootballMatchState, event: FootballMatchEvent) -> 
     """The clock ``event``'s snap or kick would have used with time to spare.
 
     Mirrors the clock step of ``resolve_offensive_play`` (incomplete passes 5 s;
-    else the card's time with the offense's coach clock upgrades, Hurry-Up
-    Captain's cap, then Four-Minute Drill and Keep It Inbounds) and the fixed
+    else the card's time with the offense's coach clock upgrades, plus Clock
+    Killer's seconds) and the fixed
     punt, field-goal, and kickoff times; the two-minute stop and the end of a
     period can only take less. None for untimed actions (conversions, calls,
     bonus cards).
@@ -155,12 +155,6 @@ def full_clock_seconds(state: FootballMatchState, event: FootballMatchEvent) -> 
     )
     seconds = card_clock_seconds(state, event, upgrades)
     for activation in result.perk_activations:
-        if activation.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN:
-            seconds = int(activation.value)
-    for activation in result.perk_activations:
-        if activation.kind in (
-            FootballPlayerPerkKind.FOUR_MINUTE_DRILL,
-            FootballPlayerPerkKind.KEEP_IT_INBOUNDS,
-        ):
+        if activation.kind is FootballPlayerPerkKind.CLOCK_KILLER:
             seconds += int(activation.value)
     return max(1, seconds)

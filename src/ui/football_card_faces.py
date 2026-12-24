@@ -7,14 +7,17 @@ over the play it stops), teal for a bonus card - then the picture: the whole lea
 front of the play's arrow with their position on a tag (football_lead_scene.py), or a bonus
 card's object. Under it, in a match, the lead's four energy bars; then the card's variants
 at the bottom left (football_card_variants.py) and a play's clock at the bottom right.
-``draw_card_face`` draws any size down to a 72-pixel hand card; the pile tops and Read Keys
+``draw_card_face`` draws any size down to a 72-pixel hand card; the pile tops
 use ``draw_mini_face``. The outline is always the card's rarity; a selected card is framed
-in yellow with the rarity just inside, and nothing in it moves.
+in yellow with the rarity just inside. In the hand, a play whose lead's perk works on it as
+things stand has a gold title, whose letters wave now and then (``motion.TitleWaves``).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 
 import pygame
 
@@ -56,6 +59,7 @@ from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_match_lines import play_family_kind
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
+    audit_text,
     blit_text,
     fit_wrapped,
     narrow_shadow,
@@ -112,7 +116,6 @@ class FaceRow:
     code: str
     look: LeadLook | None = None  # a stand-in when nobody says
     bars: float | None = None  # None outside a match (no energy)
-    perk: bool = False  # a gold star: a perk of this player's is ready or would fire
     # Bars a bonus card just gave back flash green: the bars before the refill and
     # the flash's strength (1 at the start, fading to 0).
     flash_from: float | None = None
@@ -140,6 +143,8 @@ class CardFace:
     tag: CardTag | None = None  # a special card's effect
     upgrades: tuple[FootballCardUpgrade, ...] = ()  # the copy's card upgrades
     live: bool = False  # in a match: its variants are muted until it is selected
+    gold: bool = False  # the title: the lead's perk works on this play as things stand
+    lifts: tuple[int, ...] = ()  # how far up each letter of a gold title is, in its wave
 
     @property
     def variants(self) -> tuple[Variant, ...]:
@@ -377,11 +382,52 @@ def _draw_band(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tight:
     surface.fill(face.art, (band.left, band.bottom - 8, band.width, 8))
     edge = tuple(int(value * CARD_BAND_EDGE) for value in face.art[:3])
     surface.fill(edge, (band.left, band.bottom - 2, band.width, 2))
+    if face.gold:
+        lifts = iter(face.lifts)
+        for line, line_font, y in rows:
+            _draw_gold_line(surface, line_font, line, band, y, lifts)
+        return band
     for line, line_font, y in rows:
         anchor = {"midtop": (band.centerx, y)}
         narrow_shadow(surface, line_font, line, **anchor)
         blit_text(surface, line_font, line, MATCH_TEXT, band, **anchor)
     return band
+
+
+def _draw_gold_line(surface: pygame.Surface, font, line: str, band: pygame.Rect, y: int,
+                    lifts: Iterator[int]) -> None:
+    """A line of a gold title: each letter in a dark outline, so it reads on red and blue,
+    and ``lifts`` pixels up. A still line is one picture."""
+    ups = [0 if letter == " " else next(lifts, 0) for letter in line]
+    place = pygame.Rect((0, 0), font.size(line))
+    place.midtop = (band.centerx, y)
+    audit_text(line, place, band)
+    if not any(ups):
+        surface.blit(_gold_text(font, line), place.move(-OUTLINE, -OUTLINE))
+        return
+    for index, (letter, up) in enumerate(zip(line, ups)):
+        if letter != " ":
+            left = place.left + font.size(line[:index + 1])[0] - font.size(letter)[0]
+            surface.blit(_gold_text(font, letter), (left - OUTLINE, y - up - OUTLINE))
+
+
+OUTLINE = 1
+
+
+@lru_cache(maxsize=256)
+def _gold_text(font, text: str) -> pygame.Surface:
+    ink, gold = font.render(text, True, MATCH_INK), font.render(text, True, MATCH_GOLD)
+    image = pygame.Surface((ink.get_width() + 2 * OUTLINE, ink.get_height() + 2 * OUTLINE + 1), pygame.SRCALPHA)
+    for dx in range(2 * OUTLINE + 1):
+        for dy in range(2 * OUTLINE + 2):
+            image.blit(ink, (dx, dy))
+    image.blit(gold, (OUTLINE, OUTLINE))
+    return image
+
+
+def title_letters(face: CardFace) -> int:
+    """How many letters of the title wave."""
+    return len(face.name.replace(" ", ""))
 
 
 def _draw_art(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tag_size: tuple[int, int],
@@ -422,13 +468,9 @@ def draw_lead_picture(surface: pygame.Surface, room: pygame.Rect, face: CardFace
 
 
 def _draw_energy(surface: pygame.Surface, box: pygame.Rect, row: FaceRow) -> None:
-    """The lead's four energy pips across the card; a ready perk's gold star leads them."""
+    """The lead's four energy pips across the card."""
     pips = pygame.Rect(box.left, 0, box.width, PIP_HEIGHT)
     pips.centery = box.centery
-    if row.perk:
-        star = pixel.draw_icon(surface, "star", scale=1, midleft=(box.left, box.centery))
-        pips.width -= star.width + 2
-        pips.left = star.right + 2
     draw_energy_pips(surface, pips, row.bars, flash_from=row.flash_from, flash=row.flash)
 
 
@@ -498,8 +540,7 @@ def _art_box(content: pygame.Rect, margin: int, below: int, face: CardFace) -> p
 def _draw_match_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace, margin: int,
                      side: int, narrow: bool, lit: bool) -> FaceLayout:
     """A hand card: the title, the lead, their energy, then the variants and (a play) the
-    clock. The picture takes whatever the rows under it leave, so another row (a perk's
-    name) only makes it shorter."""
+    clock. The picture takes whatever the rows under it leave."""
     foot = side + 5
     room = inner.width - 8
     clock_row = 0
@@ -573,8 +614,7 @@ def _draw_object_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFac
 
 def draw_mini_face(surface: pygame.Surface, rect: pygame.Rect, face: CardFace, *,
                    edge: pygame.Color, selected: bool = False, lit: bool | None = None) -> FaceLayout:
-    """A small card (a discard pile's top, Read Keys): the title and
-    the lead, and its variants along the bottom."""
+    """A small card (a discard pile's top): the title and the lead, and its variants along the bottom."""
     lit = selected if lit is None else lit
     pixel.shadow(surface, rect, pixel.DOT)
     pixel.bevel(surface, rect, PANEL_LO, YELLOW if selected else edge, edge=pixel.DOT)
@@ -618,11 +658,11 @@ def _row_flash(
     return None, 0.0
 
 
-def _lead(definition, bars, perk_positions, flash, looks) -> FaceRow:
+def _lead(definition, bars, flash, looks) -> FaceRow:
     position = definition.lead
     look = (looks or {}).get(position) or generic_look(position)
     return FaceRow(position_code(position), look, bars[position] if bars is not None else None,
-                   position in perk_positions, *_row_flash(flash, position))
+                   *_row_flash(flash, position))
 
 
 def play_face(
@@ -631,7 +671,7 @@ def play_face(
     clock: str | None = None,
     yards: str | None = None,
     bars: dict[FootballPosition, float] | None = None,
-    perk_positions: frozenset[FootballPosition] = frozenset(),
+    gold: bool = False,
     flash: dict[FootballPosition, tuple[float, float]] | None = None,
     tag: CardTag | None = None,
     upgrades: tuple[FootballCardUpgrade, ...] = (),
@@ -644,13 +684,14 @@ def play_face(
         name=definition.name.upper(),
         art=family_art(definition.family),
         picture=definition.family,
-        lead=_lead(definition, bars, perk_positions, flash, looks),
+        lead=_lead(definition, bars, flash, looks),
         clock=clock,
         yards=yards,
         note=note,
         tag=tag,
         upgrades=upgrades,
         live=live,
+        gold=gold,
     )
 
 
@@ -670,7 +711,7 @@ def scheme_face(
         name=f"{STOPS}{definition.family.label.upper()}",
         art=family_art(definition.family),
         picture=definition.family,
-        lead=_lead(definition, bars, frozenset(), flash, looks),
+        lead=_lead(definition, bars, flash, looks),
         note=note,
         tag=tag,
         upgrades=upgrades,
@@ -734,7 +775,7 @@ def card_definition(card_id: str, offensive: bool) -> CardDefinition:
 
 
 def copy_face(card: FootballCardCopy, offensive: bool, looks: Looks | None = None) -> CardFace:
-    """A card lying in a pile (or the rival's, in Read Keys) during a match: no energy or
+    """A card lying in a pile during a match: no energy or
     count, its variants muted."""
     definition = card_definition(card.card_id, offensive)
     if isinstance(definition, FootballBonusCardDefinition):
@@ -781,5 +822,5 @@ __all__ = [
     "card_edge", "card_facts", "card_rarity", "copy_face", "draw_card_face", "draw_energy_bar", "draw_lead_picture",
     "draw_mini_face",
     "draw_play_card_face", "family_art", "family_color", "fit_name", "fit_title",
-    "play_face", "run_or_pass", "scheme_face", "service_face", "shop_face",
+    "play_face", "run_or_pass", "scheme_face", "service_face", "shop_face", "title_letters",
 ]

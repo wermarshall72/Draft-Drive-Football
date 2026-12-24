@@ -23,13 +23,11 @@ from src.engine.football_enums import (
     FootballTransferTier,
 )
 from src.engine.football_player_catalog import (
-    PLAYER_TYPES_BY_POSITION,
     TRANSFER_BASE_STATS,
-    TRANSFER_TYPES_BY_POSITION,
-    player_type_for_id,
-    transfer_stats_in_range,
+    TRANSFER_PERKS,
+    is_transfer_roll,
 )
-from src.engine.football_roster import FootballRoster
+from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES, CARD_UPGRADE_POWER
 from src.engine.football_shop_models import (
     BYE_WEEK_COST,
@@ -261,72 +259,61 @@ _TRANSFER_POSITION_NAMES = {
 
 
 def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
-    position = transfer.position
-    player_type = player_type_for_id(transfer.type_id)
-    perk = f" ({player_type.perk.name})" if player_type.perk is not None else ""
-    tier_name = "Rare" if transfer.tier is FootballTransferTier.RARE else "Very Rare"
-    power, volatility, stamina = TRANSFER_BASE_STATS[position][transfer.tier]
+    position, tier = transfer.position, transfer.tier
+    tier_name = "Rare" if tier is FootballTransferTier.RARE else "Very Rare"
+    power, volatility, stamina = TRANSFER_BASE_STATS[tier]
     position_name = _TRANSFER_POSITION_NAMES[position]
+    perks = "one random perk" if TRANSFER_PERKS[tier] == 1 else "two different random perks"
     return FootballShopCard(
         card_id=transfer.card_id,
-        name=f"{tier_name} {position_name} Transfer: {player_type.name}",
+        name=f"{tier_name} {position_name} Transfer",
         description=(
-            f"{position_name}: {player_type.name}{perk} joins for the rest "
-            f"of the run with {tier_name} Transfer stats (about {power} Power, {volatility}% "
-            f"Volatility, {stamina}% Stamina). The current {position_name} leaves with every "
-            f"upgrade bought for that player. One Transfer per position. {transfer.cost} AP."
+            f"A new {position_name} with {perks} joins for the rest of the run (about "
+            f"{power} Power, {volatility}% Volatility, {stamina}% Stamina). The current "
+            f"{position_name} leaves with every upgrade bought for that player. One Transfer "
+            f"per position. {transfer.cost} AP."
         ),
         section=FootballShopSection.TEAM,
         rarity=(
-            FootballShopRarity.RARE if transfer.tier is FootballTransferTier.RARE
+            FootballShopRarity.RARE if tier is FootballTransferTier.RARE
             else FootballShopRarity.VERY_RARE
         ),
         cost=transfer.cost,
         eligible=lambda roster: roster.players[position].transfer is None,
-        effect=_transfer_needs_stats,
+        effect=_transfer_needs_player,
         transfer=transfer,
     )
 
 
-def _transfer_needs_stats(roster: FootballRoster) -> FootballRoster:
-    raise ValueError("A Transfer is signed through FootballShop.buy_card with its rolled stats.")
+def _transfer_needs_player(roster: FootballRoster) -> FootballRoster:
+    raise ValueError("A Transfer is signed through FootballShop.buy_card with its rolled player.")
 
 
 def _transfer_catalog() -> tuple[FootballShopCard, ...]:
-    """48 Rare Transfers (one per drafted specialist) and 8 Very Rare ones."""
-    cards: list[FootballShopCard] = []
-    for position in FootballPosition:
-        for player_type in PLAYER_TYPES_BY_POSITION[position]:
-            if player_type.specialist:
-                cards.append(_transfer_card(FootballTransfer(
-                    position, FootballTransferTier.RARE, player_type.type_id,
-                )))
-        cards.append(_transfer_card(FootballTransfer(
-            position, FootballTransferTier.VERY_RARE,
-            TRANSFER_TYPES_BY_POSITION[position].type_id,
-        )))
-    return tuple(cards)
+    """A Rare and a Very Rare Transfer for each position."""
+    return tuple(
+        _transfer_card(FootballTransfer(position, tier))
+        for position in FootballPosition for tier in FootballTransferTier
+    )
 
 
-def _transfer_stats_from_save_data(
+def _transfer_offers_from_save_data(
     data: Mapping[str, Any], offers: list[FootballShopCard | None]
-) -> dict[str, tuple[int, int, int]]:
-    """Every visible Transfer offer has exactly one in-range roll, and nothing else."""
+) -> dict[str, FootballPlayer]:
+    """Every visible Transfer offer has exactly one possible player, and nothing else."""
     transfers = {
         card.card_id: card.transfer for card in offers
         if card is not None and card.transfer is not None
     }
     if set(data) != set(transfers):
-        raise UnsupportedSave("Transfer offer stats must match the visible Transfer offers.")
-    stats: dict[str, tuple[int, int, int]] = {}
-    for card_id, values in data.items():
-        transfer = transfers[card_id]
-        if not isinstance(values, list) or not transfer_stats_in_range(
-            transfer.position, transfer.tier, tuple(values)
-        ):
-            raise UnsupportedSave(f"Transfer offer {card_id!r} has impossible stats.")
-        stats[card_id] = (values[0], values[1], values[2])
-    return stats
+        raise UnsupportedSave("Transfer players must match the visible Transfer offers.")
+    players: dict[str, FootballPlayer] = {}
+    for card_id, item in data.items():
+        player = FootballPlayer.from_save_data(item)
+        if not is_transfer_roll(player, transfers[card_id].position, transfers[card_id].tier):
+            raise UnsupportedSave(f"Transfer offer {card_id!r} has an impossible player.")
+        players[card_id] = player
+    return players
 
 
 def _player_upgrade_card(

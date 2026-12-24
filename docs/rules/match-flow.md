@@ -9,8 +9,7 @@ Code: `football_clock.py`, `football_match_flow.py`, `football_simulator.py`,
 * Drives use football downs and first downs, not a fixed number of plays.
 * Regulation is two 720-second (12-minute) periods. A match saved with the old
   900-second halves keeps its clock; its next period starts at 720.
-* Halftime ends the drive: drive-scoped perk effects end, per-half
-  uses refresh, and hands are redealt. A touchdown conversion pending at the end
+* Halftime ends the drive (what perks count over a drive starts again), and hands are redealt. A touchdown conversion pending at the end
   of the half still resolves first.
 * Period 2 opens with a kickoff by the team that received the opening kickoff
   (`FootballMatchState.opening_possession`, set by the opening coin toss).
@@ -35,8 +34,7 @@ Code: `football_clock.py`, `football_match_flow.py`, `football_simulator.py`,
 * Overtime has no clock. `run_clock` leaves it alone in periods 3+ (each holds the
   nominal `OVERTIME_PERIOD_SECONDS`, 240, which never runs), so plays,
   incompletions, bonus cards, and kicks take no time there, there is no two-minute
-  warning, clock perks (Hurry-Up Captain, Four-Minute Drill, Keep It Inbounds)
-  never fire, and coach clock upgrades do nothing.
+  warning, Clock Killer and the paused head coach clock perks never work, and coach clock upgrades do nothing.
 
 ## Two-minute warning
 
@@ -137,9 +135,9 @@ popups' kit panel):
   first drive: an interception or fumble return touchdown, a blocked kick returned
   for a touchdown, or a safety.
 * Every round starts like a new half: all four decks are reshuffled and redealt to
-  three and two, and per-half perk uses and the once-per-half bonus-card limit
-  refresh (`half_of(period)` is the period, so each round is its own half).
-  Per-game limits stay per game. Short Field and Breathing Room never move an
+  three and two, and the once-per-half bonus-card limit
+  refreshes (`half_of(period)` is the period, so each round is its own half).
+  Bounty Hunter's cap stays per game. Short Field and Breathing Room never move an
   overtime start.
 * A Challenge works on overtime plays like any other, except when the play ended
   the round or the game (the period-change rule).

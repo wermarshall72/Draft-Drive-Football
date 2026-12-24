@@ -24,7 +24,7 @@ The short core: rules that apply to every change. Detailed rules live in
 | Tired players, stamina, energy bars | [docs/rules/energy.md](docs/rules/energy.md) |
 | Decks, hands, bonus cards, energy cards | [docs/rules/cards-and-hands.md](docs/rules/cards-and-hands.md) |
 | Punts, field goals, early kicks, AI kicking, Challenge | [docs/rules/kicks.md](docs/rules/kicks.md) |
-| Roster, draft, player perks (paused), Transfers | [docs/rules/perks.md](docs/rules/perks.md) |
+| Roster, draft, player perks, Transfers | [docs/rules/perks.md](docs/rules/perks.md) |
 | Shop, rarity unlocks, coaches, Sponsors, Payday cards, Bye Week | [docs/rules/shop.md](docs/rules/shop.md) |
 | AI difficulty, rival building and shopping | [docs/rules/ai.md](docs/rules/ai.md) |
 | Schedule, playoffs, rival teams, the champion screen | [docs/rules/run.md](docs/rules/run.md) |
@@ -52,8 +52,9 @@ records finished steps (read only when you need the past).
   `calculate_blind_play_estimate` and never read the opposing
   `current_drive_defensive_scheme`. Only resolution uses the real call.
 * `scheme_keyed_defense` in `football_perk_context.py` classifies the perks whose firing
-  would reveal the call; their callouts are hidden. Read Keys (L4) is the one deliberate
-  exception: it shows its owner the rival's offensive hand.
+  would reveal the call: every rival defense perk, since each works only for the player leading
+  the call. Never name or hint at one. Two effects can't be hidden and are deliberate exceptions:
+  Bruiser drains the human's energy bars, and Pickpocket shows only "YOU DISCARD A CARD".
 * Nothing about rival habits or Hard's mid-drive change is shown. Details:
   [docs/rules/defense.md](docs/rules/defense.md).
 
@@ -64,12 +65,15 @@ records finished steps (read only when you need the past).
   Never show "counters"/"countered". The idea everywhere: your defense picks one play to
   stop. Call it exactly and it's stopped (a big stop, "STOPPED"); get only run or pass right
   and it's slowed (a small stop, "SLOWED"); get neither and it's open.
+* A player's name is perk + position ("BULLDOZER RB"); with two perks, "DUAL-THREAT RB". Each perk
+  has one plain sentence of 5-10 words, used everywhere (`football_player_perks.py`); exact numbers
+  show only in the Collection. New text calls shop coach upgrades "assistant coaches".
 * A play card shows its play type and its lead. Football names ("Toss Run") appear only in the
   hover box and the Collection.
 * Say "defense call" where a label or prompt names a defensive scheme. Approved
   exceptions: "THEIR SCHEME IS HIDDEN", and the offense tip says their scheme is hidden.
 * The schedule slot is a week (`WEEK 07`, `WK7`, "shop before week 8"). "Game" means a
-  single match ("1/game" perk limits, "N GAMES PLAYED", "NO GAME PLAYED").
+  single match ("N GAMES PLAYED", "NO GAME PLAYED").
 * Bonus-card text calls an energy bar "stamina" ("+1 STA"); the tooltip and Depth Chart
   say bars.
 * Card names are always plain text, never with a stat icon.

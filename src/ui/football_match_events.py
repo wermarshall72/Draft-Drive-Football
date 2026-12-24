@@ -24,7 +24,6 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
     FootballPlayerPerkKind,
     FootballPosition,
     FootballTeamSide,
@@ -33,7 +32,7 @@ from src.engine.football_enums import (
     TOSS_CALLS,
 )
 from src.engine.football_fatigue import bonus_card_owners, is_tired, team_energy
-from src.engine.football_perk_context import scheme_keyed_defense
+from src.engine.football_perk_context import YARD_PERKS, scheme_keyed_defense
 from src.engine.football_clock import (
     card_clock_seconds,
     full_clock_seconds,
@@ -42,7 +41,7 @@ from src.engine.football_clock import (
 from src.engine.football_estimates import SCHEME_KEYED_COACH_EFFECT_PREFIXES
 from src.engine.football_rules import BONUS_CARD_CLOCK_SECONDS, NOTHING_TO_DISCARD
 from src.ui.football_card_tags import card_title
-from src.ui.football_player_perks import POSITION_SHORT, activation_callout, activation_log_text
+from src.ui.football_player_perks import POSITION_SHORT, activation_log_text
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     ENERGY_BONUS_ACTIONS,
@@ -92,11 +91,6 @@ class Outcome:
     play: str = ""
     notes: tuple[str, ...] = ()
     team_first: bool = False  # the notes tell what the other team did
-
-    @property
-    def callouts(self) -> tuple[str, ...]:
-        """Each perk in words: "PYLON REACH · Boundary Route · TD"."""
-        return tuple(activation_callout(activation) for activation in self.perks)
 
 
 def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
@@ -166,7 +160,7 @@ def outcome(
     clock: str = "",
     owner: FootballTeamSide | None = None,
 ) -> Outcome:
-    """Outcome-strip headline, detail, perk callouts, and WHY line for one event.
+    """Outcome-strip headline, detail, perks, and WHY line for one event.
 
     ``clock`` is ``clock_note``'s short reason, joined after the detail and before
     any period end ("· HALFTIME"). ``owner`` is a bonus card's team, its copy's
@@ -186,12 +180,23 @@ def outcome(
             base, detail=f"{base.detail} · {tail}" if base.detail else tail,
             tail=tail if base.detail else "",
         )
+    if pickpocketed(event):
+        base = replace(base, detail=f"{base.detail} · {PICKPOCKET_NOTE}", notes=(*base.notes, PICKPOCKET_NOTE))
     perks = shown_perks(event)
-    if base.plate.startswith("-") and any(
-        perk.kind is FootballPlayerPerkKind.STUNT_SACK for perk in perks
-    ):
-        base = replace(base, plate=f"SACK {base.plate}")  # the human's own perk, never the rival's
     return replace(base, perks=perks) if perks else base
+
+
+# A rival's Pickpocket takes a card from your hand: that can't be hidden, but nothing says
+# why (docs/rules/defense.md, "What the rival can't hide").
+PICKPOCKET_NOTE = "YOU DISCARD A CARD"
+
+
+def pickpocketed(event: FootballMatchEvent) -> bool:
+    """Whether the rival's Pickpocket took a card from the human's hand on this event."""
+    return any(
+        activation.kind is FootballPlayerPerkKind.PICKPOCKET and activation.team is RIVAL_SIDE
+        for activation in event.perk_activations
+    )
 
 
 def bonus_owner(match: FootballMatchState, index: int) -> FootballTeamSide | None:
@@ -247,9 +252,6 @@ def _why_line(match: FootballMatchState, index: int) -> str:
     previous = events[index - 1] if index else None
     if offense_side(event, previous) is not RIVAL_SIDE:
         return ""
-    kinds = {activation.kind for activation in event.perk_activations}
-    if FootballPlayerPerkKind.FILM_STUDY in kinds:
-        return STOP_WORDS[FootballStopResult.BIG_STOP]
     if result.defensive_scheme is not None:
         stop = stop_result(result.defensive_scheme, result.offensive_play)
         if stop in STOP_WORDS:
@@ -288,8 +290,7 @@ def clock_note(match: FootballMatchState, index: int) -> str:
     """A short reason when a snap, kick, or bonus card used less clock than usual.
 
     "CLOCK STOPPED AT 2:00" (the two-minute warning cut it short), "CLOCK RAN
-    OUT" (the period ended mid-play), "5 S · INCOMPLETE", or "8 S · HURRY-UP"
-    (Hurry-Up Captain); else "". Both teams' snaps; none of these depend on (or
+    OUT" (the period ended mid-play), or "5 S · INCOMPLETE"; else "". Both teams' snaps; none of these depend on (or
     reveal) a defense call. Two-point tries are untimed and get none.
     """
     events = match.match_events
@@ -323,17 +324,14 @@ def clock_note(match: FootballMatchState, index: int) -> str:
         return ""
     if result.incomplete:
         return f"{used} S · INCOMPLETE"
-    if any(a.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN for a in result.perk_activations):
-        return f"{used} S · HURRY-UP"
     return ""
 
 
 def shown_activations(event: FootballMatchEvent) -> tuple:
     """The event's perk activations the human may see.
 
-    Perks whose firing depends on the rival's secret defense call (its own
-    defensive perks keyed to its call or to its defenders, and Screen Wall's
-    standing effect against it) still work but are never shown.
+    A rival's defense perk works only for the player leading its secret call, so it still
+    works but is never shown.
     """
     return tuple(
         activation for activation in event.perk_activations
@@ -356,69 +354,26 @@ def shown_perk_effects(
     )
 
 
-# Perks that change the yards or the result itself; the others help before it (power, odds)
-# or do something beside it (cards, clock, where the next drive starts).
-_RESULT_PERKS = frozenset((
-    FootballPlayerPerkKind.CHECKDOWN, FootballPlayerPerkKind.ORBIT_BREAKAWAY,
-    FootballPlayerPerkKind.DOWNHILL, FootballPlayerPerkKind.FALL_FORWARD,
-    FootballPlayerPerkKind.CONTESTED_CATCH, FootballPlayerPerkKind.MOVE_THE_STICKS,
-    FootballPlayerPerkKind.PYLON_REACH, FootballPlayerPerkKind.PASS_PRO,
-    FootballPlayerPerkKind.CONTAIN, FootballPlayerPerkKind.KICK_RUSH,
-    FootballPlayerPerkKind.STUNT_SACK, FootballPlayerPerkKind.HOLD_THE_LINE,
-    FootballPlayerPerkKind.DEEP_LOCK, FootballPlayerPerkKind.LAST_LINE,
-    FootballPlayerPerkKind.TIP_DRILL, FootballPlayerPerkKind.SHORT_MEMORY,
-    FootballPlayerPerkKind.SECOND_GEAR, FootballPlayerPerkKind.SPECTACULAR_GRAB,
-    FootballPlayerPerkKind.PUSH_THE_PILE, FootballPlayerPerkKind.WRECKING_BALL,
-    FootballPlayerPerkKind.FILM_STUDY, FootballPlayerPerkKind.HOUSE_CALL,
-    FootballPlayerPerkKind.ANGLE_TACKLE,
-))
-
-
-# Perks that only add (or take) player power, many of them on most plays: a badge in the box
-# is enough for them, so they get no line on the plate and no extra time in a replay.
-_POWER_PERKS = frozenset((
-    FootballPlayerPerkKind.POCKET_PRESENCE, FootballPlayerPerkKind.MOTION_JUMP,
-    FootballPlayerPerkKind.PULL_LEAD, FootballPlayerPerkKind.SCREEN_WALL,
-    FootballPlayerPerkKind.CLOSER, FootballPlayerPerkKind.WAKES_UP_LATE,
-    FootballPlayerPerkKind.MOMENTUM, FootballPlayerPerkKind.HOT_HAND,
-    FootballPlayerPerkKind.DECOY, FootballPlayerPerkKind.EDGE_SET,
-    FootballPlayerPerkKind.CAPTAINS_ADJUSTMENT, FootballPlayerPerkKind.NICKEL_LOCK,
-    FootballPlayerPerkKind.DOWNHILL_FILL, FootballPlayerPerkKind.FRESH_LEGS,
-    FootballPlayerPerkKind.INSPIRE, FootballPlayerPerkKind.SIDELINE_HELP,
-    FootballPlayerPerkKind.GROWS_EACH_WEEK,
-))
+# Perks that work on many plays and only nudge them: a badge in the box is enough, so they
+# get no line on the plate and no extra time in a replay.
+_QUIET_PERKS = (YARD_PERKS | {FootballPlayerPerkKind.CLOCK_KILLER, FootballPlayerPerkKind.BRUISER}) - {
+    FootballPlayerPerkKind.CLUTCH, FootballPlayerPerkKind.LAST_STAND,
+}
 
 
 def main_perk(perks: tuple[FootballPerkActivation, ...]) -> FootballPerkActivation | None:
-    """The one of ``shown_perks`` that the plate names, or None when all of them are only
-    power bonuses."""
-    return next((perk for perk in perks if perk.kind not in _POWER_PERKS), None)
-
-
-def _changed_result(activation: FootballPerkActivation) -> bool:
-    if activation.kind is FootballPlayerPerkKind.CONTESTED_CATCH:
-        return activation.value > 0  # the second try was caught
-    return activation.kind in _RESULT_PERKS
+    """The one of ``shown_perks`` that the plate names, or None when all of them are quiet."""
+    return next((perk for perk in perks if perk.kind not in _QUIET_PERKS), None)
 
 
 def shown_perks(event: FootballMatchEvent) -> tuple[FootballPerkActivation, ...]:
-    """The perks the human may see on this event, both teams', the closest to the result
-    first: those that changed it (the last to act had the final say), then the others that
-    triggered, then power bonuses, then the standing effects that applied."""
-    shown = shown_activations(event)
-    changed = tuple(activation for activation in reversed(shown) if _changed_result(activation))
-    others = [activation for activation in shown if not _changed_result(activation)]
-    return (*changed, *sorted(
-        others, key=lambda activation: (activation.applied, activation.kind in _POWER_PERKS)))
-
-
-def perk_callouts(event: FootballMatchEvent) -> tuple[str, ...]:
-    """``shown_perks`` in words."""
-    return tuple(activation_callout(activation) for activation in shown_perks(event))
+    """The perks the human may see on this event, both teams', the quiet ones last."""
+    return tuple(sorted(
+        shown_activations(event), key=lambda activation: activation.kind in _QUIET_PERKS))
 
 
 def perk_log_text(event: FootballMatchEvent) -> str:
-    """'Perks: Pylon Reach (td), Last Line (stopped at the 1)' or ''."""
+    """'Perks: Clutch (+6 yds), Spark Plug (drew 1)' or ''."""
     shown = shown_activations(event)
     if not shown:
         return ""
@@ -435,24 +390,6 @@ def _base_outcome(
     action = event.action
     if isinstance(action, FootballCoinTossAction):
         return toss_outcome(event, team_a, team_b)
-    if isinstance(action, FootballPerkDecision):
-        defense_side = opponent(event.possession)
-        defense = team_name(defense_side, team_a, team_b).upper()
-        if defense_side is RIVAL_SIDE:
-            # The rival's call stays secret: say only whether it changed.
-            if action is FootballPerkDecision.GREEN_DOG_SWAP:
-                return Outcome("GREEN DOG · DEFENSE CHANGED",
-                               f"{defense} CHANGED THEIR DEFENSE", PlayLineKind.OTHER)
-            return Outcome("GREEN DOG · DEFENSE KEPT",
-                           f"{defense} KEPT THEIR DEFENSE", PlayLineKind.OTHER)
-        if action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id in DEFENSIVE_SCHEME_CATALOG:
-            scheme = DEFENSIVE_SCHEME_CATALOG[event.card_id]
-            return Outcome(
-                f"GREEN DOG · {card_title(scheme).upper()}",
-                f"{defense} · NOW STOPS {scheme.family.label.upper()}",
-                PlayLineKind.OTHER,
-            )
-        return Outcome("GREEN DOG · SCHEME KEPT", f"{defense} · NO SWAP", PlayLineKind.OTHER)
     if isinstance(action, OffensivePlayAction):
         side = offense_side(event, previous)
         return replace(_offensive_outcome(event, previous, team_a, team_b),

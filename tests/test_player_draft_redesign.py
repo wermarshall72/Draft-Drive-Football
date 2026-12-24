@@ -10,15 +10,17 @@ from src.engine.football_enums import FootballPosition
 from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_player_catalog import (
-    BASIC_PLAYER_TYPES, player_contribution_modifier,
+    PLAYER_PERKS, player_contribution_modifier,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import football_player_draft_view as draft_view
 from src.ui.football_coach_perks import modifier_text
+from src.ui.football_player_perks import perk_names
 from src.ui.stat_text import format_power, format_power_change
 from src.ui.football_depth_chart import _comparison, modified_player_stats
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import CYAN
+from src.ui.text import wrap_text_lines
 from src.ui.football_run_screen import COACH_ERROR_RECT
 from test_football_desktop import _activate, _new_desktop, _start_run, _surface
 
@@ -144,28 +146,24 @@ def test_drafted_rows_show_name_and_power_with_no_partner_text(tmp_path: Path) -
         assert not any("partner" in text.lower() for text, _rect, _ in records)
         for position, player in builder.selected_players.items():
             row = draft_view.tracker_row(builder, position)
-            assert row.status == "drafted" and row.name == player.name
+            assert row.status == "drafted" and row.name == perk_names(player)
             assert row.power == format_power(draft_view.draft_coached_power(builder, player))
             texts = [text for text, rect, _ in records if rows[position].contains(rect)]
             assert f"PWR {row.power}" in texts
             # The name is whole: never shortened.
-            assert player.name in texts and not any("..." in text for text in texts)
+            assert perk_names(player) in texts and not any("..." in text for text in texts)
 
 
-def test_draft_perk_box_takes_the_old_partner_block() -> None:
-    """The perk box starts right under the stat box, and every perk's card line and
-    full rules fit at the largest size without squeezing the lines."""
-    from src.engine.football_player_catalog import PLAYER_TYPES
+def test_the_perk_comes_before_the_stats_and_every_sentence_fits_at_the_largest_size() -> None:
+    from src.ui.football_player_perks import perk_sentence
     from src.ui.football_ui_kit import plain_font
 
-    assert draft_view._PERK_TOP == draft_view._STATS_TOP + draft_view._STATS_HEIGHT + 8
-    assert not hasattr(draft_view, "partner_box")
-    card = draft_view.pair_card_rects(3)[0]
-    largest = draft_view._PERK_SIZES[0]
-    for player_type in PLAYER_TYPES:
-        rect = draft_view._perk_text_rect(card, player_type.perk)
-        assert draft_view._perk_size(player_type, rect) == largest, player_type.type_id
-        assert draft_view._perk_line_height(player_type, rect, largest) == plain_font(largest).get_height()
+    assert draft_view._PERK_TOP + draft_view._PERK_HEIGHT < draft_view._STATS_TOP
+    box = draft_view._perk_box(draft_view.pair_card_rects(3)[0])
+    font = plain_font(draft_view._PERK_SIZES[0], False)
+    for perk in PLAYER_PERKS.values():
+        lines = wrap_text_lines(perk_sentence(perk), font, box.width - 16)
+        assert len(lines) * font.get_height() <= box.height, perk.name
 
 
 def test_hovering_a_card_lights_no_tracker_row(tmp_path: Path) -> None:
@@ -178,15 +176,6 @@ def test_hovering_a_card_lights_no_tracker_row(tmp_path: Path) -> None:
         desktop.router.draw(canvas)
         for position, row in rows.items():
             assert canvas.get_at((row.left + 4, row.centery)) != CYAN
-
-
-def test_basic_player_display_names() -> None:
-    assert {t.type_id: t.name for t in BASIC_PLAYER_TYPES} == {
-        "basic_qb": "Basic QB", "basic_rb": "Basic RB", "basic_wr": "Basic WR",
-        "basic_o_line": "Basic O-Line", "basic_d_line": "Basic D-Line",
-        "basic_linebackers": "Basic Linebackers", "basic_cornerbacks": "Basic Cornerbacks",
-        "basic_safeties": "Basic Safeties",
-    }
 
 
 LONG_TEAM = "The Extraordinarily Long Named Northern State University Fighting Owls"

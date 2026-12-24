@@ -8,14 +8,13 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import FootballCardCopy, FootballDeckState
+from src.engine.football import FootballCardCopy
 from src.engine.football_decks import BONUS_CARD_CATALOG, DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     FootballBonusCardAction,
     FootballCardEffect,
     FootballCardFamily,
     FootballCardUpgrade,
-    FootballPlayerPerkKind,
     FootballPosition,
     FootballTeamSide,
 )
@@ -394,30 +393,6 @@ def test_hand_cards_leave_yards_to_the_hover_box() -> None:
 
 
 # -- secrets ------------------------------------------------------------------------------
-
-@pytest.mark.usefixtures("player_perks_on")
-def test_read_keys_shows_the_rivals_effects_but_never_its_upgrades(tmp_path: Path) -> None:
-    desktop, controller, simulator = _scenario(
-        tmp_path, (FootballPlayerPerkKind.READ_KEYS,), (), possession=B)
-    _show(desktop)
-    shots = []
-    for upgrades in ((), BOTH):
-        hand = tuple(FootballCardCopy(f"rival-{index}", card_id, upgrades)
-                     for index, card_id in enumerate(("outside_run_qb_later_downs", "deep_pass_qb", "inside_run_rb")))
-        simulator.state = replace(simulator.state, team_b_offense_deck=FootballDeckState(hand, hand=hand))
-        desktop.run_screen.state = controller.state
-        surface = _surface()
-        desktop.router.draw(surface)
-        shots.append(pygame.image.tobytes(surface, "RGB"))
-    assert shots[0] == shots[1]
-    plain = tuple(replace(card, card_id="outside_run_qb") if card.card_id == "outside_run_qb_later_downs" else card
-                  for card in simulator.state.team_b_offense_deck.hand)
-    simulator.state = replace(simulator.state, team_b_offense_deck=FootballDeckState(plain, hand=plain))
-    desktop.run_screen.state = controller.state
-    surface = _surface()
-    desktop.router.draw(surface)
-    assert pygame.image.tobytes(surface, "RGB") != shots[0]  # its effect did show
-
 
 def test_the_rivals_call_changes_nothing_on_the_screen_or_in_the_boxes(tmp_path: Path) -> None:
     """The match screen with a card's boxes open is the same pixel for pixel whatever

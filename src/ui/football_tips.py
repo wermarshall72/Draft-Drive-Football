@@ -38,7 +38,8 @@ TIP_TWO_POINT = "two_point"
 TIP_TEXT = {
     TIP_SHOP: "Spend AP on your team and playbook. Unspent AP is saved. "
               "Hover for details.",
-    TIP_OFFENSE: "Play a card. Their scheme is hidden; learn what works from your yards.",
+    TIP_OFFENSE: "Play a card. Their scheme is hidden; learn what works from your yards. "
+                 "A gold title means its lead's perk is on.",
     TIP_DEFENSE: "Pick one defense for the whole drive. It stops one play.",
     TIP_FOURTH_DOWN: "Go for it, punt, or kick a field goal.",
     TIP_TWO_POINT: "Kick for 1, or play a card to try for 2.",

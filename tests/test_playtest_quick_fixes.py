@@ -42,7 +42,6 @@ from src.ui.football_card_boxes import card_boxes, draw_card_boxes
 from src.ui.football_match_events import format_yards, outcome, whole_yards
 from src.ui.football_match_hand import tooltip_lines
 from src.ui.football_ui_kit import match_font, text_audit
-from src.ui.football_match_perks import draw_read_keys_panel
 from tests.perk_helpers import snap, with_hand
 from tests.test_football_desktop import _assert_text_fits, _surface
 from tests.test_football_perk_ui import _scenario, _select, _show, _texts
@@ -111,7 +110,7 @@ def test_power_card_names_are_plain_text_on_every_card_face(icons_on_names) -> N
         name = definition.name.upper()
         with text_audit() as records:
             # Match hand face (with energy bars), shop and Playbook face, mini faces
-            # (deck / discard pile top, pile list, Read Keys), and the hover boxes.
+            # (deck / discard pile top, pile list), and the hover boxes.
             draw_card_face(surface, pygame.Rect(20, 20, 120, 190), play_face(
                 definition, clock="25S",
                 bars={position: 2.0 for position in (definition.lead,)},
@@ -128,8 +127,7 @@ def test_power_card_names_are_plain_text_on_every_card_face(icons_on_names) -> N
 
 
 def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path, icons_on_names) -> None:
-    """Hand, outcome strip, Play Log, deck / discard piles and the pile list popup,
-    and the Read Keys panel."""
+    """Hand, outcome strip, Play Log, deck / discard piles, and the pile list popup."""
     desktop, controller, simulator = _scenario(tmp_path)
     _select(simulator, "stop_inside_run_dl")
     with_hand(simulator, A, (*POWER_CARDS, "short_pass_wr"))
@@ -149,8 +147,6 @@ def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path,
         assert any("POWER TOSS" in text for text in _texts(records))
         screen.popup.close()
 
-    with_hand(simulator, B, POWER_CARDS)
-    draw_read_keys_panel(_surface(), pygame.Rect(0, 92, 1280, 286), simulator.state)
     assert icons_on_names == []
 
 

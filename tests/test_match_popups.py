@@ -15,7 +15,6 @@ from pathlib import Path
 import pygame
 import pytest
 
-from src.engine.football import FootballPerkActivation
 from src.engine.football_enums import (
     FootballAutomaticAction,
     FootballBonusCardAction,
@@ -27,7 +26,7 @@ from src.engine.football_enums import (
     FootballTurnoverType,
     OffensivePlayAction,
 )
-from src.engine.football_perk_context import DEFENSE_SCHEME_KEYED_PERKS
+from src.engine.football_player_catalog import DEFENSE_PERKS, PLAYER_PERKS
 from src.ui import frame_clock
 from src.ui.football_lead_scene import generic_look
 from src.ui.football_match_badges import (
@@ -51,19 +50,16 @@ from src.ui.football_match_plate import (
 from src.ui.football_match_playback import (
     EVENT_DURATION_MS, LINE_DRAW_MS, PERK_EVENT_DURATION_MS, play_ms,
 )
-from src.ui.football_player_perks import activation_result, player_perk
+from src.ui.football_player_perks import activation_result
 from src.ui.football_ui_kit import plain_font, text_audit
 from src.ui.style import (
     BADGE_FROM_MS, BADGE_TURN_MS, BANNER_LANDED_MS, BANNER_OPEN_MS, BANNER_STAY_MS, PLATE_FLIP_MS,
     PLATE_OTHER, PLATE_PERK_SIZE, PLATE_SCORE, PLATE_TURNOVER, PLAY_LINE_PASS, PLAY_LINE_RUN,
 )
-from tests.perk_helpers import ensure_in_hand, match as perk_match, snap
+from tests.perk_helpers import act, ensure_in_hand, match as perk_match, snap
 from tests.test_football_match_presentation import _event, _snap
 from tests.test_football_perk_ui import _scenario, _select
 from tests.test_outcome_strip_text import HUMAN, RIVAL
-
-# Player perks are paused in the game until step 25; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("player_perks_on")
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 K = FootballPlayerPerkKind
@@ -158,23 +154,18 @@ def test_the_plate_rounds_like_the_play_log(yards, to_go, down, text) -> None:
     assert told.headline.startswith("NO GAIN" if text == "NO GAIN" else f"{text} YARD")
 
 
-def test_a_loss_is_a_sack_only_when_the_humans_own_perk_made_it() -> None:
+def test_a_loss_is_never_called_a_sack() -> None:
     previous = _event(1, KICKOFF, B, 40.0)
-
-    def text(side: FootballTeamSide, activations=()) -> str:
-        event = with_perks(_snap(2, PASS, side, 34, -6.0), *activations)
-        return outcome(event, replace(previous, possession=side), "Owls", "Hawks").plate
-
-    assert text(B) == text(A) == "-6"
-    assert text(B, (FootballPerkActivation(K.STUNT_SACK, A, 1.0),)) == "SACK -6"
-    # The rival's would say its call stopped the play.
-    assert text(A, (FootballPerkActivation(K.STUNT_SACK, B, 1.0),)) == "-6"
+    for side in (A, B):
+        for perks in ((), (act(K.BRICK_WALL, A, 3.0),), (act(K.BRICK_WALL, B, 3.0),)):
+            event = with_perks(_snap(2, PASS, side, 34, -6.0), *perks)
+            assert outcome(event, replace(previous, possession=side), "Owls", "Hawks").plate == "-6"
 
 
 # -- where the plate goes ----------------------------------------------------------------
 
-LONGEST_PERK = ("SPECTACULAR GRAB", "CAUGHT: FIRST DOWN")
-SHORTEST_PERK = ("TIP DRILL", "INT")
+LONGEST_PERK = ("PICKPOCKET", "RIVAL DISCARDS")
+SHORTEST_PERK = ("CLUTCH", "+6 YDS")
 TEXTS = ("+1", "-3", "+100", "NO GAIN", "INCOMPLETE", "INTERCEPTION!", "TURNOVER ON DOWNS",
          "FIELD GOAL MISSED", "EXTRA POINT MISSED", "SACK -12")
 
@@ -250,20 +241,14 @@ def test_long_plates_fit_between_the_end_zones() -> None:
 
 
 def test_no_perks_text_is_wider_than_the_longest_one_tested() -> None:
-    """Of the perks that go on the plate: power bonuses never do."""
+    """Of the perks that go on the plate: the ones that work on many plays never do."""
     pygame.font.init()
     widths = {}
     for kind in K:
-        for applied in (False, True):
-            for value in (1.0, 10.0):
-                activation = FootballPerkActivation(kind, A, value, applied)
-                if main_perk((activation,)) is None:
-                    assert "POWER" in activation_result(activation) or kind in (
-                        K.SCREEN_WALL, K.CAPTAINS_ADJUSTMENT)
-                    continue
-                assert "POWER" not in activation_result(activation)
-                perk = player_perk(kind).name.upper(), activation_result(activation)
-                widths[perk] = plate_size("+1", perk)[0]
+        activation = act(kind, A, 1.0 if kind is K.SPARK_PLUG else 6.0)
+        if main_perk((activation,)) is not None:
+            perk = PLAYER_PERKS[kind].name.upper(), activation_result(activation)
+            widths[perk] = plate_size("+1", perk)[0]
     assert max(widths.values()) == plate_size("+1", LONGEST_PERK)[0] and LONGEST_PERK in widths
     assert min(widths.values()) == plate_size("+1", SHORTEST_PERK)[0] and SHORTEST_PERK in widths
 
@@ -396,12 +381,13 @@ class Game:
 
 def rival_drive(tmp_path: Path) -> Game:
     """Three rival snaps to replay, each with a perk; the second shows two, one of each team's."""
-    game = Game(tmp_path, (K.DEEP_LOCK,), (K.MOMENTUM, K.MOVE_THE_STICKS),
+    P = FootballPosition
+    game = Game(tmp_path, ((P.CORNERBACKS, K.NO_FLY),),
+                ((P.WR, K.SPARK_PLUG), (P.RB, K.SPARK_PLUG, K.BULLDOZER)),
                 possession=B, offense_field_position=30.0)
     _select(game.sim, "stop_deep_pass_cb")
     game.draw()
-    game.sim.state = replace(game.sim.state, down=2, yards_to_go=4.0)
-    for card, yards in (("short_pass_wr", 19.0), ("short_pass_rb", 8.5), ("inside_run_rb", 6.0)):
+    for card, yards in (("short_pass_wr", 19.0), ("short_pass_rb", 12.0), ("inside_run_rb", 11.0)):
         game.snap(B, card, yards)
     game.draw()
     assert game.screen.playback.replaying
@@ -536,7 +522,7 @@ def test_skip_while_paused_ends_both(tmp_path: Path) -> None:
         game.key(pygame.K_s) if use_key else game.click(SKIP_DRIVE_LABEL)
         game.draw()
         assert not game.screen.playback.replaying and not game.screen.replay_paused
-        assert game.button(REPLAY_PLAY_LABEL) is None and "+6" in game.texts
+        assert game.button(REPLAY_PLAY_LABEL) is None and "+11" in game.texts
         game.key(pygame.K_p)  # nothing left to pause
         assert not game.screen.replay_paused
 
@@ -567,7 +553,7 @@ def test_the_replays_pause_and_the_menus_are_separate(tmp_path: Path) -> None:
 def test_opening_a_perks_rules_holds_the_replay_until_they_close(tmp_path: Path) -> None:
     game = rival_drive(tmp_path)
     game.after(PERK_EVENT_DURATION_MS + 900)
-    label = "PERK MOVE THE STICKS"
+    label = "PERK SPARK PLUG"
     game.click(label)
     shown, moment = game.screen.playback.shown, game.elapsed
     game.after(20_000)
@@ -580,7 +566,7 @@ def test_opening_a_perks_rules_holds_the_replay_until_they_close(tmp_path: Path)
     assert game.elapsed == moment and not game.screen._holds
     # The tray's popup does the same; over the human's own pause, closing changes nothing.
     game.key(pygame.K_p)
-    game.click("PERK DEEP LOCK")
+    game.click("PERKS NO-FLY")
     game.after(3_000)
     game.key(pygame.K_ESCAPE)
     game.after(3_000)
@@ -596,7 +582,7 @@ def test_hovering_a_badge_shows_its_rules_and_holds_the_replay(tmp_path: Path) -
     game.draw()
     game.after(600)
     assert game.screen.reading_badge
-    assert "MOVE THE STICKS" in game.texts and "READY" not in game.texts and "USED" not in game.texts
+    assert "SPARK PLUG" in game.texts and "READY" not in game.texts and "USED" not in game.texts
     game.key(pygame.K_p)  # the human's pause ends; the open rules still hold it
     game.after(4_000)
     moment = game.elapsed
@@ -650,7 +636,7 @@ def test_a_pause_never_outlives_the_two_minute_warning_or_the_result_box(tmp_pat
     game.draw()
     assert playback.box_open and not game.screen._holds
     # No plate, badge, or replay button shows with the result box.
-    assert not {"+10", "+6", BANNER_TEXT, REPLAY_PAUSE_LABEL, REPLAY_PLAY_LABEL} & set(game.texts)
+    assert not {"+19", "+12", "+11", BANNER_TEXT, REPLAY_PAUSE_LABEL, REPLAY_PLAY_LABEL} & set(game.texts)
     assert not [b for b in game.run.buttons if b.variant == PERK_BADGE_VARIANT]
     game.key(pygame.K_p)
     assert not game.screen._holds
@@ -747,63 +733,44 @@ def test_a_pause_gives_every_badge_a_normal_turn_and_then_goes_back() -> None:
 
 
 @pytest.mark.parametrize(("fired", "order"), [
-    # What changed the result, the last to act first; then what triggered, power bonuses after
-    # the rest; then what stands.
-    (((K.MOMENTUM, 0), (K.TEMPO_READ, 0)), (K.TEMPO_READ, K.MOMENTUM)),
-    (((K.CAPTAINS_ADJUSTMENT, 1), (K.MOMENTUM, 0)), (K.MOMENTUM, K.CAPTAINS_ADJUSTMENT)),
-    (((K.MOMENTUM, 0), (K.SCREEN_WALL, 1), (K.CHECKDOWN, 0)), (K.CHECKDOWN, K.MOMENTUM)),
-    (((K.CHECKDOWN, 0), (K.MOVE_THE_STICKS, 0)), (K.MOVE_THE_STICKS, K.CHECKDOWN)),
-    (((K.CHECKDOWN, 0), (K.DEEP_LOCK, 0)), (K.DEEP_LOCK, K.CHECKDOWN)),
-    (((K.PYLON_REACH, 0), (K.LAST_LINE, 0)), (K.LAST_LINE, K.PYLON_REACH)),
-    (((K.TIP_DRILL, 0), (K.HOUSE_CALL, 0), (K.SUDDEN_CHANGE, 0), (K.SHORT_FIELD, 0)),
-     (K.HOUSE_CALL, K.TIP_DRILL, K.SUDDEN_CHANGE, K.SHORT_FIELD)),
-    (((K.CAPTAINS_ADJUSTMENT, 1), (K.TEMPO_READ, 0)), (K.TEMPO_READ, K.CAPTAINS_ADJUSTMENT)),
-    (((K.MOMENTUM, 0), (K.CONTESTED_CATCH, 0)), (K.CONTESTED_CATCH, K.MOMENTUM)),
+    # What did something on this play, then the perks that work on many plays.
+    ((K.BULLDOZER, K.SPARK_PLUG), (K.SPARK_PLUG, K.BULLDOZER)),
+    ((K.CLUTCH, K.SPARK_PLUG), (K.CLUTCH, K.SPARK_PLUG)),
+    ((K.CLOCK_KILLER, K.HOME_RUN), (K.HOME_RUN, K.CLOCK_KILLER)),
+    ((K.CLOSER, K.BALL_HAWK), (K.BALL_HAWK, K.CLOSER)),
+    ((K.MONEYBAGS, K.WILD_CARD), (K.MONEYBAGS, K.WILD_CARD)),
 ])
-def test_the_plate_picks_the_perk_closest_to_the_result(fired, order) -> None:
+def test_the_plate_picks_the_perk_that_mattered_most(fired, order) -> None:
     previous = _event(1, KICKOFF, B, 40.0)
-    activations = [FootballPerkActivation(kind, A, 2.0, bool(applied)) for kind, applied in fired]
+    activations = [act(kind, A, 2.0) for kind in fired]
     told = outcome(with_perks(_snap(2, PASS, B, 46, 6.0), *activations), previous, "Owls", "Hawks")
-    # (My own Screen Wall's standing effect is one of the hidden ones.)
     assert tuple(perk.kind for perk in told.perks) == order
     plate = result_plate(told, 46.0)
-    if set(order) <= {K.MOMENTUM, K.CAPTAINS_ADJUSTMENT}:
-        assert plate.perk is None  # nothing but power
+    if set(order) == {K.MONEYBAGS, K.WILD_CARD}:
+        assert plate.perk is None  # nothing but quiet ones
     else:
-        assert plate.perk == (player_perk(order[0]).name.upper(), activation_result(told.perks[0]))
+        assert plate.perk == (PLAYER_PERKS[order[0]].name.upper(), activation_result(told.perks[0]))
     # Every hidden perk, anywhere among them, leaves the order as it was.
-    for kind, side, applied in HIDDEN:
-        hidden = FootballPerkActivation(kind, side, 3.0, applied)
+    for hidden in HIDDEN:
         for at in range(len(activations) + 1):
             mixed = [*activations[:at], hidden, *activations[at:]]
             assert outcome(with_perks(_snap(2, PASS, B, 46, 6.0), *mixed), previous,
                            "Owls", "Hawks").perks == told.perks
 
 
-def test_a_failed_reroll_did_not_change_the_result() -> None:
-    previous = _event(1, KICKOFF, A, 40.0)
-    event = _snap(2, PASS, A, 40, 0.0, incomplete=True)
-    fired = (FootballPerkActivation(K.CONTESTED_CATCH, A, 0.0), FootballPerkActivation(K.SHORT_MEMORY, A, 1.0))
-    told = outcome(with_perks(event, *fired), previous, "Owls", "Hawks")
-    assert [perk.kind for perk in told.perks] == [K.SHORT_MEMORY, K.CONTESTED_CATCH]
-
-
-def test_a_triggered_perk_comes_before_a_standing_bonus_and_wears_its_teams_look() -> None:
+def test_a_badge_has_the_perks_name_and_what_it_did() -> None:
     pygame.font.init()
-    previous = _event(1, KICKOFF, A, 40.0)
-    event = with_perks(_snap(2, RUN, A, 46, 6.0), FootballPerkActivation(K.MOMENTUM, A, 1.0, True),
-                       FootballPerkActivation(K.MOVE_THE_STICKS, A, 1.0))
-    told = outcome(event, previous, "Owls", "Hawks")
+    event = with_perks(_snap(2, RUN, A, 46, 6.0), act(K.BULLDOZER, A, 2.0), act(K.SPARK_PLUG, A))
+    told = outcome(event, _event(1, KICKOFF, A, 40.0), "Owls", "Hawks")
     badges = perk_badges(told, perk_match(), {})
-    assert [badge.name for badge in badges] == ["MOVE THE STICKS", "MOMENTUM"]
-    assert badges[1].effect == "RB +1 POWER"
+    assert [(badge.name, badge.effect) for badge in badges] == [("SPARK PLUG", "DREW 1"), ("BULLDOZER", "+2 YDS")]
 
 
 # -- secrets -----------------------------------------------------------------------------
 
-HIDDEN = [(kind, B, applied) for kind in sorted(DEFENSE_SCHEME_KEYED_PERKS, key=lambda item: item.value)
-          for applied in (False, True) if kind is not K.CAPTAINS_ADJUSTMENT or applied]
-HIDDEN.append((K.SCREEN_WALL, A, True))
+# Every defense perk of the rival's. (Pickpocket is told apart by the card it takes from your
+# hand: tests/test_secret_defense.py.)
+HIDDEN = [act(perk.kind, B, 3.0) for perk in DEFENSE_PERKS if perk.kind is not K.PICKPOCKET]
 MOMENTS = (0, 200, 450, 700, 900, 1_200, BADGE_FROM_MS + BADGE_TURN_MS + 50, 5_000)
 
 
@@ -840,15 +807,14 @@ def test_a_hidden_perk_changes_no_pixel_and_no_timing(
     monkeypatch.setattr(frame_clock, "visible", lambda: True)
     monkeypatch.setattr(frame_clock, "now", lambda: 0)  # requests relative to the frame
     monkeypatch.setattr(frame_clock, "wake_at", lambda ms, **kw: asked.append((ms, str(kw))))
-    shown = (FootballPerkActivation(K.MOMENTUM, A, 1.0, True),) if visible else ()
+    shown = (act(K.BULLDOZER, A, 2.0),) if visible else ()
     clean = _film(game, shown, asked, monkeypatch)
     # The film is sensitive: one more perk the human may see changes it.
-    assert _film(game, (*shown, FootballPerkActivation(K.DECOY, A, 1.0)), asked, monkeypatch) != clean
-    for kind, side, applied in HIDDEN:
-        hidden = FootballPerkActivation(kind, side, 3.0, applied)
+    assert _film(game, (*shown, act(K.WILD_CARD, A, 1.0)), asked, monkeypatch) != clean
+    for hidden in HIDDEN:
         assert play_ms(with_perks(game.sim.state.match_events[-1], hidden)) == EVENT_DURATION_MS
         for activations in ((hidden, *shown), (*shown, hidden)):
-            assert _film(game, activations, asked, monkeypatch) == clean, (kind, applied)
+            assert _film(game, activations, asked, monkeypatch) == clean, hidden.kind
 
 
 # -- only what moves is redrawn ------------------------------------------------------------
@@ -860,7 +826,7 @@ def test_partial_frames_leave_no_marks(tmp_path: Path, monkeypatch, play) -> Non
     if play == "touchdown":
         game = scored(tmp_path)
     else:
-        game = Game(tmp_path, (K.MOMENTUM,))
+        game = Game(tmp_path, ((FootballPosition.RB, K.BULLDOZER),))
         _select(game.sim, "stop_deep_pass_s")
         game.draw()
         for yards in (4.0, 6.0):

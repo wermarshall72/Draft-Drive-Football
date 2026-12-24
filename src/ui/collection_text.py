@@ -1,5 +1,7 @@
 """The Collection's plain sentences: what each item does for you, in about 15 words.
 
+A player perk's sentence lives in ``football_player_perks`` instead.
+
 Keyed by the item's stable key (``collection_items.CollectionItem.key``). The exact rules
 under a sentence are the game's own text and never live here. ``AS_DESCRIBED`` marks an
 item whose own description is already short and plain: it is shown once.
@@ -55,73 +57,6 @@ BONUS_SENTENCES: dict[str, str | None] = {
     "bye_week": "Skip this week's game, with no win and no loss.",
 }
 
-PLAYER_SENTENCES: dict[str, str | None] = {
-    # QB
-    "qb_rb_mesh_reader": "Your QB gets +2 power for each touchdown they help score that game.",
-    "qb_rb_option_ledger": "Once per game, using 4 kinds of play in one drive draws 2 cards.",
-    "qb_wr_boundary_captain": "Completed passes in the last 3:00 of a half use at most 8 seconds.",
-    "qb_wr_vertical_architect": "Your QB is weaker in the 1st half and stronger after halftime.",
-    "qb_oline_pocket_anchor": "Your QB gets +5 power from the 5th play of a drive on.",
-    "qb_oline_silent_count": "Your QB gets +5 power in the last 2:00 of each half.",
-    "transfer_qb_gunslinger": "Once per game, your QB's first turnover is erased and you keep the ball.",
-    # RB
-    "rb_qb_checkdown_back": "After an incomplete pass, your next RB play gains 2 more yards.",
-    "rb_qb_option_keeper": "Your RB gets +1 power per first down they help make, up to +5.",
-    "rb_wr_orbit_runner": "Completed Short Passes have a 25% chance of 8 extra yards, once per half.",
-    "rb_wr_slot_outlet": "Once per drive, a Short Pass that makes a first down returns to your hand.",
-    "rb_oline_gap_runner": "Your Inside Runs gain 1 or 2 more yards right after another RB play.",
-    "rb_oline_pull_guard_back": "Once per drive, an Inside Run that would fail gains 1 yard instead.",
-    "transfer_rb_home_run_hitter": "Once per game, a run of 8 yards or more breaks away.",
-    # WR
-    "wr_qb_route_technician": "When your WR is on a play, the other player gets +5 power.",
-    "wr_qb_vertical_threat": "Once per game, an incomplete or intercepted Deep Pass gets a second try.",
-    "wr_rb_screen_outlet": "Once per half, a Short Pass just short of a first down gets it.",
-    "wr_rb_motion_receiver": "Your WR gets +8 power on their first play of each drive.",
-    "wr_oline_boundary_route": "Once per game, a pass caught just short of the goal line is a touchdown.",
-    "wr_oline_release_specialist": "Once per drive, a Deep Pass of 8+ yards swaps 1 rival defense call.",
-    "transfer_wr_spotlight_receiver": "Once per game, a 3rd or 4th down incompletion becomes a first-down catch.",
-    # O-line
-    "oline_qb_pass_set_guard": "Once per game, an interception becomes an incomplete pass instead.",
-    "oline_qb_pocket_tempo": "Once per drive, an Outside Run that makes a first down draws 1 card.",
-    "oline_rb_drive_blocker": "Your Inside Runs use 10 more seconds when you lead in the second half.",
-    "oline_rb_pull_guard": "Your O-line gets +10 power on short 3rd and 4th downs.",
-    "oline_wr_screen_setter": "A completed Deep Pass weakens the rival D-line for the rest of the drive.",
-    "oline_wr_space_creator": "Drives that start inside your own 20 start 5 yards farther upfield.",
-    "transfer_oline_road_grader": "Once per half, a failed short 3rd or 4th down play gets there anyway.",
-    # D-line
-    "dline_lb_a_gap_plug": "Your D-line gets +5 power while it has 3 or more energy bars.",
-    "dline_lb_edge_setter": "Your D-line gets +8 power on the first play of each rival drive.",
-    "dline_cb_contain_end": "Rival Short Passes gain at most 6 yards when your D-line is in the call.",
-    "dline_cb_rush_contain": "When you hold the rival on 3rd down, they must swap a random card.",
-    "dline_s_interior_rusher": "Your chance to block rival punts, field goals, and extra points rises 8%.",
-    "dline_s_stunt_tackle": "Once per drive, a rival incompletion becomes a sack for 5 yards.",
-    "transfer_dline_havoc_end": "The rival's first run on 3rd or 4th down each game loses yards.",
-    # Linebackers
-    "lb_dline_front_fit_back": "Once per drive, holding a play to 2 yards or less draws 1 defense call.",
-    "lb_dline_run_fit_captain": "After a rival run makes a first down, your linebackers get +8 power.",
-    "lb_cb_nickel_rover": "Once per half, a rival who barely makes a first down comes up short.",
-    "lb_cb_hook_curl_reader": "You see the rival's offensive hand whenever you pick a defense call.",
-    "lb_s_robber_backer": "After a rival punt or failed 4th down, you start 5 yards farther upfield.",
-    "lb_s_green_dog_blitzer": "Starts weaker, but gets +1 power after every game, with no limit.",
-    "transfer_lb_film_room_backer": "The rival's first 3rd down play is stopped, whatever your defense call.",
-    # Cornerbacks
-    "cb_dline_edge_corner": "Rival completions use 6 more seconds when you lead in the second half.",
-    "cb_dline_force_corner": "Your two defenders in the call get +3 power when your cornerbacks sit out.",
-    "cb_lb_nickel_matcher": "Your cornerbacks get +8 power on the rival's 3rd downs.",
-    "cb_lb_underneath_bracket": "Once per game, a rival's incomplete Short Pass costs them a card.",
-    "cb_s_deep_half_corner": "Deep Coverage holds every completed rival pass to 8 yards or less.",
-    "cb_s_trail_corner": "Your other defenders get +2 power while your cornerbacks have 3+ energy bars.",
-    "transfer_cb_pick_six_corner": "Your first interception of each game is returned for a touchdown.",
-    # Safeties
-    "s_dline_post_safety": "Once per game, a rival touchdown is stopped at your 1-yard line.",
-    "s_dline_blitz_safety": "On its Outside Run call, 2nd and 3rd down passes miss more but gain 2 more yards.",
-    "s_lb_box_safety": "Your safeties get +10 power against Inside Runs.",
-    "s_lb_robber_safety": "Once per game, a rival incompletion on 3rd or 4th down is intercepted.",
-    "s_cb_boundary_safety": "Draw 1 offensive card every time your defense takes the ball away.",
-    "s_cb_range_safety": "Rival field goals are as hard as kicks from 7 yards farther back.",
-    "transfer_s_eraser_safety": "Once per half, a rival breakaway is caught after 10 yards.",
-}
-
 COACH_SENTENCES: dict[str, str | None] = {
     # Head coaches: the perk. Their position bonuses are listed under it.
     "head:ground_and_pound": "Your first run of each drive gains 3 more yards.",
@@ -170,5 +105,5 @@ UPGRADE_SENTENCES: dict[str, str | None] = {
 }
 
 SENTENCES: dict[str, str | None] = {
-    **PLAY_SENTENCES, **BONUS_SENTENCES, **PLAYER_SENTENCES, **COACH_SENTENCES, **UPGRADE_SENTENCES,
+    **PLAY_SENTENCES, **BONUS_SENTENCES, **COACH_SENTENCES, **UPGRADE_SENTENCES,
 }

@@ -49,8 +49,6 @@ from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_player_catalog import (
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
-    player_from_type,
-    player_types_for_position,
 )
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
@@ -431,48 +429,6 @@ def test_shop_upgrades_and_the_coach_stack_once() -> None:
     assert result.offense_power == pytest.approx(
         upgraded_power * (1 + coach.position_modifiers[FootballPosition.QB])
     )
-
-
-def test_player_perk_text_does_not_affect_match_resolution() -> None:
-    qb_types = tuple(
-        item
-        for item in player_types_for_position(FootballPosition.QB)
-        if item.type_id.startswith("qb_rb_")
-    )
-    rosters = []
-    for player_type in qb_types:
-        players = dict(_roster("Home").players)
-        players[FootballPosition.QB] = player_from_type(
-            player_type,
-            name="Home QB",
-            power=10.0,
-            volatility=0.2,
-            stamina=0.75,
-        )
-        rosters.append(
-            FootballRoster(
-                "Home",
-                players,
-                FootballCoach("Home Coach"),
-                FootballSpecialTeams(),
-            )
-        )
-
-    results = []
-    for roster in rosters:
-        simulator = FootballMatchSimulator(_match_state(team_a=roster))
-        simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_SHORT_PASS_LB)
-        results.append(
-            simulator.resolve_offensive_play(
-                OffensivePlayAction.DEEP_PASS_QB
-            ).match_events[-1].play_result
-        )
-
-    assert results[0] is not None and results[1] is not None
-    assert results[0].offense_power == results[1].offense_power
-    assert results[0].defense_power == results[1].defense_power
-    assert results[0].yards_gained == results[1].yards_gained
-    assert results[0].perk_effects == results[1].perk_effects == ()
 
 
 @pytest.mark.parametrize("play", COMMON_PLAYS)

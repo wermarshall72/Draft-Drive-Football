@@ -757,7 +757,6 @@ def test_depth_chart_shows_art_staff_and_toggles(tmp_path: Path, monkeypatch) ->
 
 
 @pytest.mark.usefixtures("coach_perks_on")
-@pytest.mark.usefixtures("player_perks_on")
 def test_flip_arrow_rotates_cards_to_their_backs_and_back(tmp_path: Path) -> None:
     from src.ui.football_shop_review import FLIP_MS
 
@@ -871,7 +870,6 @@ def _flip_now(interaction, *keys):
         interaction.flips[key] = (True, 0)
 
 
-@pytest.mark.usefixtures("player_perks_on")
 @pytest.mark.slow
 def test_worst_case_backs_show_every_upgrade_and_full_perk(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
@@ -997,7 +995,6 @@ def test_every_card_back_is_complete_with_many_upgrades(tmp_path: Path) -> None:
         _assert_back_complete(desktop, interaction, key, depth_module.coach_back_rows(side, coach, shop))
 
 
-@pytest.mark.usefixtures("player_perks_on")
 def test_card_back_rows_cover_upgrades_perk_and_coach_split(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     state = desktop.football_controller.state

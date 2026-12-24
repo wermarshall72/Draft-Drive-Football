@@ -31,7 +31,7 @@ from src.engine.football_ai_settings import (
     STANDARD_POWER_ADJUSTMENT,
 )
 from src.engine.football_player_catalog import (
-    player_type_for_id,
+    DRAFT_BASE_STATS,
 )
 from src.engine.football_simulator import FootballMatchSimulator
 
@@ -133,14 +133,13 @@ def test_generated_roster_is_complete_valid_and_keeps_non_player_slots_separate(
     }[difficulty]
     for position, player in roster.players.items():
         assert player.position is position
-        assert player.player_type_id is not None
-        player_type = player_type_for_id(player.player_type_id)
-        assert player_type.position is position
-        # The type's base stats with the prospect spread, then the difficulty offset.
+        assert len(player.perks) == 1
+        # Every position's base stats with the draft's spread, then the difficulty offset.
+        power, volatility, stamina = DRAFT_BASE_STATS
         rolled = player.power - adjustment
-        assert rolled == int(rolled) and abs(rolled - player_type.base_power) <= 2
-        assert abs(round(player.volatility * 100) - player_type.base_volatility_pct) <= 1
-        assert abs(round(player.stamina * 100) - player_type.base_stamina_pct) <= 3
+        assert rolled == int(rolled) and abs(rolled - power) <= 2
+        assert abs(round(player.volatility * 100) - volatility) <= 1
+        assert abs(round(player.stamina * 100) - stamina) <= 3
     assert isinstance(roster.coach, FootballCoach)
     assert isinstance(roster.special_teams, FootballSpecialTeams)
     assert roster.coach not in roster.players.values()

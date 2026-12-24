@@ -393,11 +393,7 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     from src.ui.football_match_events import outcome, perk_log_text, shown_perk_effects
     from src.ui.football_tips import TIP_IDS
 
-    # Not a Film-Room Backer's team: Film Study is public (it stops the first 3rd down
-    # whatever the call), so its "STOPPED" callout is allowed and would trip the check.
-    rival = next(rival for rival in (build_rival(seed, TEAM, 13, D.HARD) for seed in range(2, 12))
-                 if not any(player.player_type_id == "transfer_lb_film_room_backer"
-                            for player in rival.roster.players.values()))
+    rival = build_rival(2, TEAM, 13, D.HARD)
     every_upgrade = tuple(c.coach_upgrade_effect for c in COACH_UPGRADE_CATALOG)
     desktop, controller, sim = _scenario(
         tmp_path,

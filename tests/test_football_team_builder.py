@@ -13,9 +13,7 @@ from src.engine.football_team_builder import (
     FootballTeamBuilder,
 )
 from src.engine.football_coaches import COACH_PAIR_OFFERS
-from src.engine.football_player_catalog import (
-    player_type_for_id,
-)
+from src.engine.football_player_catalog import DRAFT_BASE_STATS
 
 
 def _draft(
@@ -47,17 +45,12 @@ def test_draft_order_offers_three_valid_distinct_players_per_position() -> None:
         assert len(set(offer)) == 3
         assert all(isinstance(candidate, FootballPlayerCandidate) for candidate in offer)
         assert all(candidate.position is position for candidate in offer)
-        assert all(candidate.description for candidate in offer)
-        offered_types = tuple(
-            player_type_for_id(candidate.player.player_type_id)
-            for candidate in offer
-        )
-        assert len({item.type_id for item in offered_types}) == 3
-        for candidate, player_type in zip(offer, offered_types):
-            player = candidate.player
-            assert abs(player.power - player_type.base_power) <= 2
-            assert abs(round(player.volatility * 100) - player_type.base_volatility_pct) <= 1
-            assert abs(round(player.stamina * 100) - player_type.base_stamina_pct) <= 3
+        assert len({candidate.player.perks for candidate in offer}) == 3
+        for candidate in offer:
+            player, (power, volatility, stamina) = candidate.player, DRAFT_BASE_STATS
+            assert abs(player.power - power) <= 2
+            assert abs(round(player.volatility * 100) - volatility) <= 1
+            assert abs(round(player.stamina * 100) - stamina) <= 3
         drafted = builder.choose_player(position, offer[0])
         assert drafted is offer[0].player  # the card's rolled stats are what is drafted
 
@@ -106,7 +99,6 @@ def test_invalid_actions_preserve_state_and_random_stream() -> None:
     qb_offer = builder.current_offer
     unoffered = FootballPlayerCandidate(
         FootballPlayer("Unoffered QB", FootballPosition.QB, 10, 0.2, 0.8),
-        "A valid player not in this offer.",
     )
     with pytest.raises(ValueError, match="next required position"):
         builder.choose_player(FootballPosition.RB, 0)

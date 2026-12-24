@@ -14,7 +14,7 @@ from src.engine.football_decks import (
     FootballCardCopy,
 )
 from src.engine.football_enums import FootballCardEffect, FootballCardFamily, FootballPosition
-from src.engine.football_player_catalog import PLAYER_TYPES
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.engine.football_rules import FAMILY_PROFILES
 from src.engine.football_shop_catalog import (
     BYE_WEEK_CARD,
@@ -35,7 +35,9 @@ from src.ui import collection_items as items_module
 from src.ui.collection_items import (
     BONUS,
     COACHES,
+    DEFENSE_PERK_GROUP,
     HEAD_GROUP,
+    OFFENSE_PERK_GROUP,
     PLAYERS,
     PLAYS,
     SPECIAL_GROUP,
@@ -61,10 +63,12 @@ def _numbers(text: str) -> set[str]:
 
 def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
     obtainable = [card.card_id for card in (*_play_scheme_catalog(), *TEAM_CATALOG, BYE_WEEK_CARD)]
-    obtainable += [player.type_id for player in PLAYER_TYPES if player.specialist]
+    obtainable += [kind.value for kind in PLAYER_PERKS]
     obtainable += [f"head:{coach.coach_id}" for coach in (*OFFENSIVE_COACHES, *DEFENSIVE_COACHES)]
     covered = [name for item in all_items() for name in item.covers]
     obtainable = [card_id for card_id in obtainable if card_id != "small_playbook"]  # paused
+    # Any Transfer can have any perk: each perk's page tells what the Transfers cost.
+    obtainable = [card_id for card_id in obtainable if not card_id.startswith("transfer_")]
     assert len(covered) == len(set(covered))
     assert set(covered) == set(obtainable)
     assert len(ITEMS) == len(all_items())
@@ -72,31 +76,31 @@ def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
 
 def test_the_tabs_hold_what_the_plan_says() -> None:
     assert {tab: len(tab_items(tab)) for tab in (PLAYS, BONUS, PLAYERS, COACHES, UPGRADES)} == {
-        PLAYS: 4 + 4 + 11, BONUS: 17, PLAYERS: 56, COACHES: 10 + 20, UPGRADES: 7}
+        PLAYS: 4 + 4 + 11, BONUS: 17, PLAYERS: 20, COACHES: 10 + 20, UPGRADES: 7}
     assert sum(item.group == SPECIAL_GROUP for item in tab_items(PLAYS)) == len(FootballCardEffect)
     assert sum(item.group == HEAD_GROUP for item in tab_items(COACHES)) == 10
-    for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
-        members = [item for item in tab_items(PLAYERS) if item.group == position]
-        assert len(members) == 7 and [item.rarity is not None for item in members] == [False] * 6 + [True]
+    sides = [item.group for item in tab_items(PLAYERS)]
+    assert sides == [OFFENSE_PERK_GROUP] * 10 + [DEFENSE_PERK_GROUP] * 10
 
 
 def test_every_item_has_a_plain_sentence_and_none_is_left_over() -> None:
-    assert set(SENTENCES) == {*ITEMS, "small_playbook"}  # Small Playbook is paused
+    perks = {f"perk:{kind.value}" for kind in PLAYER_PERKS}  # said in football_player_perks.py
+    assert set(SENTENCES) == {*ITEMS, "small_playbook"} - perks  # Small Playbook is paused
     for item in ITEMS.values():
         assert item.sentence and item.sentence.endswith(".")
         assert len(item.sentence.split()) <= 16, item.key
         # Shown once when it is the game's own text.
         assert item.shown_rules is None or item.shown_rules != item.sentence
-        assert not re.search(r"\bcounter|\bscheme", SENTENCES[item.key] or "", re.IGNORECASE)
+        assert not re.search(r"\bcounter|\bscheme", item.sentence, re.IGNORECASE)
 
 
-@pytest.mark.usefixtures("player_perks_on", "coach_perks_on")
+@pytest.mark.usefixtures("coach_perks_on")
 def test_every_number_in_a_sentence_is_in_the_games_rules() -> None:
     tab_items.cache_clear()  # it was built with the perks paused
     items = all_items()
     tab_items.cache_clear()
     for item in items:
-        sentence = SENTENCES[item.key]
+        sentence = SENTENCES.get(item.key)  # (the perks': test_football_player_perk_text.py)
         if sentence is None:
             continue
         digits = set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"\b[23]:00", "", sentence)))
@@ -134,9 +138,9 @@ def test_prices_rarities_and_weeks_come_from_the_catalog() -> None:
         assert (item.rarity, item.cost) == (card.rarity, card.cost)
         assert item.week == (1 if card.is_removal else RARITY_UNLOCK_WEEKS[card.rarity])
     for card in TRANSFER_CATALOG:
-        item = next(item for item in ITEMS.values() if card.card_id in item.covers)
-        line = next(line for line in item.stats if line.rarity is card.rarity)
-        assert (line.cost, line.week) == (card.cost, RARITY_UNLOCK_WEEKS[card.rarity])
+        for item in tab_items(PLAYERS):  # any Transfer can have any perk
+            line = next(line for line in item.stats if line.rarity is card.rarity)
+            assert (line.cost, line.week) == (card.cost, RARITY_UNLOCK_WEEKS[card.rarity])
     for card in PLAYER_UPGRADE_CATALOG:
         item = next(item for item in ITEMS.values() if card.card_id in item.covers)
         row = next(row for row in item.rarity_rows if row.rarity is card.rarity)
@@ -190,7 +194,7 @@ def test_a_new_run_marks_its_playbook_players_and_head_coaches(shop_state) -> No
     plain = [key for key in marks if key.startswith(("play:", "scheme:", "effect:", "bonus:"))]
     shop = shop_state.shop
     assert sum(int(marks[key].mark) for key in plain) == len(shop.offensive_deck) + len(shop.defensive_deck)
-    perks = {player.player_type_id for player in shop.roster.players.values()} & set(ITEMS)
+    perks = {f"perk:{kind.value}" for player in shop.roster.players.values() for kind in player.perks}
     assert {key for key in marks if ITEMS[key].tab == PLAYERS} == perks
 
 

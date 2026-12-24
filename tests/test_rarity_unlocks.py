@@ -165,7 +165,7 @@ def test_transfer_tiers_unlock_at_weeks_five_and_seven() -> None:
             for card in _visible(shop, PLAYERS):
                 if card.transfer is not None:
                     tiers[week].add(card.transfer.tier)
-                    assert shop.state.transfer_stats(card) is not None
+                    assert shop.state.transfer_player(card).transfer is card.transfer.tier
     assert all(not tiers[week] for week in range(1, 5))
     assert tiers[5] == tiers[6] == {FootballTransferTier.RARE}
     assert tiers[7] == tiers[8] == tiers[11] == tiers[13] == set(FootballTransferTier)

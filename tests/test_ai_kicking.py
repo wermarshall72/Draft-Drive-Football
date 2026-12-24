@@ -153,19 +153,6 @@ def test_trailing_by_more_than_3_late_goes_for_it_on_fourth_down(difficulty) -> 
     assert _decide(difficulty, _state(score=(14, 7), fourth=True))[0] is GO
 
 
-@pytest.mark.usefixtures("player_perks_on")
-def test_hurry_up_captain_shortens_the_longest_pass_clock() -> None:
-    ai = FootballAI(B, FootballAIDifficulty.STANDARD, 11)
-    plain = _state(clock=25, hand=PASS_HAND, score=(10, 9))
-    assert ai.wants_early_field_goal(plain)
-    roster = plain.team_b
-    qb = roster.players[next(p for p in roster.players if p.value == "QB")]
-    captain = replace(roster, players={
-        **roster.players, qb.position: replace(qb, player_type_id="qb_wr_boundary_captain")})
-    # Every pass would take 8 s inside the final 3:00, so 25 s is not the last snap.
-    assert not ai.wants_early_field_goal(replace(plain, team_b=captain))
-
-
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
 def test_the_last_chance_kick_comes_before_any_bonus_card(difficulty) -> None:
     with_bonus = _state(score=(10, 9), hand=("offensive_draw", *WEEK_SIX_HAND))

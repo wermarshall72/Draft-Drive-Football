@@ -11,18 +11,18 @@ import pytest
 
 from src.engine.football import (
     FootballMatchEvent,
-    FootballPerkActivation,
     FootballPlayResult,
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     FootballMatchStatus,
+    FootballPlayerPerkKind,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
 )
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT
-from src.ui.football_match_badges import PLAYER_TYPES_BY_PERK, perk_badges
+from src.ui.football_match_badges import perk_badges
 from src.ui.football_match_events import (
     CLOCK_RAN_OUT_NOTE,
     CLOCK_STOPPED_NOTE,
@@ -40,11 +40,8 @@ from src.ui.football_match_outcome import (
     box_lines,
     draw_outcome_strip,
 )
-from tests.perk_helpers import match as perk_match
+from tests.perk_helpers import act, match as perk_match
 from src.ui.football_ui_kit import text_audit
-
-# Player perks are paused in the game until step 25; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("player_perks_on")
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 HUMAN = "Northern Saskatchewan Polytechnic Huskies"  # 41 characters
@@ -58,8 +55,7 @@ def _longest_perks():
     """The two perks whose badges are the widest, and the match to draw them from."""
     pygame.font.init()
     activations = [
-        FootballPerkActivation(kind, A, value=12.0, applied=applied)
-        for kind in PLAYER_TYPES_BY_PERK for applied in (False, True)
+        act(kind, A, 6.0) for kind in FootballPlayerPerkKind
     ]
     state = perk_match()
 

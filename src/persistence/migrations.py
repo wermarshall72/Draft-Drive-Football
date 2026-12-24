@@ -13,10 +13,9 @@ over time). To change the save format:
 A migration may raise ``UnsupportedSave`` when an old save cannot be carried
 forward; the player is then offered to abandon it.
 
-Format 17 (plan step 24A) replaced every play and defense call, so a run from
-before it can't be converted fairly: ``migrate_payload`` raises ``OldRulesSave``
-and the store moves the files aside, kept. The steps up to format 16 are in git
-history.
+Format 19 (plan step 25) replaced every player and perk, so a run from before it can't be
+converted fairly: ``migrate_payload`` raises ``OldRulesSave`` and the store moves the files
+aside, kept. The steps up to format 18 are in git history.
 """
 
 from __future__ import annotations
@@ -27,34 +26,14 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 18
-# The first format with today's plays; older runs are set aside.
-OLDEST_PLAYABLE_VERSION = 17
+CURRENT_SCHEMA_VERSION = 19
+# The first format with today's players and perks; older runs are set aside.
+OLDEST_PLAYABLE_VERSION = 19
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
-# Positions whose picture got a name of its own in format 18: old name -> new name.
-_RENAMED_ART_17 = {
-    ("D_LINE", "lineman"): "defensive_line",
-    ("CORNERBACKS", "defensive_back"): "cornerback",
-}
-
-
-def _migrate_17_to_18(payload: dict[str, Any]) -> dict[str, Any]:
-    """Plan step 24B: the D-line and cornerbacks have their own pictures. Only the
-    picture names change; loading still checks each one against its position."""
-    run = payload.get("run")
-    looks = run.get("player_appearances") if isinstance(run, dict) else None
-    for look in looks if isinstance(looks, list) else ():
-        if isinstance(look, dict):
-            position, key = look.get("position"), look.get("asset_key")
-            if isinstance(position, str) and isinstance(key, str):
-                look["asset_key"] = _RENAMED_ART_17.get((position, key), key)
-    return payload
-
-
 # schema_version N -> function returning the payload at N + 1.
-MIGRATIONS: MutableMapping[int, Migration] = {17: _migrate_17_to_18}
+MIGRATIONS: MutableMapping[int, Migration] = {}
 
 
 class NewerSaveVersion(UnsupportedSave):
@@ -83,7 +62,7 @@ def migrate_payload(
         )
     if migrations is None and from_version < OLDEST_PLAYABLE_VERSION:
         raise OldRulesSave(
-            f"Saved before the game's new plays (save format {from_version}; "
+            f"Saved before the game's new players (save format {from_version}; "
             f"this build plays {OLDEST_PLAYABLE_VERSION} and up)."
         )
     upgraded = copy.deepcopy(payload) if from_version < to_version else payload

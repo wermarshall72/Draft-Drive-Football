@@ -17,9 +17,9 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_enums import FootballCardEffect
-from src.engine.football_player_catalog import PLAYER_TYPES
 from src.engine.football_coaches import FootballCoachPair
-from src.ui import football_match_perks, football_player_draft_view as draft_view
+from src.engine.football_player_catalog import player_perks
+from src.ui import football_player_draft_view as draft_view
 from src.ui.football_card_faces import (
     SOFT_BREAKS,
     bonus_face,
@@ -32,8 +32,10 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_card_tags import ON, CardTag
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
-from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
+from src.ui.football_match_layout import HAND_RECT
+from src.ui.football_player_perks import perk_names, perk_sentence
 from src.ui.football_ui_kit import text_audit
+from tests.perk_helpers import every_player
 
 from test_football_result_screen import finished  # noqa: F401  (fixture)
 
@@ -81,7 +83,7 @@ def _hand_faces(tag=None, upgrades=()):
     """Every card as the hand draws it, with ``tag`` and ``upgrades`` on plays and calls."""
     for definition in OFFENSIVE_PLAY_CATALOG.values():
         bars = {position: 4.0 for position in (definition.lead,)}
-        yield play_face(definition, clock="22S", bars=bars, perk_positions=frozenset((definition.lead,)),
+        yield play_face(definition, clock="22S", bars=bars, gold=True,
                         tag=tag, upgrades=upgrades, live=True)
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
         yield scheme_face(definition, bars={position: 4.0 for position in (definition.lead,)},
@@ -251,15 +253,11 @@ def test_every_transfer_card_and_its_confirm_popup_are_whole(tmp_path: Path) -> 
     from src.engine.football_shop_catalog import TRANSFER_CATALOG
     from src.ui.football_transfer_view import draw_transfer_confirm
     from test_football_shop_screens import _draw
-    from test_transfers import PLAYERS, TRANSFER_BASE_STATS, _shop_with_transfer
+    from test_transfers import _shop_with_transfer
 
     desktop = _long_shop(tmp_path)
     for card in TRANSFER_CATALOG:
         _shop_with_transfer(desktop, card.transfer.tier, card.transfer.position)
-        shop = desktop.football_controller._shop
-        shop._offers[PLAYERS][0] = card
-        shop._transfer_offer_stats = {card.card_id: TRANSFER_BASE_STATS[card.transfer.position][card.transfer.tier]}
-        desktop.run_screen.state = desktop.football_controller.state
         with text_audit() as records:
             _draw(desktop)
             surface = pygame.Surface((1280, 720))
@@ -271,9 +269,8 @@ def test_every_transfer_card_and_its_confirm_popup_are_whole(tmp_path: Path) -> 
 @pytest.mark.slow
 @pytest.mark.usefixtures("tips_seen")
 def test_every_depth_chart_card_is_whole_front_and_modified(tmp_path: Path) -> None:
-    """Every real player type on its Depth Chart card, with the longest team name, in
+    """Every perk on its Depth Chart card, with the longest team name, in
     STARTING STATS and MODIFIED STATS; eight cards share one name size."""
-    from src.engine.football_player_catalog import player_from_type
     from test_football_desktop import _activate
     from test_football_shop_screens import _draw
 
@@ -281,21 +278,21 @@ def test_every_depth_chart_card_is_whole_front_and_modified(tmp_path: Path) -> N
     _activate(desktop, "DEPTH CHART")
     screen = desktop.run_screen
     by_position = {}
-    for player_type in PLAYER_TYPES:
-        by_position.setdefault(player_type.position, []).append(player_type)
-    for index in range(max(len(types) for types in by_position.values())):
-        chosen = {position: types[index % len(types)] for position, types in by_position.items()}
+    for player in every_player():
+        by_position.setdefault(player.position, []).append(player)
+    for index in range(max(len(players) for players in by_position.values())):
+        chosen = {position: players[index % len(players)] for position, players in by_position.items()}
         state = screen.state
-        roster = replace(state.shop.roster, players={
-            position: player_from_type(player_type) for position, player_type in chosen.items()})
+        roster = replace(state.shop.roster, players=chosen)
         screen.state = replace(state, shop=replace(state.shop, roster=roster))
         for modified in (False, True):
             screen.shop_review.modified_stats = modified
             with text_audit() as records:
                 _draw(desktop)
             texts = _assert_records_whole(records, (index, modified))
-            for player_type in chosen.values():
-                assert player_type.name.upper() in texts or player_type.name in texts, (player_type.name, texts)
+            for player in chosen.values():
+                name = perk_names(player)
+                assert name.upper() in texts and perk_sentence(player_perks(player)[0]) in " ".join(texts), name
 
 
 @pytest.mark.slow
@@ -339,7 +336,7 @@ def _rejoin(lines: list[str]) -> str:
     return text
 
 
-MINI_SIZES = ((71, 95), (79, 108), (112, 166))  # a pile top; Read Keys cards
+MINI_SIZES = ((71, 95), (79, 108), (112, 166))  # a pile top, and bigger
 
 
 def _mini_cards():
@@ -379,19 +376,6 @@ def test_a_special_cards_variants_are_whole_under_its_name_on_small_faces(size) 
         assert all(rect.contains(box) for box in boxes), (card_id, size, records)
         assert not any(box.colliderect(other) for i, box in enumerate(boxes) for other in boxes[i + 1:])
         assert not any(box.colliderect(mark) for box in boxes for mark in layout.variants), (card_id, size)
-
-
-@pytest.mark.parametrize("count", range(1, 8))
-def test_read_keys_header_is_whole(monkeypatch, count: int) -> None:
-    cards = tuple(list(OFFENSIVE_PLAY_CATALOG)[:count])
-    monkeypatch.setattr(football_match_perks, "read_keys_cards", lambda _match, *_: cards)
-    expected = f"Rival's offensive hand · {count} card{'s' if count != 1 else ''} · [R] hide"
-    surface = pygame.Surface((1280, 720))
-    with text_audit() as records:
-        panel = football_match_perks.draw_read_keys_panel(surface, FIELD_RECT, None)
-    header = [(text, drawn) for text, drawn, _container in records if text == expected]
-    assert header, [text for text, _drawn, _container in records]
-    assert panel.contains(header[0][1])
 
 
 def _draft_desktop(tmp_path: Path):
@@ -452,7 +436,6 @@ def test_no_text_says_partner_or_partnership() -> None:
 
 def test_no_drawn_player_text_says_partner(tmp_path: Path) -> None:
     """Every player's draft card and tracker row, as drawn: no partner word, no "WITH X" tag."""
-    from src.engine.football_player_catalog import player_from_type
 
     desktop = _draft_desktop(tmp_path)
     state = desktop.football_controller.state
@@ -460,13 +443,12 @@ def test_no_drawn_player_text_says_partner(tmp_path: Path) -> None:
     view = desktop.run_screen._player_draft_view()
     surface = pygame.Surface((1280, 720))
     others = {}
-    for player_type in PLAYER_TYPES:
-        others.setdefault(player_type.position, player_from_type(player_type))
-    for player_type in PLAYER_TYPES:
-        player = player_from_type(player_type)
+    for player in every_player():
+        others.setdefault(player.position, player)
+    for player in every_player():
         candidate = replace(builder.current_offer[0], player=player)
         drafted = dict(others)
-        drafted[player_type.position] = player
+        drafted[player.position] = player
         changed = replace(state, team_builder=replace(
             builder, selected_players=drafted, current_offer=(candidate,) * 3))
         with text_audit() as records:
@@ -527,7 +509,6 @@ def test_every_coach_pair_is_whole_with_names_in_one_size(tmp_path: Path) -> Non
 @pytest.mark.slow
 def test_every_player_is_whole_on_cards_and_roster_rows(tmp_path: Path) -> None:
     """Every real player name, drafted and on a card, whole."""
-    from src.engine.football_player_catalog import player_from_type
 
     desktop = _draft_desktop(tmp_path)
     state = desktop.football_controller.state
@@ -536,17 +517,16 @@ def test_every_player_is_whole_on_cards_and_roster_rows(tmp_path: Path) -> None:
     surface = pygame.Surface((1280, 720))
     rows = draft_view.tracker_row_rects()
     others = {}
-    for player_type in PLAYER_TYPES:
-        others.setdefault(player_type.position, player_from_type(player_type))
-    for player_type in PLAYER_TYPES:
-        player = player_from_type(player_type)
+    for player in every_player():
+        others.setdefault(player.position, player)
+    for player in every_player():
         candidate = replace(builder.current_offer[0], player=player)
         # The position before this player's in draft order stays open, so a
         # pick is still to come (none when this player is the first pick).
         order = draft_view.PLAYER_DRAFT_ORDER
-        open_pick = order[order.index(player_type.position) - 1] if player_type.position is not order[0] else None
+        open_pick = order[order.index(player.position) - 1] if player.position is not order[0] else None
         drafted = {position: other for position, other in others.items() if position is not open_pick}
-        drafted[player_type.position] = player
+        drafted[player.position] = player
         current = next((p for p in draft_view.PLAYER_DRAFT_ORDER if p not in drafted),
                        builder.required_position)
         changed = replace(state, team_builder=replace(
@@ -556,31 +536,29 @@ def test_every_player_is_whole_on_cards_and_roster_rows(tmp_path: Path) -> None:
         with text_audit() as records:
             view.draw(surface, pygame.Rect(0, 0, 1280, 720), changed)
         for text, drawn, container in records:
-            assert "..." not in text and "…" not in text, (player_type.name, text)
+            assert "..." not in text and "…" not in text, (player.name, text)
             assert container.inflate(2, 2).contains(drawn), (text, drawn, container)
         # The drafted row: the whole name and its coached power.
-        row = draft_view.tracker_row(changed.team_builder, player_type.position)
-        row_texts = [text for text, drawn, _c in records if rows[player_type.position].contains(drawn)]
-        assert player_type.name in row_texts and f"PWR {row.power}" in row_texts, row_texts
+        row = draft_view.tracker_row(changed.team_builder, player.position)
+        row_texts = [text for text, drawn, _c in records if rows[player.position].contains(drawn)]
+        assert perk_names(player) in row_texts and f"PWR {row.power}" in row_texts, row_texts
         # Each candidate card: the whole name in its title strip.
         for index, card in enumerate(draft_view.pair_card_rects(3)):
             drawn_card = draft_view.raised(card, index == 1)
             strip = pygame.Rect(drawn_card.left, drawn_card.top, drawn_card.width, 40)
-            assert player_type.name in [text for text, drawn, _c in records if strip.contains(drawn)]
+            assert player.name.upper() in [text for text, drawn, _c in records if strip.contains(drawn)]
 
 
 def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
     """POWER, VOLATILITY, and STAMINA sit evenly; labels, the coach tag, numbers, bars,
     and values never overlap or touch, for every real player at its roll extremes."""
     from src.engine.football_coaches import OFFENSIVE_COACHES as OFFENSE, DEFENSIVE_COACHES as DEFENSE
-    from src.engine.football_player_catalog import player_from_type
 
     pygame.font.init()
     card = draft_view.pair_card_rects(3)[0]
     inner = card.inflate(-2 * draft_view._INSET, 0)
     box = pygame.Rect(inner.left, card.top + draft_view._STATS_TOP, inner.width, draft_view._STATS_HEIGHT)
-    for player_type in PLAYER_TYPES:
-        base = player_from_type(player_type)
+    for base in {player.position: player for player in every_player()}.values():
         # Decimal base powers (a rolled 51.25 shows "51.3") are the widest numbers.
         for power, volatility, stamina in ((base.power - 2, base.volatility - 0.01, base.stamina - 0.03),
                                            (base.power + 2, base.volatility + 0.01, base.stamina + 0.03),
@@ -601,10 +579,10 @@ def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
                 if layout.arrow is not None:
                     parts.append(layout.arrow)
                 for index, part in enumerate(parts):
-                    assert box.inflate(-8, -4).contains(part), (player_type.name, part)
+                    assert box.inflate(-8, -4).contains(part), (base.name, part)
                     for other in parts[index + 1:]:
                         # At least 4 pixels apart side by side.
-                        assert not part.inflate(8, 0).colliderect(other), (player_type.name, modifier, part, other)
+                        assert not part.inflate(8, 0).colliderect(other), (base.name, modifier, part, other)
                 # Labels keep a clear gap before their bars; the bars use the room left.
                 for label, bar in zip(layout.label_rects[1:], layout.bars):
                     assert bar.left - label.right >= draft_view.STAT_LABEL_GAP

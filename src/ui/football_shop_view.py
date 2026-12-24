@@ -39,7 +39,7 @@ from src.engine.football_shop_models import (
     rarity_unlocking_at,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
-from src.ui.football_card_boxes import CardBox, card_boxes, payday_boxes, service_boxes
+from src.ui.football_card_boxes import CardBox, card_boxes, lead_of, payday_boxes, perk_lines, service_boxes
 from src.ui.football_card_tags import plain_tag
 from src.ui.football_card_variants import card_variants
 from src.ui.football_display import _POSITION_LABELS
@@ -579,7 +579,7 @@ class FootballShopView(ShopCardPaintMixin):
         ), None)
         if (
             slot is None or slot.purchased or slot.card.cost > shop.remaining_ap
-            or shop.pending_removal is not None or shop.transfer_stats(slot.card) is None
+            or shop.pending_removal is not None or shop.transfer_player(slot.card) is None
         ):
             self.close_confirm()
             return None
@@ -712,4 +712,5 @@ class FootballShopView(ShopCardPaintMixin):
             return service_boxes(card.name, card.description, card.card_upgrade, rarity=card.rarity,
                                  reason=slot.disabled_reason)
         definition = card.bonus_card or card.football_card
-        return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity)
+        return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity,
+                          perks=perk_lines(lead_of(definition, shop.roster.players)))

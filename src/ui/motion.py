@@ -1,5 +1,6 @@
 """Small movements shared by the screens (plan step 22L): a clock that stops under popups,
-the flip of a screen's title, and the lift and ripple of a row of cards.
+the flip of a screen's title, the lift and ripple of a row of cards, and the wave of a
+gold card title.
 
 Everything here is a fixed pattern of the time: no random numbers, and only pictures move
 (click areas, focus, and hover boxes never do). Each movement asks ``frame_clock`` for
@@ -26,6 +27,10 @@ from src.ui.style import (
     RIPPLE_FIRST_MS,
     TITLE_FLIP_MS,
     TITLE_LETTER_MS,
+    TITLE_WAVE_EVERY_MS,
+    TITLE_WAVE_HEIGHT,
+    TITLE_WAVE_LETTER_MS,
+    TITLE_WAVE_STEP_MS,
 )
 
 
@@ -230,6 +235,14 @@ class CardMotion:
                 at += RIPPLE_EVERY_MS
         self.clock.wake_at(at, self._area(self._moving(at)))
 
+    def moving_area(self, at: int) -> pygame.Rect | None:
+        """Where the cards added this frame are off their places now or at ``at``, so that
+        another movement's frame redraws them whole too."""
+        lifting = [key for key, (_from, _to, since) in self._lifts.items()
+                   if key in self._cards and self._now - since < CARD_LIFT_MS]
+        moving = list(dict.fromkeys((*self._moving(at), *lifting)))
+        return self._area(moving) if moving else None
+
     def _lift(self, key: Hashable) -> float:
         begin, target, since = self._lifts.get(key, (0.0, 0.0, 0))
         return begin + (target - begin) * ease(share(self._now - since, 0, CARD_LIFT_MS))
@@ -256,4 +269,65 @@ class CardMotion:
                            area.height + above + _CARD_BELOW)
 
 
-__all__ = ["CardMotion", "MotionClock", "TitleFlip", "blit_flipped", "ease", "next_frame", "share"]
+class TitleWaves:
+    """The letters of gold card titles rise and fall one after another: when the human's
+    turn begins, when a title turns gold, and then every ``TITLE_WAVE_EVERY_MS``.
+
+    Each frame: ``begin``, ``lifts`` and then ``place`` for every gold card that can be
+    played, then ``end``, which asks for the next frame over the titles only."""
+
+    def __init__(self, clock: MotionClock) -> None:
+        self.clock = clock
+        self._now = 0
+        self._turn: Hashable = None
+        self._starts: dict[Hashable, int] = {}  # when each title turned gold
+        self._letters: dict[Hashable, int] = {}  # this frame's gold titles ...
+        self._places: dict[Hashable, pygame.Rect] = {}  # ... and where they are
+
+    def begin(self, turn: Hashable) -> None:
+        """Start a frame. ``turn`` names the choice the human is making (None: none)."""
+        self._now = self.clock()
+        if turn != self._turn or any(start > self._now for start in self._starts.values()):
+            self._turn = turn
+            self._starts = {}
+        self._letters, self._places = {}, {}
+
+    def lifts(self, key: Hashable, letters: int) -> tuple[int, ...]:
+        """How far up each letter of a gold title is; empty while it lies still."""
+        if self._turn is None:
+            return ()
+        since = self._now - self._starts.setdefault(key, self._now)
+        self._letters[key] = letters
+        turn = since % TITLE_WAVE_EVERY_MS
+        if turn >= self._length(letters):
+            return ()
+        return tuple(
+            round(TITLE_WAVE_HEIGHT * math.sin(math.pi * share(
+                turn - index * TITLE_WAVE_STEP_MS, 0, TITLE_WAVE_LETTER_MS)))
+            for index in range(letters))
+
+    def place(self, key: Hashable, title: pygame.Rect) -> None:
+        """Where ``key``'s title was drawn: all that its wave changes."""
+        if key in self._letters:
+            self._places[key] = title.inflate(2, 2)
+
+    def end(self, cards: CardMotion | None = None) -> None:
+        """Forget the titles that are no longer gold and ask for each one's next frame, with
+        any of ``cards`` on the move by then."""
+        self._starts = {key: start for key, start in self._starts.items() if key in self._letters}
+        for key, place in self._places.items():
+            since = self._now - self._starts[key]
+            begun = self._starts[key] + since // TITLE_WAVE_EVERY_MS * TITLE_WAVE_EVERY_MS
+            at = begun + next_frame(self._now - begun)
+            # The last frame of a wave lays the letters down; then it sleeps until the next.
+            if self._now - begun >= self._length(self._letters[key]):
+                at = begun + TITLE_WAVE_EVERY_MS
+            moving = cards.moving_area(at) if cards is not None else None
+            self.clock.wake_at(at, place if moving is None else place.union(moving))
+
+    @staticmethod
+    def _length(letters: int) -> int:
+        return (letters - 1) * TITLE_WAVE_STEP_MS + TITLE_WAVE_LETTER_MS
+
+
+__all__ = ["CardMotion", "MotionClock", "TitleFlip", "TitleWaves", "blit_flipped", "ease", "next_frame", "share"]

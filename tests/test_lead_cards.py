@@ -21,11 +21,10 @@ from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_C
 from src.engine.football_enums import (
     FootballCardFamily,
     FootballCardUpgrade,
-    FootballPlayerPerkKind,
     FootballPosition,
     FootballTeamSide,
 )
-from src.ui import football_match_hand, football_match_perks
+from src.ui import football_match_hand
 from src.ui.football_card_faces import (
     WIDE_TAG,
     copy_face,
@@ -55,7 +54,6 @@ from src.ui.player_art import helmet_box, player_sprite
 from src.ui.style import MATCH_GOLD, TIRED_ORANGE
 from src.ui.team_colors import _contrast
 from tests.perk_helpers import with_hand
-from tests.test_football_desktop import _surface
 from tests.test_football_perk_ui import _scenario, _select, _show
 
 P, F = FootballPosition, FootballCardFamily
@@ -66,7 +64,7 @@ WHITE = pygame.Color("white")
 CARDS = [card for card in (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values())
          if card.effect is None]
 OFFENSE = [card for card in CARDS if card.card_id in OFFENSIVE_PLAY_CATALOG]
-MINI_SIZES = ((71, 95), (79, 108), (112, 166))  # a pile's top card; Read Keys
+MINI_SIZES = ((71, 95), (79, 108), (112, 166))  # a pile's top card
 SHOP_PICTURE = (78, 90)  # a wide shop card's
 
 
@@ -255,21 +253,6 @@ def test_the_hand_shows_my_player_with_their_skin_and_transfer_gear(tmp_path: Pa
     size = (90, 110)
     assert pygame.image.tobytes(lead_scene(F.INSIDE_RUN, plain, size), "RGB") != pygame.image.tobytes(
         lead_scene(F.INSIDE_RUN, replace(plain, transfer=True), size), "RGB")
-
-
-@pytest.mark.usefixtures("player_perks_on")
-def test_read_keys_shows_the_rivals_players_and_no_energy(tmp_path: Path, monkeypatch) -> None:
-    desktop, _controller, _simulator = _scenario(tmp_path, (FootballPlayerPerkKind.READ_KEYS,), (), possession=B)
-    faces = []
-    draw = football_match_perks.draw_mini_face
-    monkeypatch.setattr(football_match_perks, "draw_mini_face", lambda surface, rect, face, **rest: (
-        faces.append(face), draw(surface, rect, face, **rest))[1])
-    _show(desktop)
-    desktop.router.draw(_surface())
-    own = desktop.run_screen.match_screen.hand.looks
-    leads = [face.lead for face in faces if face.lead is not None]
-    assert leads and all(lead.bars is None and not lead.tired for lead in leads)
-    assert all(lead.look.primary != own[P.QB].primary for lead in leads)
 
 
 # -- speed --------------------------------------------------------------------------------

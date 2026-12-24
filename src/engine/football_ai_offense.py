@@ -10,6 +10,7 @@ from src.engine.football_ai_settings import (
     AI_OFFENSIVE_DRAW_ACTIONS,
     AI_OFFENSIVE_DRAW_FIELD_POSITION,
     BARS_PER_YARD,
+    PERK_PLAY_BARS,
     CLOCK_KIND_BARS,
     EASY_PLAY_NOISE_BARS,
     RIGHT_KIND_BARS,
@@ -37,15 +38,13 @@ from src.engine.football_enums import (
     FootballAwaitedAction,
     FootballBonusCardAction,
     FootballMatchStatus,
-    FootballPlayerPerkKind,
     OffensivePlayAction,
 )
 from src.engine.football_estimates import (
-    blind_player_perks,
     calculate_blind_play_estimate,
 )
 from src.engine.football_fatigue import FULL_BARS, team_energy
-from src.engine.football_perk_context import team_perks
+from src.engine.football_perk_context import YARD_PERKS, offense_perk_effects
 from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
 
@@ -270,24 +269,13 @@ class AIOffenseMixin:
         return gain
 
     def _perk_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Easy and Standard's nudge toward plays its own perks improve (Hard sees them
-        in the estimate).
-
-        Blind like every AI offensive choice: only perks that fire whatever the
-        rival's secret defense call is count.
-        """
-        if not team_perks(state, self.team_side):
+        """Easy and Standard's nudge toward plays whose lead's perk would work now (Hard
+        sees it in the estimate). It reads only this AI's own perks and public facts."""
+        if state.awaited_action is FootballAwaitedAction.CONVERSION:
             return 0.0
-        player_perks = blind_player_perks(
-            state, play, offense_side=self.team_side,
-            is_conversion=state.awaited_action is FootballAwaitedAction.CONVERSION,
-        )
-        # A perk that lowers power (Wakes Up Late in the 1st half) counts against.
-        late = FootballPlayerPerkKind.WAKES_UP_LATE
-        return 0.3 * sum(
-            -1 if activation.kind is late and activation.value < 0 else 1
-            for activation in player_perks
-            if activation.team is self.team_side and not activation.applied
+        return sum(
+            max(PERK_PLAY_BARS, BARS_PER_YARD * effect.value if effect.kind in YARD_PERKS else 0.0)
+            for effect in offense_perk_effects(state, self.team_side, play)
         )
 
     def _situational_play_score(

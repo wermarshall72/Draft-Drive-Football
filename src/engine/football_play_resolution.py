@@ -1,4 +1,4 @@
-"""Resolving an offensive snap: drive-start perks and the play itself."""
+"""Resolving an offensive snap."""
 
 from __future__ import annotations
 
@@ -9,22 +9,15 @@ from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_clock import clock_used, run_clock
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
-    DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_enums import (
-    DEFENSIVE_SCHEME_FAMILIES,
+    CALL_KEYS,
     PASS_FAMILIES,
-    RUN_FAMILIES,
-    DefensiveSchemeAction,
-    FootballAutomaticAction,
+    PLAY_KEYS,
     FootballAwaitedAction,
-    FootballCardFamily,
-    FootballConversionAction,
-    FootballFourthDownAction,
     FootballMatchStatus,
     FootballPlayerPerkKind,
-    FootballPosition,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
@@ -39,14 +32,12 @@ from src.engine.football_match_flow import (
     _record_event,
     _redeals_hands,
 )
-from src.engine.football_perk_context import perk_history, team_perks
-from src.engine.football_snap_roll import SnapKind, SnapRoll, roll_loss, roll_snap
+from src.engine.football_perk_context import YARD_PERKS, lead_perks, perk_history
+from src.engine.football_snap_roll import SnapKind, SnapRoll, roll_snap
 from src.engine.football_rules import (
-    FAMILY_PROFILES,
     FIRST_DOWN_YARDS,
     GOAL_LINE_YARDS,
     INCOMPLETE_PASS_CLOCK_SECONDS,
-    MAX_NONSCORING_RETURN_FIELD_POSITION,
     SAFETY_POINTS,
     TOUCHBACK_START_YARDS,
     TOUCHDOWN_POINTS,
@@ -55,56 +46,24 @@ from src.engine.football_rules import (
 )
 
 
+def _perks_that_worked(
+    perks: tuple[FootballPerkActivation, ...], snap: SnapRoll,
+) -> list[FootballPerkActivation]:
+    """The perks the snap's result let work: yards count on a gain, Clock Killer when the
+    clock ran, Home Run on a big play, and Ball Hawk on a takeaway. Bruiser always does."""
+    K = FootballPlayerPerkKind
+    worked = {
+        K.CLOCK_KILLER: snap.kind is not SnapKind.INCOMPLETE,
+        K.HOME_RUN: snap.breakaway,
+        K.BALL_HAWK: snap.kind is SnapKind.TURNOVER,
+        K.SPARK_PLUG: False,  # it draws after the snap, below
+        **dict.fromkeys(YARD_PERKS, snap.kind is SnapKind.GAIN),
+    }
+    return [perk for perk in perks if worked.get(perk.kind, True)]
+
+
 class PlayResolutionMixin:
     """Offensive snap resolution for ``FootballMatchSimulator``."""
-
-    def _drive_start_perks(
-        self, offense: FootballTeamSide, scheme: DefensiveSchemeAction
-    ) -> list[FootballPerkActivation]:
-        """Short Field (L5), Breathing Room (O6), and Read Keys (L4) as a drive starts."""
-        state = self.state
-        defense = _opponent(offense)
-        offense_perks = team_perks(state, offense)
-        activations: list[FootballPerkActivation] = []
-        start = state.offense_field_position
-        position = start
-        entry = offense_perks.get(FootballPlayerPerkKind.SHORT_FIELD)
-        if entry is not None and state.period <= 2 and self._previous_drive_punted_or_downs(offense):
-            position += entry[1].value("yards")
-            activations.append(FootballPerkActivation(
-                FootballPlayerPerkKind.SHORT_FIELD, offense, entry[1].value("yards"),
-            ))
-        entry = offense_perks.get(FootballPlayerPerkKind.BREATHING_ROOM)
-        if entry is not None and state.period <= 2 and start <= entry[1].value("threshold"):
-            position += entry[1].value("yards")
-            activations.append(FootballPerkActivation(
-                FootballPlayerPerkKind.BREATHING_ROOM, offense, entry[1].value("yards"),
-            ))
-        if position != start:
-            position = min(position, MAX_NONSCORING_RETURN_FIELD_POSITION)
-            self.state = replace(
-                state,
-                offense_field_position=position,
-                yards_to_go=min(FIRST_DOWN_YARDS, _drive_yards_remaining(position)),
-            )
-        if FootballPlayerPerkKind.READ_KEYS in team_perks(state, defense):
-            activations.append(FootballPerkActivation(FootballPlayerPerkKind.READ_KEYS, defense))
-        return activations
-
-    def _previous_drive_punted_or_downs(self, offense: FootballTeamSide) -> bool:
-        """Did the rival's drive just end in a punt or on downs (with no kickoff since)?"""
-        for event in reversed(self.state.match_events):
-            if event.action is FootballAutomaticAction.KICKOFF or isinstance(
-                event.action, FootballConversionAction
-            ):
-                return False
-            if event.action is FootballFourthDownAction.PUNT:
-                return event.possession is offense
-            if event.play_result is not None and event.play_result.turnover_on_downs:
-                return event.possession is offense
-            if isinstance(event.action, DefensiveSchemeAction):
-                return False
-        return False
 
     def resolve_offensive_play(
         self, play: OffensivePlayAction | str | None
@@ -132,210 +91,25 @@ class PlayResolutionMixin:
             )
 
         pre = self.state
-        history = perk_history(pre)
-        offense_perks = team_perks(pre, offensive_side)
-        defense_perks = team_perks(pre, defensive_side)
-        K = FootballPlayerPerkKind
-
-        def perk_of(perks, kind):
-            entry = perks.get(kind)
-            return entry[1] if entry is not None else None
-
-        play_definition = OFFENSIVE_PLAY_CATALOG[play.value]
-        family = play_definition.family
-        defense_family = DEFENSIVE_SCHEME_FAMILIES[scheme]
-        offense_slots = (play_definition.lead,)
-        defense_slots = (DEFENSIVE_SCHEME_CATALOG[scheme.value].lead,)
+        family = OFFENSIVE_PLAY_CATALOG[play.value].family
+        offense_lead = PLAY_KEYS[play].lead
+        defense_lead = CALL_KEYS[scheme].lead
         estimate = calculate_match_play_estimate(pre, play, scheme=scheme, offense_copy=selected_card)
-        activations: list[FootballPerkActivation] = list(estimate.player_perks)
-
-        def fire(kind, team, value=0.0) -> None:
-            activations.append(FootballPerkActivation(kind, team, float(value)))
-
-        def unused(perks, kind, team, scope):
-            perk = perk_of(perks, kind)
-            if perk is None or history.used(kind, team, scope):
-                return None
-            return perk
-
         offense_power = estimate.matchup.offense
         defense_power = estimate.matchup.defense
         remaining = _drive_yards_remaining(pre.offense_field_position)
         line_to_gain = max(0.1, min(pre.yards_to_go, remaining))
-        goal_to_go = pre.yards_to_go >= remaining
-        qb_play = FootballPosition.QB in offense_slots
-        no_gain = False  # Short Memory erased a fumble: a no-gain run
-        grab = False  # Spectacular Grab caught an incompletion
-        wrecking = False  # Wrecking Ball forced a tackle for loss
         # Step 1: one roll on the match RNG decides the snap (``roll_snap``); the estimate
-        # already holds every input perk.
+        # already holds the leads' perks.
         snap = roll_snap(self.rng, estimate)
         is_pass = family in PASS_FAMILIES
-        # Step 2: a completion reroll.
-        if (
-            is_pass and snap.kind in (SnapKind.TURNOVER, SnapKind.INCOMPLETE)
-            and family is FootballCardFamily.DEEP_PASS
-            and unused(offense_perks, K.CONTESTED_CATCH, offensive_side, "game")
-        ):
-            snap = roll_snap(self.rng, estimate)
-            fire(K.CONTESTED_CATCH, offensive_side, 1.0 if snap.kind is SnapKind.GAIN else 0.0)
-        # Step 3: result swaps, offense first, then the defense; at most one swap.
-        stunt = unused(defense_perks, K.STUNT_SACK, defensive_side, "drive")
-        if is_pass and snap.kind is SnapKind.TURNOVER:
-            for kind, applies in ((K.PASS_PRO, True), (K.SHORT_MEMORY, qb_play)):
-                if applies and unused(offense_perks, kind, offensive_side, "game"):
-                    snap = SnapRoll(SnapKind.INCOMPLETE, 0.0)
-                    fire(kind, offensive_side)
-                    break
-        elif snap.kind is SnapKind.TURNOVER:
-            if qb_play and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game"):
-                no_gain = True  # the lost fumble becomes a no-gain run
-                snap = SnapRoll(SnapKind.GAIN, 0.0)
-                fire(K.SHORT_MEMORY, offensive_side)
-        elif snap.kind is SnapKind.INCOMPLETE:
-            if (
-                pre.down >= 3 and not goal_to_go and FootballPosition.WR in offense_slots
-                and unused(offense_perks, K.SPECTACULAR_GRAB, offensive_side, "game")
-            ):
-                snap, grab = SnapRoll(SnapKind.GAIN, max(0.0, estimate.yards_on_success)), True
-                fire(K.SPECTACULAR_GRAB, offensive_side)
-            elif (
-                pre.down >= 3 and FootballPosition.SAFETIES in defense_slots
-                and unused(defense_perks, K.TIP_DRILL, defensive_side, "game")
-            ):
-                snap = SnapRoll(SnapKind.TURNOVER, 0.0)
-                fire(K.TIP_DRILL, defensive_side)
-            elif stunt is not None and FootballPosition.D_LINE in defense_slots:
-                snap = SnapRoll(SnapKind.LOSS, -stunt.value("yards"))
-                fire(K.STUNT_SACK, defensive_side, stunt.value("yards"))
         yards, breakaway = snap.yards, snap.breakaway
         turnover = snap.kind is SnapKind.TURNOVER
         incomplete = snap.kind is SnapKind.INCOMPLETE
-        sack = is_pass and snap.kind is SnapKind.LOSS
         turnover_type = None if not turnover else (
             FootballTurnoverType.INTERCEPTION if is_pass else FootballTurnoverType.FUMBLE
         )
-        completed = is_pass and snap.kind is SnapKind.GAIN
-        clean_run = not is_pass and not turnover and not no_gain
-        # Step 4c: Wrecking Ball (defense) wins over Second Gear (offense) on one play.
-        if (
-            clean_run and pre.down >= 3
-            and unused(defense_perks, K.WRECKING_BALL, defensive_side, "game")
-        ):
-            before = yards
-            yards = min(yards, roll_loss(self.rng, estimate))
-            breakaway, wrecking = False, True
-            fire(K.WRECKING_BALL, defensive_side, before - yards)
-        perk = unused(offense_perks, K.SECOND_GEAR, offensive_side, "game")
-        if (
-            clean_run and not wrecking and not breakaway and perk is not None
-            and yards >= perk.value("yards")
-        ):
-            before = yards
-            yards = max(yards, self.rng.uniform(*FAMILY_PROFILES[family].breakaway_yards))
-            breakaway = True
-            fire(K.SECOND_GEAR, offensive_side, min(yards, remaining) - before)
-        if turnover or incomplete or sack or no_gain:
-            # Additive-yard perks only pay on a gain.
-            activations = [
-                activation for activation in activations
-                if activation.kind not in (K.CHECKDOWN, K.DOWNHILL)
-            ]
-        # Step 5: yards. Big gain, then the run floor, then defensive caps (which win).
-        perk = unused(offense_perks, K.ORBIT_BREAKAWAY, offensive_side, "half")
-        if (
-            completed and family is FootballCardFamily.SHORT_PASS and perk is not None
-            and not breakaway
-        ):
-            if self.rng.random() < perk.value("chance"):
-                yards += perk.value("yards")
-                fire(K.ORBIT_BREAKAWAY, offensive_side, perk.value("yards"))
-        perk = unused(offense_perks, K.FALL_FORWARD, offensive_side, "drive")
-        if (
-            clean_run and family is FootballCardFamily.INSIDE_RUN and perk is not None
-            and not wrecking and yards < perk.value("yards")
-        ):
-            yards = perk.value("yards")
-            fire(K.FALL_FORWARD, offensive_side, yards)
-        perk = perk_of(defense_perks, K.CONTAIN)
-        if (
-            completed and family is FootballCardFamily.SHORT_PASS and perk is not None
-            and FootballPosition.D_LINE in defense_slots and yards > perk.value("cap")
-        ):
-            yards = perk.value("cap")
-            breakaway = False  # a capped breakaway reads as an ordinary play
-            fire(K.CONTAIN, defensive_side, yards)
-        perk = perk_of(defense_perks, K.DEEP_LOCK)
-        if (
-            completed and defense_family is FootballCardFamily.DEEP_PASS and perk is not None
-            and FootballPosition.CORNERBACKS in defense_slots and yards > perk.value("cap")
-        ):
-            yards = perk.value("cap")
-            breakaway = False
-            fire(K.DEEP_LOCK, defensive_side, yards)
-        # Angle Tackle: the last cap; a surviving breakaway is caught after N yards
-        # (at the 1 when the goal line is that close).
-        perk = unused(defense_perks, K.ANGLE_TACKLE, defensive_side, "half")
-        if breakaway and perk is not None and yards > perk.value("yards"):
-            before = min(yards, remaining)
-            cap = perk.value("yards")
-            yards = cap if remaining > cap else max(0.0, remaining - 1.0)
-            breakaway = False
-            fire(K.ANGLE_TACKLE, defensive_side, before - yards)
-
-        # Step 6: spot. Offense first (one change at most), then the defense has the
-        # last word.
-        offense_spotted = False
-        if grab:
-            # Spectacular Grab's catch gains at least the line to gain.
-            yards = max(yards, line_to_gain)
-            offense_spotted = True
-        elif completed:
-            perk = unused(offense_perks, K.MOVE_THE_STICKS, offensive_side, "half")
-            pylon = unused(offense_perks, K.PYLON_REACH, offensive_side, "game")
-            if (
-                perk is not None and family is FootballCardFamily.SHORT_PASS
-                and not goal_to_go and yards < line_to_gain
-                and line_to_gain - yards <= perk.value("yards")
-            ):
-                yards = line_to_gain
-                offense_spotted = True
-                fire(K.MOVE_THE_STICKS, offensive_side)
-            elif (
-                pylon is not None and FootballPosition.WR in offense_slots
-                and yards < remaining
-                and pre.offense_field_position + yards >= GOAL_LINE_YARDS - pylon.value("yards")
-            ):
-                yards = remaining
-                offense_spotted = True
-                fire(K.PYLON_REACH, offensive_side)
-        perk = unused(offense_perks, K.PUSH_THE_PILE, offensive_side, "half")
-        if (
-            not offense_spotted and perk is not None and not wrecking
-            and pre.down >= 3 and pre.yards_to_go <= perk.value("distance")
-            and (
-                clean_run or (completed and family is FootballCardFamily.SHORT_PASS)
-            )
-            and yards < line_to_gain
-        ):
-            fire(K.PUSH_THE_PILE, offensive_side, line_to_gain - yards)
-            yards = line_to_gain
-        if not turnover and not incomplete:
-            perk = unused(defense_perks, K.HOLD_THE_LINE, defensive_side, "half")
-            last_line = unused(defense_perks, K.LAST_LINE, defensive_side, "game")
-            if (
-                perk is not None and pre.down >= 3
-                and line_to_gain <= yards < remaining
-                and yards - line_to_gain < perk.value("margin")
-            ):
-                yards = line_to_gain - perk.value("short")
-                fire(K.HOLD_THE_LINE, defensive_side)
-            elif (
-                last_line is not None and yards >= remaining
-                and remaining >= last_line.value("distance")
-            ):
-                yards = remaining - 1.0
-                fire(K.LAST_LINE, defensive_side)
+        activations = _perks_that_worked(estimate.player_perks, snap)
 
         perk_effects = list(_play_perk_effect_messages(
             estimate,
@@ -344,7 +118,7 @@ class PlayResolutionMixin:
             turnover=turnover,
         ))
 
-        # Step 7: clock. Card time x coach multiplier, Hurry-Up cap, added seconds.
+        # Step 2: clock. Card time x coach multiplier, plus Clock Killer's seconds.
         offense_upgrades = (
             pre.team_a_coach_upgrades
             if offensive_side is FootballTeamSide.TEAM_A
@@ -355,30 +129,10 @@ class PlayResolutionMixin:
         else:
             # The card time with coach upgrades, then its effect (two-minute: half).
             clock_cost = play_clock_seconds(play, offense_upgrades, snap_situation(pre, offensive_side))
-            offense_score, defense_score = (
-                (pre.team_a_score, pre.team_b_score)
-                if offensive_side is FootballTeamSide.TEAM_A
-                else (pre.team_b_score, pre.team_a_score)
-            )
-            perk = perk_of(offense_perks, K.HURRY_UP_CAPTAIN)
-            if (
-                perk is not None and completed
-                and pre.period <= 2 and pre.game_clock_seconds <= perk.value("window_seconds")
-                and clock_cost > perk.value("seconds")
-            ):
-                clock_cost = int(perk.value("seconds"))
-                fire(K.HURRY_UP_CAPTAIN, offensive_side, clock_cost)
-            perk = perk_of(offense_perks, K.FOUR_MINUTE_DRILL)
-            if (
-                perk is not None and clean_run and family is FootballCardFamily.INSIDE_RUN
-                and pre.period == 2 and offense_score > defense_score
-            ):
-                clock_cost += int(perk.value("seconds"))
-                fire(K.FOUR_MINUTE_DRILL, offensive_side, perk.value("seconds"))
-            perk = perk_of(defense_perks, K.KEEP_IT_INBOUNDS)
-            if perk is not None and completed and pre.period == 2 and defense_score > offense_score:
-                clock_cost += int(perk.value("seconds"))
-                fire(K.KEEP_IT_INBOUNDS, defensive_side, perk.value("seconds"))
+            clock_cost += int(sum(
+                activation.value for activation in activations
+                if activation.kind is FootballPlayerPerkKind.CLOCK_KILLER
+            ))
             clock_cost = max(1, clock_cost)
 
         positive_gain = yards > 0
@@ -426,13 +180,6 @@ class PlayResolutionMixin:
             )
             if return_yards:
                 perk_effects.append("Ball-Hawk: +10 interception return yards")
-            if (
-                turnover_type is FootballTurnoverType.INTERCEPTION
-                and unused(defense_perks, K.HOUSE_CALL, defensive_side, "game")
-            ):
-                # House Call: the first interception of the game is returned all the way.
-                fire(K.HOUSE_CALL, defensive_side, GOAL_LINE_YARDS - (100.0 - new_position))
-                return_yards = GOAL_LINE_YARDS
             return_field_position = 100.0 - new_position + return_yards
             if return_yards and return_field_position >= GOAL_LINE_YARDS:
                 scoring_team = defensive_side
@@ -506,78 +253,35 @@ class PlayResolutionMixin:
         if not points_scored:
             next_state = self._finish_action(next_state)
 
-        # Step 8: cards. The played card cycles (Outlet Repeat keeps it), then
-        # offensive card perks, then defensive ones, then the end-of-drive trim.
+        # Step 3: cards. The played card cycles, then the leads' card perks, then the
+        # end-of-drive trim.
+        self._cycle_played_card(offensive_side, offensive=True, card=selected_card)
+        if first_down:
+            for perk in lead_perks(pre, offensive_side, offense_lead):
+                if perk.kind is FootballPlayerPerkKind.SPARK_PLUG:
+                    drawn = self._draw_cards(offensive_side, offensive=True, count=int(perk.value("cards")))
+                    if drawn:
+                        activations.append(FootballPerkActivation(
+                            perk.kind, offensive_side, offense_lead, float(drawn)))
         takeaway = turnover or turnover_on_downs
-        perk = unused(offense_perks, K.OUTLET_REPEAT, offensive_side, "drive")
-        if (
-            perk is not None and selected_card is not None
-            and family is FootballCardFamily.SHORT_PASS and (first_down or touchdown)
-        ):
-            fire(K.OUTLET_REPEAT, offensive_side)
-        else:
-            self._cycle_played_card(offensive_side, offensive=True, card=selected_card)
-        perk = unused(offense_perks, K.OPTION_LEDGER, offensive_side, "game")
-        if perk is not None:
-            families = {snap.family for snap in history.drive_snaps(offensive_side)}
-            if len(families) < perk.value("families") <= len(families | {family}):
-                drawn = self._draw_cards(offensive_side, offensive=True, count=int(perk.value("cards")))
-                if drawn:
-                    fire(K.OPTION_LEDGER, offensive_side, drawn)
-        perk = unused(offense_perks, K.RELEASE_READ, offensive_side, "drive")
-        if (
-            perk is not None and completed and family is FootballCardFamily.DEEP_PASS
-            and yards >= perk.value("yards")
-        ):
-            if self._churn_random_card(defensive_side, offensive=False):
-                fire(K.RELEASE_READ, offensive_side)
-        perk = unused(offense_perks, K.TEMPO_READ, offensive_side, "drive")
-        if perk is not None and first_down and family is FootballCardFamily.OUTSIDE_RUN:
-            drawn = self._draw_cards(offensive_side, offensive=True, count=int(perk.value("cards")))
-            if drawn:
-                fire(K.TEMPO_READ, offensive_side, drawn)
-        if completed and family is FootballCardFamily.DEEP_PASS and unused(
-            offense_perks, K.SCREEN_WALL, offensive_side, "drive"
-        ):
-            fire(K.SCREEN_WALL, offensive_side)
-        if (
-            pre.down == 3 and not first_down and not touchdown and not takeaway
-            and not points_scored
-            and unused(defense_perks, K.COLLAPSE, defensive_side, "drive")
-        ):
-            if self._churn_random_card(offensive_side, offensive=True):
-                fire(K.COLLAPSE, defensive_side)
-        if (
-            incomplete and family is FootballCardFamily.SHORT_PASS
-            and FootballPosition.CORNERBACKS in defense_slots
-            and unused(defense_perks, K.BRACKET, defensive_side, "game")
-        ):
-            if self._churn_random_card(offensive_side, offensive=True, replace_card=False):
-                fire(K.BRACKET, defensive_side)
-        perk = unused(defense_perks, K.FIT_AND_SHED, defensive_side, "drive")
-        if (
-            perk is not None and not turnover and not touchdown
-            and (incomplete or yards <= perk.value("yards"))
-            and FootballPosition.LINEBACKERS in defense_slots
-        ):
-            drawn = self._draw_cards(defensive_side, offensive=False, count=int(perk.value("cards")))
-            if drawn:
-                fire(K.FIT_AND_SHED, defensive_side, drawn)
-        if (
-            first_down and family in RUN_FAMILIES
-            and unused(defense_perks, K.CAPTAINS_ADJUSTMENT, defensive_side, "drive")
-        ):
-            fire(K.CAPTAINS_ADJUSTMENT, defensive_side)
-        perk = perk_of(defense_perks, K.SUDDEN_CHANGE)
-        if perk is not None and takeaway:
-            drawn = self._draw_cards(defensive_side, offensive=True, count=int(perk.value("cards")))
-            if drawn:
-                fire(K.SUDDEN_CHANGE, defensive_side, drawn)
+        for perk in lead_perks(pre, defensive_side, defense_lead):
+            if (
+                perk.kind is FootballPlayerPerkKind.PICKPOCKET and pre.down == 3
+                and not (first_down or touchdown or turnover or points_scored)
+                and self._churn_random_card(offensive_side, offensive=True, replace_card=False)
+            ):
+                activations.append(FootballPerkActivation(
+                    perk.kind, defensive_side, defense_lead, perk.value("cards")))
+            elif perk.kind is FootballPlayerPerkKind.BOUNTY_HUNTER and takeaway:
+                left = perk.value("cap") - perk_history(pre).bounty(defensive_side, defense_lead)
+                if left > 0:
+                    activations.append(FootballPerkActivation(
+                        perk.kind, defensive_side, defense_lead, min(left, perk.value("ap"))))
         if drive_ended:
             self._end_drive(
                 offensive_side,
                 redeal=_redeals_hands(previous_period, next_state.period),
-                challengeable=turnover or turnover_on_downs,
+                challengeable=takeaway,
             )
 
         result = FootballPlayResult(

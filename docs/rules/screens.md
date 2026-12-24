@@ -110,15 +110,14 @@ sample text, RISK/STAM, or pair style tags.
 * **Draft roster rows:** an open pick shows its position, UP NEXT or PICKING NOW, the coach
   pips, and the coach bonus. A drafted pick shows a short position tag and the player's
   whole name, then PWR, with the bonus on the right.
-* **Candidate cards:** the name and short position tag in the title strip, the portrait, a
-  stat box, and a box right under it with the plays or calls the player leads in the
-  starting decks. While perks are paused ([perks.md](perks.md)) no card shows one; the box
-  is where the perk goes when they return. The stat box has three evenly spaced rows,
+* **Candidate cards:** the name in the title strip, the portrait, a
+  gold-framed box with the perk's sentence, and the stat box under it: the perk is read first, the
+  stats second. The title is the perk and position ("BROKEN RECORD QB"). The stat box has three evenly spaced rows,
   each an icon and its full word: POWER with the "+N% COACH" tag and base → coached power,
   then VOLATILITY and STAMINA with a bar as long as the box allows and the whole %
   (volatility's bar is full at 20%). Labels, tag, numbers, and bars keep clear gaps.
 * Coach and player names, perk lines, and the team name are never cut with "..."
-  (`tests/test_whole_text.py` checks every pair and every player type). No player-facing
+  (`tests/test_whole_text.py` checks every pair, and every perk at every position). No player-facing
   text says "partner" or "partnership" (also checked there).
 
 ## Shop, Depth Chart, and Playbook
@@ -164,7 +163,7 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 * The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
   on it; a card's back keeps it top right), the POWER / VOLATILITY / STAMINA box with
-  bars, and perk (none while perks are paused). All eight share one name size; the perk
+  bars, and each perk with its sentence. All eight share one name size; the perk
   text is never cut, the portrait gives up the room instead.
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
   longest real names (`tests/test_whole_text.py`).
@@ -195,6 +194,8 @@ call or which card is best. The turf stays still.
 * **Titles** (`TitleFlip`, `blit_title`): a screen's main title flips in letter by letter in
   0.5 s, once a visit, and ends exactly where it always was. Not the main menu, panel and popup
   titles, the match scoreboard, or the champion screen.
+* **Gold titles** in the offense hand wave ([match-screen.md](match-screen.md)): 0.34 s a letter,
+  every 3 s, redrawing only those titles; a settled hand sleeps in between.
 * **Match popups:** the result plate, the TOUCHDOWN! banner, and the perk badges
   ([match-screen.md](match-screen.md)) redraw only the field or the box, and only while they
   move. A paused replay or settled match draws nothing, except when another badge takes its
@@ -269,8 +270,10 @@ call or which card is best. The turf stays still.
   about the rival.
 * Its lists are built from the catalogs (`collection_items.py`), never typed out again.
   Every catalog item is in exactly one tab. Special versions show once per effect, and
-  player upgrades once per stat and length. Basic players are only a note.
-* Each item needs a plain sentence in `collection_text.py`, keyed by its stable key: what
+  player upgrades once per stat and length. PLAYERS shows the 20 perks, offense above defense,
+  since any player of a side can have any of them; each says what both Transfers cost.
+* Each item needs a plain sentence in `collection_text.py` (a perk's own is in
+  `football_player_perks.py`), keyed by its stable key: what
   it does for you, about 15 words, checked against the engine, with every number in the
   item's own rules. A new or changed item changes its sentence in the same change.
   `AS_DESCRIBED` shows the game's own text once when it is already short and plain. The
@@ -282,7 +285,7 @@ call or which card is best. The turf stays still.
 * A play's or call's tile shows one lead and its arrow with no position tag; its panel shows all
   four leads, each with its position and, for a play, its football name.
 * Pointing at a tile shows it; clicking it or moving to it by keyboard chooses it, so the
-  panel is never empty. No scrolling: PLAYERS shows one position at a time.
+  panel is never empty. No scrolling.
 * In a run a gold disc marks what the player has now (a count, or a check mark) and a gold
   line says it at the bottom of the panel. From the main menu nothing is marked.
 * Only its title moves (the usual flip); an idle Collection draws nothing.

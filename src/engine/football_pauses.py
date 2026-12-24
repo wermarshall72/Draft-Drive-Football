@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from src.engine.football_enums import FootballCoachUpgradeKind
 
-# Every player's perk, for both teams, until plan step 25. Read by ``FootballPlayerType.perk``.
-PLAYER_PERKS_ON = False
 # Every head coach's perk until plan step 26. Read by ``FootballCoachProfile.perk``.
 HEAD_COACH_PERKS_ON = False
 # Shop coaches that are not offered. Small Playbook (8 cards or fewer) would always be on:

@@ -134,13 +134,6 @@ def test_the_call_leans_harder_on_harder_difficulties() -> None:
     assert likes == sorted(likes) and likes[0] > 0.25 and likes[-1] < 0.6
 
 
-def test_read_keys_leans_on_the_revealed_hand_instead() -> None:
-    state = _next_drive(_human_drive((P.DEEP_PASS_QB,) * 6), ("stop_inside_run_dl", "stop_deep_pass_s"))
-    ai = FootballAI(B, DIFF.HARD, 1)
-    ai.revealed_rival_plays = lambda _state: (P.INSIDE_RUN_RB, P.INSIDE_RUN_RB_RED_ZONE)
-    assert ai.call_likes(state) == call_weights((F.INSIDE_RUN,) * 2, 0.75)
-
-
 # -- Hard's one change per drive ----------------------------------------------------------
 
 

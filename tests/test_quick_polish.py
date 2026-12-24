@@ -83,7 +83,9 @@ def test_fallback_header_names_the_game(monkeypatch) -> None:
 
 
 def test_offense_tip_says_the_scheme_is_hidden() -> None:
-    assert TIP_TEXT[TIP_OFFENSE] == "Play a card. Their scheme is hidden; learn what works from your yards."
+    assert TIP_TEXT[TIP_OFFENSE] == (
+        "Play a card. Their scheme is hidden; learn what works from your yards. "
+        "A gold title means its lead's perk is on.")
 
 
 @pytest.mark.parametrize("size", [(1280, 720), (1024, 600)])

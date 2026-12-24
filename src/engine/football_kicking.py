@@ -7,7 +7,7 @@ from dataclasses import replace
 from math import isfinite
 from numbers import Real
 
-from src.engine.football import FootballMatchState, FootballPerkActivation
+from src.engine.football import FootballMatchState
 from src.engine.football_clock import clock_used, run_clock
 from src.engine.football_enums import (
     FALLBACK_CALL,
@@ -17,7 +17,6 @@ from src.engine.football_enums import (
     FootballCoachUpgradeKind,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPlayerPerkKind,
     FootballTeamSide,
 )
 from src.engine.football_match_flow import (
@@ -29,7 +28,6 @@ from src.engine.football_match_flow import (
     _record_event,
     _redeals_hands,
 )
-from src.engine.football_perk_context import team_perks
 from src.engine.football_rules import (
     BLOCKED_KICK_OWN_RECOVERY_MEAN_YARDS,
     BLOCKED_KICK_OWN_RECOVERY_STANDARD_DEVIATION,
@@ -154,13 +152,7 @@ def field_goal_success_probability_for_team(
         else state.team_b_coach_upgrades
     )
     bonus = SPECIAL_TEAMS_FIELD_GOAL_BONUS if has_special_teams_coach(upgrades) else 0.0
-    return field_goal_success_probability(distance + range_denial_yards(state, team), bonus)
-
-
-def range_denial_yards(state: FootballMatchState, kicking_team: FootballTeamSide) -> float:
-    """Range Denial (S6): the rival kicks as if the field goal were longer."""
-    entry = team_perks(state, _opponent(kicking_team)).get(FootballPlayerPerkKind.RANGE_DENIAL)
-    return entry[1].value("yards") if entry is not None else 0.0
+    return field_goal_success_probability(distance, bonus)
 
 
 def blocked_kick_probability(
@@ -184,12 +176,6 @@ def blocked_kick_probability(
     )
     reduction = SPECIAL_TEAMS_BLOCK_REDUCTION if has_special_teams_coach(upgrades) else 0.0
     return _clamp(base_probability * (1.0 - reduction), 0.0, 1.0)
-
-
-def kick_rush_bonus(state: FootballMatchState, kicking_team: FootballTeamSide) -> float:
-    """Kick Rush (D5): extra block chance from the receiving team's D-line."""
-    entry = team_perks(state, _opponent(kicking_team)).get(FootballPlayerPerkKind.KICK_RUSH)
-    return entry[1].value("block") if entry is not None else 0.0
 
 
 class KickingMixin:
@@ -399,17 +385,11 @@ class KickingMixin:
         description: str | None = None
         blocked = False
         kicking_team = state.possession
-        activations: list[FootballPerkActivation] = []
-        rush = kick_rush_bonus(state, kicking_team)
         if decision is FootballFourthDownAction.PUNT:
             clock_cost = PUNT_CLOCK_SECONDS
             blocked = self.rng.random() < blocked_kick_probability(
-                state, state.possession, PUNT_BLOCK_CHANCE + rush
+                state, state.possession, PUNT_BLOCK_CHANCE
             )
-            if blocked and rush:
-                activations.append(FootballPerkActivation(
-                    FootballPlayerPerkKind.KICK_RUSH, _opponent(kicking_team),
-                ))
             if blocked:
                 gross_yards = 0.0
                 (
@@ -479,18 +459,9 @@ class KickingMixin:
         elif decision is FootballFourthDownAction.FIELD_GOAL:
             clock_cost = FIELD_GOAL_CLOCK_SECONDS
             distance = field_goal_distance_for_position(state.offense_field_position)
-            longer = range_denial_yards(state, kicking_team)
-            if longer:
-                activations.append(FootballPerkActivation(
-                    FootballPlayerPerkKind.RANGE_DENIAL, _opponent(kicking_team), longer,
-                ))
             blocked = self.rng.random() < blocked_kick_probability(
-                state, state.possession, FIELD_GOAL_BLOCK_CHANCE + rush
+                state, state.possession, FIELD_GOAL_BLOCK_CHANCE
             )
-            if blocked and rush:
-                activations.append(FootballPerkActivation(
-                    FootballPlayerPerkKind.KICK_RUSH, _opponent(kicking_team),
-                ))
             made = (
                 not blocked
                 and self.rng.random()
@@ -556,7 +527,6 @@ class KickingMixin:
             gross_yards=gross_yards,
             return_yards=return_yards,
             blocked=blocked,
-            perk_activations=tuple(activations),
             kick_down=kick_down,
         )
         if (

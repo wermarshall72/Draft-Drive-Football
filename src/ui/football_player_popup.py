@@ -16,7 +16,7 @@ import pygame
 from src.engine.football_enums import FootballCoachUpgradeKind as K, FootballPosition
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_run_state import FootballGameControllerState
-from src.engine.football_player_catalog import player_type_for_id
+from src.engine.football_player_catalog import player_perks
 from src.engine.football_shop_models import SPONSOR_AP
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
@@ -24,9 +24,9 @@ from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_coach_perks import modifier_text
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import coach_upgrade_short_line, coach_upgrade_status
-from src.ui.football_depth_chart import _comparison, growth_line, player_back_rows
+from src.ui.football_depth_chart import _comparison, player_back_rows
 from src.ui.football_player_draft_view import _draft_percentage
-from src.ui.football_player_perks import POSITION_SHORT, limit_label, perk_card_line, perk_rules
+from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT, perk_sentence
 from src.ui.stat_text import format_power
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.football_ui_kit import (
@@ -68,7 +68,7 @@ from src.ui.style import (
     TEXT_28,
 )
 from src.ui.player_art import draw_draft_player
-from src.ui.text import fit_text, wrap_text_lines
+from src.ui.text import wrap_text_lines
 
 POPUP_SIZE = (860, 520)
 POPUP_CENTER = (640, 372)
@@ -184,31 +184,15 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     """Draw the perk (if any), upgrades, and coach bonus from y=0; returns the height."""
     shop = state.shop
     player = shop.roster.players[position]
-    player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
+    perks = player_perks(player)
     box = pygame.Rect(0, 0, width, surface.get_height())
     x, y = 0, -10
-    perk = player_type.perk if player_type is not None else None
-    if perk is not None:
-        y = _heading(surface, 0, 0, width, "PERK")
-        tags = [text for text in (limit_label(perk),) if text]
-        tag_font = plain_font(TEXT_11)
-        tags_width = sum(tag_font.size(tag)[0] + 18 for tag in tags)
-        name_font = plain_font(TEXT_18)
-        name = fit_text(perk.name.upper(), name_font, width - tags_width)
-        name_rect = blit_text(surface, name_font, name, MATCH_TEXT, box, topleft=(x, y))
-        tx = name_rect.right + 10
-        for tag in tags:
-            chip = pygame.Rect(tx, y + 3, tag_font.size(tag)[0] + 12, 18)
-            pixel.rect(surface, MATCH_PANEL, chip, border_radius=RADIUS_6)
-            pixel.rect(surface, MATCH_GOLD, chip, STROKE_1, border_radius=RADIUS_6)
-            blit_text(surface, tag_font, tag, MATCH_GOLD, chip, center=chip.center)
-            tx = chip.right + 6
-        y += 26
-        y = _paragraph(surface, x, y, width, perk_card_line(perk), plain_font(TEXT_15)) + 2
-        y = _paragraph(surface, x, y, width, perk_rules(perk), match_font(TEXT_14, False), MATCH_MUTED)
-        grown = growth_line(player)
-        if grown is not None:  # Late Bloomer (plan step 22G)
-            y = _paragraph(surface, x, y + 2, width, grown, plain_font(TEXT_15), MATCH_GOLD)
+    if perks:
+        y = _heading(surface, 0, 0, width, "PERK" if len(perks) == 1 else "PERKS")
+        for perk in perks:
+            blit_text(surface, plain_font(TEXT_18), perk.name.upper(), MATCH_GOLD, box, topleft=(x, y))
+            y = _paragraph(surface, x, y + 26, width, perk_sentence(perk), plain_font(TEXT_15)) + 6
+        y = _paragraph(surface, x, y, width, LEAD_RULE, match_font(TEXT_14, False), MATCH_MUTED)
 
     y = _heading(surface, x, y + 10, width, "UPGRADES")
     rows = player_back_rows(state, position, False)

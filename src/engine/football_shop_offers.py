@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.engine import football_pauses
-from src.engine.football_player_catalog import roll_transfer_stats
+from src.engine.football_player_catalog import roll_transfer
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_shop_models import (
     MAX_OWNED_COACHES,
@@ -19,14 +19,11 @@ from src.engine.football_shop_models import (
 
 
 def shop_item_key(card: FootballShopCard) -> object:
-    """Which shop item a card belongs to: most cards are their own item; one
-    position's Transfers of one rarity are one, so are all the Sponsors, and so are the
-    four leads of one play or call version."""
+    """Which shop item a card belongs to: most cards are their own item;
+    all the Sponsors are one, and so are the four leads of one play or call version."""
     if card.football_card is not None:
         definition = card.football_card
         return type(definition), definition.family, definition.effect
-    if card.transfer is not None:
-        return card.transfer.position, card.rarity
     if card.sponsor is not None:
         return "sponsor"
     return card.card_id
@@ -134,7 +131,7 @@ class ShopOffersMixin:
             section: [None] * self._unlocked_slots[section]
             for section in FootballShopSection
         }
-        self._transfer_offer_stats = {}
+        self._transfer_offers = {}
         for section in FootballShopSection:
             for slot_index in range(self._unlocked_slots[section]):
                 self._offers[section][slot_index] = self._draw_card(
@@ -143,12 +140,12 @@ class ShopOffersMixin:
                 self._note_new_offer(self._offers[section][slot_index])
 
     def _note_new_offer(self, card: FootballShopCard | None) -> None:
-        """A drawn Transfer offer rolls its stats right away, on the shop RNG; a drawn
+        """A drawn Transfer offer rolls its player (perks and stats) right away, on the shop RNG; a drawn
         Payday card has had its one offer this visit."""
         if card is not None and card.payday is not None:
             self._paydays_offered.add(card.card_id)
         if card is not None and card.transfer is not None:
-            self._transfer_offer_stats[card.card_id] = roll_transfer_stats(
+            self._transfer_offers[card.card_id] = roll_transfer(
                 card.transfer.position, card.transfer.tier, self._rng
             )
 
@@ -173,8 +170,8 @@ class ShopOffersMixin:
 
         Each eligible item's chance is its rarity's ``SHOP_ITEM_WEIGHTS`` weight over
         the items' total (all 1: every item is equally likely). An item is what
-        ``shop_item_key`` says; one with several cards (a play's four leads, a
-        position's Transfers, the Sponsors) then picks one of them evenly.
+        ``shop_item_key`` says; one with several cards (a play's four leads, the
+        Sponsors) then picks one of them evenly.
         """
         current_ids = {
             card.card_id for card in current_offer if card is not None

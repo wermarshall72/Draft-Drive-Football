@@ -1,8 +1,4 @@
-"""Plan step 22G: Late Bloomer (Grows Each Week) and the two card upgrades.
-
-Hot Hand's tests live with the other perks (tests/test_football_player_perks.py) and
-the 13 -> 14 migration's with the saves (tests/test_run_save.py).
-"""
+"""Plan step 22G: the two card upgrades."""
 
 from __future__ import annotations
 
@@ -21,23 +17,11 @@ from src.engine.football_card_upgrades import (
 )
 from src.engine.football_enums import (
     FootballCardUpgrade as U,
-    FootballPlayerPerkKind as K,
     FootballPosition,
-    FootballTransferTier,
     OffensivePlayAction,
 )
 from src.engine.football_estimates import calculate_blind_play_estimate, calculate_match_play_estimate
 from src.engine.football_fatigue import team_energy
-from src.engine.football_player_catalog import (
-    PLAYER_TYPES_BY_POSITION,
-    grown_after_game,
-    player_from_type,
-    player_growth,
-    player_type_for_id,
-    roll_transfer_stats,
-    transfer_player,
-)
-from src.engine.football_roster import FootballPlayer
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import (
     CARD_UPGRADE_COSTS,
@@ -46,118 +30,9 @@ from src.engine.football_shop_models import (
 )
 from tests.perk_helpers import A, B, roster, simulator, snap
 
-# Player perks are paused in the game until step 25; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("player_perks_on")
-
 LATE = "lb_s_green_dog_blitzer"
 LB = FootballPosition.LINEBACKERS
 PLAYS = FootballShopSection.PLAYBOOK
-
-
-# -- Late Bloomer -------------------------------------------------------------------------
-
-
-def test_late_bloomer_starts_six_below_the_other_lb_specialists_and_above_basic() -> None:
-    late = player_type_for_id(LATE)
-    assert late.name == "Late Bloomer" and late.perk.kind is K.GROWS_EACH_WEEK
-    assert late.perk.name == "Grows Each Week"
-    others = [item for item in PLAYER_TYPES_BY_POSITION[LB]
-              if item.specialist and item.type_id != LATE and item.perk is not None]
-    average = sum(item.base_power for item in others) / len(others)
-    assert late.base_power == pytest.approx(average - 6, abs=1)
-    basic = next(item for item in PLAYER_TYPES_BY_POSITION[LB] if not item.specialist)
-    assert late.base_power > basic.base_power
-
-
-def test_late_bloomer_gains_one_power_for_good_per_game_and_others_do_not() -> None:
-    player = player_from_type(player_type_for_id(LATE), name="Late Bloomer")
-    grown = player
-    for game in range(1, 13):  # a whole season and playoffs: no cap
-        grown = grown_after_game(grown)
-        assert grown.power == pytest.approx(player.power + game)
-        assert grown.games_played == game and player_growth(grown) == game
-    basic = player_from_type(next(item for item in PLAYER_TYPES_BY_POSITION[LB]
-                                  if not item.specialist), name="Basic")
-    assert grown_after_game(basic) == basic
-
-
-def _late_roster():
-    team = roster("Home")
-    players = dict(team.players)
-    players[LB] = player_from_type(player_type_for_id(LATE), name="Late Bloomer")
-    return replace(team, players=players)
-
-
-def test_the_shop_grows_late_bloomers_on_each_completed_game_and_saves_the_count() -> None:
-    shop = FootballShop(_late_roster(), seed=3, game_number=1)
-    start = shop.roster.players[LB].power
-    for week in range(2, 5):
-        shop.finish()
-        shop.complete_match()
-        shop.open_next_visit(week)
-    grown = shop.roster.players[LB]
-    assert grown.power == pytest.approx(start + 3) and grown.games_played == 3
-    data = shop.to_save_data()
-    restored = FootballShop.from_save_data(data)
-    assert restored.roster.players[LB] == grown
-    assert restored.to_save_data() == data
-    assert FootballPlayer.from_save_data(grown.to_save_data()) == grown
-
-
-def test_win_loss_and_playoffs_grow_but_a_bye_week_does_not(monkeypatch) -> None:
-    from src.engine.football_shop_models import FootballByeWeek
-    from tests.test_football_controller import (
-        _complete_forced_match, _controller, _draft_to_shop, _force_match_result,
-    )
-
-    controller = _controller()
-    _draft_to_shop(controller)
-    shop = controller._shop
-    shop._roster = _late_roster()
-    start = shop.roster.players[LB].power
-    for week, winner in enumerate((A, B), start=1):  # a win, then a loss
-        _force_match_result(monkeypatch, controller, winner)
-        controller.finish_shop()
-        _complete_forced_match(controller)
-        controller.enter_next_shop()
-        assert controller.state.shop.roster.players[LB].games_played == week
-    shop._bye_week = FootballByeWeek.PENDING  # bought Bye Week (build the state directly)
-    controller.finish_shop()
-    controller.enter_next_shop()
-    assert controller.state.skipped_games == (3,)
-    late = controller.state.shop.roster.players[LB]
-    assert late.games_played == 2 and late.power == pytest.approx(start + 2)
-    # A playoff game completes through the same shop step.
-    shop.finish()
-    shop.complete_match()
-    assert shop.roster.players[LB].games_played == 3
-
-
-def test_a_transferred_late_bloomer_joins_at_zero_growth() -> None:
-    stats = roll_transfer_stats(LB, FootballTransferTier.RARE, random.Random(1))
-    player = transfer_player(LB, FootballTransferTier.RARE, LATE, stats)
-    assert player.player_type_id == LATE and player.games_played == 0
-    assert player_growth(player) == 0
-
-
-def test_rival_late_bloomers_grow_one_per_game_the_rival_played(monkeypatch) -> None:
-    import src.engine.football_ai_shop as ai_shop
-    from src.engine.football_ai_settings import FootballAIDifficulty
-    from src.engine.football_ai_teams import AI_TEAM_CATALOG
-
-    original = ai_shop.draft_roster
-
-    def draft(rng, name):
-        team = original(rng, name)
-        players = dict(team.players)
-        players[LB] = player_from_type(player_type_for_id(LATE), name=f"{name} Late Bloomer")
-        return replace(team, players=players)
-
-    monkeypatch.setattr(ai_shop, "draft_roster", draft)
-    team_id = AI_TEAM_CATALOG[0].team_id
-    for week in (1, 4):
-        rival = ai_shop.build_rival(7, team_id, week, FootballAIDifficulty.STANDARD)
-        assert rival.roster.players[LB].games_played == week - 1
 
 
 # -- card upgrades: helpers ---------------------------------------------------------------

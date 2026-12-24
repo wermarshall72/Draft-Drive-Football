@@ -11,9 +11,7 @@ from src.engine.football_ai_settings import (
 )
 from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_clock import run_clock
-from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
-    PASS_FAMILIES,
     FootballAwaitedAction,
     FootballFourthDownAction,
     FootballMatchStatus,
@@ -26,7 +24,7 @@ from src.engine.football_kicking import (
     field_goal_success_probability_for_team,
 )
 from src.engine.football_match_flow import overtime_possession_number
-from src.engine.football_perk_context import team_perks
+from src.engine.football_perk_context import offense_perk_effects
 
 
 class AIKickingMixin:
@@ -109,28 +107,22 @@ class AIKickingMixin:
     def _longest_snap_clock(self, state: FootballMatchState) -> int:
         """The most clock any play card in this AI's offensive hand would use
         (the basic run's for an empty or bonus-only hand): the engine's clock
-        step, card time with its coach clock upgrades, then Hurry-Up Captain's
-        cap on a pass inside its window. Reads only its own cards."""
+        step, card time with its coach clock upgrades, plus Clock
+        Killer's seconds. Reads only its own cards."""
         upgrades = (
             state.team_a_coach_upgrades
             if self.team_side is FootballTeamSide.TEAM_A
             else state.team_b_coach_upgrades
         )
-        hurry = team_perks(state, self.team_side).get(FootballPlayerPerkKind.HURRY_UP_CAPTAIN)
-        hurry_perk = hurry[1] if hurry is not None else None
         plays = self._hand_plays(state) or (FALLBACK_PLAY,)
         situation = snap_situation(state, self.team_side)
         longest = 0
         for play in plays:
-            definition = OFFENSIVE_PLAY_CATALOG[play.value]
             seconds = play_clock_seconds(play, upgrades, situation)  # two-minute plays: half
-            if (
-                hurry_perk is not None
-                and definition.family in PASS_FAMILIES
-                and state.period <= 2
-                and state.game_clock_seconds <= hurry_perk.value("window_seconds")
-            ):
-                seconds = min(seconds, int(hurry_perk.value("seconds")))
+            seconds += sum(
+                int(effect.value) for effect in offense_perk_effects(state, self.team_side, play)
+                if effect.kind is FootballPlayerPerkKind.CLOCK_KILLER
+            )
             longest = max(longest, seconds)
         return longest
 

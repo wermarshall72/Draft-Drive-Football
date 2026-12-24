@@ -34,6 +34,7 @@ from src.engine.football_estimates import calculate_blind_play_estimate
 from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
 from src.ui.football_card_boxes import card_boxes
+from src.ui.football_card_boxes import perk_lines
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
@@ -232,7 +233,9 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
         hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
         box = hand.hover_boxes(match, hovered)[0]
         assert [line for line, _tone in box.lines] == [
-            f"{definition.football_name}, led by your {POSITION_SHORT[definition.lead]}", definition.description, *lines]
+            f"{definition.football_name}, led by your {POSITION_SHORT[definition.lead]}", definition.description,
+            *(line for line, _tone in perk_lines(match.team_a.players[definition.lead], hand.card_preview(match, card_id).perks_on)),
+            *lines]
 
 
 def test_card_tooltip_appears_after_a_short_hover_beside_the_card_in_the_hand(tmp_path: Path) -> None:
@@ -623,7 +626,7 @@ def test_how_to_play_opens_from_the_menu_fits_and_closes(tmp_path: Path) -> None
     joined = " ".join(texts)
     for phrase in ("stop", "slowed", "volatility", "Stamina", "AP"):
         assert phrase.lower() in joined.lower()
-    for gone in ("partner", "perk", "setup", "sets up", "toss run", "play-action", "screen pass"):
+    for gone in ("partner", "setup", "sets up", "toss run", "play-action", "screen pass"):
         assert gone not in joined.lower()
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     assert desktop.router.current_id == "main_menu"

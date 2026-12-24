@@ -16,12 +16,13 @@ from functools import lru_cache
 
 import pygame
 
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.ui import pixel
 from src.ui.football_lead_scene import LeadLook, look_head
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, main_perk
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import LINE_DRAW_MS
-from src.ui.football_player_perks import activation_result, player_perk
+from src.ui.football_player_perks import activation_result
 from src.ui.football_ui_kit import audit_text, plain_font
 from src.ui.motion import blit_flipped, share
 from src.ui.style import (
@@ -110,7 +111,7 @@ def result_plate(told: Outcome, tip: float | None, lead: str | None = None,
     perk = None
     main = main_perk(told.perks)
     if main is not None:
-        perk = player_perk(main.kind).name.upper(), activation_result(main)
+        perk = PLAYER_PERKS[main.kind].name.upper(), activation_result(main)
     return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, perk, lead=lead, face=face)
 
 

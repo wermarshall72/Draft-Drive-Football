@@ -13,42 +13,37 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.engine.football import FootballDeckState, FootballPerkActivation
+from src.engine.football import FootballDeckState
 from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballPerkDecision,
+    FootballPosition as P,
 )
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
-from src.engine.football_perk_context import (
-    DEFENSE_SCHEME_KEYED_PERKS,
-    OFFENSE_SCHEME_KEYED_PERKS,
-    scheme_keyed_defense,
-)
+from src.engine.football_perk_context import scheme_keyed_defense
+from src.engine.football_player_catalog import DEFENSE_PERKS, OFFENSE_PERKS, PLAYER_PERKS
 from src.engine.football_estimates import (
-    blind_player_perks,
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
     defense_call_weights,
 )
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
-from src.ui.football_match_events import outcome, perk_callouts, perk_log_text, shown_perk_effects, whole_yards
-from src.ui.football_match_perks import ALWAYS_ON, tray_perks
+from src.ui.football_match_events import (
+    PICKPOCKET_NOTE, outcome, perk_log_text, shown_activations, shown_perk_effects, whole_yards,
+)
+from src.ui.football_match_perks import tray_perks
 from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
 from src.ui.football_match_scoreboard import CENTER_WIDTH
-from src.ui.football_player_perks import perk_card_line, perk_rules
+from src.ui.football_player_perks import LEAD_RULE, perk_sentence
 from src.ui.football_tips import TIP_IDS
 from src.ui.football_ui_kit import text_audit
 from src.ui.layout import LOGICAL_SIZE
 
-from perk_helpers import A, B, K, deck, ensure_in_hand, fired, roster, simulator, snap
+from perk_helpers import A, B, K, act, deck, ensure_in_hand, fired, roster, simulator, snap
 from test_football_desktop import _skip_match_playback
 from test_football_perk_ui import _scenario, _select, _show, _texts
-
-# Player perks are paused in the game until step 25; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("player_perks_on")
 
 DEEP_CALL = DEFENSIVE_SCHEME_CATALOG["stop_deep_pass_cb"].name.upper()
 RUN_ONLY_SCHEMES = ("stop_inside_run_dl", "stop_inside_run_dl_strong_early", "stop_inside_run_dl_third_down", "stop_inside_run_dl_punishes_repeats")
@@ -72,10 +67,10 @@ def _assert_no_reveal(texts: list[str], call: str = DEEP_CALL, family: str = "DE
     assert "Stopped by" not in joined and "Open" not in texts
 
 
-def _ai_defends_deep(tmp_path: Path, a_kinds=(), b_kinds=(K.DEEP_LOCK, K.EDGE_SET)):
+def _ai_defends_deep(tmp_path: Path, a_kinds=(), b_kinds=((P.CORNERBACKS, K.NO_FLY, K.BALL_HAWK), (P.D_LINE, K.BRICK_WALL))):
     """The human (Team A) has the ball; the rival's secret call is Deep. The human's
     defense deck holds only run-front calls, so no Deep call name is on screen.
-    The human's roster carries exactly ``a_kinds`` (everyone else is Basic)."""
+    The human's roster carries exactly ``a_kinds`` (nobody else has a perk)."""
     desktop, controller, sim = _scenario(
         tmp_path, (), b_kinds,
         team_a=roster("Test Owls", *a_kinds),
@@ -97,12 +92,12 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
     assert any(text.endswith("SET THEIR DEFENSE") for text in texts)
     assert not any(text.endswith("DEFENSE: " + DEEP_CALL) for text in texts)
     _assert_no_reveal(texts)
-    # A stopped Deep catch capped by the rival's Deep Lock: neither shows.
+    # A stopped Deep catch that the rival's No-Fly shortens: neither shows.
     snap(sim, "deep_pass_qb", yards=14.0)
-    assert fired(sim.state, K.DEEP_LOCK, B)
+    assert fired(sim.state, K.NO_FLY, B)
     texts = _texts(_show(desktop))
     _assert_no_reveal(texts)
-    assert not any("DEEP LOCK" in text for text in texts)
+    assert not any("NO-FLY" in text.upper() for text in texts)
     # The hover tooltip on an offense card.
     screen = desktop.run_screen.match_screen
     now = [50_000]
@@ -130,7 +125,7 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
         log += [result.headline, result.detail, perk_log_text(event),
                 *shown_perk_effects(event, previous)]
     assert any(text.endswith("SET THEIR DEFENSE") for text in log)
-    assert not any("Deep Lock" in text for text in log)
+    assert not any("no-fly" in text.lower() for text in log)
     _assert_no_reveal(log)
 
 
@@ -151,56 +146,66 @@ def test_replay_text_never_names_the_rival_call(tmp_path: Path) -> None:
     _assert_no_reveal(seen)
 
 
-def test_an_older_saves_green_dog_swap_by_the_rival_says_only_that_it_changed() -> None:
-    """Green Dog is gone (plan step 22G), but a match saved before it keeps its events."""
-    sim = simulator(scheme="stop_deep_pass_s")
-    template = sim.state.match_events[-1]
-    swap = replace(template, action=FootballPerkDecision.GREEN_DOG_SWAP, card_id="stop_outside_run_s",
-                   possession=A, perk_activations=())
-    result = outcome(swap, template, "Home", "Away")
-    text = f"{result.headline} {result.detail} {' '.join(result.callouts)}"
-    assert result.headline == "GREEN DOG · DEFENSE CHANGED"
-    assert "AWAY CHANGED THEIR DEFENSE" in text
-    assert DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper() not in text
-    assert "STOPS" not in text
-    keep = replace(swap, action=FootballPerkDecision.GREEN_DOG_DECLINE, card_id=None,
-                   card_copy_id=None, perk_activations=())
-    kept = outcome(keep, template, "Home", "Away")
-    assert "STOPS" not in kept.detail and "KEPT THEIR DEFENSE" in kept.detail
-    # The human's own swap still names the new call.
-    own = outcome(replace(swap, possession=B), template, "Home", "Away")
-    assert DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper() in own.headline
-
-
-@pytest.mark.parametrize("kind", sorted(DEFENSE_SCHEME_KEYED_PERKS, key=lambda kind: kind.value))
-def test_rival_defensive_perks_keyed_to_its_call_are_hidden(kind) -> None:
+@pytest.mark.parametrize("perk", DEFENSE_PERKS, ids=lambda perk: perk.kind.value)
+def test_every_rival_defense_perk_is_hidden_and_my_own_shows(perk) -> None:
     event = simulator().state.match_events[-1]
-    for applied in (False, True):
-        rival = replace(event, perk_activations=(FootballPerkActivation(kind, B, 1.0, applied),))
-        own = replace(event, perk_activations=(FootballPerkActivation(kind, A, 1.0, applied),))
-        if kind is K.CAPTAINS_ADJUSTMENT and not applied:
-            assert perk_callouts(rival)  # the trigger (a rival run first down) needs no call
-            continue
-        assert perk_callouts(rival) == () and perk_log_text(rival) == ""
-        assert perk_callouts(own) and perk_log_text(own)  # the human's own defense shows
+    rival = replace(event, perk_activations=(act(perk.kind, B),))
+    own = replace(event, perk_activations=(act(perk.kind, A),))
+    assert scheme_keyed_defense(act(perk.kind, B)) is B
+    assert shown_activations(rival) == () and perk_log_text(rival) == ""
+    assert perk.name in perk_log_text(own)  # the human's own defense shows
 
 
-def test_human_offense_perks_that_fire_only_against_a_stop_are_hidden() -> None:
+def test_a_rivals_offense_perks_show() -> None:
     event = simulator().state.match_events[-1]
-    hidden = (FootballPerkActivation(K.SCREEN_WALL, A, 8.0, True),)
-    for activation in hidden:
-        assert perk_callouts(replace(event, perk_activations=(activation,))) == ()
-        # The rival's version runs into the human's own call, so it shows.
-        rival = replace(activation, team=B)
-        assert perk_callouts(replace(event, perk_activations=(rival,)))
-    trigger = replace(event, perk_activations=(FootballPerkActivation(K.SCREEN_WALL, A),))
-    assert perk_callouts(trigger)  # a completed Screen needs no call
-    assert OFFENSE_SCHEME_KEYED_PERKS == {K.SCREEN_WALL}
-    # The offense power perks never depend on the rival's call: they always show.
-    for kind in (K.CLOSER, K.WAKES_UP_LATE, K.MOMENTUM, K.DECOY):
-        shown = perk_callouts(replace(event, perk_activations=(FootballPerkActivation(kind, A, 5.0),)))
-        assert len(shown) == 1 and shown[0].endswith("+5 POWER")
-    assert {K.FRESH_LEGS, K.INSPIRE, K.SIDELINE_HELP} <= DEFENSE_SCHEME_KEYED_PERKS
+    for perk in OFFENSE_PERKS:
+        assert scheme_keyed_defense(act(perk.kind, B)) is None
+        assert perk.name in perk_log_text(replace(event, perk_activations=(act(perk.kind, B),)))
+
+
+def _third_down_short(tmp_path: Path, b_kinds, scheme: str = "stop_deep_pass_cb"):
+    desktop, controller, sim = _ai_defends_deep(tmp_path, (), b_kinds)
+    if scheme != "stop_deep_pass_cb":
+        sim.state = replace(sim.state, current_drive_defensive_scheme=DefensiveSchemeAction(scheme))
+    sim.state = replace(sim.state, down=3, yards_to_go=9.0)
+    _show(desktop)
+    hand = len(sim.state.team_a_offense_deck.hand)
+    snap(sim, "inside_run_rb", yards=2.0)
+    return desktop, controller, sim, hand
+
+
+def test_a_rival_pickpocket_says_only_that_you_discard_a_card(tmp_path: Path) -> None:
+    """The first deliberate exception: your hand really loses a card. The words are the same
+    whoever leads the call, and name no perk or player."""
+    told = set()
+    for scheme, position in (("stop_deep_pass_cb", P.CORNERBACKS), ("stop_inside_run_lb", P.LINEBACKERS)):
+        desktop, controller, sim, _hand = _third_down_short(
+            tmp_path / scheme, ((position, K.PICKPOCKET),), scheme)
+        assert fired(sim.state, K.PICKPOCKET, B)
+        events = controller.state.match.match_events
+        result = outcome(events[-1], events[-2], "Test Owls", "Embers")
+        assert PICKPOCKET_NOTE == "YOU DISCARD A CARD" and PICKPOCKET_NOTE in result.notes
+        texts = _texts(_show(desktop))
+        assert any(PICKPOCKET_NOTE in text for text in texts)
+        assert not any("PICKPOCKET" in text.upper() for text in (*texts, perk_log_text(events[-1])))
+        told.add((result, perk_log_text(events[-1])))
+    assert len(told) == 1
+    _desktop, controller, _sim, _hand = _third_down_short(tmp_path / "none", ())
+    events = controller.state.match.match_events
+    assert PICKPOCKET_NOTE not in outcome(events[-1], events[-2], "Test Owls", "Embers").notes
+
+
+def test_a_rival_bruiser_shows_only_as_lost_energy(tmp_path: Path) -> None:
+    """The second deliberate exception: the energy bars themselves."""
+    from src.engine.football_fatigue import team_energy
+
+    desktop, controller, sim, _hand = _third_down_short(tmp_path, ((P.CORNERBACKS, K.BRUISER),))
+    _desktop, plain, _sim, _ = _third_down_short(tmp_path / "plain", ())
+    bars = [team_energy(c.state.match, A)[P.RB] for c in (controller, plain)]
+    assert bars[0] == bars[1] - PLAYER_PERKS[K.BRUISER].value("bars")
+    events = controller.state.match.match_events
+    words = [*_texts(_show(desktop)), perk_log_text(events[-1])]
+    assert not any("BRUISER" in text.upper() for text in words)
 
 
 def test_coach_effects_that_reveal_a_stop_are_hidden_from_the_offense() -> None:
@@ -242,10 +247,11 @@ def test_human_defense_still_shows_its_own_call_and_stops(tmp_path: Path) -> Non
 
 def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call() -> None:
     owned = ("stop_deep_pass_s",) * 3 + ("stop_inside_run_dl", "stop_outside_run_s", "stop_inside_run_dl")
-    sim = simulator((K.MOTION_JUMP,), (K.EDGE_SET, K.NICKEL_LOCK), scheme="stop_deep_pass_s",
+    sim = simulator((K.BULLDOZER, K.HOME_RUN), (K.BRICK_WALL, K.NO_FLY, K.CLOSER, K.BALL_HAWK), scheme="stop_deep_pass_s",
                     b_decks={"offense": deck("bo", ("inside_run_rb",) * 6, 3),
                              "defense": deck("bd", owned, 2)})
     state = sim.state
+    plain = replace(state, team_b=roster("Away"))  # it never counts the rival's defense perks
     weights = dict(defense_call_weights(state, B))
     assert weights == pytest.approx({
         DefensiveSchemeAction.STOP_INSIDE_RUN_DL: 2 / 6,
@@ -256,7 +262,7 @@ def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call()
         play = OFFENSIVE_PLAY_CATALOG[play_id].action
         blind = calculate_blind_play_estimate(state, play)
         expected = sum(
-            weight * calculate_match_play_estimate(state, play, scheme=scheme).expected_yards
+            weight * calculate_match_play_estimate(plain, play, scheme=scheme).expected_yards
             for scheme, weight in weights.items()
         )
         assert blind.expected_yards == pytest.approx(expected)
@@ -291,10 +297,10 @@ def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
     FootballAIDifficulty.STANDARD, pytest.param(FootballAIDifficulty.HARD, marks=pytest.mark.slow),
 ])
 @pytest.mark.parametrize("defense", [
-    (K.EDGE_SET, K.SIDELINE_HELP, K.SAFETY_BLITZ), (K.FRESH_LEGS, K.INSPIRE, K.DOWNHILL_FILL),
+    (K.BRICK_WALL, K.NO_FLY, K.PICKPOCKET, K.BALL_HAWK), (K.LAST_STAND, K.BRUISER, K.CLOSER, K.BOUNTY_HUNTER),
 ])
 def test_ai_offense_choices_do_not_depend_on_the_human_call(difficulty, defense) -> None:
-    kinds = (K.WAKES_UP_LATE, K.MOMENTUM, K.DECOY, K.PULL_LEAD)
+    kinds = (K.BULLDOZER, K.CLUTCH, K.HOME_RUN, K.SPARK_PLUG)
     for down, distance, position in ((1, 10.0, 40.0), (3, 2.0, 70.0), (3, 9.0, 30.0), (4, 1.0, 92.0)):
         sim = simulator(defense, kinds, scheme="stop_inside_run_dl", offense=B)
         sim.state = replace(sim.state, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
@@ -314,8 +320,8 @@ def test_ai_offense_choices_do_not_depend_on_the_human_call(difficulty, defense)
 
 # -- the perk tray ----------------------------------------------------------------------------
 
-EIGHT = (K.OPTION_LEDGER, K.ORBIT_BREAKAWAY, K.DECOY, K.PULL_LEAD,
-         K.EDGE_SET, K.READ_KEYS, K.DEEP_LOCK, K.TIP_DRILL)
+EIGHT = ((P.QB, K.CLUTCH, K.BROKEN_RECORD), K.MONEYBAGS, K.HOME_RUN, K.IRON_MAN,
+         K.BRICK_WALL, K.BOUNTY_HUNTER, K.NO_FLY, K.LAST_STAND)
 
 
 def _tray_desktop(tmp_path: Path):
@@ -329,20 +335,17 @@ def _chips(desktop):
 
 
 @pytest.mark.slow
-def test_tray_shows_every_specialist_with_status_and_fits(tmp_path: Path) -> None:
+def test_tray_shows_every_player_with_a_perk_and_fits(tmp_path: Path) -> None:
     desktop, controller, sim = _tray_desktop(tmp_path)
     records = _draw(desktop)
     texts = _texts(records)
     chips = _chips(desktop)
     assert len(chips) == 8 and "PERKS" in texts
     assert [b.label for b in chips] == [
-        f"PERK {item.perk.name.upper()}" for item in tray_perks(controller.state.match)
+        f"PERKS {item.title}" for item in tray_perks(controller.state.match)
     ]
     for label in ("QB", "RB", "WR", "OL", "DL", "LB", "CB", "S"):
         assert label in texts
-    statuses = {item.perk.kind: item.status for item in tray_perks(controller.state.match)}
-    assert statuses[K.OPTION_LEDGER] == "READY" and statuses[K.ORBIT_BREAKAWAY] == "READY"
-    assert statuses[K.PULL_LEAD] is None and statuses[K.DEEP_LOCK] is None  # always on
     assert not any(text.startswith("+") and text[1:].isdigit() for text in texts)  # no "+N"
     rects = [b.rect for b in chips]
     assert all(rect.height >= 22 for rect in rects)
@@ -358,8 +361,8 @@ def test_tray_shows_every_specialist_with_status_and_fits(tmp_path: Path) -> Non
         assert not rect.colliderect(clock_panel)
         assert not rect.colliderect(name_rect) and not rect.colliderect(score_rect)
         assert rect.left > score_rect.right + 40  # clear of the football icon too
-    # Basic players carry no chip.
-    desktop2, _, _ = _ai_defends_deep(tmp_path / "two", (K.CLOSER, K.TIP_DRILL), ())
+    # Players without a perk have no chip.
+    desktop2, _, _ = _ai_defends_deep(tmp_path / "two", (K.CLUTCH, K.CLOSER), ())
     _show(desktop2)
     assert len(_chips(desktop2)) == 2
 
@@ -378,10 +381,9 @@ def test_tray_hover_tooltip_appears_after_the_delay(tmp_path: Path) -> None:
     records = _draw(desktop)
     texts = _texts(records)
     rect = screen.perk_tip_rect
-    perk = tray_perks(controller.state.match)[0].perk
-    assert rect is not None
-    assert perk.name.upper() in texts and perk_card_line(perk) in texts
-    assert "QB · 1/GAME · READY" in texts
+    perks = tray_perks(controller.state.match)[0].perks
+    assert rect is not None and len(perks) == 2
+    assert all(perk.name.upper() in texts and perk_sentence(perk) in texts for perk in perks)
     assert rect.top >= SCOREBOARD_RECT.bottom and not rect.colliderect(HAND_RECT)
     assert not rect.colliderect(STRIP_RECT)
     # Esc hides it without pausing.
@@ -392,7 +394,7 @@ def test_tray_hover_tooltip_appears_after_the_delay(tmp_path: Path) -> None:
 
 def _rules_lines_shown(texts, perk) -> bool:
     words = " ".join(texts)
-    return all(word in words for word in perk_rules(perk).split()[:6])
+    return perk_sentence(perk) in words and LEAD_RULE in words
 
 
 def test_tray_click_and_enter_open_the_rules_popup_and_esc_closes(tmp_path: Path) -> None:
@@ -400,15 +402,14 @@ def test_tray_click_and_enter_open_the_rules_popup_and_esc_closes(tmp_path: Path
     screen = desktop.run_screen.match_screen
     events_before = len(controller.state.match.match_events)
     decision = controller.state.human_decision
-    chip = _chips(desktop)[6]  # CB: Deep Lock (always on)
-    perk = tray_perks(controller.state.match)[6].perk
+    chip = _chips(desktop)[6]  # CB: No-Fly
+    perk = tray_perks(controller.state.match)[6].perks[0]
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=chip.rect.center, button=1))
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=chip.rect.center, button=1))
     records = _draw(desktop)
     texts = _texts(records)
     assert screen.perk_popup_rect is not None
     assert _rules_lines_shown(texts, perk)
-    assert f"STATUS  {ALWAYS_ON}" in texts and not any("PARTNER" in text for text in texts)
     assert not screen.perk_popup_rect.colliderect(HAND_RECT)
     assert not screen.perk_popup_rect.colliderect(STRIP_RECT)
     # A click on a hand card only closes the popup: no play is made.
@@ -425,7 +426,7 @@ def test_tray_click_and_enter_open_the_rules_popup_and_esc_closes(tmp_path: Path
     desktop.run_screen._focus(first_chip)
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     texts = _texts(_draw(desktop))
-    first = tray_perks(controller.state.match)[0].perk
+    first = tray_perks(controller.state.match)[0].perks[0]
     assert screen.perk_popup_rect is not None and _rules_lines_shown(texts, first)
     # Number keys and Enter never play a card while the popup is open.
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_1))
@@ -464,77 +465,19 @@ def test_tray_works_during_replays_without_advancing_them(tmp_path: Path) -> Non
     _skip_match_playback(desktop)
 
 
-@pytest.mark.slow
-def test_blind_player_perks_match_the_blind_estimate() -> None:
-    # The Standard AI reads only the blind estimate's perks; this shortcut skips
-    # the six estimates and must give the same activations for every perk.
-    plays = {}
-    for definition in OFFENSIVE_PLAY_CATALOG.values():
-        plays.setdefault(definition.family, definition.action)
-    for kind in K:
-        sim = simulator((kind,), (kind,))
-        snap(sim, "inside_run_rb", yards=4.0)
-        state = sim.state
-        for play in plays.values():
-            for conversion in (False, True):
-                assert blind_player_perks(state, play, is_conversion=conversion) == (
-                    calculate_blind_play_estimate(state, play, is_conversion=conversion)
-                    .player_perks
-                ), (kind, play, conversion)
+def test_a_rivals_perks_and_energy_never_move_the_blind_estimate(monkeypatch) -> None:
+    import src.engine.football_fatigue as fatigue
 
-
-# -- plan step 22C: perks keyed to which defenders the call uses -----------------------------
-
-def test_rival_sideline_help_fires_but_its_callout_and_log_are_hidden() -> None:
-    sim = simulator((), (K.SIDELINE_HELP,), scheme="stop_inside_run_dl")  # D-line leads: no CB
-    before = sim.state.match_events[-1]
-    snap(sim, "short_pass_wr", yards=6.0)
-    event = sim.state.match_events[-1]
-    assert fired(event, K.SIDELINE_HELP, B)[0].value == 3.0
-    assert perk_callouts(event) == () and perk_log_text(event) == ""
-    assert "SIDELINE" not in " ".join(outcome(event, before, "Home", "Away").callouts)
-    # A call its CB leads: nothing fires, so nothing could be told apart.
-    with_cb = simulator((), (K.SIDELINE_HELP,), scheme="stop_deep_pass_cb")
-    snap(with_cb, "short_pass_wr", yards=6.0)
-    assert not fired(with_cb.state, K.SIDELINE_HELP)
-    # The human's own Sideline Help shows on the rival's snap.
-    own = simulator((K.SIDELINE_HELP,), (), scheme="stop_inside_run_dl", offense=B)
-    snap(own, "short_pass_wr", yards=6.0)
-    assert perk_callouts(own.state.match_events[-1]) == (
-        "SIDELINE HELP · Coaching Corner · DEFENDERS +3 POWER",
-    )
-
-
-@pytest.mark.parametrize("kind", (K.SIDELINE_HELP, K.FRESH_LEGS, K.INSPIRE))
-def test_blind_estimate_hides_the_rival_defender_perks(kind) -> None:
-    sim = simulator((), (kind,), scheme="stop_inside_run_dl")
+    both = tuple((position, *kinds) for position, kinds in zip(
+        (P.D_LINE, P.LINEBACKERS, P.CORNERBACKS, P.SAFETIES),
+        ((K.BRICK_WALL, K.LAST_STAND), (K.NO_FLY, K.CLOSER), (K.BALL_HAWK, K.BRUISER), (K.STUBBORN, K.SHAPESHIFTER))))
+    states = [simulator((), kinds, team_b_score=7).state for kinds in ((), both)]
+    tired = {(side, position): 4.0 for side in (A, B) for position in P}
     for play_id in ("short_pass_wr", "inside_run_rb", "deep_pass_qb"):
         play = OFFENSIVE_PLAY_CATALOG[play_id].action
-        blind = calculate_blind_play_estimate(sim.state, play)
-        assert all(activation.kind is not kind for activation in blind.player_perks)
-        assert all(activation.kind is not kind for activation in blind_player_perks(sim.state, play))
-        for hidden in DefensiveSchemeAction:
-            other = calculate_blind_play_estimate(
-                replace(sim.state, current_drive_defensive_scheme=hidden), play,
-            )
-            assert other.expected_yards == pytest.approx(blind.expected_yards)
-
-
-def test_blind_estimate_treats_the_rival_defenders_as_fresh(monkeypatch) -> None:
-    """Fresh Legs and Inspire read their defenders' bars, which past calls set; the
-    blind estimate counts the rival's defenders as fresh, so tired ones change
-    only the real resolution."""
-    import src.engine.football_fatigue as fatigue
-    from src.engine.football_enums import FootballPosition
-
-    sim = simulator((), (K.FRESH_LEGS,), scheme="stop_inside_run_dl")
-    play = OFFENSIVE_PLAY_CATALOG["inside_run_rb"].action
-    blind = calculate_blind_play_estimate(sim.state, play).expected_yards
-    real = calculate_match_play_estimate(sim.state, play)
-    assert any(activation.kind is K.FRESH_LEGS for activation in real.player_perks)
-    tired = {(side, position): 4.0 for side in (A, B) for position in FootballPosition}
-    tired[(B, FootballPosition.D_LINE)] = 2.5
-    monkeypatch.setattr(fatigue, "match_energy", lambda _state: tired)
-    assert calculate_blind_play_estimate(sim.state, play).expected_yards == pytest.approx(blind)
-    real_tired = calculate_match_play_estimate(sim.state, play)
-    assert not any(activation.kind is K.FRESH_LEGS for activation in real_tired.player_perks)
+        seen = {calculate_blind_play_estimate(state, play).expected_yards for state in states}
+        assert len(seen) == 1
+        assert not calculate_blind_play_estimate(states[1], play).player_perks
+        with monkeypatch.context() as patch:
+            patch.setattr(fatigue, "match_energy", lambda _state: {**tired, (B, P.D_LINE): 1.0})
+            assert calculate_blind_play_estimate(states[1], play).expected_yards == pytest.approx(*seen)

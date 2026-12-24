@@ -19,7 +19,6 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
@@ -62,7 +61,7 @@ def human_decided(events: tuple[FootballMatchEvent, ...], index: int) -> bool:
     if isinstance(action, FootballCoinTossAction):
         # The human calls every toss; a choice is the toss winner's.
         return action in TOSS_CALLS or event.toss_winner is HUMAN_SIDE
-    if isinstance(action, (DefensiveSchemeAction, FootballPerkDecision)):
+    if isinstance(action, DefensiveSchemeAction):
         return opponent(event.possession) is HUMAN_SIDE
     if isinstance(action, (
         OffensivePlayAction, FootballBonusCardAction, FootballFourthDownAction,
@@ -169,9 +168,6 @@ def active_scheme(
     for index, event in enumerate(events):
         if isinstance(event.action, DefensiveSchemeAction):
             scheme = event.action
-            continue
-        if event.action is FootballPerkDecision.GREEN_DOG_SWAP and event.card_id:
-            scheme = DefensiveSchemeAction(event.card_id)
             continue
         previous = events[index - 1] if index else None
         if event.defense_reset is not None:

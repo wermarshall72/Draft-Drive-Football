@@ -17,7 +17,6 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballMatchStatus,
-    FootballPerkDecision,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
@@ -146,17 +145,6 @@ def test_halftime_holds_the_kickoff_and_end_of_game_continues() -> None:
     ]
     drive = rival_drive_end(tuple(final), 1, "Hawks")
     assert drive is not None and drive.headline == "END OF GAME" and drive.hold == 5
-
-
-def test_a_drive_split_by_green_dog_charts_plays_from_before_the_decision() -> None:
-    events = _drive_opening() + [
-        _event(5, FootballPerkDecision.GREEN_DOG_DECLINE, B, 43.0),
-        _snap(6, RUN, B, 50.0, 7.0),
-        _event(7, FootballFourthDownAction.PUNT, A, 15.0, gross_yards=40.0),
-    ]
-    drive = rival_drive_end(tuple(events), 4, "Hawks")  # the second update starts at Green Dog
-    assert drive is not None and drive.start == 1 and drive.hold == 6
-    assert len(drive_chart_lines(tuple(events), drive.start, drive.hold)) == 3
 
 
 def test_human_offense_never_ends_a_rival_drive() -> None:
@@ -398,7 +386,7 @@ def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
     from src.engine.football_ai_settings import FootballAIDifficulty
 
     checked = 0
-    for seed in (22, 101):  # seeds known to end a half on a rival turnover
+    for seed in (59, 70):  # seeds known to end a half on a rival turnover
         state, _ = _full_game(seed, FootballAIDifficulty.STANDARD)
         events = state.match_events
         for index in range(1, len(events) - 1):

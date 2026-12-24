@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -37,6 +37,7 @@ from src.engine.football_enums import (
     FALLBACK_PLAY,
     DefensiveSchemeAction,
     FootballBonusCardAction,
+    FootballPlayerPerkKind,
     FootballTeamSide,
     RUN_FAMILIES,
 )
@@ -46,7 +47,6 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.ui.football_player_perks import activation_preview_note
 from src.engine.football_bonus_cards import bonus_card_required
 from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_card_upgrades import active_call_copy
@@ -54,7 +54,7 @@ from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_standardized_play_estimate,
 )
-from src.ui.football_card_boxes import CardBox, card_boxes
+from src.ui.football_card_boxes import CardBox, card_boxes, perk_lines
 from src.ui.football_card_faces import (
     bonus_face,
     card_definition,
@@ -63,6 +63,7 @@ from src.ui.football_card_faces import (
     draw_card_face,
     play_face,
     scheme_face,
+    title_letters,
 )
 from src.ui.football_card_variants import card_variants
 from src.ui.football_card_tags import card_title, play_tag, scheme_tag
@@ -71,7 +72,7 @@ from src.ui.football_match_energy import human_energy, refill_flash_start, toolt
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
 from src.ui.football_ui_kit import blit_text, fit_wrapped, fitting_font, match_font, plain_font
-from src.ui.motion import CardMotion
+from src.ui.motion import CardMotion, TitleWaves
 from src.ui.text import wrap_text_lines
 from src.ui.widgets import Button
 
@@ -94,12 +95,11 @@ class CardPreview:
     yards: str
     clock: str
     live: bool
-    notes: tuple[str, ...] = ()  # player perks the live estimate includes
-    # Compact tooltip lines: expected yards, miss/fumble chance, clock, energy, perk,
+    # Compact tooltip lines: expected yards, miss/fumble chance, clock, energy,
     # secret call.
     tooltip: tuple[str, ...] = ()
-    # The lead, when one of your perks is in the estimate: a gold star on their row.
-    perk_positions: frozenset = frozenset()
+    # The lead's perks that would work on it as things stand: its title is gold.
+    perks_on: frozenset[FootballPlayerPerkKind] = frozenset()
 
 
 def _percent(probability: float) -> str:
@@ -122,7 +122,6 @@ def preview_is_live(match: FootballMatchState) -> bool:
 
 def tooltip_lines(
     match: FootballMatchState, estimate, seconds: int | None, energy_line: str | None = None,
-    perk_line: str | None = None,
 ) -> tuple[str, ...]:
     """One short line each: expected yards, miss or fumble chance, clock, then the
     lead's energy when they have lost any, then the secret call.
@@ -144,8 +143,6 @@ def tooltip_lines(
     lines = (f"~{whole_yards(estimate.expected_yards)} yds expected", risk, clock)
     if energy_line:
         lines += (energy_line,)
-    if perk_line:
-        lines += (perk_line,)
     return lines + (SECRET_DEFENSE_LINE,)
 
 
@@ -290,6 +287,8 @@ class HandView:
     hover_cards: tuple["HoverCard", ...] = ()
     # The raised card's easing and the ripple across the hand to choose from.
     motion: CardMotion | None = None
+    waves: TitleWaves | None = None  # the letters of its gold titles
+    _energy: tuple[FootballMatchState, dict] | None = None  # the shown match's, worked out once
 
     def draw(
         self,
@@ -343,6 +342,10 @@ class HandView:
         dragged_face: tuple[FootballCardCopy, str] | None = None
         if self.motion is not None:
             self.motion.begin(waves=ripple and active is not None and interaction.dragging_card_id is None)
+
+        if self.waves is not None:
+            choosing = ripple and active == OFFENSE and not interaction.dragging
+            self.waves.begin((len(match.match_events), state.human_decision) if choosing else None)
 
         for layout, deck in ((offense_layout, offense_deck), (defense_layout, defense_deck)):
             is_active = layout.name == active
@@ -450,6 +453,8 @@ class HandView:
         self.hover_cards = tuple(hover_cards)
         if self.motion is not None:
             self.motion.end()
+        if self.waves is not None:
+            self.waves.end(self.motion)
         return buttons
 
     def _place(self, rect: pygame.Rect, key: str, raised: bool) -> pygame.Rect:
@@ -593,26 +598,15 @@ class HandView:
                 definition.action, match.team_a_coach_upgrades,
                 snap_situation(match, FootballTeamSide.TEAM_A),
             )
-            # Your own perks first, then the rival's that change this card.
-            ordered = sorted(
-                estimate.player_perks,
-                key=lambda activation: activation.team is not FootballTeamSide.TEAM_A,
-            )
-            notes = tuple(activation_preview_note(activation) for activation in ordered)
-            own = any(
-                activation.team is FootballTeamSide.TEAM_A for activation in estimate.player_perks
-            )
-            # Any of your perks in the estimate stars the card's lead.
-            perk_positions = frozenset((definition.lead,)) if own else frozenset()
-            perk_line = notes[0] + (f" (+{len(notes) - 1})" if len(notes) > 1 else "") if notes else None
             cached = (match, CardPreview(
                 f"{whole_yards(estimate.expected_yards)}",
-                "—" if match.period >= 3 else f"{seconds or 0}s", True, notes,
+                "—" if match.period >= 3 else f"{seconds or 0}s", True,
                 tooltip=tooltip_lines(
                     match, estimate, seconds,
-                    tooltip_energy_line(match, definition.lead), perk_line,
+                    tooltip_energy_line(match, definition.lead),
                 ),
-                perk_positions=perk_positions,
+                # A blind estimate holds only the offense's own.
+                perks_on=frozenset(activation.kind for activation in estimate.player_perks),
             ))
             self._estimate_cache[key] = cached
         return cached[1]
@@ -667,7 +661,9 @@ class HandView:
         bonus = BONUS_CARD_CATALOG.get(card.card_id) if group == OFFENSE else None
         if bonus is not None:
             return bonus_face(bonus)
-        energy = human_energy(match)
+        if self._energy is None or self._energy[0] is not match:
+            self._energy = (match, human_energy(match))  # the same for every card of a frame
+        energy = self._energy[1]
         definition = card_definition(card.card_id, group == OFFENSE)
         shared = dict(
             bars={definition.lead: energy[definition.lead]},
@@ -681,8 +677,7 @@ class HandView:
         if group == DEFENSE:
             return scheme_face(definition, **shared)
         preview = self.card_preview(match, card.card_id, None if fallback else card)
-        return play_face(definition, clock=preview.clock.upper(),
-                         perk_positions=preview.perk_positions if not fallback else frozenset(), **shared)
+        return play_face(definition, clock=preview.clock.upper(), gold=bool(preview.perks_on), **shared)
 
     @staticmethod
     def _tag(match: FootballMatchState, card: FootballCardCopy, group: str, in_force: bool = False):
@@ -699,10 +694,13 @@ class HandView:
         definition = card_definition(card.card_id, offense)
         if card.card_id in BONUS_CARD_CATALOG and offense:
             return card_boxes(definition, rarity=card_rarity(card.card_id))
-        estimate = self.card_preview(match, card.card_id, None if hover.fallback else card).tooltip if offense else ()
+        preview = self.card_preview(match, card.card_id, None if hover.fallback else card) if offense else None
         tag = None if hover.fallback else self._tag(match, card, hover.group, hover.in_force)
         return card_boxes(definition, card_variants(tag, card.upgrades, live=True),
-                          rarity=card_rarity(card.card_id), estimate=estimate)
+                          rarity=card_rarity(card.card_id), estimate=preview.tooltip if offense else (),
+                          perks=perk_lines(match.team_a.players[definition.lead],
+                                           preview.perks_on if offense and preview.live
+                                           and match.conversion_team is None else None))
 
     def _draw_card(
         self,
@@ -724,9 +722,16 @@ class HandView:
         if not pixel.touches(surface, rect.inflate(20, 40)):
             return
         face = self.card_face(match, card, group, in_force=active_slot, fallback=fallback)
+        waving = self.waves is not None and face.gold and selectable and enabled and not ghost
+        if waving:
+            lifts = self.waves.lifts(card.copy_id, title_letters(face))
+            if any(lifts):
+                face = replace(face, lifts=lifts)
         # The card's outline is its rarity; hovered, focused, and in force, it is selected.
         layout = draw_card_face(surface, rect, face, edge=card_edge(card.card_id),
                                 selected=highlighted or active_slot, lit=highlighted or lit)
+        if waving:
+            self.waves.place(card.copy_id, layout.name)
 
         if not selectable and not active_slot:
             veil = pygame.Surface(rect.size, pygame.SRCALPHA)

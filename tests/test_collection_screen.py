@@ -19,7 +19,6 @@ from src.ui.collection_view import (
     DETAILS,
     GRID,
     ITEM_VARIANT,
-    POSITION_VARIANT,
     TAB_VARIANT,
     CollectionView,
     tile_rects,
@@ -204,15 +203,13 @@ def test_pointing_shows_an_item_and_clicking_keeps_it() -> None:
     assert view.shown.key == view.chosen == third
 
 
-def test_each_tab_and_position_starts_on_its_first_item() -> None:
+def test_each_tab_starts_on_its_first_item() -> None:
     view = _view()
     for tab in TABS:
         _click_view(view, TAB_VARIANT, tab)
         assert view.tab == tab and view.shown is view.tiles[0][0]
     _click_view(view, TAB_VARIANT, PLAYERS)
-    for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
-        _click_view(view, POSITION_VARIANT, position)
-        assert [item.group for item, _rect, _index in view.tiles] == [position] * 7
+    assert len(view.tiles) == 20  # every perk at once
 
 
 def test_the_keyboard_reaches_every_control_of_every_tab() -> None:
@@ -257,10 +254,9 @@ def test_keyboard_moves_choose_items_and_enter_switches_tabs() -> None:
 
 def test_tiles_stay_in_their_panel_and_never_overlap() -> None:
     for tab in TABS:
-        for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
-            rects = [rect for _item, rect, _index in tile_rects(tab, position)]
-            assert all(GRID.contains(rect) for rect in rects)
-            assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[:i])
+        rects = [rect for _item, rect, _index in tile_rects(tab)]
+        assert all(GRID.contains(rect) for rect in rects)
+        assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[:i])
 
 
 @pytest.mark.slow
@@ -269,26 +265,23 @@ def test_no_items_text_is_cut_off_or_overlaps(tab: str) -> None:
     surface = pygame.Surface(LOGICAL_SIZE)
     theme = Theme.from_profile(None)
     view = _view(tab)
-    positions = dict.fromkeys(item.group for item in tab_items(PLAYERS)) if tab == PLAYERS else (view.position,)
     checked = 0
-    for position in positions:
-        view._show_position(position)
-        for item, _rect, _index in view.tiles:
-            view._choose(item.key)
-            with text_audit() as records:
-                view.draw(surface, theme, {item.key: LONGEST_OWNED})
-            _assert_text_fits(records)
-            assert not any("…" in text or "..." in text for text, _rect, _box in records), item.key
-            panel = [(text, rect) for text, rect, _box in records
-                     if rect.left >= DETAILS.left and rect.top >= DETAILS.top and text.strip()]
-            shown = " ".join(text for text, _rect in panel)
-            for words in (item.sentence, item.shown_rules or "", LONGEST_OWNED.line):
-                assert " ".join(words.split()) in shown, item.key
-            for index, (text, rect) in enumerate(panel):
-                assert DETAILS.contains(rect), (item.key, text)
-                for other, box in panel[:index]:
-                    assert not rect.inflate(-2, -6).colliderect(box.inflate(-2, -6)), (item.key, text, other)
-            checked += 1
+    for item, _rect, _index in view.tiles:
+        view._choose(item.key)
+        with text_audit() as records:
+            view.draw(surface, theme, {item.key: LONGEST_OWNED})
+        _assert_text_fits(records)
+        assert not any("…" in text or "..." in text for text, _rect, _box in records), item.key
+        panel = [(text, rect) for text, rect, _box in records
+                 if rect.left >= DETAILS.left and rect.top >= DETAILS.top and text.strip()]
+        shown = " ".join(text for text, _rect in panel)
+        for words in (item.sentence, item.shown_rules or "", LONGEST_OWNED.line):
+            assert " ".join(words.split()) in shown, item.key
+        for index, (text, rect) in enumerate(panel):
+            assert DETAILS.contains(rect), (item.key, text)
+            for other, box in panel[:index]:
+                assert not rect.inflate(-2, -6).colliderect(box.inflate(-2, -6)), (item.key, text, other)
+        checked += 1
     assert checked == len(tab_items(tab))
 
 
@@ -336,15 +329,13 @@ def test_it_uses_the_new_team_color(tmp_path: Path) -> None:
 def test_every_players_name_sits_at_the_same_height() -> None:
     surface, theme, view = pygame.Surface(LOGICAL_SIZE), Theme.from_profile(None), _view(PLAYERS)
     tops = set()
-    for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
-        view._show_position(position)
-        for item, _rect, _index in view.tiles:
-            view._choose(item.key)
-            for owned in ({}, {item.key: Owned("ON YOUR TEAM NOW, AS A TRANSFER")}):
-                with text_audit() as records:
-                    view.draw(surface, theme, owned)
-                tops.add(next(rect.top for text, rect, _box in records
-                              if text == item.name.upper() and rect.left >= DETAILS.left))
+    for item, _rect, _index in view.tiles:
+        view._choose(item.key)
+        for owned in ({}, {item.key: Owned("ON YOUR TEAM NOW, AS A TRANSFER")}):
+            with text_audit() as records:
+                view.draw(surface, theme, owned)
+            tops.add(next(rect.top for text, rect, _box in records
+                          if text == item.name.upper() and rect.left >= DETAILS.left))
     assert len(tops) == 1
 
 

@@ -97,11 +97,11 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 | Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line (tries included): its lead's volatility ×0.5; anywhere else ×1.25 |
 | Comeback | Rare | WHEN BEHIND | The lead has +1 power per point the offense trails by at the snap, no cap; nothing when tied or ahead |
 
-* Power is flat power on the card's lead, added with the perks' before
+* Power is flat power on the card's lead, added before
   energy (`calculate_matchup_power`'s `offense_card_power`). Volatility multiplies the
   offense lead's share of the variation.
 * Two-minute clock: the card's clock with coach clock upgrades, then halved; Hurry-Up
-  Captain's cap and added seconds (Four-Minute Drill, Keep It Inbounds) come after.
+  Captain's cap (paused) and added seconds (Clock Killer, Keep It Inbounds) come after.
   Incomplete passes keep their 5 seconds. `play_clock_seconds` is the one rule for
   resolution, the hand's CLOCK, clock notes (`card_clock_seconds`), and the AI.
 * A play's effect reads only what both teams know, so `calculate_match_play_estimate`
@@ -154,9 +154,16 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 * Halftime Adjustments' +5 power for a team that trailed at the half rides with the
   cards' flat power (before energy), for both its offense and its defense.
 
+## Player perks on plays
+
+* The lead's offense perks add their yards on a gain (never on an incompletion, sack, or loss),
+  before the coach family multiplier and the −5 / 25 clamp, or change the big-play chance
+  (Home Run) or the clock (Clock Killer). The lead's defense perks take yards off the same way, at
+  resolution only. Values and conditions: [perks.md](perks.md#the-20-perks).
+
 ## Coach perks on plays
 
-Head coach perks are paused until plan step 26 ([perks.md](perks.md#paused-until-steps-25-and-26)).
+Head coach perks are paused until plan step 26 ([perks.md](perks.md#paused-until-step-26)).
 Their code is kept working: Ground and Pound, Run Stop (any run the call gives a big stop),
 Ball-Hawk, Option / Spread, and the rest fire only when the switch is on.
 
@@ -170,11 +177,11 @@ Ball-Hawk, Option / Spread, and the rest fire only when the switch is on.
   the hand's hover box, two-point tries included) and every AI offensive choice
   (Easy and Standard's card-effect yards, Hard's play score, the two-point card). Fourth-down choices
   never read it.
-* Preview notes keep only perks whose firing does not depend on the call.
+* It includes the lead's own offense perks and leaves out every defense perk, which works only for
+  the player leading the secret call (`rested_defense`).
 * In the shop, Playbook, and Collection a card's yards average all four calls evenly
   against an average lead (`calculate_standardized_play_estimate`).
-* Resolution and engine perk effects use the real
-  call. AI defense (scheme choice) is unchanged by this.
+* Resolution uses the real call. AI defense (scheme choice) is unchanged by this.
 * Card upgrades (plan step 22G): the played copy's Power Upgrade (the lead +3,
   flat, before energy) is in the offense's own estimate: YDS LIVE and the tooltip for
   the human's copy, Hard's play score for the AI's (it plays the best copy of

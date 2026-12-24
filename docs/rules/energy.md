@@ -18,15 +18,18 @@ saved (no format bump).
 * Every drive, halftime, and each overtime round start everyone at 4 bars.
 * Kicks, two-point tries, and Challenge-overturned snaps cost nothing and are not
   rest.
+* Perks (plan step 25): an **Iron Man** leading the play loses nothing, whatever else is in force.
+  A **Bruiser** leading the call takes 1 more bar from the lead of each rival play (it adds to
+  Tires).
 * No-Tire Upgrade (plan step 22G): a play copy with it costs its lead
-  nothing when played (no Tires extra either); a call copy with it costs its
+  nothing when played (no Tires or Bruiser extra either); a call copy with it costs its
   lead nothing on each rival snap while it is in force (`no_tire_copy_ids`, read
   from the owned decks; the call in force from `active_scheme_copy_id`). Rest is
   unchanged. A rival call's No-Tire shows nowhere: the rival's defenders' bars are
   hidden as always.
 * Go-For-It Coach (plan step 22F): a 4th-down play (the down before the snap, from the
   previous event) of the team that owns it costs its lead nothing (no
-  Tires extra either); everyone else is as usual. Rebuilt from events like the rest.
+  Tires or Bruiser extra either); everyone else is as usual. Rebuilt from events like the rest.
 * Every bonus card played (Challenge's own event and the energy cards included) gives
   every player on both teams +1 bar, since nobody plays during the break
   (`BONUS_CARD_TEAM_BARS`).
@@ -38,7 +41,7 @@ saved (no format bump).
 * Stamina sets what each lost bar costs: power kept = 1 − bars lost × 0.5 × (1 −
   effective stamina), at least 10% (`power_kept`). A 50-stamina player keeps 75 / 50
   / 25% at 3 / 2 / 1 bars.
-* Power is (base + flat perk power) × power kept, before coach modifiers and coach-upgrade power multipliers.
+* Power is (base + flat power from cards and coaches) × power kept, before coach modifiers and coach-upgrade power multipliers.
   `calculate_matchup_power` takes `offense_energy` / `defense_energy` in bars;
   missing means fresh.
 * The coach stamina upgrades raise effective stamina (capped at 1.0).
@@ -48,19 +51,17 @@ saved (no format bump).
   formula (stamina upgrades included); teams without one still have the 10%
   `MIN_POWER_KEPT`. The hover box's "N% power" and the AI shop's energy models use it.
 * Resolution uses everyone's real energy. The blind estimate (`rested_defense=True`)
-  uses the offense's real energy and treats the defenders as fully rested, so Fresh
-  Legs and Inspire always count as 3+ bars there.
-* Fresh Legs and Inspire read their owner's real bars (3 or more; 2½ is not enough).
+  uses the offense's real energy and treats the defenders as fully rested.
 
 ## What the human sees
 
 Labels: FRESH at 4 bars, TIRED at 1½ bars or fewer. The human sees only their own
 players' energy; a rival defender's is never shown.
 
-The human's bars are always real, so under the rival's secret Tires call they show its
-extra ½-bar drain: the one deliberate exception to the secret call
-([defense.md](defense.md)). Nothing else hints at it, and since a Tires call can stop
-any play it never reveals which play the call stops.
+The human's bars are always real, so they show the extra drain of a rival's secret Tires call
+(½ bar) or Bruiser (1 bar): deliberate exceptions to the secret call
+([defense.md](defense.md)). Nothing else hints at either, and neither ever reveals which play
+the call stops.
 
 * Four energy pips under the lead's picture on every offense and defense-call hand card. When
   the lead is TIRED the pips and position tag turn orange and the player is dimmed, read from

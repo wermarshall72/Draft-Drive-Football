@@ -1,5 +1,8 @@
 # Transfers: Proposal
 
+> History: plan step 25 (2026-12-24) replaced these player types and perks. Current rules:
+> [rules/perks.md](rules/perks.md).
+
 Status: **approved and implemented** (2026-11-28; save format 8). Every
 recommendation was accepted except two: Transfers use the **draft spread**
 instead of fixed stats, and they are **+10% / +20%** better than the best

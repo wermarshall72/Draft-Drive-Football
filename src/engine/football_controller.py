@@ -40,6 +40,7 @@ from src.engine.football_shop_models import (
     FootballUpgrade,
 )
 from src.engine.football_match_flow import toss_winner
+from src.engine.football_perk_context import perk_history
 from src.engine.football_rules import REGULATION_PERIOD_SECONDS
 from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_playoffs import (
@@ -534,6 +535,8 @@ class FootballGameController(ControllerSaveMixin):
                 win_streak=win_streak(tuple(self._season_history), self._game_number),
             ),
             team_b_coach_power=rival.coach_power,
+            team_a_saved_ap=shop.remaining_ap,
+            team_b_saved_ap=rival.unspent_ap,
         )
         self._simulator = FootballMatchSimulator(match_state)
         self._challenge_prompt = False
@@ -598,7 +601,9 @@ class FootballGameController(ControllerSaveMixin):
         result = match.final_result
         if result is None or not result.completed or result.winner is None:
             raise RuntimeError("A completed match must include a decisive result.")
-        self._require_shop().complete_match()
+        self._require_shop().complete_match(
+            bounty_ap=perk_history(match).bounty(FootballTeamSide.TEAM_A),
+        )
         playoff_round = playoff_round_for_game(self._game_number)
         if playoff_round is not None:
             self._require_playoffs().record_human_result(

@@ -19,7 +19,6 @@ from src.engine.football_shop_models import FootballShopSection
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.save_data import UnsupportedSave
-from src.engine.football_appearance import POSITION_ART
 from src.persistence.migrations import (
     CURRENT_SCHEMA_VERSION,
     MIGRATIONS,
@@ -277,32 +276,28 @@ def _continues_identically(controller: FootballGameController, seed: int, steps:
 
 
 def _perk_state_reached(controller: FootballGameController) -> str | None:
-    """'charge' when a rest-of-drive effect is armed or Momentum has grown; 'hot hand'
-    once Hot Hand has grown (both rebuilt from events, never saved)."""
-    from src.engine.football_enums import FootballPlayerPerkKind as K, FootballPosition
-    from src.engine.football_perk_context import perk_history, team_perks
+    """'bounty' when a team has Bounty Hunter AP on the way (paid after the game); 'last
+    call' when Stubborn or Shapeshifter just looked back at an earlier drive."""
+    from src.engine.football_enums import FootballPlayerPerkKind as K, FootballTeamSide
+    from src.engine.football_perk_context import perk_history
 
     match = controller.state.match
     if not _match(controller) or match is None:
         return None
+    if not match.match_events:
+        return None
     history = perk_history(match)
-    for side in (match.possession,):
-        if K.HOT_HAND in team_perks(match, side) and history.touchdowns(side, FootballPosition.QB):
-            return "hot hand"
-        if (
-            K.MOMENTUM in team_perks(match, side) and history.first_downs(side, FootballPosition.RB)
-        ) or history.used(K.SCREEN_WALL, side, "drive") or history.used(
-            K.CAPTAINS_ADJUSTMENT, side, "drive"
-        ):
-            return "charge"
+    if any(history.bounty(side) for side in FootballTeamSide):
+        return "bounty"
+    if any(item.kind in (K.STUBBORN, K.SHAPESHIFTER) for item in match.match_events[-1].perk_activations):
+        return "last call"
     return None
 
 
-@pytest.mark.usefixtures("player_perks_on")
 @pytest.mark.slow
-def test_runs_with_perks_continue_identically_after_a_charge_and_a_hot_hand() -> None:
+def test_runs_continue_identically_while_perks_look_back_at_the_match() -> None:
     found: set[str] = set()
-    for seed in seeds_first((0, 7), 60):
+    for seed in range(20):
         controller = new_controller(seed)
         rng = random.Random(seed)
         while step(controller, rng):
@@ -311,9 +306,26 @@ def test_runs_with_perks_continue_identically_after_a_charge_and_a_hot_hand() ->
                 found.add(reached)
                 _continues_identically(controller, seed)
                 break
-        if found == {"charge", "hot hand"}:
+        if found == {"bounty", "last call"}:
             break
-    assert found == {"charge", "hot hand"}
+    assert found == {"bounty", "last call"}
+
+
+@pytest.mark.slow
+def test_a_run_with_a_two_perk_transfer_continues_identically() -> None:
+    from src.engine.football_enums import FootballPosition, FootballTransferTier
+    from src.engine.football_player_catalog import roll_transfer
+
+    controller, rng = new_controller(1), random.Random(1)
+    while not _shop(controller):
+        assert step(controller, rng)
+    player = roll_transfer(FootballPosition.QB, FootballTransferTier.VERY_RARE, random.Random(4))
+    shop = controller._shop
+    shop._roster = replace(shop.roster, players={**shop.roster.players, FootballPosition.QB: player})
+    while not (_match(controller) and len(controller.state.match.match_events) > 15):
+        assert step(controller, rng)
+    assert _round_trip(controller).state.match.team_a.players[FootballPosition.QB].perks == player.perks
+    _continues_identically(controller, seed=1)
 
 
 @pytest.mark.slow
@@ -631,44 +643,22 @@ def test_an_old_run_that_cannot_be_moved_blocks_saving(tmp_path: Path, monkeypat
     assert (tmp_path / RUN_FILE_NAME).read_bytes() == old
 
 
-# -- runs from before the new player pictures (plan step 24B) ---------------------------
+# -- runs from before the player perks (plan step 25) -----------------------------------
 
 
-def _format_17_run(where: str) -> bytes:
-    """A real run.json written by the last build with the old pictures, in week 2."""
-    return gzip.decompress((Path(__file__).parent / "fixtures" / f"format_17_{where}.json.gz").read_bytes())
-
-
-@pytest.mark.slow
 @pytest.mark.parametrize("where", ("shop", "match"))
-def test_a_format_17_run_loads_with_only_its_pictures_changed(tmp_path: Path, where: str) -> None:
-    old = json.loads(_format_17_run(where))
-    assert old["schema_version"] == 17
-    (tmp_path / RUN_FILE_NAME).write_bytes(_format_17_run(where))
-
+def test_a_run_with_the_old_players_is_set_aside_whole(tmp_path: Path, where: str) -> None:
+    """A real run.json from before the 20 perks, in week 2: its players had other perks and
+    stats, so it can't be converted fairly."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_17_{where}.json.gz").read_bytes())
+    assert json.loads(old)["schema_version"] == 17 < OLDEST_PLAYABLE_VERSION
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
     result = _store(tmp_path).load()
-
-    assert result.status is LoadStatus.OK and result.controller is not None
-    controller = result.controller
-    assert _shop(controller) if where == "shop" else _match(controller)
-    assert {position: look.asset_key for position, look in controller.state.player_appearances.items()
-            } == dict(POSITION_ART)
-    expected = old["payload"]["run"]
-    names = {"D_LINE": "defensive_line", "CORNERBACKS": "cornerback"}
-    for look in expected["player_appearances"]:
-        look["asset_key"] = names.get(look["position"], look["asset_key"])
-    assert json.loads(json.dumps(controller.to_save_data())) == expected
-    _continues_identically(controller, seed=3, steps=60)
+    assert result.status is LoadStatus.OLD_RULES and result.controller is None and not result.blocked
+    assert [path.read_bytes() for path in result.moved_aside] == [old]
+    assert not (tmp_path / RUN_FILE_NAME).exists()
 
 
-def test_a_picture_that_never_matched_its_position_is_still_refused() -> None:
-    run = json.loads(_format_17_run("shop"))["payload"]
-    run["run"]["player_appearances"][4]["asset_key"] = "quarterback"
-    with pytest.raises(UnsupportedSave, match="artwork"):
-        FootballGameController.from_save_data(migrate_payload(run, 17)["run"])
-    # Odd shapes are left for loading to report, never a crash here.
-    for odd in ({}, {"run": None}, {"run": {"player_appearances": [1, {"position": []}]}}):
-        assert migrate_payload(odd, 17) == odd
 
 
 def _mid_match_controller() -> FootballGameController:
@@ -855,38 +845,3 @@ def test_persistence_package_does_not_import_pygame() -> None:
         cwd=Path(__file__).resolve().parents[1],
     )
     assert result.stdout.strip() == "False"
-
-
-def _half_limited_perk_fired_this_half(controller: FootballGameController):
-    """The Orbit Breakaway or Move the Sticks kind that fired earlier in the match's
-    current half."""
-    from src.engine.football_enums import FootballPlayerPerkKind as K, FootballTeamSide
-    from src.engine.football_perk_context import perk_history
-
-    match = controller.state.match
-    if not _match(controller) or match is None:
-        return None
-    history = perk_history(match)
-    for kind in (K.ORBIT_BREAKAWAY, K.MOVE_THE_STICKS):
-        if any(history.used(kind, side, "half") for side in FootballTeamSide):
-            return kind
-    return None
-
-
-@pytest.mark.usefixtures("player_perks_on")
-@pytest.mark.slow
-def test_runs_continue_identically_after_a_once_per_half_perk_fired_this_half() -> None:
-    """Saved mid-half after a once-per-half perk fired, the restored run plays on alike."""
-    found = set()
-    for seed in seeds_first((0, 1), 400):
-        controller = new_controller(seed)
-        rng = random.Random(seed)
-        while step(controller, rng):
-            kind = _half_limited_perk_fired_this_half(controller)
-            if kind is not None and kind not in found:
-                found.add(kind)
-                _continues_identically(controller, seed)
-                break
-        if len(found) == 2:
-            break
-    assert len(found) == 2, found
