@@ -11,9 +11,9 @@ POSITION_ART = MappingProxyType({
     FootballPosition.RB: "running_back",
     FootballPosition.WR: "wide_receiver",
     FootballPosition.O_LINE: "lineman",
-    FootballPosition.D_LINE: "lineman",
+    FootballPosition.D_LINE: "defensive_line",
     FootballPosition.LINEBACKERS: "linebacker",
-    FootballPosition.CORNERBACKS: "defensive_back",
+    FootballPosition.CORNERBACKS: "cornerback",
     FootballPosition.SAFETIES: "defensive_back",
 })
 

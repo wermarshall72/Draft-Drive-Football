@@ -62,6 +62,21 @@ The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mo
   green, losses red, a skipped Bye Week neutral (also the current week while a bought
   Bye Week waits for the main button), future dim. Read from run state only.
 
+## Player pictures
+
+Code: `player_art.py`; names in `football_appearance.py` (`POSITION_ART`, saved with the run).
+
+* Each of the eight positions has its own picture. Offense faces right and defense faces left,
+  on both teams and every screen. The safety's file faces right and is mirrored as it loads
+  (`_MIRRORED`), once; no screen mirrors anything itself.
+* A highlighted draft candidate switches to the stiff-arm pose for every position
+  (`highlighted_pose`), facing the same way as the position's own picture.
+* The helmet close-ups and Transfer gear are placed by `_HELMETS`, measured on the picture as
+  drawn. A new or changed picture needs its helmet measured again.
+* All share one size, pixel grid, and ground level. `scripts/process_player_art.py` rebuilds the
+  D-line, linebacker, and cornerback from `docs/mockups/balatro/step24b/`.
+* A tag on a picture goes behind the player, never over the face (`transfer_badge_rect`).
+
 ## Coach pick and player draft
 
 Code: `football_coach_view.py`, `football_player_draft_view.py`. Both follow their mockups

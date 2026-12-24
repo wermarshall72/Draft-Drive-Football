@@ -19,6 +19,7 @@ from src.engine.football_shop_models import FootballShopSection
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.save_data import UnsupportedSave
+from src.engine.football_appearance import POSITION_ART
 from src.persistence.migrations import (
     CURRENT_SCHEMA_VERSION,
     MIGRATIONS,
@@ -628,6 +629,46 @@ def test_an_old_run_that_cannot_be_moved_blocks_saving(tmp_path: Path, monkeypat
     with pytest.raises(SaveBlocked):
         store.save(_saved_controller(10))
     assert (tmp_path / RUN_FILE_NAME).read_bytes() == old
+
+
+# -- runs from before the new player pictures (plan step 24B) ---------------------------
+
+
+def _format_17_run(where: str) -> bytes:
+    """A real run.json written by the last build with the old pictures, in week 2."""
+    return gzip.decompress((Path(__file__).parent / "fixtures" / f"format_17_{where}.json.gz").read_bytes())
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("where", ("shop", "match"))
+def test_a_format_17_run_loads_with_only_its_pictures_changed(tmp_path: Path, where: str) -> None:
+    old = json.loads(_format_17_run(where))
+    assert old["schema_version"] == 17
+    (tmp_path / RUN_FILE_NAME).write_bytes(_format_17_run(where))
+
+    result = _store(tmp_path).load()
+
+    assert result.status is LoadStatus.OK and result.controller is not None
+    controller = result.controller
+    assert _shop(controller) if where == "shop" else _match(controller)
+    assert {position: look.asset_key for position, look in controller.state.player_appearances.items()
+            } == dict(POSITION_ART)
+    expected = old["payload"]["run"]
+    names = {"D_LINE": "defensive_line", "CORNERBACKS": "cornerback"}
+    for look in expected["player_appearances"]:
+        look["asset_key"] = names.get(look["position"], look["asset_key"])
+    assert json.loads(json.dumps(controller.to_save_data())) == expected
+    _continues_identically(controller, seed=3, steps=60)
+
+
+def test_a_picture_that_never_matched_its_position_is_still_refused() -> None:
+    run = json.loads(_format_17_run("shop"))["payload"]
+    run["run"]["player_appearances"][4]["asset_key"] = "quarterback"
+    with pytest.raises(UnsupportedSave, match="artwork"):
+        FootballGameController.from_save_data(migrate_payload(run, 17)["run"])
+    # Odd shapes are left for loading to report, never a crash here.
+    for odd in ({}, {"run": None}, {"run": {"player_appearances": [1, {"position": []}]}}):
+        assert migrate_payload(odd, 17) == odd
 
 
 def _mid_match_controller() -> FootballGameController:

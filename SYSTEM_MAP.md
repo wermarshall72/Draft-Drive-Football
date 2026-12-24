@@ -50,7 +50,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coach and player draft:** [football_team_builder.py](src/engine/football_team_builder.py), [football_coaches.py](src/engine/football_coaches.py),
   [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_prospect`), [football_appearance.py](src/engine/football_appearance.py); screens
   [football_coach_view.py](src/ui/football_coach_view.py), [football_player_draft_view.py](src/ui/football_player_draft_view.py), [football_draft_interaction.py](src/ui/football_draft_interaction.py),
-  [football_coach_perks.py](src/ui/football_coach_perks.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py),
+  [football_coach_perks.py](src/ui/football_coach_perks.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures, mirroring, helmet positions),
   [football_display.py](src/ui/football_display.py). Tests: [test_football_team_builder.py](tests/test_football_team_builder.py), [test_football_coaches.py](tests/test_football_coaches.py),
   [test_draft_prospects.py](tests/test_draft_prospects.py), [test_coach_draft_redesign.py](tests/test_coach_draft_redesign.py), [test_coach_selection_screen.py](tests/test_coach_selection_screen.py),
   [test_player_draft_redesign.py](tests/test_player_draft_redesign.py), [test_football_player_catalog.py](tests/test_football_player_catalog.py), [test_player_art.py](tests/test_player_art.py).
@@ -166,7 +166,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Saves:** [run_save.py](src/persistence/run_save.py) (`RunSaveStore`), [migrations.py](src/persistence/migrations.py) (`CURRENT_SCHEMA_VERSION`),
   [paths.py](src/persistence/paths.py), [atomic_io.py](src/persistence/atomic_io.py), [save_data.py](src/engine/save_data.py) (`UnsupportedSave`). Tests: [test_run_save.py](tests/test_run_save.py),
   [test_run_save_desktop.py](tests/test_run_save_desktop.py), [test_persistence_paths.py](tests/test_persistence_paths.py);
-  a real old run (format 16) in `tests/fixtures/`.
+  real old runs (format 16; format 17 in the shop and mid-match) in `tests/fixtures/`.
 - **Playtest log:** [playtest_log.py](src/persistence/playtest_log.py), [playtest_recorder.py](src/playtest_recorder.py), [playtest_settings.py](src/playtest_settings.py),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
@@ -176,7 +176,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
   [test_four_play_prototype.py](tests/test_four_play_prototype.py).
-- **Art:** [process_player_art.py](scripts/process_player_art.py), [process_coach_portraits.py](scripts/process_coach_portraits.py), [process_stat_icons.py](scripts/process_stat_icons.py),
+- **Art:** [process_player_art.py](scripts/process_player_art.py) (sources in `docs/mockups/balatro/step24b/`), [process_coach_portraits.py](scripts/process_coach_portraits.py), [process_stat_icons.py](scripts/process_stat_icons.py),
   [process_ui_icons.py](scripts/process_ui_icons.py), [process_upgrade_icons.py](scripts/process_upgrade_icons.py).
 - **Test helpers:** [conftest.py](tests/conftest.py) (isolated folders, `--find-slow`, `--shuffle`),
   [football_run_driver.py](tests/football_run_driver.py) (seeded driver, `seeds_first`, `settle_desktop_toss`).

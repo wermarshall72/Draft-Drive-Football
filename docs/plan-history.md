@@ -315,6 +315,24 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 24B (2026-12-23)
+
+New pictures for three positions; no rule, stat, or layout change. Rules:
+[screens.md](rules/screens.md#player-pictures). Sources and screenshots:
+`docs/mockups/balatro/step24b/`.
+
+* **Pictures:** D-line, linebacker, and cornerback have their own. Safeties keep the defensive
+  back picture. All four defenders, and their highlighted pose, face left on both teams.
+* **From the sources:** 1024x1024 drawings of 100x100 art pixels, so each art pixel is read from
+  the middle of its square and snapped to the older pictures' colors. The D-line was drawn about a
+  tenth bigger and too wide for the sprite: 10 near-copy columns and 5 rows were taken out (never
+  resized), its grass narrowed, and green behind its face mask filled in. The linebacker's grass
+  lost 3 rows.
+* **Saves:** format 18 renames the pictures of a saved D-line and cornerbacks. Two real format 17
+  runs (shop and mid-match) played on to the run's end exactly as in the build before.
+* A Transfer card's position tag moved to the other top corner for defenders, off the face.
+* Drawing takes the same time as before.
+
 ## Plan step 24A (2026-12-23)
 
 The redesign's four plays are in the game (rules only; the finished card look is 24C). Rules:

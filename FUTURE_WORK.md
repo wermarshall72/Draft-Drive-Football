@@ -346,8 +346,9 @@ its rules files, and leaves a game that can be played from start to finish.
       step 25), every head coach perk (until 26), and Small Playbook are paused by
       `football_pauses.py`. Details in
       [plan-history.md](docs/plan-history.md#plan-step-24a-2026-12-23).
-    - 24B. Player stances: new pictures for D-line, linebackers, and cornerbacks, so all eight
-      positions look different everywhere players appear.
+    - 24B. [x] Player stances (done 2026-12-23): new pictures for D-line, linebackers, and
+      cornerbacks, so all eight positions look different everywhere; defense faces left. Details in
+      [plan-history.md](docs/plan-history.md#plan-step-24b-2026-12-23).
     - 24C. Card look: the full-player card face (idea C) everywhere, field replays, defense
       strip, Playbook, and Collection.
 25. [ ] Player perks: 10 offense and 10 defense perks paired with positions at random, the new

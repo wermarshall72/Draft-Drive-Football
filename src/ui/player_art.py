@@ -11,13 +11,32 @@ from src.ui.team_colors import uniform
 
 _ASSET_DIR = Path(__file__).parent / "assets" / "draft_players"
 
+# Offense faces right and defense faces left, on both teams. These sprites are drawn
+# facing right in their files and mirrored here, once, as their layers load:
+# sprite -> the file it mirrors.
+_MIRRORED = {"defensive_back": "defensive_back", "heisman_left": "heisman"}
+_LEFT_FACING = frozenset({"defensive_line", "linebacker", "cornerback", "defensive_back"})
+_SPRITES = 10  # eight positions and the two highlighted poses
 
-@lru_cache(maxsize=7)
+
+@lru_cache(maxsize=_SPRITES)
 def _player_layers(asset_key: str) -> tuple[pygame.Surface, ...]:
-    return tuple(
-        pygame.image.load(_ASSET_DIR / f"{asset_key}_{layer}.png")
+    layers = (
+        pygame.image.load(_ASSET_DIR / f"{_MIRRORED.get(asset_key, asset_key)}_{layer}.png")
         for layer in ("base", "primary", "secondary", "skin")
     )
+    if asset_key in _MIRRORED:
+        layers = (pygame.transform.flip(layer, True, False) for layer in layers)
+    return tuple(layers)
+
+
+def faces_left(asset_key: str) -> bool:
+    return asset_key in _LEFT_FACING
+
+
+def highlighted_pose(asset_key: str) -> str:
+    """The stiff-arm sprite for a highlighted player, facing the way they always do."""
+    return "heisman_left" if faces_left(asset_key) else "heisman"
 
 
 @lru_cache(maxsize=128)
@@ -39,15 +58,19 @@ def _tinted_player(
 
 
 # Each helmet is an ellipse (center x, center y, x radius, y radius) on the 500x540
-# source art, measured from the sprites; tint layers are opaque grayscale masks.
+# sprite as it is drawn (so already mirrored), measured from the art; tint layers are
+# opaque grayscale masks.
 _HELMETS = {
     "quarterback": (245, 72, 76, 54),
     "running_back": (240, 72, 80, 54),
     "wide_receiver": (237, 70, 74, 54),
     "lineman": (332, 118, 78, 66),
-    "linebacker": (302, 98, 78, 62),
-    "defensive_back": (242, 72, 78, 54),
+    "defensive_line": (127, 106, 74, 62),
+    "linebacker": (212, 72, 78, 54),
+    "cornerback": (174, 72, 78, 54),
+    "defensive_back": (257, 72, 78, 54),
     "heisman": (242, 72, 78, 54),
+    "heisman_left": (257, 72, 78, 54),
 }
 _RIM = 8  # about one and a half art pixels on the source
 
@@ -63,7 +86,7 @@ def _tinted(layer: pygame.Surface, x: int, y: int) -> bool:
     return alpha > 127 and red > 127
 
 
-@lru_cache(maxsize=7)
+@lru_cache(maxsize=_SPRITES)
 def transfer_gear(asset_key: str) -> pygame.Surface:
     """A same-size overlay with the Transfer gear for one sprite (team colors aside):
     the helmet stripe in gold, a gold rim on the shell, and a dark visor."""
@@ -119,7 +142,7 @@ def draw_draft_player(
     transfer: bool = False,
 ) -> None:
     """The pixel player; ``transfer`` adds the Transfer gear (visor, gold trim)."""
-    asset_key = "heisman" if active else appearance.asset_key
+    asset_key = highlighted_pose(appearance.asset_key) if active else appearance.asset_key
     sprite = (_transfer_sprite if transfer else _tinted_player)(
         *jersey_colors(appearance), appearance.skin, asset_key,
     )

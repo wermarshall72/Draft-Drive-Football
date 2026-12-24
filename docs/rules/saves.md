@@ -24,6 +24,7 @@ steps).
 | 15 | plan step 22H's one card per play type: `_migrate_14_to_15` turns the 30 removed plays and 18 removed calls into their family's plain card wherever stored (both teams' decks, hands, and piles, shop offers and purchases, pending picks, match events, the active call, and the Challenge snapshot), keeping copy ids and their upgrades; special cards keep their ids. Result text already written in old events stays |
 | 16 | plan step 22K's TEAM and PLAYBOOK shop: `_migrate_15_to_16` moves the offers and slots into the two sections (at least 4, at most 6; an offer that is gone becomes an empty slot), adds the shop's `sponsors`, `bye_week`, `team_offer_purchased`, and `paydays_offered` and the match's `team_a_coach_power` / `team_b_coach_power` (0 for a match in progress). Removed coaches are refunded at the price paid, except the four kicking ones, which become one Special Teams Coach with anything paid above 3 AP back; past 5 coaches the first 5 bought stay and the rest are refunded in full; the old next-shop AP bonus ends; Bye Week moves out of the coaches, pending or used |
 | 17 | plan step 24A's four plays with one lead each: new play and call ids, 8-card starting decks, no setups. Older runs are **not converted** (below) |
+| 18 | plan step 24B's player pictures: `_migrate_17_to_18` renames the saved picture of the D-line (`lineman` to `defensive_line`) and cornerbacks (`defensive_back` to `cornerback`); nothing else changes |
 
 ## Runs from before format 17
 

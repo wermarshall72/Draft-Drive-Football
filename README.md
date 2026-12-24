@@ -36,7 +36,7 @@ highlight it, and choose a staff to lock both coaches. During the player draft,
 each prospect card shows its stats and the plays it leads. (Player and head
 coach perks are paused while they are redesigned.) Prospects use original position-specific pixel-art sprites
 with separate primary, secondary, and skin-tone masks so uniforms use the saved
-team colors; the highlighted prospect switches to a shared Heisman pose. Enter
+team colors; the highlighted prospect switches to a shared Heisman pose. Offense faces right and defense left. Enter
 or Space activates the focused button. The illustrations are not portraits of
 real players.
 Titles, buttons, and numbers use the game's own 5x7 pixel font; long text uses

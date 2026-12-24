@@ -9,7 +9,8 @@ from functools import lru_cache
 
 import pygame
 
-from src.engine.football_enums import FootballCardUpgrade
+from src.engine.football_appearance import POSITION_ART
+from src.engine.football_enums import FootballCardUpgrade, FootballPosition
 from src.engine.football_shop_models import (
     SPONSOR_AP,
     FootballPayday,
@@ -50,6 +51,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     rarity_color,
 )
+from src.ui.player_art import draw_draft_player, faces_left
 from src.ui.stat_text import format_power
 from src.ui.style import (
     BUTTON_OFF_TEXT,
@@ -191,6 +193,15 @@ STAT_WORDS = {
 }
 
 
+def transfer_badge_rect(art: pygame.Rect, position: FootballPosition) -> pygame.Rect:
+    """The position tag's place on a Transfer's portrait: the top corner behind the
+    player, so it never covers a face."""
+    badge = pygame.Rect(art.left + 3, art.top + 3, plain_font(TEXT_16).size(POSITION_SHORT[position])[0] + 6, 19)
+    if faces_left(POSITION_ART[position]):
+        badge.right = art.right - 3
+    return badge
+
+
 class ShopCardPaintMixin:
     """Offer-card painters for ``FootballShopView``."""
 
@@ -208,7 +219,6 @@ class ShopCardPaintMixin:
         gear = card.transfer is not None or (
             self._shop is not None and self._shop.roster.players[position].transfer is not None
         )
-        from src.ui.player_art import draw_draft_player
         return lambda surface, rect: draw_draft_player(surface, rect, appearance, transfer=gear)
 
     def _highlighted(self, button: ShopCardButton, hovered: bool) -> bool:
@@ -353,7 +363,7 @@ class ShopCardPaintMixin:
         for index, line in enumerate(lines):
             blit_text(surface, font, line, MATCH_TEXT, text, topleft=(text.left, text.top - 1 + index * step))
         code = POSITION_SHORT[transfer.position]
-        badge = pygame.Rect(art.left + 3, art.top + 3, plain_font(TEXT_16).size(code)[0] + 6, 19)
+        badge = transfer_badge_rect(art, transfer.position)
         pixel.rect(surface, MATCH_INK, badge)
         blit_text(surface, plain_font(TEXT_16), code, MATCH_TEXT, badge, center=(badge.centerx, badge.centery + 1))
         if incoming is None:

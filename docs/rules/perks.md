@@ -163,7 +163,7 @@ Signing:
   question says so.
 * One Transfer per position per run, read from the roster's `FootballPlayer.transfer`
   flag.
-* Transfers wear the position's sprite with a visor and gold helmet stripe and rim
+* Transfers wear the position's [picture](screens.md#player-pictures) with a visor and gold helmet stripe and rim
   (`player_art.transfer_gear`) and a TRANSFER ribbon. A bought card reads SIGNED, and
   its inspect panel describes only the player who joined.
 * Rivals sign Transfers through their simulated shopping with the same rules.

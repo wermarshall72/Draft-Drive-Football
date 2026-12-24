@@ -27,14 +27,34 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 18
 # The first format with today's plays; older runs are set aside.
 OLDEST_PLAYABLE_VERSION = 17
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
+# Positions whose picture got a name of its own in format 18: old name -> new name.
+_RENAMED_ART_17 = {
+    ("D_LINE", "lineman"): "defensive_line",
+    ("CORNERBACKS", "defensive_back"): "cornerback",
+}
+
+
+def _migrate_17_to_18(payload: dict[str, Any]) -> dict[str, Any]:
+    """Plan step 24B: the D-line and cornerbacks have their own pictures. Only the
+    picture names change; loading still checks each one against its position."""
+    run = payload.get("run")
+    looks = run.get("player_appearances") if isinstance(run, dict) else None
+    for look in looks if isinstance(looks, list) else ():
+        if isinstance(look, dict):
+            position, key = look.get("position"), look.get("asset_key")
+            if isinstance(position, str) and isinstance(key, str):
+                look["asset_key"] = _RENAMED_ART_17.get((position, key), key)
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
-MIGRATIONS: MutableMapping[int, Migration] = {}
+MIGRATIONS: MutableMapping[int, Migration] = {17: _migrate_17_to_18}
 
 
 class NewerSaveVersion(UnsupportedSave):

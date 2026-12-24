@@ -241,7 +241,8 @@ The situational coaches (`football_coach_effects.py`; first guesses, step 23 tun
 UI only; layout, order, and look in [screens.md](screens.md#shop-depth-chart-and-playbook).
 YOUR PLAYERS (`football_shop_roster.py`) has eight position tiles, offense left, defense right.
 
-* Each tile shows the player's head cropped from their sprite (`player_art.player_head`,
+* Each tile shows the player's head cropped from their
+  [picture](screens.md#player-pictures) (`player_art.player_head`,
   Transfer gear when signed), the position code, the
   coached power the Depth Chart's MODIFIED view shows (`shop.coached_player_stats` on the
   run roster, fresh) to one decimal (`format_power`; the Depth Chart uses it too), and
