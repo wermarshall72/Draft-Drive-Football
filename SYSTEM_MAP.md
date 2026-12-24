@@ -52,7 +52,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coach and player draft:** [football_team_builder.py](src/engine/football_team_builder.py), [football_coaches.py](src/engine/football_coaches.py),
   [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_prospect`), [football_appearance.py](src/engine/football_appearance.py); screens
   [football_coach_view.py](src/ui/football_coach_view.py), [football_player_draft_view.py](src/ui/football_player_draft_view.py), [football_draft_interaction.py](src/ui/football_draft_interaction.py),
-  [football_coach_perks.py](src/ui/football_coach_perks.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures, mirroring, helmet positions),
+  [football_head_coaches.py](src/ui/football_head_coaches.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures, mirroring, helmet positions),
   [football_display.py](src/ui/football_display.py). Tests: [test_football_team_builder.py](tests/test_football_team_builder.py), [test_football_coaches.py](tests/test_football_coaches.py),
   [test_draft_prospects.py](tests/test_draft_prospects.py), [test_coach_draft_redesign.py](tests/test_coach_draft_redesign.py), [test_coach_selection_screen.py](tests/test_coach_selection_screen.py),
   [test_player_draft_redesign.py](tests/test_player_draft_redesign.py), [test_football_player_catalog.py](tests/test_football_player_catalog.py), [test_player_art.py](tests/test_player_art.py).
@@ -100,7 +100,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Snaps:** [football_play_resolution.py](src/engine/football_play_resolution.py) (`resolve_offensive_play`), [football_rules.py](src/engine/football_rules.py)
   (`FAMILY_PROFILES`, constants), [football_snap_roll.py](src/engine/football_snap_roll.py) (`roll_snap`). Tests: [test_four_plays.py](tests/test_four_plays.py)
   (the plays, leads, three results, WHY line).
-- **Paused until step 26:** [football_pauses.py](src/engine/football_pauses.py) (head coach perks, Small Playbook). Tests: [test_pauses.py](tests/test_pauses.py).
+- **Head coaches:** [football_coaches.py](src/engine/football_coaches.py) (catalog), [football_head_coaches.py](src/engine/football_head_coaches.py) (their rules, `add_head_coaches`). Tests: [test_football_coaches.py](tests/test_football_coaches.py), [test_secret_pictures.py](tests/test_secret_pictures.py).
+- **Paused:** [football_pauses.py](src/engine/football_pauses.py) (Small Playbook). Tests: [test_pauses.py](tests/test_pauses.py).
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`), [football_matchup.py](src/engine/football_matchup.py)
   (`calculate_matchup_power`). Tests: [test_secret_defense.py](tests/test_secret_defense.py).
@@ -176,7 +177,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
-  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [backtest_football_models.py](scripts/backtest_football_models.py)
+  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it). [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:

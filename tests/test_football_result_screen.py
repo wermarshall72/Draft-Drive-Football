@@ -48,7 +48,7 @@ def finished() -> FootballGameControllerState:
         "Test Owls", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
     )
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

@@ -278,7 +278,7 @@ def test_edit_profile_preserves_id_updates_theme_and_reloads(tmp_path: Path) -> 
     _click(desktop, "START RUN")
     assert desktop.football_controller is not None
     controller = desktop.football_controller
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     while controller.state.phase is FootballRunPhase.PLAYER_DRAFT:
         controller.choose_player(controller.state.team_builder.required_position, 0)
     assert controller.state.shop is not None

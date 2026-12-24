@@ -1,4 +1,5 @@
-"""Team-colored coach portraits for the draft, shop, and Depth Chart."""
+"""Team-colored head coach portraits: the staff screen, Depth Chart, player popup, and
+Collection."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -6,23 +7,20 @@ from pathlib import Path
 import pygame
 
 _COACH_DIR = Path(__file__).parent / "assets" / "draft_coaches"
+# Coach ID -> its portrait. The other portraits in the folder (air_raid, pro_style,
+# pressure_blitz, coverage, balanced) wait for plan step 28's coaches.
 COACH_PORTRAITS = {
-    "ground_and_pound": "ground_and_pound",
-    "option_spread": "option_spread",
-    "air_raid": "air_raid",
-    "pro_style": "pro_style",
-    "run_stop": "run_stop",
-    "pressure_blitz": "pressure_blitz",
-    "coverage": "coverage",
-    "ball_hawk": "ball_hawk",
-    "balanced_offense": "balanced",
-    "balanced_defense": "balanced",
+    "run_heavy": "ground_and_pound",
+    "many_plays": "option_spread",
+    "takeaways": "ball_hawk",
+    "same_call": "run_stop",
 }
 
 
 @lru_cache(maxsize=9)
 def coach_portrait_layers(coach_id: str) -> tuple[pygame.Surface, pygame.Surface]:
-    name = COACH_PORTRAITS[coach_id]
+    """A coach's portrait and its team-color mask, by coach ID or by the portrait's own name."""
+    name = COACH_PORTRAITS.get(coach_id, coach_id)
     return tuple(
         pygame.image.load(_COACH_DIR / f"{name}_{layer}.png")
         for layer in ("base", "primary")

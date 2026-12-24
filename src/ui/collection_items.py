@@ -16,8 +16,7 @@ from functools import lru_cache
 
 from src.engine import football_pauses
 from src.engine.football_coaches import (
-    DEFENSIVE_COACHES,
-    OFFENSIVE_COACHES,
+    HEAD_COACHES,
     FootballCoachProfile,
     FootballCoachSide,
 )
@@ -54,7 +53,7 @@ from src.engine.football_shop_models import (
 )
 from src.ui.collection_text import SENTENCES
 from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
-from src.ui.football_coach_perks import COACH_POSITION_ORDER, coach_perk_rules, modifier_text
+from src.ui.football_head_coaches import coach_rule, coach_sentence
 from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspect
 from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
 from src.ui.football_transfer_view import TIER_LABELS
@@ -130,21 +129,17 @@ class CollectionItem:
     facts: tuple[str, ...] = ()
     stats: tuple[StatLine, ...] = ()
     rarity_rows: tuple[RarityRow, ...] = ()
-    # A player perk's own sentence (``football_player_perks``); the rest are in ``SENTENCES``.
+    # A player perk's or head coach's own sentence; the rest are in ``SENTENCES``.
     perk_sentence: str | None = None
-    # Said instead of a head coach's own sentence while its perk is paused (``football_pauses``).
-    paused_sentence: str | None = None
 
     @property
     def sentence(self) -> str:
         """The plain sentence, or the game's own text where that is short and plain."""
-        return self.paused_sentence or self.perk_sentence or SENTENCES[self.key] or self.rules
+        return self.perk_sentence or SENTENCES[self.key] or self.rules
 
     @property
     def shown_rules(self) -> str | None:
         """The exact rules under the sentence; None when they are the sentence."""
-        if self.paused_sentence:
-            return None
         return self.rules if self.perk_sentence or SENTENCES[self.key] else None
 
 
@@ -245,15 +240,12 @@ def _coach_items() -> list[CollectionItem]:
     items = [
         CollectionItem(
             head_coach_key(coach), COACHES, HEAD_GROUP, coach.name, coach, (head_coach_key(coach),),
-            coach_perk_rules(coach),
+            coach_rule(coach),
             kind=f"HEAD COACH · {'OFFENSE' if coach.side is FootballCoachSide.OFFENSE else 'DEFENSE'}",
-            paused_sentence=None if coach.perk is not None or coach.balanced else coach_perk_rules(coach),
-            facts=("Power: " + ", ".join(
-                f"{POSITION_SHORT[position]} {modifier_text(value)}" for position in COACH_POSITION_ORDER
-                if (value := coach.position_modifiers.get(position))) + ".",
-                "You pick your head coaches when a run starts."),
+            perk_sentence=coach_sentence(coach),
+            facts=("You pick one offense coach and one defense coach when a run starts.",),
         )
-        for coach in (*OFFENSIVE_COACHES, *DEFENSIVE_COACHES)
+        for coach in HEAD_COACHES
     ]
     items.extend(
         CollectionItem(card.card_id, COACHES, SHOP_COACH_GROUP, card.name, card, (card.card_id,),

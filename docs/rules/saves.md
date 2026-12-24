@@ -26,12 +26,13 @@ steps).
 | 17 | plan step 24A's four plays with one lead each: new play and call ids, 8-card starting decks, no setups. Older runs are **not converted** (below) |
 | 18 | plan step 24B's player pictures: `_migrate_17_to_18` renames the saved picture of the D-line (`lineman` to `defensive_line`) and cornerbacks (`defensive_back` to `cornerback`); nothing else changes |
 | 19 | plan step 25's perks: a player is `position`, stats, `perks` (stable perk ids), and `transfer`; the shop's `transfer_offers` holds each offered Transfer whole (replacing `transfer_offer_stats`); a match has `team_a_saved_ap` / `team_b_saved_ap`; an event's perk activation is `[perk, team, position, amount]` (no amount when 0). Older runs are **not converted** (below) |
+| 20 | plan step 26's head coaches: new coach ids; the builder's `coach_offer` is `[[offense ids], [defense ids]]` instead of pairs; plays and events no longer hold `perk_effects`. Older runs are **not converted** (below) |
 
-## Runs from before format 19
+## Runs from before format 20
 
-A run with the old player types and perks can't be turned into the new ones fairly (nor one with the
-six old plays, before format 17), so `OLDEST_PLAYABLE_VERSION` is 19 and the older migration steps
-are gone.
+A run whose head coaches gave power bonuses and had other rules can't be turned into a new one fairly
+(nor one with the old player types, before format 19, or the six old plays, before 17), so
+`OLDEST_PLAYABLE_VERSION` is 20 and there are no older migration steps.
 
 * When the game finds one (in `run.json` or its backup), it moves the files aside whole, beside
   the save, as `run.old-rules-<stamp>.json` and `run.backup.old-rules-<stamp>.json`. Nothing is

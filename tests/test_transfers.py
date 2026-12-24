@@ -212,7 +212,7 @@ def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path)
         "Human Team", difficulty=FootballAIDifficulty.STANDARD,
         builder_seed=1, shop_seed=2, ai_seed=3, match_seed=4,
     )
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     shop = controller._shop

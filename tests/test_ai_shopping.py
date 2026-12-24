@@ -390,7 +390,7 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     from test_football_perk_ui import _scenario, _select, _show, _texts
     from test_secret_defense import RUN_ONLY_SCHEMES, _assert_no_reveal
     from perk_helpers import ensure_in_hand, snap
-    from src.ui.football_match_events import outcome, perk_log_text, shown_perk_effects
+    from src.ui.football_match_events import outcome, perk_log_text
     from src.ui.football_tips import TIP_IDS
 
     rival = build_rival(2, TEAM, 13, D.HARD)
@@ -418,8 +418,7 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     for index, event in enumerate(events):
         previous = events[index - 1] if index else None
         result = outcome(event, previous, "Test Owls", rival.roster.team_name)
-        log += [result.headline, result.detail, perk_log_text(event),
-                *shown_perk_effects(event, previous)]
+        log += [result.headline, result.detail, perk_log_text(event)]
     _assert_no_reveal(log)
 
 

@@ -659,6 +659,20 @@ def test_a_run_with_the_old_players_is_set_aside_whole(tmp_path: Path, where: st
     assert not (tmp_path / RUN_FILE_NAME).exists()
 
 
+# -- runs from before the four head coaches (plan step 26) --------------------------------
+
+
+@pytest.mark.parametrize("where", ("shop", "match"))
+def test_a_run_with_the_old_head_coaches_is_set_aside_whole(tmp_path: Path, where: str) -> None:
+    """A real run.json from the build before, in week 2: its staff had other rules, and power
+    bonuses that no longer exist, so it can't be converted fairly."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_19_{where}.json.gz").read_bytes())
+    assert json.loads(old)["schema_version"] == 19 < OLDEST_PLAYABLE_VERSION == CURRENT_SCHEMA_VERSION == 20
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OLD_RULES and result.controller is None and not result.blocked
+    assert [path.read_bytes() for path in result.moved_aside] == [old]
+    assert not (tmp_path / RUN_FILE_NAME).exists()
 
 
 def _mid_match_controller() -> FootballGameController:
@@ -811,7 +825,7 @@ def test_unknown_card_id_is_an_unsupported_save(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("path", "value", "fragment"),
     [
-        (("builder", "selected_coach_pair"), ["no_such_coach", "run_stop"], "coach pair"),
+        (("builder", "selected_coach_pair"), ["no_such_coach", "same_call"], "Unknown coach"),
         (("phase",), "season_ten", "run phase"),
         (("shop", "owned_coach_upgrades"), ["retired-upgrade"], "team card"),
         (("builder", "rng"), [3, [1, 2], None], "draft RNG"),

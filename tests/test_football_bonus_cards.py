@@ -706,7 +706,7 @@ def _controller_with_challenge_in_hand() -> tuple[
         ai_seed=13,
         match_seed=14,
     )
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

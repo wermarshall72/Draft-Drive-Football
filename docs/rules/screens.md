@@ -87,37 +87,38 @@ Code: `football_coach_view.py`, `football_player_draft_view.py`. Both follow the
 ([README](../mockups/retro/README.md)) at the mockup grid doubled, without the mockups'
 sample text, RISK/STAM, or pair style tags.
 
-* **Selected card:** the selected pair or candidate is raised 6 game pixels with a yellow
+* **Selected card (draft):** the selected candidate is raised 6 game pixels with a yellow
   frame and the still arrow above it; its green button has the play
-  arrow (HIRE PAIR, DRAFT <POSITION>). Its pointer area covers both heights, so it never
+  arrow (DRAFT <POSITION>). Its pointer area covers both heights, so it never
   flickers. The cards ripple and lift ([Movement](#movement)).
-* **One card is always selected:** the first when the screen opens and after each draft
+* **One candidate is always selected:** the first when the screen opens and after each draft
   pick, then the hovered one (it stays selected when the pointer leaves the cards), else
   the keyboard's. The card shown selected is where keys start: Right, Down, and Tab go to
   the next card; Left, Up, and Shift+Tab to the one before. Arrows wrap round the cards
   (Left from the first goes to the last); Tab goes on to PAUSE after the last card, which
-  shows no card selected, and on to the first again. Enter hires or drafts the selected
+  shows no card selected, and on to the first again. Enter drafts the selected
   card.
-* **Coach pick:** CHOOSE YOUR STAFF, "<TEAM> · PICK 1 PAIR FOR THE RUN". Each coach shows
-  the sword OFFENSE or shield DEFENSE label, then the name in the 5x7 font (the same size
-  for every coach, at most two lines), then four position rows: one green pip per 5%
-  and the value with its % sign. BONUS has one box per coach with its sword or shield and
-  what it gives ("QB AND OL: +10% POWER"); it becomes PERKS again when head coach perks are
-  back ([perks.md](perks.md)). The HOW IT WORKS panel explains stat
-  boosts, balanced coaches, that the staff is locked in, the pip legend, and the keys (TAB
-  next pair, ENTER hire, arrow keys browse). Hovering a coach still opens the inspect
-  panel with the full rules.
-* **Draft roster rows:** an open pick shows its position, UP NEXT or PICKING NOW, the coach
-  pips, and the coach bonus. A drafted pick shows a short position tag and the player's
-  whole name, then PWR, with the bonus on the right.
+* **Coach pick (plan step 26):** CHOOSE YOUR STAFF, after
+  [a-pick-each.png](../mockups/balatro/step26/a-pick-each.png): every offense coach, then every defense
+  coach, one card each with the portrait in the team's color, the name, and the sentence. One of each
+  is picked on its own; picking another on that side switches. A picked card has the yellow frame,
+  yellow name, and PICKED; the highlighted one is raised with a white frame. YOUR STAFF says who is
+  picked ("RUN HEAVY + ?"), and HIRE STAFF is off until one of each is.
+  * Nothing is picked or highlighted at first. The first key only shows the highlight. Left/Right go
+    round the cards, Enter or Space picks, Down goes to HIRE STAFF once it is on, Up to PAUSE, Tab
+    visits everything. The pause menu and Collection keep the picks.
+  * The cards size themselves for any number a side; `tests/test_coach_selection_screen.py` checks
+    three for plan step 28.
+* **Draft roster rows:** an open pick shows its position and UP NEXT or PICKING NOW. A drafted
+  pick shows a short position tag and the player's whole name, then PWR.
 * **Candidate cards:** the name in the title strip, the portrait, a
   gold-framed box with the perk's sentence, and the stat box under it: the perk is read first, the
   stats second. The title is the perk and position ("BROKEN RECORD QB"). The stat box has three evenly spaced rows,
-  each an icon and its full word: POWER with the "+N% COACH" tag and base → coached power,
+  each an icon and its full word: POWER with its number,
   then VOLATILITY and STAMINA with a bar as long as the box allows and the whole %
-  (volatility's bar is full at 20%). Labels, tag, numbers, and bars keep clear gaps.
+  (volatility's bar is full at 20%). Labels, numbers, and bars keep clear gaps.
 * Coach and player names, perk lines, and the team name are never cut with "..."
-  (`tests/test_whole_text.py` checks every pair, and every perk at every position). No player-facing
+  (`tests/test_whole_text.py` checks every head coach, and every perk at every position). No player-facing
   text says "partner" or "partnership" (also checked there).
 
 ## Shop, Depth Chart, and Playbook
@@ -181,7 +182,7 @@ call or which card is best. The turf stays still.
   back; unlit ones near it glow faintly. It comes in from the window's edge and leaves behind
   the season box, and never covers the week and day line.
 * **Ripple:** 3 s after the cards appear, then every 6 s, a wave runs across them from left to
-  right; each rises 6 game pixels (shop) or 4 (coach pairs, draft candidates, the match hand)
+  right; each rises 6 game pixels (shop) or 4 (head coaches, draft candidates, the match hand)
   and settles in 0.42 s. Every card in the row joins, locked slots included, except the
   selected one. Players, coaches, buttons, Depth Chart cards, and Playbook cards don't ripple.
 * **Lift:** the selected card eases up and down over 0.1 s.
@@ -306,7 +307,7 @@ call or which card is best. The turf stays still.
 ## Other screens
 
 * Draft and coach perk wording each has one source (`football_player_perks.py`,
-  `football_coach_perks.py`).
+  `football_head_coaches.py`).
 * The Depth Chart keeps pending upgrades separate from permanent modified stats.
 * Depth Chart card backs never drop content: overflow scrolls inside the card.
 * The result screen's score count-up never blocks its button. A Bye Week never shows the

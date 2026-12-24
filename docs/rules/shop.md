@@ -108,9 +108,33 @@ button; Enter, Esc, or a click outside closes it.
 
 ## Head coaches
 
-The coach pair picked at the start. Each non-balanced coach gives its two favored positions +10%
-power and nothing else (no penalty); balanced coaches give all four positions +5%. Their perks
-are paused until step 26 ([perks.md](perks.md#paused-until-step-26)).
+The strategy a run is built around (plan step 26). Two are hired when the run starts, one a side,
+each picked on its own ([screens.md](screens.md#coach-pick-and-player-draft)), and stay all run. Each has
+one rule and nothing else: no power bonus, no weakness. Code: `football_coaches.py` (the catalog:
+one line a coach), `football_head_coaches.py` (the rules). Wording, in one place:
+`src/ui/football_head_coaches.py`. Measured values: [head-coach-balance.md](../head-coach-balance.md).
+
+| Coach | Side | Sentence | Exact rule |
+|---|---|---|---|
+| Run Heavy | Offense | Every run gains more yards. | +2 yards on a run |
+| Many Plays | Offense | A play you haven't run this drive gains more yards. | +2 yards on a play type not run yet this drive; the first play of a drive always counts |
+| Takeaways | Defense | Your defense takes the ball away more often. | +1 percentage point of turnover chance on every rival play, whatever the call |
+| Same Call | Defense | Repeating your last defense call makes it stronger. | Rival plays gain 2 fewer yards while the call stops the same play as the team's call on its previous defensive drive this game |
+
+* **Any lead.** They work whoever leads the card, unlike a player's perk. A "play" is one of the
+  four play types; a call repeats when it stops the same type, whoever leads either.
+* **They stack** with player perks and the shop's assistant coaches. Takeaways and Ball Hawk
+  together add at most 6 points (`MAX_TAKEAWAY_BONUS`).
+* **Yards follow the perks' rules** ([plays.md](plays.md#player-perks-on-plays)): only on a gain,
+  before the family multiplier and the clamp; never on an incompletion, sack, loss, or turnover.
+* **Tries:** no head coach works on a two-point try, and a try is no play of the drive.
+* **Challenge:** a play a Challenge overturned was never run (`perk_history`).
+* The last defensive drive carries over halftime and into overtime, not into the next game. A
+  drive's own list of plays starts empty after halftime like any drive's.
+* **Only the hover box, Depth Chart, player popup, and Collection name a coach.** No badge, Play
+  Log line, or event record, so a rival's Same Call has nowhere to leak
+  ([defense.md](defense.md#the-call-is-secret-from-the-offense)). A coach never turns a card's
+  title gold.
 
 ## Paused
 
@@ -267,8 +291,8 @@ a tile:
   when signed), the name, and DRAFTED -> NOW power / volatility / stamina in the Depth
   Chart's colors.
 * Right, scrolling when tall (wheel, Page Up/Down, Home/End): each perk (its name and sentence, and
-  Bounty Hunter's AP so far during a game); the upgrades (the Depth Chart card back's rows, and the Sponsor); the coach bonus (the
-  side's draft coach and its position modifier, plus owned coaches that change that
+  Bounty Hunter's AP so far during a game); the upgrades (the Depth Chart card back's rows, and the Sponsor); COACHES (the
+  side's head coach and its sentence, plus owned assistant coaches that change that
   side's player stats, the whole-team ones included).
 * Prev/next arrows and Left/Right step through all eight and wrap. Esc, the close button,
   or a click outside close it and return focus to that player's tile.

@@ -14,7 +14,12 @@ from src.engine.football_roster import (
     FootballRoster,
     FootballSpecialTeams,
 )
-from src.engine.football_coaches import COACH_PAIR_OFFERS, FootballCoachPair
+from src.engine.football_coaches import (
+    COACHES_BY_ID,
+    FootballCoachOffer,
+    FootballCoachPair,
+    coach_for_id,
+)
 from src.engine.football_player_catalog import (
     draft_offer,
 )
@@ -23,6 +28,7 @@ from src.engine.save_data import (
     build,
     required,
     items,
+    lookup,
     optional,
     optional_enum,
     rng_from_data,
@@ -59,16 +65,16 @@ class FootballPlayerCandidate:
 class FootballTeamBuilderState:
     """Immutable view of the current coach/player choice and draft progress."""
 
-    coach_offer: tuple[FootballCoachPair, ...]
+    coach_offer: FootballCoachOffer
     selected_coach_pair: FootballCoachPair | None
     required_position: FootballPosition | None
-    current_offer: tuple[FootballCoachPair | FootballPlayerCandidate, ...]
+    current_offer: tuple[FootballPlayerCandidate, ...]  # none while hiring the staff
     selected_players: Mapping[FootballPosition, FootballPlayer]
     completed: bool
 
 
 class FootballTeamBuilder:
-    """Draft a paired coaching staff and one player for each position."""
+    """Hire one head coach per side, then draft one player for each position."""
 
     def __init__(
         self,
@@ -91,17 +97,15 @@ class FootballTeamBuilder:
             special_teams if special_teams is not None else FootballSpecialTeams()
         )
         self._rng = random.Random(seed)
-        self._coach_offer = tuple(self._rng.sample(COACH_PAIR_OFFERS, 3))
+        self._coach_offer = FootballCoachOffer()  # every coach there is, for now
         self._selected_coach_pair: FootballCoachPair | None = None
         self._selected_players: dict[FootballPosition, FootballPlayer] = {}
         self._required_position: FootballPosition | None = None
-        self._current_offer: tuple[
-            FootballCoachPair | FootballPlayerCandidate, ...
-        ] = self._coach_offer
+        self._current_offer: tuple[FootballPlayerCandidate, ...] = ()
         self._roster: FootballRoster | None = None
 
     @property
-    def coach_offer(self) -> tuple[FootballCoachPair, ...]:
+    def coach_offer(self) -> FootballCoachOffer:
         return self._coach_offer
 
     @property
@@ -113,7 +117,7 @@ class FootballTeamBuilder:
         return self._required_position
 
     @property
-    def current_offer(self) -> tuple[FootballCoachPair | FootballPlayerCandidate, ...]:
+    def current_offer(self) -> tuple[FootballPlayerCandidate, ...]:
         return self._current_offer
 
     @property
@@ -131,25 +135,25 @@ class FootballTeamBuilder:
             completed=self.completed,
         )
 
-    def choose_coach(self, choice: FootballCoachPair | int) -> FootballCoachPair:
+    def hire_staff(self, offense_id: str, defense_id: str) -> FootballCoachPair:
+        """Hire one offered coach per side, by coach ID."""
         self._require_active()
         if self._selected_coach_pair is not None:
-            raise ValueError("A coach has already been selected.")
-        selected = self._offered_choice(choice, FootballCoachPair, self._current_offer)
-        if not isinstance(selected, FootballCoachPair):
-            raise ValueError("Current coach offer contains an invalid item.")
-        coach_pair = selected
-        self._selected_coach_pair = coach_pair
+            raise ValueError("The staff has already been hired.")
+        offense, defense = coach_for_id(offense_id), coach_for_id(defense_id)
+        if offense not in self._coach_offer.offense or defense not in self._coach_offer.defense:
+            raise ValueError("Pick one offered offense coach and one offered defense coach.")
+        self._selected_coach_pair = FootballCoachPair(offense, defense)
         self._required_position = PLAYER_DRAFT_ORDER[0]
         self._current_offer = self._player_offer(self._required_position)
-        return coach_pair
+        return self._selected_coach_pair
 
     def choose_player(
         self, position: FootballPosition, choice: FootballPlayerCandidate | int
     ) -> FootballPlayer:
         self._require_active()
         if self._selected_coach_pair is None:
-            raise ValueError("Choose a coach before drafting players.")
+            raise ValueError("Hire the staff before drafting players.")
         if not isinstance(position, FootballPosition):
             raise ValueError("Draft position must be a FootballPosition.")
         if position is not self._required_position:
@@ -157,12 +161,7 @@ class FootballTeamBuilder:
                 f"The next required position is {self._required_position.value}."
             )
 
-        selected = self._offered_choice(
-            choice, FootballPlayerCandidate, self._current_offer
-        )
-        if not isinstance(selected, FootballPlayerCandidate):
-            raise ValueError("Current player offer contains an invalid item.")
-        player = selected.player
+        player = self._offered_choice(choice).player
         if player.position is not position:
             raise ValueError(f"Offered player must play {position.value}.")
 
@@ -204,25 +203,22 @@ class FootballTeamBuilder:
         )
 
     # -- save data -------------------------------------------------------------
-    # Saved: team name, seed, special teams, the exact draft RNG state, the coach
-    # offer and chosen pair (by coach IDs), drafted players, the required
+    # Saved: team name, seed, special teams, the exact draft RNG state, the coaches
+    # offered on each side and the chosen pair (by coach IDs), drafted players, the required
     # position, and the current offer (each prospect, rolled).
     # Rebuilt: the completed roster, which is derived from the saved picks the
     # same way ``choose_player`` builds it.
 
     def to_save_data(self) -> dict[str, Any]:
-        if self._current_offer is self._coach_offer:
-            current_offer: str | list[dict[str, Any]] = "coach_offer"
-        else:
-            current_offer = [
-                candidate.player.to_save_data() for candidate in self._current_offer
-            ]
         return {
             "team_name": self.team_name,
             "seed": self.seed,
             "special_teams": self._special_teams.name,
             "rng": rng_to_data(self._rng),
-            "coach_offer": [_coach_pair_to_save_data(pair) for pair in self._coach_offer],
+            "coach_offer": [
+                [coach.coach_id for coach in coaches]
+                for coaches in (self._coach_offer.offense, self._coach_offer.defense)
+            ],
             "selected_coach_pair": (
                 _coach_pair_to_save_data(self._selected_coach_pair)
                 if self._selected_coach_pair is not None else None
@@ -234,7 +230,7 @@ class FootballTeamBuilder:
                 self._required_position.value
                 if self._required_position is not None else None
             ),
-            "current_offer": current_offer,
+            "current_offer": [candidate.player.to_save_data() for candidate in self._current_offer],
         }
 
     @classmethod
@@ -246,10 +242,7 @@ class FootballTeamBuilder:
             FootballSpecialTeams(required(data, "special_teams", str, what)),
         ))
         builder._rng = rng_from_data(required(data, "rng", list, what), "draft RNG")
-        builder._coach_offer = tuple(
-            _coach_pair_from_save_data(item)
-            for item in items(required(data, "coach_offer", list, what), "Coach offer")
-        )
+        builder._coach_offer = _coach_offer_from_save_data(required(data, "coach_offer", list, what))
         selected = optional(data, "selected_coach_pair", list, what)
         builder._selected_coach_pair = (
             _coach_pair_from_save_data(selected) if selected is not None else None
@@ -262,42 +255,27 @@ class FootballTeamBuilder:
         builder._required_position = optional_enum(
             FootballPosition, optional(data, "required_position", str, what), "position"
         )
-        offer = required(data, "current_offer", (str, list), what)
-        if offer == "coach_offer":
-            builder._current_offer = builder._coach_offer
-        elif isinstance(offer, list):
-            builder._current_offer = tuple(
-                FootballPlayerCandidate(FootballPlayer.from_save_data(item))
-                for item in items(offer, "Draft offer")
-            )
-        else:
-            raise UnsupportedSave(f"Unknown draft offer: {offer!r}.")
+        builder._current_offer = tuple(
+            FootballPlayerCandidate(FootballPlayer.from_save_data(item))
+            for item in items(required(data, "current_offer", list, what), "Draft offer")
+        )
         if len(builder._selected_players) == len(PLAYER_DRAFT_ORDER):
             if builder._selected_coach_pair is None:
-                raise UnsupportedSave("A completed draft must have a coach pair.")
+                raise UnsupportedSave("A completed draft must have two head coaches.")
             builder._roster = build("drafted roster", builder._build_completed_roster)
         return builder
 
-    @staticmethod
-    def _offered_choice(
-        choice: FootballCoachPair | FootballPlayerCandidate | int,
-        expected_type: type[FootballCoachPair] | type[FootballPlayerCandidate],
-        offer: tuple[FootballCoachPair | FootballPlayerCandidate, ...],
-    ) -> FootballCoachPair | FootballPlayerCandidate:
-        if isinstance(choice, bool):
-            raise ValueError("Choice must be an offered item or a valid offer index.")
-        if isinstance(choice, int):
+    def _offered_choice(self, choice: FootballPlayerCandidate | int) -> FootballPlayerCandidate:
+        offer = self._current_offer
+        if isinstance(choice, int) and not isinstance(choice, bool):
             if not 0 <= choice < len(offer):
                 raise ValueError("Offer index is out of range.")
-            selected = offer[choice]
-        elif isinstance(choice, expected_type):
-            selected = next((item for item in offer if item is choice), None)
-            if selected is None:
-                raise ValueError("Choice was not included in the current offer.")
-        else:
+            return offer[choice]
+        if not isinstance(choice, FootballPlayerCandidate):
             raise ValueError("Choice must be an offered item or a valid offer index.")
-        if not isinstance(selected, expected_type):
-            raise ValueError("Choice has the wrong type for the current offer.")
+        selected = next((item for item in offer if item is choice), None)
+        if selected is None:
+            raise ValueError("Choice was not included in the current offer.")
         return selected
 
     def _require_active(self) -> None:
@@ -310,10 +288,16 @@ def _coach_pair_to_save_data(pair: FootballCoachPair) -> list[str]:
 
 
 def _coach_pair_from_save_data(data: Any) -> FootballCoachPair:
-    """Resolve a saved [offense_id, defense_id] to the catalog's pair object."""
+    """A saved [offense_id, defense_id]."""
     if not isinstance(data, list) or len(data) != 2:
-        raise UnsupportedSave("A coach pair must list two coach IDs.")
-    for pair in COACH_PAIR_OFFERS:
-        if [pair.offense.coach_id, pair.defense.coach_id] == data:
-            return pair
-    raise UnsupportedSave(f"Unknown coach pair: {data!r}.")
+        raise UnsupportedSave("A staff must list two coach IDs.")
+    coaches = [lookup(COACHES_BY_ID, coach_id, "coach") for coach_id in data]
+    return build("staff", lambda: FootballCoachPair(*coaches))
+
+
+def _coach_offer_from_save_data(data: Any) -> FootballCoachOffer:
+    """The saved coach IDs on offer: [offense ids, defense ids]."""
+    if len(data) != 2 or not all(isinstance(side, list) for side in data):
+        raise UnsupportedSave("A coach offer must list two sides.")
+    sides = [tuple(lookup(COACHES_BY_ID, coach_id, "coach") for coach_id in side) for side in data]
+    return build("coach offer", lambda: FootballCoachOffer(*sides))

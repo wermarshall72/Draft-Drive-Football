@@ -38,7 +38,6 @@ from src.engine.football_clock import (
     full_clock_seconds,
     is_two_minute_warning,
 )
-from src.engine.football_estimates import SCHEME_KEYED_COACH_EFFECT_PREFIXES
 from src.engine.football_rules import BONUS_CARD_CLOCK_SECONDS, NOTHING_TO_DISCARD
 from src.ui.football_card_tags import card_title
 from src.ui.football_player_perks import POSITION_SHORT, activation_log_text
@@ -336,21 +335,6 @@ def shown_activations(event: FootballMatchEvent) -> tuple:
     return tuple(
         activation for activation in event.perk_activations
         if scheme_keyed_defense(activation) is not RIVAL_SIDE
-    )
-
-
-def shown_perk_effects(
-    event: FootballMatchEvent, previous: FootballMatchEvent | None
-) -> tuple[str, ...]:
-    """Coach-perk effect lines, without those that reveal a stop by the rival's defense."""
-    if not event.perk_effects:
-        return ()
-    defense = opponent(offense_side(event, previous))
-    if defense is not RIVAL_SIDE:
-        return tuple(event.perk_effects)
-    return tuple(
-        effect for effect in event.perk_effects
-        if not effect.startswith(SCHEME_KEYED_COACH_EFFECT_PREFIXES)
     )
 
 

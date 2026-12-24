@@ -26,7 +26,6 @@ from src.engine.football_enums import (
     stop_result,
     OffensivePlayAction,
 )
-from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_roster import (
     FootballCoach,
     FootballCoachAssignment,
@@ -341,27 +340,20 @@ def test_only_the_leads_power_counts_and_a_stop_never_changes_it(
     play: OffensivePlayAction,
     scheme: DefensiveSchemeAction,
 ) -> None:
-    """Power is each lead's base x coach only, whatever the call stops."""
-    offense_lead = OFFENSIVE_PLAY_CATALOG[play.value].lead
-    defense_lead = DEFENSIVE_SCHEME_CATALOG[scheme.value].lead
-    assignment = FootballCoachAssignment("pro_style", "coverage")
+    """Power is each lead's base alone: no head coach and no stop changes it."""
+    assignment = FootballCoachAssignment("run_heavy", "same_call")
     simulator = FootballMatchSimulator(_match_state(
         team_a=_coached_roster("Home", assignment), team_b=_coached_roster("Away", assignment),
     ))
     simulator.select_defensive_scheme(scheme)
     result = simulator.resolve_offensive_play(play).match_events[-1].play_result
-    offense_coach, defense_coach = coaches_for_assignment(assignment)
     assert result is not None
-    assert result.offense_power == pytest.approx(
-        PLAYER_BASE_POWER * (1 + offense_coach.position_modifiers[offense_lead])
-    )
-    assert result.defense_power == pytest.approx(
-        PLAYER_BASE_POWER * (1 + defense_coach.position_modifiers[defense_lead])
-    )
+    assert result.offense_power == pytest.approx(PLAYER_BASE_POWER)
+    assert result.defense_power == pytest.approx(PLAYER_BASE_POWER)
 
 
-def test_shop_upgrades_and_the_coach_stack_once() -> None:
-    offense = _coached_roster("Home", FootballCoachAssignment("pro_style", "balanced_defense"))
+def test_a_shop_upgrade_counts_once_and_the_head_coach_adds_no_power() -> None:
+    offense = _coached_roster("Home", FootballCoachAssignment("run_heavy", "takeaways"))
     shop = next(
         (
             candidate
@@ -425,10 +417,7 @@ def test_shop_upgrades_and_the_coach_stack_once() -> None:
     upgraded_power = 50.0 + qb_upgrade.amount
     assert upgraded_roster.players[FootballPosition.QB].power == upgraded_power
     # The history has no drive starts, so it tires nobody: the lead is fresh.
-    coach, _ = coaches_for_assignment(FootballCoachAssignment("pro_style", "balanced_defense"))
-    assert result.offense_power == pytest.approx(
-        upgraded_power * (1 + coach.position_modifiers[FootballPosition.QB])
-    )
+    assert result.offense_power == pytest.approx(upgraded_power)
 
 
 @pytest.mark.parametrize("play", COMMON_PLAYS)
@@ -631,9 +620,7 @@ def test_goal_to_go_exact_line_gain_scores_and_updates_possession() -> None:
     assert state.awaited_action is FootballAwaitedAction.CONVERSION
 
 
-@pytest.mark.usefixtures("coach_perks_on")
 @pytest.mark.parametrize("down", (1, 4))
-@pytest.mark.parametrize("ball_hawk", (False, True))
 @pytest.mark.parametrize(
     "offense_side",
     (FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B),
@@ -642,7 +629,6 @@ def test_goal_to_go_exact_line_gain_scores_and_updates_possession() -> None:
 def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
     field_position: float,
     down: int,
-    ball_hawk: bool,
     offense_side: FootballTeamSide,
 ) -> None:
     pass_card = FootballCardCopy("interception:deep-pass", "deep_pass_qb")
@@ -658,28 +644,9 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         hand=(pass_card,),
         draw_pile=other_cards,
     )
-    home = _roster("Home")
-    if offense_side is FootballTeamSide.TEAM_A:
-        away = _roster("Away")
-        if ball_hawk:
-            away = replace(
-                away,
-                coach_assignment=FootballCoachAssignment(
-                    "balanced_offense", "ball_hawk"
-                ),
-            )
-        teams = {"team_a": home, "team_b": away}
-        deck_override = {"team_a_offense_deck": offense_deck}
-    else:
-        if ball_hawk:
-            home = replace(
-                home,
-                coach_assignment=FootballCoachAssignment(
-                    "balanced_offense", "ball_hawk"
-                ),
-            )
-        teams = {"team_a": home, "team_b": _roster("Away")}
-        deck_override = {"team_b_offense_deck": offense_deck}
+    side = "team_a" if offense_side is FootballTeamSide.TEAM_A else "team_b"
+    teams = {"team_a": _roster("Home"), "team_b": _roster("Away")}
+    deck_override = {f"{side}_offense_deck": offense_deck}
     simulator = FootballMatchSimulator(
         _match_state(
             **teams,
@@ -711,43 +678,19 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         if offense_side is FootballTeamSide.TEAM_A
         else FootballTeamSide.TEAM_A
     )
-    expected_return = 10.0 if ball_hawk else 0.0
-    defensive_touchdown = ball_hawk and field_position <= 10.0
     assert result is not None and result.turnover
     assert result.yards_gained == 0.0
-    assert result.points_scored == (6 if defensive_touchdown else 0)
+    assert result.points_scored == 0
     assert not result.turnover_on_downs
-    expected_score_a = 6 if defensive_touchdown and defense_side is FootballTeamSide.TEAM_A else 0
-    expected_score_b = 6 if defensive_touchdown and defense_side is FootballTeamSide.TEAM_B else 0
-    assert (state.team_a_score, state.team_b_score) == (
-        expected_score_a,
-        expected_score_b,
-    )
-    assert state.possession is (
-        defense_side
-    )
-    assert state.offense_field_position == (
-        98.0
-        if defensive_touchdown
-        else min(100.0, 100.0 - field_position + expected_return)
-    )
+    assert (state.team_a_score, state.team_b_score) == (0, 0)
+    assert state.possession is defense_side
+    assert state.offense_field_position == 100.0 - field_position
     assert state.game_clock_seconds == 872
-    assert state.current_drive_defensive_scheme is (
-        DefensiveSchemeAction.STOP_DEEP_PASS_S if defensive_touchdown else None
-    )
-    assert state.match_events[-1].scoring_team == (
-        defense_side if defensive_touchdown else None
-    )
-    assert state.match_events[-1].points_scored == result.points_scored
-    assert state.match_events[-1].team_a_score == state.team_a_score
-    assert state.match_events[-1].team_b_score == state.team_b_score
+    assert state.current_drive_defensive_scheme is None
+    assert state.match_events[-1].scoring_team is None and state.match_events[-1].points_scored == 0
     assert state.match_events[-1].status is state.status
     assert state.status is FootballMatchStatus.IN_PROGRESS
-    assert state.awaited_action is (
-        FootballAwaitedAction.CONVERSION
-        if defensive_touchdown
-        else FootballAwaitedAction.DEFENSIVE_SCHEME
-    )
+    assert state.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
     assert state.match_events[-1].clock_seconds_used == 28
     assert state.match_events[-1].action is OffensivePlayAction.DEEP_PASS_QB
     assert sum(
@@ -755,10 +698,6 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
         for event in state.match_events
     ) == 1
     assert result.defensive_scheme is DefensiveSchemeAction.STOP_DEEP_PASS_S
-    assert any(
-        "Ball-Hawk: +10 interception return yards" in effect
-        for effect in result.perk_effects
-    ) is ball_hawk
     deck = (
         state.team_a_offense_deck
         if offense_side is FootballTeamSide.TEAM_A
@@ -770,99 +709,6 @@ def test_interceptions_near_goal_lines_are_not_safeties_and_cycle_cards(
     assert set(
         deck.hand + deck.draw_pile + deck.discard_pile
     ) == set(deck.owned)
-
-
-@pytest.mark.usefixtures("coach_perks_on")
-@pytest.mark.parametrize(
-    ("period", "clock", "expected_period", "expected_clock", "status"),
-    (
-        (1, 900, 1, 872, FootballMatchStatus.IN_PROGRESS),
-        (1, 18, 1, 0, FootballMatchStatus.IN_PROGRESS),
-        (2, 18, 2, 0, FootballMatchStatus.IN_PROGRESS),
-    ),
-)
-@pytest.mark.parametrize(
-    "offense_side",
-    (FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B),
-)
-def test_ball_hawk_touchdown_uses_match_score_and_clock_conventions(
-    period: int,
-    clock: int,
-    expected_period: int,
-    expected_clock: int,
-    status: FootballMatchStatus,
-    offense_side: FootballTeamSide,
-) -> None:
-    simulator, _ = _ball_hawk_interception_simulator(
-        offense_side=offense_side,
-        field_position=10.0,
-        period=period,
-        game_clock_seconds=clock,
-    )
-    state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    event = state.match_events[-1]
-    defense_side = (
-        FootballTeamSide.TEAM_B
-        if offense_side is FootballTeamSide.TEAM_A
-        else FootballTeamSide.TEAM_A
-    )
-    result = event.play_result
-    assert result is not None
-    assert result.turnover and result.possession_changed
-    assert result.points_scored == event.points_scored == 6
-    assert event.scoring_team is defense_side
-    assert (event.team_a_score, event.team_b_score) == (
-        (6, 0) if defense_side is FootballTeamSide.TEAM_A else (0, 6)
-    )
-    assert state.possession is defense_side
-    assert state.offense_field_position == 98.0
-    assert state.period == event.period == expected_period
-    assert state.game_clock_seconds == event.game_clock_seconds == expected_clock
-    assert state.status is event.status is status
-    assert result.clock_seconds_used == event.clock_seconds_used == min(clock, 28)
-    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.STOP_DEEP_PASS_S
-    assert state.conversion_team is defense_side
-    assert state.awaited_action is FootballAwaitedAction.CONVERSION
-    assert state.final_result is None
-    assert any("Ball-Hawk" in item for item in result.perk_effects)
-    offense_deck = (
-        state.team_a_offense_deck
-        if offense_side is FootballTeamSide.TEAM_A
-        else state.team_b_offense_deck
-    )
-    assert offense_deck is not None
-    assert set(
-        offense_deck.hand + offense_deck.draw_pile + offense_deck.discard_pile
-    ) == set(offense_deck.owned)
-
-
-@pytest.mark.usefixtures("coach_perks_on")
-def test_ball_hawk_interception_touchdown_is_seeded_and_reproducible() -> None:
-    fingerprints = []
-    for _ in range(2):
-        simulator, _ = _ball_hawk_interception_simulator(
-            field_position=2.0,
-            random_seed=31,  # a seed whose stopped Deep Pass is intercepted
-            fixed_rolls=False,
-        )
-        state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-        result = state.match_events[-1].play_result
-        assert result is not None
-        assert result.turnover and result.points_scored == 6
-        fingerprints.append(
-            (
-                state.team_a_score,
-                state.team_b_score,
-                state.possession,
-                state.offense_field_position,
-                state.game_clock_seconds,
-                state.period,
-                state.status,
-                state.match_events,
-                state.team_a_offense_deck,
-            )
-        )
-    assert fingerprints[0] == fingerprints[1]
 
 
 def test_negative_yardage_from_goal_to_go_uses_actual_line_to_gain():

@@ -756,7 +756,6 @@ def test_depth_chart_shows_art_staff_and_toggles(tmp_path: Path, monkeypatch) ->
     assert screen.shop_review.mode is None
 
 
-@pytest.mark.usefixtures("coach_perks_on")
 def test_flip_arrow_rotates_cards_to_their_backs_and_back(tmp_path: Path) -> None:
     from src.ui.football_shop_review import FLIP_MS
 
@@ -798,7 +797,8 @@ def test_flip_arrow_rotates_cards_to_their_backs_and_back(tmp_path: Path) -> Non
         _draw(desktop)
     _assert_text_fits(records)
     texts = [text for text, _r, _c in records]
-    assert "OFFENSE COACHES YOU BOUGHT" in texts and "DEFENSE COACHES YOU BOUGHT" in texts and "COACH PERK" in texts
+    assert "OFFENSE ASSISTANT COACHES" in texts and "DEFENSE ASSISTANT COACHES" in texts
+    assert texts.count("HEAD COACH") == 2
     interaction.open_depth_chart()
     assert interaction.flip_progress(key) == (False, 1.0)
 

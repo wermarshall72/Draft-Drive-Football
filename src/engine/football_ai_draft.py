@@ -5,21 +5,23 @@ from __future__ import annotations
 import random
 from dataclasses import replace
 
-from src.engine.football_coaches import COACH_PAIR_OFFERS
+from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition
 from src.engine.football_player_catalog import draft_offer
 from src.engine.football_roster import FootballCoach, FootballRoster, FootballSpecialTeams
 
 
-def draft_roster(rng: random.Random, team_name: str) -> FootballRoster:
-    """An AI team's draft on ``rng``: a seeded coach pair, then an even
-    pick from each position's offer, made by the human's own draft rules (``draft_offer``).
-    No difficulty offset is applied."""
+def draft_roster(
+    rng: random.Random, team_name: str, staff: FootballCoachPair | None = None,
+) -> FootballRoster:
+    """An AI team's draft on ``rng``: an even pick from each position's
+    offer, made by the human's own draft rules (``draft_offer``).
+    ``staff`` is its head coaches, chosen by the caller. No difficulty
+    offset is applied."""
     if not isinstance(rng, random.Random):
         raise ValueError("An AI draft requires a random.Random instance.")
     if not isinstance(team_name, str) or not team_name.strip():
         raise ValueError("Opponent team name must be a non-empty string.")
-    coach_pair = rng.choice(COACH_PAIR_OFFERS)
     players = {}
     drafted: list[FootballPlayerPerkKind] = []
     for position in FootballPosition:
@@ -29,9 +31,9 @@ def draft_roster(rng: random.Random, team_name: str) -> FootballRoster:
     return FootballRoster(
         team_name=team_name,
         players=players,
-        coach=FootballCoach(f"{coach_pair.offense.name} / {coach_pair.defense.name}"),
+        coach=FootballCoach(f"{team_name} Coach"),
         special_teams=FootballSpecialTeams(f"{team_name} Special Teams"),
-        coach_assignment=coach_pair.assignment,
+        coach_assignment=staff.assignment if staff is not None else None,
     )
 
 

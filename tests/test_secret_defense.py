@@ -31,7 +31,7 @@ from src.engine.football_estimates import (
 )
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
 from src.ui.football_match_events import (
-    PICKPOCKET_NOTE, outcome, perk_log_text, shown_activations, shown_perk_effects, whole_yards,
+    PICKPOCKET_NOTE, outcome, perk_log_text, shown_activations, whole_yards,
 )
 from src.ui.football_match_perks import tray_perks
 from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
@@ -114,7 +114,7 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
     tip = [text for text, rect, _container in records if screen.card_tip_rect.contains(rect)]
     assert tip and tip[-1] == SECRET_DEFENSE_LINE  # drawn last, over the cards beneath
     _assert_no_reveal(tip)
-    # The Play Log renders each event's outcome, coach effects, and perk line.
+    # The Play Log renders each event's outcome and perk line.
     screen.open_play_log()
     _draw(desktop)
     events = controller.state.match.match_events
@@ -122,8 +122,7 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
     for index, event in enumerate(events):
         previous = events[index - 1] if index else None
         result = outcome(event, previous, "Test Owls", "Embers")
-        log += [result.headline, result.detail, perk_log_text(event),
-                *shown_perk_effects(event, previous)]
+        log += [result.headline, result.detail, perk_log_text(event)]
     assert any(text.endswith("SET THEIR DEFENSE") for text in log)
     assert not any("no-fly" in text.lower() for text in log)
     _assert_no_reveal(log)
@@ -206,29 +205,6 @@ def test_a_rival_bruiser_shows_only_as_lost_energy(tmp_path: Path) -> None:
     events = controller.state.match.match_events
     words = [*_texts(_show(desktop)), perk_log_text(events[-1])]
     assert not any("BRUISER" in text.upper() for text in words)
-
-
-def test_coach_effects_that_reveal_a_stop_are_hidden_from_the_offense() -> None:
-    sim = simulator(scheme="stop_deep_pass_s")
-    before = sim.state.match_events[-1]
-    snap(sim, "deep_pass_qb")
-    effects = (
-        "Coverage: +5 percentage points to incompletion chance",
-        "Pressure / Blitz: +5 percentage points to interception chance",
-        "Run Stop: -2 yards on RB Run vs. RB Run scheme",
-        "Pro Style: +2 yards on a first-down pass",
-    )
-    event = sim.state.match_events[-1]
-    play = replace(event, perk_effects=effects,
-                   play_result=replace(event.play_result, perk_effects=effects))
-    assert shown_perk_effects(play, before) == ("Pro Style: +2 yards on a first-down pass",)
-    defending = simulator(scheme="stop_deep_pass_s", offense=B)
-    before = defending.state.match_events[-1]
-    snap(defending, "deep_pass_qb")
-    event = defending.state.match_events[-1]
-    rival_play = replace(event, perk_effects=effects,
-                         play_result=replace(event.play_result, perk_effects=effects))
-    assert len(shown_perk_effects(rival_play, before)) == 4  # the human's own call
 
 
 # -- what the human still sees --------------------------------------------------------------

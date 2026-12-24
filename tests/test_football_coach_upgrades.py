@@ -31,7 +31,6 @@ from src.engine.football_roster import (
     FootballRoster,
     FootballSpecialTeams,
 )
-from src.engine.football_coaches import COACH_PAIR_OFFERS
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballRunPhase
@@ -255,8 +254,8 @@ def test_bye_week_insufficient_ap_error_does_not_change_shop_or_rng() -> None:
     assert not shop.finished
 
 
-def test_team_power_effects_apply_after_player_and_existing_coach_modifiers() -> None:
-    assignment = COACH_PAIR_OFFERS[0].assignment
+def test_team_power_effects_apply_after_player_upgrades_and_head_coaches_add_none() -> None:
+    assignment = FootballCoachAssignment("run_heavy", "same_call")
     offense = _roster("Offense", coach_assignment=assignment)
     defense = _roster("Defense", coach_assignment=assignment)
     scheme = DefensiveSchemeAction.STOP_INSIDE_RUN_DL
@@ -945,7 +944,7 @@ def _controller_with_bye(shop_catalogs=None) -> FootballGameController:
 
 
 def _draft_to_shop(controller: FootballGameController) -> None:
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
 

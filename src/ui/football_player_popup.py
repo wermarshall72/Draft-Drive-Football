@@ -21,7 +21,7 @@ from src.engine.football_shop_models import SPONSOR_AP
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
-from src.ui.football_coach_perks import modifier_text
+from src.ui.football_head_coaches import coach_sentence
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import coach_upgrade_short_line, coach_upgrade_status
 from src.ui.football_depth_chart import _comparison, player_back_rows
@@ -80,12 +80,6 @@ POSITION_TITLES = {
     FootballPosition.D_LINE: "D-LINE", FootballPosition.LINEBACKERS: "LINEBACKERS",
     FootballPosition.CORNERBACKS: "CORNERBACKS", FootballPosition.SAFETIES: "SAFETIES",
 }
-_PLAYER_WORDS = {
-    FootballPosition.QB: "QB", FootballPosition.RB: "RB", FootballPosition.WR: "WR",
-    FootballPosition.O_LINE: "O-line", FootballPosition.D_LINE: "D-line",
-    FootballPosition.LINEBACKERS: "linebackers", FootballPosition.CORNERBACKS: "cornerbacks",
-    FootballPosition.SAFETIES: "safeties",
-}
 STAT_UPGRADE_KINDS = {
     True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_STAMINA_BOOST, K.OFFENSE_POWER_FLOOR}),
     False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_STAMINA_BOOST, K.DEFENSE_POWER_FLOOR}),
@@ -109,17 +103,14 @@ def step_position(position: FootballPosition, direction: int) -> FootballPositio
 
 
 def coach_lines(state: FootballGameControllerState, position: FootballPosition) -> tuple:
-    """(coach or None, modifier, line, owned coaches that change this player)."""
+    """(head coach or None, owned assistant coaches that change this player)."""
     shop = state.shop
     offense = position in OFFENSE_POSITIONS
     coach = coaches_for_assignment(shop.roster.coach_assignment)[0 if offense else 1]
-    modifier = coach.position_modifiers.get(position, 0.0) if coach is not None else 0.0
-    side = "Offensive" if offense else "Defensive"
-    line = f"{side} coach · {modifier_text(modifier)} power for your {_PLAYER_WORDS[position]}"
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
              and card.coach_upgrade_effect.kind in STAT_UPGRADE_KINDS[offense] | WHOLE_TEAM_KINDS]
-    return coach, modifier, line, owned
+    return coach, owned
 
 
 class PlayerPopup:
@@ -181,7 +172,7 @@ def _paragraph(surface: pygame.Surface, x: int, y: int, width: int, text: str, f
 
 def _right_column(surface: pygame.Surface, width: int, state: FootballGameControllerState,
                   position: FootballPosition, theme_primary: pygame.Color) -> int:
-    """Draw the perk (if any), upgrades, and coach bonus from y=0; returns the height."""
+    """Draw the perk (if any), upgrades, and coaches from y=0; returns the height."""
     shop = state.shop
     player = shop.roster.players[position]
     perks = player_perks(player)
@@ -208,21 +199,18 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
         else:
             y = _paragraph(surface, x, y, width, row[1], match_font(TEXT_12, False), MATCH_MUTED)
 
-    y = _heading(surface, x, y + 10, width, "COACH BONUS")
-    coach, modifier, line, owned = coach_lines(state, position)
-    portrait = pygame.Rect(x, y + 2, 40, 44)
-    pixel.rect(surface, MATCH_PANEL, portrait, border_radius=RADIUS_6)
-    if coach is not None:
-        draw_coach_portrait(surface, portrait.inflate(-4, -2), coach.coach_id, theme_primary)
-    tx = portrait.right + 10
-    text_box = pygame.Rect(tx, y, width - (tx - x), 46)
-    name_font = plain_font(TEXT_15)
-    blit_text(surface, *fitted(name_font, coach.name.upper() if coach else "NO COACH", text_box.width),
-              MATCH_TEXT, text_box, topleft=(tx, y + 2))
+    y = _heading(surface, x, y + 10, width, "COACHES")
+    coach, owned = coach_lines(state, position)
+    tx = x + 50
     line_font = match_font(TEXT_13, False)
-    blit_text(surface, *fitted(line_font, line, text_box.width),
-              MODIFIER_POSITIVE if modifier > 0 else MATCH_MUTED, text_box, topleft=(tx, y + 23))
-    y += 50
+    if coach is not None:
+        portrait = pygame.Rect(x, y + 2, 40, 44)
+        pixel.rect(surface, MATCH_PANEL, portrait, border_radius=RADIUS_6)
+        draw_coach_portrait(surface, portrait.inflate(-4, -2), coach.coach_id, theme_primary)
+        room = width - (tx - x)
+        blit_text(surface, *fitted(plain_font(TEXT_15), f"{coach.name.upper()} · HEAD COACH", room),
+                  MATCH_TEXT, pygame.Rect(tx, y, room, 24), topleft=(tx, y + 2))
+        y = max(y + 50, _paragraph(surface, tx, y + 23, room, coach_sentence(coach), line_font) + 6)
     side = "offense" if position in OFFENSE_POSITIONS else "defense"
     if owned:
         for card in owned:
@@ -234,7 +222,7 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
                       topleft=(tx, y + 22))
             y += COACH_PICTURE + 8
     else:
-        y = _paragraph(surface, x, y, width, f"No coach you bought helps this {side} player yet.",
+        y = _paragraph(surface, x, y, width, f"No assistant coach helps this {side} player yet.",
                        match_font(TEXT_12, False), MATCH_MUTED)
     return y
 

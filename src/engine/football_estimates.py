@@ -12,7 +12,6 @@ from typing import Mapping
 from src.engine.football import (
     FootballCardCopy,
     FootballDeckState,
-    FootballMatchEvent,
     FootballMatchState,
     FootballPerkActivation,
 )
@@ -25,26 +24,22 @@ from src.engine.football_card_effects import (
 )
 from src.engine.football_card_upgrades import active_call_copy, copy_power_bonus
 from src.engine.football_coach_effects import coach_play_yards, coach_flat_power
-from src.engine.football_coaches import FootballCoachPerkKind, coaches_for_assignment
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
     OFFENSIVE_PLAY_FAMILIES,
     PASS_FAMILIES,
-    RUN_FAMILIES,
     DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballCardFamily,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
     FootballPosition,
     FootballTeamSide,
-    FootballStopResult,
     OffensivePlayAction,
     plain_call,
-    stop_result,
 )
 from src.engine.football_fatigue import match_energy
+from src.engine.football_head_coaches import add_head_coaches
 from src.engine.football_matchup import FootballMatchupPower, calculate_matchup_power
 from src.engine.football_perk_context import (
     NO_PERK_INPUTS,
@@ -99,8 +94,6 @@ class FootballPlayEstimate:
     loss_probability: float
     incomplete_probability: float
     breakaway_probability: float
-    interception_return_yards: float = 0.0
-    active_perks: frozenset[FootballCoachPerkKind] = frozenset()
     # Player perks that would work on this snap.
     player_perks: tuple[FootballPerkActivation, ...] = ()
 
@@ -146,117 +139,6 @@ class FootballPlayEstimate:
         )
 
 
-def _active_play_perks(
-    offense_roster: FootballRoster,
-    defense_roster: FootballRoster,
-    play: OffensivePlayAction,
-    scheme: DefensiveSchemeAction,
-    *,
-    down: int,
-    drive_events: tuple[FootballMatchEvent, ...],
-    is_conversion: bool,
-) -> tuple[float, float, float, float, frozenset[FootballCoachPerkKind]]:
-    offense_coach, _ = coaches_for_assignment(offense_roster.coach_assignment)
-    _, defense_coach = coaches_for_assignment(defense_roster.coach_assignment)
-    offense_perk = offense_coach.perk if offense_coach is not None else None
-    defense_perk = defense_coach.perk if defense_coach is not None else None
-    family = OFFENSIVE_PLAY_CATALOG[play.value].family
-    is_run = family in RUN_FAMILIES
-    active: set[FootballCoachPerkKind] = set()
-    yardage_bonus = 0.0
-    incomplete_bonus = 0.0
-    turnover_bonus = 0.0
-    interception_return_yards = 0.0
-
-    if (
-        is_run
-        and offense_perk is not None
-        and offense_perk.kind is FootballCoachPerkKind.FIRST_RUN_YARDS
-        and not any(
-            isinstance(event.action, OffensivePlayAction)
-            and OFFENSIVE_PLAY_CATALOG[event.action.value].family
-            in RUN_FAMILIES
-            for event in drive_events
-        )
-    ):
-        active.add(offense_perk.kind)
-        yardage_bonus += offense_perk.value
-    if (
-        not is_run
-        and offense_perk is not None
-        and offense_perk.kind is FootballCoachPerkKind.FIRST_COMPLETED_PASS_YARDS
-        and not any(
-            event.play_result is not None
-            and isinstance(event.action, OffensivePlayAction)
-            and OFFENSIVE_PLAY_CATALOG[event.action.value].family
-            in PASS_FAMILIES
-            and not event.play_result.incomplete
-            and not event.play_result.turnover
-            for event in drive_events
-        )
-    ):
-        active.add(offense_perk.kind)
-        yardage_bonus += offense_perk.value
-    if (
-        not is_run
-        and not is_conversion
-        and down == 1
-        and offense_perk is not None
-        and offense_perk.kind is FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS
-    ):
-        active.add(offense_perk.kind)
-        yardage_bonus += offense_perk.value
-    if (
-        is_run
-        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
-        and defense_perk is not None
-        and defense_perk.kind is FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION
-    ):
-        active.add(defense_perk.kind)
-        yardage_bonus -= defense_perk.value
-    if (
-        not is_conversion
-        and down == 4
-        and offense_perk is not None
-        and offense_perk.kind is FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS
-    ):
-        active.add(offense_perk.kind)
-        yardage_bonus += offense_perk.value
-    if (
-        not is_run
-        and defense_perk is not None
-        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
-        and defense_perk.kind
-        is FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS
-    ):
-        active.add(defense_perk.kind)
-        incomplete_bonus += defense_perk.value
-    if (
-        not is_run
-        and defense_perk is not None
-        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
-        and defense_perk.kind
-        is FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS
-    ):
-        active.add(defense_perk.kind)
-        turnover_bonus += defense_perk.value
-    if (
-        not is_run
-        and defense_perk is not None
-        and defense_perk.kind is FootballCoachPerkKind.INTERCEPTION_RETURN_YARDS
-    ):
-        active.add(defense_perk.kind)
-        interception_return_yards = defense_perk.value
-
-    return (
-        yardage_bonus,
-        incomplete_bonus,
-        turnover_bonus,
-        interception_return_yards,
-        frozenset(active),
-    )
-
-
 def calculate_play_estimate(
     offense_roster: FootballRoster,
     defense_roster: FootballRoster,
@@ -265,9 +147,6 @@ def calculate_play_estimate(
     *,
     offense_energy: Mapping[FootballPosition, float] | None = None,
     defense_energy: Mapping[FootballPosition, float] | None = None,
-    down: int = 1,
-    drive_events: tuple[FootballMatchEvent, ...] = (),
-    is_conversion: bool = False,
     yardage_bonus: float = 0.0,
     completion_bonus: float = 0.0,
     offense_coach_upgrades: tuple[FootballCoachUpgradeEffect, ...] = (),
@@ -307,21 +186,6 @@ def calculate_play_estimate(
         offense_card_power=offense_card_power,
         defense_card_power=defense_card_power,
     )
-    (
-        contextual_yardage_bonus,
-        incomplete_bonus,
-        turnover_bonus,
-        interception_return_yards,
-        active_perks,
-    ) = _active_play_perks(
-        offense_roster,
-        defense_roster,
-        play,
-        scheme,
-        down=down,
-        drive_events=drive_events,
-        is_conversion=is_conversion,
-    )
     definition = OFFENSIVE_PLAY_CATALOG[play.value]
     profile = FAMILY_PROFILES[definition.family]
     level = matchup.result.level
@@ -336,7 +200,6 @@ def calculate_play_estimate(
         + matchup.edge * POWER_YARDAGE_MULTIPLIER
         + yardage_bonus
         + completion_bonus
-        + contextual_yardage_bonus
         + perk_inputs.yards
     )
     family_yardage_delta = coach_upgrade_magnitude(
@@ -349,7 +212,7 @@ def calculate_play_estimate(
         1.0 - MAX_COACH_YARDAGE_DELTA,
         1.0 + MAX_COACH_YARDAGE_DELTA,
     )
-    turnover = profile.turnover[level] + turnover_bonus + perk_inputs.turnover
+    turnover = profile.turnover[level] + perk_inputs.turnover
     incomplete = 0.0
     if definition.family in PASS_FAMILIES:
         turnover *= 1.0 - min(MAX_COACH_RISK_REDUCTION, coach_upgrade_magnitude(
@@ -357,8 +220,7 @@ def calculate_play_estimate(
         ))
         incomplete = _clamp(
             profile.incomplete[level]
-            - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0
-            + incomplete_bonus,
+            - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0,
             MIN_INCOMPLETE_PROBABILITY,
             MAX_INCOMPLETE_PROBABILITY,
         )
@@ -371,34 +233,8 @@ def calculate_play_estimate(
         profile.loss[level],
         incomplete,
         profile.breakaway[level] + perk_inputs.breakaway,
-        interception_return_yards,
-        active_perks,
         perk_inputs.activations,
     )
-
-
-def _drive_events_for_state(
-    state: FootballMatchState,
-    possession: FootballTeamSide,
-) -> tuple[FootballMatchEvent, ...]:
-    if state.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
-        return ()  # the next drive has not started yet
-    for index in range(len(state.match_events) - 1, -1, -1):
-        event = state.match_events[index]
-        if (
-            isinstance(event.action, DefensiveSchemeAction)
-            and event.possession is possession
-        ):
-            return state.match_events[index + 1 :]
-    return ()
-
-
-def current_drive_events(
-    state: FootballMatchState, side: FootballTeamSide,
-) -> tuple[FootballMatchEvent, ...]:
-    """The events of ``side``'s drive in progress since its defense call (none
-    while a new drive's call is awaited)."""
-    return _drive_events_for_state(state, side)
 
 
 def calculate_match_play_estimate(
@@ -418,7 +254,7 @@ def calculate_match_play_estimate(
     with every player's real energy and both cards' situational effects;
     ``rested_defense`` is the blind estimate's view: the defenders count as fresh
     (their energy would reveal past calls) and the call's own effect and its lead's
-    perks are left out (they would reveal the call). The play's effect is always in, unless
+    perks are left out, and so is the Same Call head coach (they would reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 
     ``offense_copy`` is the copy looked at or played: its Power Upgrade and its own
@@ -467,12 +303,11 @@ def calculate_match_play_estimate(
         defense_energy=None if rested_defense else {
             position: value for (owner, position), value in energy.items() if owner is defending
         },
-        down=state.down,
-        drive_events=_drive_events_for_state(state, side),
-        is_conversion=is_conversion,
-        perk_inputs=estimate_perk_inputs(
-            state, side, play, active_scheme, is_conversion=is_conversion,
-            blind=rested_defense,
+        perk_inputs=add_head_coaches(
+            estimate_perk_inputs(
+                state, side, play, active_scheme, is_conversion=is_conversion, blind=rested_defense,
+            ),
+            state, side, play, active_scheme, is_conversion=is_conversion, blind=rested_defense,
         ),
         offense_coach_upgrades=(
             state.team_a_coach_upgrades
@@ -638,42 +473,3 @@ def calculate_blind_play_estimate(
         components=components,
         player_perks=first.player_perks,
     )
-
-
-# Coach-perk effect lines that fire only when the defense's call stops the play;
-# the offense must not see them while the defense's call is secret.
-SCHEME_KEYED_COACH_EFFECT_PREFIXES = ("Coverage:", "Pressure / Blitz:", "Run Stop:")
-
-
-def _play_perk_effect_messages(
-    estimate: FootballPlayEstimate,
-    play: OffensivePlayAction,
-    *,
-    incomplete: bool,
-    turnover: bool,
-) -> tuple[str, ...]:
-    active = estimate.active_perks
-    effects: list[str] = []
-    if FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS in active:
-        effects.append("Coverage: +5 percentage points to incompletion chance")
-    if FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS in active:
-        effects.append("Pressure / Blitz: +5 percentage points to interception chance")
-    if FootballCoachPerkKind.FIRST_RUN_YARDS in active:
-        effects.append(
-            "Ground and Pound: first run attempt used; turnover prevented the bonus"
-            if turnover
-            else "Ground and Pound: +3 yards on the first run"
-        )
-    if not incomplete and not turnover:
-        if FootballCoachPerkKind.FIRST_COMPLETED_PASS_YARDS in active:
-            effects.append("Air Raid: +3 yards on the first completed pass")
-        if FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS in active:
-            effects.append("Pro Style: +2 yards on a first-down pass")
-        if (
-            estimate.family in RUN_FAMILIES
-            and FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION in active
-        ):
-            effects.append("Run Stop: -2 yards on a stopped run")
-        if FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS in active:
-            effects.append("Option / Spread: +1 yard on a fourth-down play")
-    return tuple(effects)

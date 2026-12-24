@@ -1,784 +1,406 @@
+"""The head coaches (plan step 26): each rule, whoever leads the card, for both teams; how
+they stack; what never counts; and what a rival's coach must never give away."""
+
+from __future__ import annotations
+
+import json
 import random
+from collections import Counter
 from dataclasses import replace
 
 import pytest
 
-from src.engine.football_rules import FAMILY_PROFILES
-from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
+from src.engine.football import FootballCardCopy
+from src.engine.football_ai_settings import FootballAIDifficulty
+from src.engine.football_ai_shop import build_rival
+from src.engine.football_coaches import (
+    COACHES_BY_ID,
+    DEFENSIVE_COACHES,
+    HEAD_COACHES,
+    OFFENSIVE_COACHES,
+    FootballCoachKind,
+    FootballCoachSide,
+    coach_for_id,
+    coaches_for_assignment,
+)
+from src.engine.football_controller import FootballGameController
 from src.engine.football_enums import (
-    FootballCardFamily,
+    CALL_KEYS,
+    DEFENSIVE_SCHEME_FAMILIES,
+    OFFENSIVE_PLAY_FAMILIES,
+    PLAY_KEYS,
+    RUN_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
-    FootballConversionAction,
-    FootballFourthDownAction,
+    FootballBonusCardAction,
     FootballPosition,
-    FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_roster import (
-    FootballCoach,
-    FootballCoachAssignment,
-    FootballPlayer,
-    FootballRoster,
-    FootballSpecialTeams,
-)
-from src.engine.football_ai import FootballAI
-from src.engine.football_ai_settings import FootballAIDifficulty
-from src.engine.football_coaches import (
-    COACH_PAIR_OFFERS,
-    COACHES_BY_ID,
-    DEFENSIVE_ACTIONS,
-    DEFENSIVE_COACHES,
-    DEFENSIVE_POSITIONS,
-    OFFENSIVE_ACTIONS,
-    OFFENSIVE_COACHES,
-    OFFENSIVE_POSITIONS,
-    FootballCoachPerkKind,
-)
-from src.engine.football_estimates import calculate_match_play_estimate, calculate_play_estimate
-from src.engine.football_simulator import FootballMatchSimulator
-
-# Head coach perks are paused in the game until step 26; their code is kept working here.
-pytestmark = pytest.mark.usefixtures("coach_perks_on")
-
-
-class FixedRNG(random.Random):
-    def __init__(
-        self,
-        rolls: tuple[float, ...] = (0.99,),
-        uniforms: tuple[float, ...] = (),
-    ) -> None:
-        super().__init__(0)
-        self.rolls = iter(rolls)
-        self.uniforms = iter(uniforms)
-
-    def random(self) -> float:
-        return next(self.rolls, 0.99)
-
-    def uniform(self, low: float, high: float) -> float:
-        return next(self.uniforms, low)
-
-
-def _roster(
-    team_name: str,
-    assignment: FootballCoachAssignment | None = None,
-    *,
-    power: float = 10.0,
-) -> FootballRoster:
-    return FootballRoster(
-        team_name,
-        {
-            position: FootballPlayer(
-                f"{team_name} {position.value}", position, power, 0.2, 1.0
-            )
-            for position in FootballPosition
-        },
-        FootballCoach(f"{team_name} Coach"),
-        FootballSpecialTeams(),
-        assignment,
-    )
-
-
-def _simulator(
-    *,
-    offense_assignment: FootballCoachAssignment | None = None,
-    defense_assignment: FootballCoachAssignment | None = None,
-    possession: FootballTeamSide = FootballTeamSide.TEAM_A,
-    down: int = 1,
-    yards_to_go: float = 10.0,
-    field_position: float = 25.0,
-    scheme: DefensiveSchemeAction = DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    rolls: tuple[float, ...] = (0.99,),
-    uniforms: tuple[float, ...] = (),
-    power: float = 10.0,
-) -> FootballMatchSimulator:
-    team_a = _roster(
-        "Home",
-        offense_assignment if possession is FootballTeamSide.TEAM_A else defense_assignment,
-        power=power,
-    )
-    team_b = _roster(
-        "Away",
-        defense_assignment if possession is FootballTeamSide.TEAM_A else offense_assignment,
-        power=power,
-    )
-    offense_deck = _test_deck(OffensivePlayAction, "home-offense")
-    away_offense_deck = _test_deck(OffensivePlayAction, "away-offense")
-    defense_deck = _test_deck(DefensiveSchemeAction, "away-defense")
-    state = FootballMatchState(
-        team_a=team_a,
-        team_b=team_b,
-        random_seed=11,
-        team_a_score=0,
-        team_b_score=0,
-        possession=possession,
-        down=down,
-        yards_to_go=yards_to_go,
-        offense_field_position=field_position,
-        game_clock_seconds=900,
-        period=1,
-        awaited_action=(
-            FootballAwaitedAction.FOURTH_DOWN_DECISION
-            if down == 4
-            else FootballAwaitedAction.DEFENSIVE_SCHEME
-        ),
-        current_drive_defensive_scheme=scheme if down == 4 else None,
-        team_a_offense_deck=offense_deck,
-        team_b_offense_deck=away_offense_deck,
-        team_a_defense_deck=_test_deck(
-            DefensiveSchemeAction,
-            "home-defense",
-        ),
-        team_b_defense_deck=defense_deck,
-    )
-    simulator = FootballMatchSimulator(state)
-    simulator.rng = FixedRNG(rolls, uniforms)
-    if down != 4:
-        simulator.select_defensive_scheme(scheme)
-    return simulator
-
-
-def _test_deck(
-    action_type: type[OffensivePlayAction] | type[DefensiveSchemeAction],
-    prefix: str,
-) -> FootballDeckState:
-    cards = tuple(
-        FootballCardCopy(f"{prefix}:{action.value}:{copy_number}", action.value)
-        for action in action_type
-        for copy_number in range(8)
-    )
-    return FootballDeckState(owned=cards, hand=cards)
-
-
-def _assignment(offense: str, defense: str = "balanced_defense") -> FootballCoachAssignment:
-    return FootballCoachAssignment(offense, defense)
-
-
-def test_catalog_is_complete_side_scoped_and_has_all_six_actions() -> None:
-    assert len(OFFENSIVE_COACHES) == len(DEFENSIVE_COACHES) == 5
-    assert len(COACH_PAIR_OFFERS) == 25
-    for coach in OFFENSIVE_COACHES:
-        assert set(coach.position_modifiers) == set(OFFENSIVE_POSITIONS)
-        assert coach.actions == OFFENSIVE_ACTIONS
-    for coach in DEFENSIVE_COACHES:
-        assert set(coach.position_modifiers) == set(DEFENSIVE_POSITIONS)
-        assert coach.actions == DEFENSIVE_ACTIONS
-
-
-def test_specialists_distribute_position_modifiers_and_balanced_profiles_are_uniform() -> None:
-    for coach in (*OFFENSIVE_COACHES[:4], *DEFENSIVE_COACHES[:4]):
-        assert sorted(coach.position_modifiers.values()) == [0.0, 0.0, 0.1, 0.1]
-        assert coach.perk is not None
-    for coach in (OFFENSIVE_COACHES[-1], DEFENSIVE_COACHES[-1]):
-        assert set(coach.position_modifiers.values()) == {0.05}
-        assert coach.perk is None
-
-
-def test_approved_specialist_position_mappings_are_exact_and_evenly_distributed() -> None:
-    P = FootballPosition
-    favored = {
-        "ground_and_pound": {P.O_LINE, P.RB},
-        "option_spread": {P.RB, P.WR},
-        "air_raid": {P.WR, P.QB},
-        "pro_style": {P.QB, P.O_LINE},
-        "run_stop": {P.D_LINE, P.LINEBACKERS},
-        "pressure_blitz": {P.LINEBACKERS, P.CORNERBACKS},
-        "coverage": {P.CORNERBACKS, P.SAFETIES},
-        "ball_hawk": {P.SAFETIES, P.D_LINE},
-    }
-    for coach_id, two in favored.items():
-        modifiers = COACHES_BY_ID[coach_id].position_modifiers
-        assert modifiers == {position: 0.1 if position in two else 0.0 for position in modifiers}
-    for positions, coaches in (
-        (OFFENSIVE_POSITIONS, OFFENSIVE_COACHES[:-1]),
-        (DEFENSIVE_POSITIONS, DEFENSIVE_COACHES[:-1]),
-    ):
-        for position in positions:
-            assert sorted(coach.position_modifiers[position] for coach in coaches) == [0.0, 0.0, 0.1, 0.1]
-
-
-def test_seeded_builder_generates_distinct_reproducible_pair_offers() -> None:
-    from src.engine.football_team_builder import FootballTeamBuilder
-
-    first = FootballTeamBuilder("First", 603)
-    replay = FootballTeamBuilder("Replay", 603)
-    other_seed = FootballTeamBuilder("Other", 604)
-
-    assert first.coach_offer == replay.coach_offer
-    assert first.coach_offer != other_seed.coach_offer
-    assert len(first.coach_offer) == 3
-    assert len(set(first.coach_offer)) == 3
-    assert all(pair in COACH_PAIR_OFFERS for pair in first.coach_offer)
-
-
-def test_modifier_calculation_is_additive_and_never_mutates_base_players() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        power=50.0,
-    )
-    base_power = {
-        position: player.power
-        for position, player in simulator.state.team_a.players.items()
-    }
-
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    result = result_state.match_events[-1].play_result
-
-    assert result is not None
-    assert result.offense_power == pytest.approx(55.0)
-    assert result.defense_power == pytest.approx(50.0)
-    assert {
-        position: player.power
-        for position, player in result_state.team_a.players.items()
-    } == base_power
-
-
-def test_selected_defensive_scheme_uses_its_positions_even_on_play_mismatch() -> None:
-    simulator = _simulator(
-        defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-
-    result = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    play_result = result.match_events[-1].play_result
-
-    assert play_result is not None
-    assert play_result.defense_power == pytest.approx(11.0)
-
-
-def test_a_stopped_play_keeps_both_leads_power() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-
-    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    play_result = result.match_events[-1].play_result
-
-    assert play_result is not None
-    assert play_result.offense_power == pytest.approx(11.0)
-    assert play_result.defense_power == pytest.approx(10.0)
-
-
-def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    )
-    first = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    second = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-
-    first_result = first.match_events[-1].play_result
-    second_result = second.match_events[-1].play_result
-    assert first_result is not None and second_result is not None
-    # +3 Ground and Pound on the first run; the second one's RB is a touch tired.
-    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(3.0, abs=0.05)
-    assert first_result.perk_effects
-    assert not second_result.perk_effects
-
-    next_drive = replace(
-        second,
-        possession=FootballTeamSide.TEAM_A,
-        down=1,
-        yards_to_go=10.0,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-        current_drive_defensive_scheme=None,
-    )
-    simulator.state = next_drive
-    simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_DEEP_PASS_S)
-    refreshed = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert refreshed.match_events[-1].play_result is not None
-    assert refreshed.match_events[-1].play_result.perk_effects
-
-
-def test_ground_and_pound_spends_first_run_attempt_on_turnover() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        rolls=(0.0,),
-    )
-
-    turnover = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    result = turnover.match_events[-1].play_result
-
-    assert result is not None and result.turnover
-    assert any("attempt used" in effect for effect in result.perk_effects)
-
-
-def test_ground_and_pound_triggers_only_on_first_rb_run_family_attempt() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    )
-    first = simulator.resolve_offensive_play(OffensivePlayAction.OUTSIDE_RUN_QB)
-    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert first.match_events[-1].play_result is not None
-    assert any(
-        "Ground and Pound" in item
-        for item in first.match_events[-1].play_result.perk_effects
-    )
-    assert result.match_events[-1].play_result is not None
-    assert not result.match_events[-1].play_result.perk_effects
-
-    other_run = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    )
-    result = other_run.resolve_offensive_play(OffensivePlayAction.OUTSIDE_RUN_QB)
-    assert result.match_events[-1].play_result is not None
-    assert any(
-        "Ground and Pound" in item
-        for item in result.match_events[-1].play_result.perk_effects
-    )
-
-
-@pytest.mark.parametrize(
-    "possession",
-    (FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B),
-)
-def test_match_estimate_matches_ground_and_pound_first_use_and_spent_state(
-    possession: FootballTeamSide,
-) -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        possession=possession,
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        uniforms=(0.0, 0.0),
-    )
-    estimate = calculate_match_play_estimate(
-        simulator.state,
-        OffensivePlayAction.INSIDE_RUN_RB,
-    )
-    assert FootballCoachPerkKind.FIRST_RUN_YARDS in estimate.active_perks
-    first = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    first_result = first.match_events[-1].play_result
-    assert first_result is not None
-    assert first_result.yards_gained == pytest.approx(estimate.yards_on_success)
-    assert any("Ground and Pound: +3 yards" in item for item in first_result.perk_effects)
-
-    next_estimate = calculate_match_play_estimate(
-        simulator.state,
-        OffensivePlayAction.INSIDE_RUN_RB,
-    )
-    assert FootballCoachPerkKind.FIRST_RUN_YARDS not in next_estimate.active_perks
-    second = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    second_result = second.match_events[-1].play_result
-    assert second_result is not None
-    assert second_result.yards_gained == pytest.approx(
-        next_estimate.yards_on_success
-    )
-    assert not second_result.perk_effects
-
-
-@pytest.mark.parametrize(
-    "possession",
-    (FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B),
-)
-def test_match_estimate_and_resolution_include_defensive_run_stop(
-    possession: FootballTeamSide,
-) -> None:
-    simulator = _simulator(
-        defense_assignment=_assignment("balanced_offense", "run_stop"),
-        possession=possession,
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        uniforms=(0.0,),
-    )
-    estimate = calculate_match_play_estimate(
-        simulator.state,
-        OffensivePlayAction.INSIDE_RUN_RB,
-    )
-    assert estimate.yards_on_success < 0  # so far down that the snap floors it at no gain
-    assert FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION in estimate.active_perks
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    result = result_state.match_events[-1].play_result
-    assert result is not None
-    assert result.yards_gained == 0.0
-    assert any("Run Stop" in item for item in result.perk_effects)
-
-
-@pytest.mark.parametrize(
-    ("defense_id", "perk_kind"),
-    (
-        ("coverage", FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS),
-        ("pressure_blitz", FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS),
-    ),
-)
-@pytest.mark.parametrize(
-    "possession",
-    (FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B),
-)
-def test_contextual_pass_estimate_matches_defensive_completion_and_turnover(
-    defense_id: str,
-    perk_kind: FootballCoachPerkKind,
-    possession: FootballTeamSide,
-) -> None:
-    simulator = _simulator(
-        defense_assignment=_assignment("balanced_offense", defense_id),
-        possession=possession,
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    )
-    state = simulator.state
-    estimate = calculate_match_play_estimate(
-        state,
-        OffensivePlayAction.DEEP_PASS_QB,
-    )
-    assert perk_kind in estimate.active_perks
-
-    if perk_kind is FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS:
-        roll = estimate.turnover_probability + estimate.loss_probability + estimate.incomplete_probability / 2
-    else:
-        roll = estimate.turnover_probability / 2
-
-    simulator.rng = FixedRNG((roll,), (0.0,))
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    result = result_state.match_events[-1].play_result
-    assert result is not None
-    assert (
-        result.incomplete
-        if perk_kind is FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS
-        else result.turnover
-    )
-    assert result.perk_effects
-
-
-def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks() -> None:
-    ground = _simulator(
-        offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        uniforms=(0.0,),
-    )
-    ground_state = replace(
-        ground.state,
-        awaited_action=FootballAwaitedAction.CONVERSION,
-        conversion_team=FootballTeamSide.TEAM_A,
-        yards_to_go=2.0,
-        offense_field_position=98.0,
-    )
-    ground = FootballMatchSimulator(ground_state)
-    ground.rng = FixedRNG((0.99,), (0.0,))
-    run_estimate = calculate_match_play_estimate(
-        ground.state,
-        OffensivePlayAction.INSIDE_RUN_RB,
-        is_conversion=True,
-    )
-    assert FootballCoachPerkKind.FIRST_RUN_YARDS in run_estimate.active_perks
-    run_result = ground.resolve_conversion(
-        FootballConversionAction.TWO_POINT,
-        OffensivePlayAction.INSIDE_RUN_RB,
-    )
-    run_event = next(
-        event
-        for event in run_result.match_events
-        if event.action is FootballConversionAction.TWO_POINT
-    )
-    assert any("Ground and Pound: +3 yards" in item for item in run_event.perk_effects)
-
-    pro_style = _simulator(
-        offense_assignment=_assignment("pro_style"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        uniforms=(0.0,),
-    )
-    pro_state = replace(
-        pro_style.state,
-        awaited_action=FootballAwaitedAction.CONVERSION,
-        conversion_team=FootballTeamSide.TEAM_A,
-        yards_to_go=2.0,
-        offense_field_position=98.0,
-    )
-    pro_style = FootballMatchSimulator(pro_state)
-    pro_style.rng = FixedRNG((0.99,), (0.0,))
-    pass_estimate = calculate_match_play_estimate(
-        pro_style.state,
-        OffensivePlayAction.SHORT_PASS_WR,
-        is_conversion=True,
-    )
-    assert (
-        FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS
-        not in pass_estimate.active_perks
-    )
-    pass_result = pro_style.resolve_conversion(
-        FootballConversionAction.TWO_POINT,
-        OffensivePlayAction.SHORT_PASS_WR,
-    )
-    pass_event = next(
-        event
-        for event in pass_result.match_events
-        if event.action is FootballConversionAction.TWO_POINT
-    )
-    assert not any("Pro Style" in item for item in pass_event.perk_effects)
-
-
-def test_air_raid_first_completed_pass_skips_incomplete_and_applies_once() -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("air_raid"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        rolls=(0.2, 0.99, 0.99, 0.99, 0.99),  # an incompletion, then catches
-    )
-    incomplete = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-
-    incomplete_result = incomplete.match_events[-1].play_result
-    completed_result = completed.match_events[-1].play_result
-    assert incomplete_result is not None and incomplete_result.incomplete
-    assert not incomplete_result.perk_effects
-    assert completed_result is not None and not completed_result.turnover
-    assert completed_result.perk_effects
-    assert completed_result.yards_gained > 3.0
-    next_completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    assert next_completed.match_events[-1].play_result is not None
-    assert not next_completed.match_events[-1].play_result.perk_effects
-
-
-def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
-    pro_style = _simulator(
-        offense_assignment=_assignment("pro_style"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yards_to_go=1.0,
-    )
-    first_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
-    second_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
-    assert first_pass.match_events[-1].play_result is not None
-    assert second_pass.match_events[-1].play_result is not None
-    assert first_pass.match_events[-1].play_result.perk_effects
-    assert second_pass.match_events[-1].play_result.perk_effects
-
-    assert COACHES_BY_ID["option_spread"].perk is not None
-    option = _simulator(
-        offense_assignment=_assignment("option_spread"),
-        down=4,
-        yards_to_go=15.0,
-        uniforms=(10.5,),
-    )
-    option_state = option.resolve_fourth_down(
-        FootballFourthDownAction.GO_FOR_IT
-    )
-    assert option_state.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
-    assert option_state.match_events[-1].action is FootballFourthDownAction.GO_FOR_IT
-    assert not option_state.match_events[-1].perk_effects
-    played = option.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert played.match_events[-1].play_result is not None
-    result = played.match_events[-1].play_result
-    assert result is not None
-    state = option_state
-    estimate = calculate_match_play_estimate(
-        state,
-        OffensivePlayAction.INSIDE_RUN_RB,
-    )
-    assert result.yards_gained == pytest.approx(
-        estimate.yards_on_success + 10.5
-    )
-    assert result.perk_effects == (
-        "Option / Spread: +1 yard on a fourth-down play",
-    )
-    assert played.possession is FootballTeamSide.TEAM_A
-
-
-@pytest.mark.parametrize(
-    ("play", "rolls", "uniforms", "expected_yards", "eligible"),
-    [
-        (OffensivePlayAction.INSIDE_RUN_RB, (0.99,), (9.0,), 15.0, True),
-        (OffensivePlayAction.SHORT_PASS_WR, (0.99,), (7.0,), 15.0, True),
-        (OffensivePlayAction.SHORT_PASS_WR, (0.2,), (7.0,), 0.0, False),  # incomplete
-        (OffensivePlayAction.DEEP_PASS_QB, (0.3,), (9.0,), 0.0, False),  # incomplete
-        (OffensivePlayAction.INSIDE_RUN_RB, (0.0,), (9.0,), 0.0, False),
-    ],
-)
-def test_option_spread_bonus_only_applies_to_non_turnover_fourth_down_plays(
-    play: OffensivePlayAction,
-    rolls: tuple[float, ...],
-    uniforms: tuple[float, ...],
-    expected_yards: float,
-    eligible: bool,
-) -> None:
-    simulator = _simulator(
-        offense_assignment=_assignment("option_spread"),
-        down=4,
-        yards_to_go=15.0,
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        rolls=rolls,
-        uniforms=uniforms,
-    )
-    simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    before_play = simulator.state
-    result_state = simulator.resolve_offensive_play(play)
-    result = result_state.match_events[-1].play_result
-    assert result is not None
-    if eligible:
-        state = before_play
-        scheme = state.current_drive_defensive_scheme
-        assert scheme is not None
-        estimate = calculate_play_estimate(
-            state.team_a,
-            state.team_b,
-            play,
-            scheme,
-        )
-        assert result.yards_gained == pytest.approx(
-            estimate.yards_on_success + uniforms[0] + 1.0
-        )
-    else:
-        assert result.yards_gained == pytest.approx(expected_yards)
-    assert bool(result.perk_effects) is eligible
-
-
-def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score() -> None:
-    away = _simulator(
-        offense_assignment=_assignment("option_spread"),
-        possession=FootballTeamSide.TEAM_B,
-        down=4,
-        yards_to_go=1.0,
-        field_position=99.0,
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        uniforms=(0.0,),
-    )
-    away.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    scored = away.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert scored.team_b_score == 6
-    assert scored.awaited_action is FootballAwaitedAction.CONVERSION
-    assert scored.match_events[-1].play_result is not None
-    assert scored.match_events[-1].play_result.perk_effects
-
-    no_perk = _simulator(
-        down=4,
-        yards_to_go=15.0,
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        uniforms=(7.0,),
-    )
-    no_perk.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    failed = no_perk.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert failed.match_events[-1].play_result is not None
-    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(FAMILY_PROFILES[FootballCardFamily.INSIDE_RUN].gain[0] + 7)
-    assert failed.match_events[-1].play_result.turnover_on_downs
-
-
-def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers() -> None:
-    run_stop = _simulator(
-        defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-    stopped = run_stop.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert stopped.match_events[-1].play_result is not None
-    assert stopped.match_events[-1].play_result.perk_effects
-
-    wrong_play = _simulator(
-        defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-    not_stopped = wrong_play.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
-    assert not_stopped.match_events[-1].play_result is not None
-    assert not not_stopped.match_events[-1].play_result.perk_effects
-
-    wrong_scheme = _simulator(
-        defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-    )
-    not_matched = wrong_scheme.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    assert not_matched.match_events[-1].play_result is not None
-    assert not not_matched.match_events[-1].play_result.perk_effects
-
-    pressure = _simulator(
-        defense_assignment=_assignment("balanced_offense", "pressure_blitz"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        rolls=(0.05,),  # inside the wider interception band of a stopped Deep pass
-    )
-    intercepted = pressure.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    assert intercepted.match_events[-1].play_result is not None
-    assert intercepted.match_events[-1].play_result.turnover
-    assert intercepted.match_events[-1].play_result.perk_effects
-
-    coverage = _simulator(
-        defense_assignment=_assignment("balanced_offense", "coverage"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        rolls=(0.3,),  # incomplete
-    )
-    incomplete = coverage.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    assert incomplete.match_events[-1].play_result is not None
-    assert incomplete.match_events[-1].play_result.incomplete
-    assert incomplete.match_events[-1].play_result.perk_effects
-
-    ball_hawk = _simulator(
-        defense_assignment=_assignment("balanced_offense", "ball_hawk"),
-        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        rolls=(0.01,),  # intercepted
-    )
-    returned = ball_hawk.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
-    assert returned.possession is FootballTeamSide.TEAM_B
-    assert returned.offense_field_position == pytest.approx(85.0)
-    assert returned.match_events[-1].play_result is not None
-    assert returned.match_events[-1].play_result.perk_effects
-
-
-def test_ai_generates_a_reproducible_coach_pair_used_by_the_roster() -> None:
-    first = FootballAI(FootballTeamSide.TEAM_B, FootballAIDifficulty.STANDARD, 72)
-    replay = FootballAI(FootballTeamSide.TEAM_B, FootballAIDifficulty.STANDARD, 72)
-
-    first_roster = first.generate_opponent_roster()
-    replay_roster = replay.generate_opponent_roster()
-
-    assert first_roster == replay_roster
-    assert first_roster.coach_assignment is not None
-    offense_id = first_roster.coach_assignment.offensive_coach_id
-    defense_id = first_roster.coach_assignment.defensive_coach_id
-    assert COACHES_BY_ID[offense_id].side.value == "offense"
-    assert COACHES_BY_ID[defense_id].side.value == "defense"
-
-    state = FootballMatchState(
-        team_a=_roster("Human"),
-        team_b=first_roster,
-        random_seed=2,
-        team_a_score=0,
-        team_b_score=0,
-        possession=FootballTeamSide.TEAM_B,
-        down=1,
-        yards_to_go=10.0,
-        offense_field_position=25.0,
-        game_clock_seconds=900,
-        period=1,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-        team_a_offense_deck=_test_deck(OffensivePlayAction, "human-offense"),
-        team_a_defense_deck=_test_deck(DefensiveSchemeAction, "human-defense"),
-        team_b_offense_deck=_test_deck(OffensivePlayAction, "ai-offense"),
-        team_b_defense_deck=_test_deck(DefensiveSchemeAction, "ai-defense"),
-    )
-    simulator = FootballMatchSimulator(state)
-    simulator.rng = FixedRNG()
-    simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
-    from src.engine.football_player_catalog import player_contribution_modifier
-
-    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
-    play_result = result.match_events[-1].play_result
-    offense_profile = COACHES_BY_ID[offense_id]
-    contributors = tuple(
-        first_roster.players[position] for position in (FootballPosition.RB,)
-    )
-    assert play_result is not None
-    # The roster's coach modifiers set the power.
-    assert play_result.offense_power == pytest.approx(
-        sum(
-            player.power
-            * player_contribution_modifier(offense_profile.position_modifiers[player.position])
-            for player in contributors
-        )
-    )
-
-
-def test_balanced_pair_combines_all_eight_position_bonuses() -> None:
-    pair = next(
-        pair
-        for pair in COACH_PAIR_OFFERS
-        if pair.offense.coach_id == "balanced_offense"
-        and pair.defense.coach_id == "balanced_defense"
-    )
-    assert set(pair.offense.position_modifiers.values()) == {0.05}
-    assert set(pair.defense.position_modifiers.values()) == {0.05}
-
-
-def test_coach_perk_definitions_include_trigger_effect_duration_and_reset() -> None:
-    for coach in (*OFFENSIVE_COACHES[:-1], *DEFENSIVE_COACHES[:-1]):
-        assert coach.perk is not None
-        assert coach.perk.trigger.strip()
-        assert coach.perk.effect.strip()
-        assert coach.perk.duration.strip()
-        assert coach.perk.reset.strip()
-        assert isinstance(coach.perk.kind, FootballCoachPerkKind)
+from src.engine.football_estimates import calculate_blind_play_estimate, calculate_match_play_estimate
+from src.engine.football_head_coaches import MAX_TAKEAWAY_BONUS, add_head_coaches, head_coaches
+from src.engine.football_perk_context import estimate_perk_inputs, opponent, perk_history
+from src.engine.football_player_catalog import PLAYER_PERKS
+from src.engine.football_roster import FootballCoachAssignment
+from tests.football_run_driver import new_controller, step
+from tests.perk_helpers import A, B, K, ScriptedRNG, ensure_in_hand, last_play, simulator, snap
+
+P, S, Pos = OffensivePlayAction, DefensiveSchemeAction, FootballPosition
+RUN, MANY, TAKE, SAME = "run_heavy", "many_plays", "takeaways", "same_call"
+SIDES = pytest.mark.parametrize("team", (A, B))
+
+
+def _value(coach_id: str) -> float:
+    return coach_for_id(coach_id).value
+
+
+def _hired(sim, team, offense: str | None = None, defense: str | None = None):
+    """Give ``team`` these head coaches; a coach the rule under test doesn't need stands in
+    for a missing one and is chosen so it can't touch the numbers checked."""
+    field = "team_a" if team is A else "team_b"
+    staff = FootballCoachAssignment(offense or RUN, defense or TAKE) if offense or defense else None
+    sim.state = replace(sim.state, **{field: replace(getattr(sim.state, field), coach_assignment=staff)})
+    return sim
+
+
+def _attacks(team, coach: str, *perks, scheme="stop_deep_pass_s", **overrides):
+    return _hired(simulator(perks if team is A else (), perks if team is B else (), offense=team,
+                            scheme=scheme, **overrides), team, offense=coach)
+
+
+def _defends(team, coach: str, *perks, scheme="stop_deep_pass_dl", **overrides):
+    return _hired(simulator(perks if team is A else (), perks if team is B else (), offense=opponent(team),
+                            scheme=scheme, **overrides), team, defense=coach)
+
+
+def _without_staff(state):
+    return replace(state, team_a=replace(state.team_a, coach_assignment=None),
+                   team_b=replace(state.team_b, coach_assignment=None))
+
+
+def _change(state, play, **options):
+    """(yards on a gain, turnover chance) the head coaches add to the real play."""
+    real = calculate_match_play_estimate(state, P(play), **options)
+    plain = calculate_match_play_estimate(_without_staff(state), P(play), **options)
+    return (round(real.yards_on_success - plain.yards_on_success, 6),
+            round(real.turnover_probability - plain.turnover_probability, 6))
+
+
+def _drive(sim, defense, *calls: str) -> None:
+    """Start one drive against ``defense`` for each of its ``calls``."""
+    for call in calls:
+        sim.state = replace(sim.state, possession=opponent(defense), current_drive_defensive_scheme=None,
+                            awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME, down=1, yards_to_go=10.0)
+        ensure_in_hand(sim, defense, call, offensive=False)
+        sim.select_defensive_scheme(S(call))
+
+
+# -- the catalog ----------------------------------------------------------------------------
+
+
+def test_the_four_coaches_two_a_side() -> None:
+    assert [coach.coach_id for coach in OFFENSIVE_COACHES] == [RUN, MANY]
+    assert [coach.coach_id for coach in DEFENSIVE_COACHES] == [TAKE, SAME]
+    assert {coach.coach_id for coach in HEAD_COACHES} == set(COACHES_BY_ID) == {k.value for k in FootballCoachKind}
+    assert all(coach.side is FootballCoachSide.OFFENSE for coach in OFFENSIVE_COACHES)
+    assert all(coach.side is FootballCoachSide.DEFENSE for coach in DEFENSIVE_COACHES)
+    for retired in ("balanced_offense", "ground_and_pound", "coverage"):
+        with pytest.raises(ValueError):
+            coach_for_id(retired)
+    with pytest.raises(ValueError):
+        coaches_for_assignment(FootballCoachAssignment(TAKE, RUN))
+
+
+# -- each rule ------------------------------------------------------------------------------
+
+
+@SIDES
+def test_run_heavy_helps_every_run_whoever_leads_it(team) -> None:
+    sim = _attacks(team, RUN)
+    for play in P:
+        works = OFFENSIVE_PLAY_FAMILIES[play] in RUN_FAMILIES
+        assert _change(sim.state, play) == ((_value(RUN) if works else 0), 0), play
+
+
+@SIDES
+def test_many_plays_helps_a_play_type_not_run_this_drive(team) -> None:
+    sim = _attacks(team, MANY)
+    assert all(_change(sim.state, play)[0] == _value(MANY) for play in P)  # a drive's first play
+    snap(sim, "inside_run_rb", yards=3.0)
+    snap(sim, "short_pass_wr", randoms=("incomplete",))  # run, though it gained nothing
+    for play in P:
+        used = OFFENSIVE_PLAY_FAMILIES[play].value in ("inside_run", "short_pass")
+        assert _change(sim.state, play)[0] == (0 if used else _value(MANY)), play
+    _drive(sim, opponent(team), "stop_deep_pass_s")  # a new drive: everything is new again
+    assert all(_change(sim.state, play)[0] == _value(MANY) for play in P)
+
+
+@SIDES
+def test_takeaways_helps_on_every_play_whatever_the_call(team) -> None:
+    for scheme in ("stop_inside_run_dl", "stop_short_pass_lb"):
+        sim = _defends(team, TAKE, scheme=scheme)
+        assert all(_change(sim.state, play) == (0, pytest.approx(_value(TAKE))) for play in P)
+        # The other team's own plays are safe from it.
+        assert _change(replace(sim.state, possession=team), P.DEEP_PASS_QB)[1] == 0
+
+
+@SIDES
+def test_same_call_needs_the_same_play_as_your_last_defensive_drive(team) -> None:
+    sim = _defends(team, SAME)
+    assert _change(sim.state, P.INSIDE_RUN_RB) == (0, 0)  # no last drive yet
+    for last in ("stop_deep_pass_cb", "stop_deep_pass_s", "stop_short_pass_dl", "stop_inside_run_dl"):
+        sim = _defends(team, SAME)
+        _drive(sim, team, last, "stop_deep_pass_dl")
+        works = DEFENSIVE_SCHEME_FAMILIES[S(last)] is DEFENSIVE_SCHEME_FAMILIES[S.STOP_DEEP_PASS_DL]
+        assert all(_change(sim.state, play) == ((-_value(SAME) if works else 0), 0) for play in P), last
+    # It is the last drive that counts, not any earlier one; and never the rival's calls.
+    sim = _defends(team, SAME)
+    _drive(sim, team, "stop_deep_pass_cb", "stop_short_pass_dl")
+    _drive(sim, opponent(team), "stop_deep_pass_s")
+    _drive(sim, team, "stop_deep_pass_dl")
+    assert _change(sim.state, P.INSIDE_RUN_RB) == (0, 0)
+
+
+# -- stacking and caps ----------------------------------------------------------------------
+
+
+def test_coaches_stack_with_player_perks_and_each_other() -> None:
+    sim = _attacks(A, RUN, (Pos.RB, K.BULLDOZER))
+    scheme = simulator(((Pos.RB, K.BULLDOZER),), scheme="stop_deep_pass_s").state
+    perk = calculate_match_play_estimate(scheme, P.INSIDE_RUN_RB).yards_on_success
+    assert calculate_match_play_estimate(sim.state, P.INSIDE_RUN_RB).yards_on_success == pytest.approx(
+        perk + _value(RUN))
+    # Both teams' coaches at once: my run coach, their repeated call.
+    sim = _hired(_attacks(A, RUN), B, defense=SAME)
+    _drive(sim, B, "stop_deep_pass_s", "stop_deep_pass_dl")
+    assert _change(sim.state, P.INSIDE_RUN_RB)[0] == _value(RUN) - _value(SAME)
+
+
+def test_coaches_stack_with_assistant_coaches() -> None:
+    from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
+
+    ground = next(card.coach_upgrade_effect for card in COACH_UPGRADE_CATALOG if card.card_id == "balanced_attack")
+    sim = _attacks(A, RUN, team_a_coach_upgrades=(ground,))
+    snap(sim, "deep_pass_qb", yards=3.0)  # then a run is a switch
+    with_both = calculate_match_play_estimate(sim.state, P.INSIDE_RUN_RB).yards_on_success
+    alone = calculate_match_play_estimate(
+        replace(sim.state, team_a_coach_upgrades=()), P.INSIDE_RUN_RB).yards_on_success
+    assert with_both > alone
+    assert _change(sim.state, P.INSIDE_RUN_RB)[0] == _value(RUN)
+
+
+@SIDES
+def test_takeaways_and_ball_hawk_share_one_cap(team, monkeypatch) -> None:
+    hawk = PLAYER_PERKS[K.BALL_HAWK].value("chance")
+    sim = _defends(team, TAKE, K.BALL_HAWK)
+    plain = _defends(team, SAME)
+
+    def bonus() -> float:
+        return (calculate_match_play_estimate(sim.state, P.DEEP_PASS_QB).turnover_probability
+                - calculate_match_play_estimate(plain.state, P.DEEP_PASS_QB).turnover_probability)
+
+    assert bonus() == pytest.approx(min(MAX_TAKEAWAY_BONUS, hawk + _value(TAKE)))
+    big = replace(coach_for_id(TAKE), value=0.05)
+    monkeypatch.setattr("src.engine.football_head_coaches.coaches_for_assignment",
+                        lambda staff: (None, big if staff is not None else None))
+    inputs = add_head_coaches(estimate_perk_inputs(sim.state, opponent(team), P.DEEP_PASS_QB, S.STOP_DEEP_PASS_DL),
+                              sim.state, opponent(team), P.DEEP_PASS_QB, S.STOP_DEEP_PASS_DL)
+    assert inputs.turnover == MAX_TAKEAWAY_BONUS == 0.06
+
+
+# -- what counts and what doesn't -------------------------------------------------------------
+
+
+@SIDES
+def test_yards_count_on_a_gain_only_and_the_real_play_uses_them(team) -> None:
+    sims = {coach: _attacks(team, coach) for coach in (RUN, MANY)}
+    plain = simulator(offense=team, scheme="stop_deep_pass_s")
+    for sim in (plain, *sims.values()):
+        ensure_in_hand(sim, team, "inside_run_rb")
+        sim.rng = ScriptedRNG()
+        sim.resolve_offensive_play(P.INSIDE_RUN_RB)
+    gained = {coach: last_play(sim.state).play_result.yards_gained for coach, sim in sims.items()}
+    base = last_play(plain.state).play_result.yards_gained
+    assert gained == {coach: pytest.approx(base + _value(coach)) for coach in (RUN, MANY)}
+    for roll in ("turnover", "incomplete"):
+        play = "deep_pass_qb"
+        with_coach, without = _attacks(team, MANY), simulator(offense=team, scheme="stop_deep_pass_s")
+        results = [last_play(snap(sim, play, randoms=(roll,))).play_result for sim in (with_coach, without)]
+        assert results[0].yards_gained == results[1].yards_gained <= 0
+
+
+@SIDES
+def test_takeaways_turns_a_real_play_over(team) -> None:
+    """A roll just past the plain chance is a turnover only with the coach."""
+    plain, sim = _defends(team, SAME), _defends(team, TAKE)
+    chance = calculate_match_play_estimate(plain.state, P.DEEP_PASS_QB).turnover_probability
+    lost = [last_play(snap(s, "deep_pass_qb", randoms=(chance + _value(TAKE) / 2,))).play_result.turnover
+            for s in (plain, sim)]
+    assert lost == [False, True]
+
+
+def test_no_coach_works_on_a_two_point_try() -> None:
+    sim = _hired(_attacks(A, MANY), B, defense=TAKE)
+    for defense in (TAKE, SAME):
+        _hired(sim, B, defense=defense)
+        _drive(sim, B, "stop_deep_pass_s", "stop_deep_pass_dl")
+        for play in (P.INSIDE_RUN_RB, P.DEEP_PASS_QB):
+            for offense in (RUN, MANY):
+                _hired(sim, A, offense=offense)
+                assert _change(sim.state, play, is_conversion=True) == (0, 0)
+
+
+def test_a_try_is_no_play_of_the_drive() -> None:
+    """The scoring drive's history never includes the try, so nothing leaks into it."""
+    sim = _attacks(A, MANY, offense_field_position=97.0, yards_to_go=3.0)
+    snap(sim, "inside_run_rb", yards=9.0)
+    assert sim.state.awaited_action is FootballAwaitedAction.CONVERSION
+    before = perk_history(sim.state).snaps
+    assert len(before) == 1
+
+
+def test_a_play_a_challenge_reverses_was_never_run() -> None:
+    sim = _attacks(A, MANY)
+    card = FootballCardCopy("bonus:challenge", FootballBonusCardAction.CHALLENGE.value)
+    deck = sim.state.team_a_offense_deck
+    sim.state = replace(sim.state, team_a_offense_deck=replace(
+        deck, owned=deck.owned + (card,), hand=deck.hand + (card,)))
+    snap(sim, "inside_run_rb", randoms=("turnover",))
+    sim.rng = ScriptedRNG()
+    sim.resolve_bonus_card(card.copy_id)
+    assert sim.state.possession is A
+    assert _change(sim.state, P.INSIDE_RUN_WR)[0] == _value(MANY)
+
+
+@SIDES
+@pytest.mark.parametrize("period", (2, 3))
+def test_a_last_call_carries_through_halftime_and_into_overtime(team, period) -> None:
+    sim = _defends(team, SAME)
+    _drive(sim, team, "stop_deep_pass_cb")
+    sim.state = replace(sim.state, period=period, game_clock_seconds=900 if period == 2 else 1)
+    _drive(sim, team, "stop_deep_pass_dl")
+    assert _change(sim.state, P.INSIDE_RUN_RB)[0] == -_value(SAME)
+
+
+@SIDES
+def test_offense_coaches_and_takeaways_work_in_overtime(team) -> None:
+    for coach, play in ((RUN, P.INSIDE_RUN_RB), (MANY, P.DEEP_PASS_QB)):
+        sim = _attacks(team, coach)
+        sim.state = replace(sim.state, period=3, game_clock_seconds=1)
+        assert _change(sim.state, play)[0] == _value(coach)
+    sim = _defends(team, TAKE)
+    sim.state = replace(sim.state, period=3, game_clock_seconds=1)
+    assert _change(sim.state, P.DEEP_PASS_QB)[1] == pytest.approx(_value(TAKE))
+
+
+def test_halftime_starts_a_new_drive_for_many_plays() -> None:
+    sim = _hired(_attacks(A, MANY, game_clock_seconds=30), B, offense=MANY)
+    snap(sim, "inside_run_rb", yards=1.0)
+    snap(sim, "inside_run_rb", yards=1.0)
+    assert sim.state.period == 2
+    _drive(sim, opponent(sim.state.possession), "stop_deep_pass_dl")
+    assert all(_change(sim.state, play)[0] == _value(MANY) for play in P)
+
+
+# -- secrecy ----------------------------------------------------------------------------------
+
+
+def _rival_defends(coach: str, *calls: str):
+    sim = _hired(simulator(scheme="stop_deep_pass_s"), B, defense=coach)
+    _drive(sim, B, *calls)
+    return sim
+
+
+def test_the_blind_estimate_has_your_coach_and_takeaways_but_never_same_call() -> None:
+    repeats, fresh = (_rival_defends(SAME, first, "stop_deep_pass_dl")
+                      for first in ("stop_deep_pass_s", "stop_inside_run_s"))
+    for play in P:
+        for sim in (repeats, fresh):
+            plain = calculate_blind_play_estimate(_without_staff(sim.state), play)
+            assert calculate_blind_play_estimate(sim.state, play) == plain
+        assert _change(repeats.state, play)[0] == -_value(SAME)  # the real play does use it
+        take = calculate_blind_play_estimate(_hired(fresh, B, defense=TAKE).state, play)
+        _hired(fresh, B, defense=SAME)
+        assert take.turnover_probability == pytest.approx(plain.turnover_probability + _value(TAKE))
+        mine = calculate_blind_play_estimate(_hired(fresh, A, offense=MANY).state, play)
+        _hired(fresh, A)
+        assert mine.yards_on_success == pytest.approx(plain.yards_on_success + _value(MANY))
+
+
+def test_same_call_leaves_no_trace_on_the_play_it_changed() -> None:
+    """The event of a snap says nothing of a coach: only the yards differ."""
+    results = []
+    for coach in (SAME, TAKE):
+        sim = _rival_defends(coach, "stop_deep_pass_s", "stop_deep_pass_dl")
+        snap(sim, "inside_run_rb")
+        results.append(last_play(sim.state))
+    assert results[0].perk_activations == results[1].perk_activations == ()
+    assert results[0].play_result.yards_gained == pytest.approx(
+        results[1].play_result.yards_gained - _value(SAME))
+    assert SAME not in repr(results[0]) and "coach" not in repr(results[0]).lower()
+
+
+# -- rivals -----------------------------------------------------------------------------------
+
+
+def test_every_rival_gets_a_seeded_coach_a_side() -> None:
+    from src.engine.football_ai_teams import AI_TEAM_CATALOG
+
+    offense, defense = Counter(), Counter()
+    for number, team in enumerate(AI_TEAM_CATALOG[:8]):
+        first, again = (build_rival(5, team.team_id, 1, FootballAIDifficulty.STANDARD) for _ in range(2))
+        later = build_rival(5, team.team_id, 3, FootballAIDifficulty.STANDARD)
+        staff = first.roster.coach_assignment
+        assert staff == again.roster.coach_assignment == later.roster.coach_assignment
+        assert staff.offensive_coach_id in (RUN, MANY) and staff.defensive_coach_id in (TAKE, SAME)
+        assert all(name not in first.roster.coach.name for name in ("Same Call", "Takeaways"))
+        offense[staff.offensive_coach_id] += 1
+        defense[staff.defensive_coach_id] += 1
+    assert len(offense) == len(defense) == 2
+
+
+def test_the_rivals_staff_stream_leaves_its_players_alone(monkeypatch) -> None:
+    from src.engine import football_ai_shop
+    from src.engine.football_ai_teams import AI_TEAM_CATALOG
+
+    team = AI_TEAM_CATALOG[0].team_id
+    before = build_rival(9, team, 2, FootballAIDifficulty.STANDARD).roster
+    real = football_ai_shop.random_staff
+    monkeypatch.setattr(football_ai_shop, "random_staff", lambda rng: (rng.random(), real(rng))[1])
+    assert dict(build_rival(9, team, 2, FootballAIDifficulty.STANDARD).roster.players) == dict(before.players)
+
+
+# -- saving in the middle of a drive -----------------------------------------------------------
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("staff", ((MANY, SAME), (RUN, TAKE)))
+def test_a_run_saved_mid_drive_continues_exactly(staff) -> None:
+    controller, rng = new_controller(26), random.Random(26)
+    controller.hire_staff(*staff)
+    saved = 0
+    while saved < 4:
+        assert step(controller, rng)
+        match = controller.state.match
+        if match is None or controller.state.phase.value != "match" or match.awaited_action not in (
+                FootballAwaitedAction.OFFENSIVE_PLAY, FootballAwaitedAction.DEFENSIVE_SCHEME):
+            continue
+        if len(perk_history(match).drive_snaps(match.possession)) != 2 and saved % 2 == 0:
+            continue
+        saved += 1
+        data = json.loads(json.dumps(controller.to_save_data()))
+        copy, copy_rng = FootballGameController.from_save_data(data), random.Random()
+        copy_rng.setstate(rng.getstate())
+        assert tuple(c.coach_id for c in head_coaches(copy.state.match, A)) == staff
+        for play in (P.INSIDE_RUN_RB, P.DEEP_PASS_QB):
+            if match.current_drive_defensive_scheme is not None:
+                assert (calculate_match_play_estimate(copy.state.match, play)
+                        == calculate_match_play_estimate(match, play))
+        for _ in range(12):
+            assert step(controller, rng) == step(copy, copy_rng)
+        assert copy.to_save_data() == controller.to_save_data()
+
+
+def test_every_card_lead_exists_for_every_play_and_call() -> None:
+    """The rules above looped over all leads of all four plays."""
+    assert len({(key.family, key.lead) for key in PLAY_KEYS.values()}) == 16
+    assert len({(key.family, key.lead) for key in CALL_KEYS.values()}) == 16

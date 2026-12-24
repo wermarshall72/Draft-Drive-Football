@@ -77,7 +77,7 @@ def _without_defaults(data: dict[str, Any], defaults: Mapping[str, Any]) -> dict
 _PLAY_RESULT_DEFAULTS = MappingProxyType({
     "points_scored": 0, "turnover": False, "possession_changed": False,
     "defensive_scheme": None, "incomplete": False, "offense_power": 0.0,
-    "defense_power": 0.0, "perk_effects": [], "turnover_on_downs": False,
+    "defense_power": 0.0, "turnover_on_downs": False,
     "turnover_type": None, "conversion_attempt": False, "perk_activations": [],
     "breakaway": False,
 })
@@ -97,7 +97,6 @@ def play_result_to_save_data(result: FootballPlayResult) -> dict[str, Any]:
         "incomplete": result.incomplete,
         "offense_power": result.offense_power,
         "defense_power": result.defense_power,
-        "perk_effects": list(result.perk_effects),
         "turnover_on_downs": result.turnover_on_downs,
         "turnover_type": (
             result.turnover_type.value if result.turnover_type is not None else None
@@ -125,7 +124,6 @@ def play_result_from_save_data(data: Any) -> FootballPlayResult:
         incomplete=optional(data, "incomplete", bool, what, False),
         offense_power=optional(data, "offense_power", float, what, 0.0),
         defense_power=optional(data, "defense_power", float, what, 0.0),
-        perk_effects=tuple(optional(data, "perk_effects", list, what, [])),
         turnover_on_downs=optional(data, "turnover_on_downs", bool, what, False),
         turnover_type=optional_enum(
             FootballTurnoverType, optional(data, "turnover_type", str, what), "turnover type"
@@ -140,7 +138,7 @@ def play_result_from_save_data(data: Any) -> FootballPlayResult:
 
 _EVENT_DEFAULTS = MappingProxyType({
     "clock_seconds_used": 0, "play_result": None, "points_scored": 0,
-    "scoring_team": None, "field_goal_distance": None, "perk_effects": [],
+    "scoring_team": None, "field_goal_distance": None,
     "description": None, "gross_yards": None, "return_yards": None,
     "blocked": False, "card_id": None, "card_copy_id": None,
     "reverses_event_sequences": [], "perk_activations": [], "kick_down": None,
@@ -169,7 +167,6 @@ def match_event_to_save_data(event: FootballMatchEvent) -> dict[str, Any]:
         "points_scored": event.points_scored,
         "scoring_team": event.scoring_team.value if event.scoring_team is not None else None,
         "field_goal_distance": event.field_goal_distance,
-        "perk_effects": list(event.perk_effects),
         "description": event.description,
         "gross_yards": event.gross_yards,
         "return_yards": event.return_yards,
@@ -209,7 +206,6 @@ def match_event_from_save_data(data: Any, sequence: int) -> FootballMatchEvent:
             FootballTeamSide, optional(data, "scoring_team", str, what), "team"
         ),
         field_goal_distance=optional(data, "field_goal_distance", float, what),
-        perk_effects=tuple(optional(data, "perk_effects", list, what, [])),
         description=optional(data, "description", str, what),
         gross_yards=optional(data, "gross_yards", float, what),
         return_yards=optional(data, "return_yards", float, what),

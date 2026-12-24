@@ -22,7 +22,6 @@ from src.engine.football import (
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_appearance import POSITION_ART
 from src.engine.football_clock import adjusted_offensive_play_clock_seconds
-from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_controller import FootballGameController
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
@@ -157,6 +156,13 @@ def _surface() -> pygame.Surface:
     return pygame.Surface(LOGICAL_SIZE)
 
 
+def _hire_staff(
+    desktop: DesktopApplication, offense: str = "RUN HEAVY", defense: str = "TAKEAWAYS", *, keyboard: bool = False,
+) -> None:
+    for label in (offense, defense, "HIRE STAFF"):
+        _activate(desktop, label, keyboard=keyboard)
+
+
 def _activate(
     desktop: DesktopApplication,
     label: str,
@@ -182,6 +188,8 @@ def _activate(
     button = matching[index]
     if keyboard:
         screen.focus_index = screen.buttons.index(button)
+        if screen is desktop.run_screen:
+            screen.staff_picks.keyboard = True  # keys are in use: Enter acts on the staff screen
         desktop.router.handle_event(
             pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN})
         )
@@ -209,7 +217,7 @@ def _start_run(
 
 
 def _draft_to_shop(desktop: DesktopApplication) -> None:
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     for position in PLAYER_DRAFT_ORDER:
         state = desktop.football_controller.state
         assert state.phase is FootballRunPhase.PLAYER_DRAFT
@@ -333,7 +341,7 @@ def test_menu_uses_selected_difficulty_and_four_independent_seeds(
     assert desktop.router.current_id == "football_run"
     assert desktop.football_controller is not None
     state = desktop.football_controller.state
-    assert state.team_builder.current_offer == state.team_builder.coach_offer
+    assert state.team_builder.current_offer == () and len(state.team_builder.coach_offer.coaches) == 4
     assert state.opponent_difficulty is FootballAIDifficulty.HARD
     assert calls == 4
     with pytest.raises(ValueError, match="Unknown desktop screen"):
@@ -347,11 +355,11 @@ def test_coach_and_eight_position_draft_are_controller_driven(
     _start_run(desktop, FootballAIDifficulty.EASY)
     controller = desktop.football_controller
     assert controller is not None
-    coach_offer = controller.state.team_builder.coach_offer
 
-    _activate(desktop, "CHOOSE STAFF 01", keyboard=True)
-    assert controller.state.team_builder.selected_coach_pair is coach_offer[0]
-    assert controller.state.selected_coach_pair is coach_offer[0]
+    _hire_staff(desktop, "MANY PLAYS", "SAME CALL", keyboard=True)
+    pair = controller.state.team_builder.selected_coach_pair
+    assert (pair.offense.coach_id, pair.defense.coach_id) == ("many_plays", "same_call")
+    assert controller.state.selected_coach_pair is pair
     assert controller.state.team_builder.required_position is FootballPosition.QB
 
     for position in PLAYER_DRAFT_ORDER:
@@ -380,7 +388,7 @@ def _draft_texts(desktop, canvas=None) -> list[tuple[str, pygame.Rect, pygame.Re
 def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     state = screen.state
     assert state is not None
@@ -408,7 +416,7 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
 def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_partner_text(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     state = screen.state
     assert state is not None
@@ -435,7 +443,7 @@ def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_part
 def test_each_card_uses_its_actual_candidate_position(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     state = screen.state
     candidates = tuple(
@@ -462,7 +470,7 @@ def test_identically_named_candidates_keep_their_own_appearance(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     controller = desktop.football_controller
     assert controller is not None
     offers = tuple(
@@ -490,7 +498,7 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     desktop.window_size = window_size
     screen = desktop.run_screen
     controller = desktop.football_controller
@@ -546,7 +554,7 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
 def test_draft_keyboard_focus_and_skin_tone_lifetime(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     tones = iter(SKIN_TONES)
     monkeypatch.setattr("src.ui.football_draft_interaction.secrets.choice", lambda _: next(tones))
@@ -581,7 +589,7 @@ def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     controller = desktop.football_controller
     assert controller is not None
@@ -626,7 +634,7 @@ def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
 def test_heisman_pose_is_drawn_for_the_active_candidate_only(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     canvas = _surface()
     desktop.router.draw(canvas)
     card = desktop.run_screen.player_inspection.card_rects[1]
@@ -647,7 +655,7 @@ def test_heisman_pose_is_drawn_for_the_active_candidate_only(tmp_path: Path, mon
 def test_draft_progress_uses_selected_players_and_selection_actions(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     controller = desktop.football_controller
     assert controller is not None
     screen = desktop.run_screen
@@ -691,8 +699,8 @@ def test_draft_draws_do_not_mutate_controller_state_or_consume_offer_rng(
     second = _new_desktop(tmp_path / "second")
     _start_run(first)
     _start_run(second)
-    _activate(first, "CHOOSE STAFF 02")
-    _activate(second, "CHOOSE STAFF 02")
+    _hire_staff(first)
+    _hire_staff(second)
     controller = first.football_controller
     other_controller = second.football_controller
     assert controller is not None and other_controller is not None
@@ -712,7 +720,7 @@ def test_player_draft_error_preserves_state_and_is_visible(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     desktop.router.draw(_surface())
     screen = desktop.run_screen
     controller = desktop.football_controller
@@ -742,11 +750,11 @@ def test_coach_selection_error_preserves_offer_and_is_displayed(tmp_path: Path, 
     assert controller is not None
     before = controller.state
 
-    def reject_choice(_choice):
+    def reject_choice(_offense, _defense):
         raise ValueError("Staff could not be chosen.")
 
-    monkeypatch.setattr(controller, "choose_coach", reject_choice)
-    _activate(desktop, "CHOOSE STAFF 02")
+    monkeypatch.setattr(controller, "hire_staff", reject_choice)
+    _hire_staff(desktop)
     with text_audit() as records:
         desktop.router.draw(_surface())
     assert controller.state == before
@@ -754,7 +762,7 @@ def test_coach_selection_error_preserves_offer_and_is_displayed(tmp_path: Path, 
     banner = [(rect, container) for text, rect, container in records
               if text == "CHECK: Staff could not be chosen."]
     assert banner and all(container.contains(rect) for rect, container in banner)
-    cards = desktop.run_screen.coach_inspection.card_rects
+    cards = desktop.run_screen.staff_picks.card_rects
     assert all(not rect.colliderect(card) for rect, _ in banner for card in cards)
 
 
@@ -768,18 +776,21 @@ def test_coach_view_navigation_resets_inspection_and_uses_updated_profile(
     first_controller = desktop.football_controller
     assert first_controller is not None
     before = first_controller.state
-    row = screen.coach_inspection.card_rects[1]
+    _activate(desktop, "SAME CALL")
+    row = screen.staff_picks.card_rects[1]
     desktop.router.handle_event(pygame.event.Event(
         pygame.MOUSEMOTION, {"pos": (row.left + 10, row.centery)}
     ))
-    assert screen.coach_inspection.hover_index == 1
+    assert screen.staff_picks.hover_index == 1
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
     assert screen.pause.is_open
     _activate(desktop, "KEEP PLAYING")
     assert not screen.pause.is_open
     assert first_controller.state == before
-    _activate(desktop, "CHOOSE STAFF 02", keyboard=True)
-    assert first_controller.state.selected_coach_pair is before.team_builder.coach_offer[1]
+    assert screen.staff_picks.picked == [None, "same_call"]  # the pause keeps your picks
+    _activate(desktop, "MANY PLAYS")
+    _activate(desktop, "HIRE STAFF", keyboard=True)
+    assert first_controller.state.selected_coach_pair.offense.coach_id == "many_plays"
     assert first_controller.state.phase is FootballRunPhase.PLAYER_DRAFT
 
     _activate(desktop, "PAUSE")
@@ -790,11 +801,11 @@ def test_coach_view_navigation_resets_inspection_and_uses_updated_profile(
     _start_run(desktop)
     with text_audit() as records:
         desktop.router.draw(_surface())
-    assert "FRESH COACHES" in [text for text, _rect, _container in records]
+    assert "YOUR STAFF: PICK ONE OF EACH" in [text for text, _rect, _container in records]
     assert desktop.football_controller is not first_controller
     assert desktop.football_controller.state.phase is FootballRunPhase.COACH_DRAFT
-    assert screen.coach_inspection.hover_index is None
-    assert not screen.coach_inspection.window_left
+    assert screen.staff_picks.hover_index is None
+    assert screen.staff_picks.picked == [None, None]
     assert screen._coach_view().theme == desktop.theme
 
 
@@ -819,10 +830,8 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     state = replace(after, shop=replace(after.shop, owned_coach_upgrades=effects))
     for position in PLAYER_DRAFT_ORDER:
         player = state.shop.roster.players[position]
-        offense = position in OFFENSIVE_POSITIONS
-        coach = state.selected_coach_pair.offense if offense else state.selected_coach_pair.defense
         power, volatility, stamina = football_depth_module.modified_player_stats(state, position)
-        assert power == pytest.approx(player.power * (1 + coach.position_modifiers[position]) * 1.05)
+        assert power == pytest.approx(player.power * 1.05)
         assert volatility == pytest.approx(player.volatility)
         assert stamina == pytest.approx(min(1, player.stamina + 0.1))
     nonstat = tuple(card for card in effects if card.coach_upgrade_effect.kind in (
@@ -840,9 +849,8 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
         capped_cards.append(replace(card, coach_upgrade_effect=replace(card.coach_upgrade_effect, magnitude=0.9)))
     capped = replace(state, shop=replace(state.shop, owned_coach_upgrades=tuple(capped_cards)))
     qb = capped.shop.roster.players[FootballPosition.QB]
-    coach = capped.selected_coach_pair.offense
     power, volatility, stamina = football_depth_module.modified_player_stats(capped, FootballPosition.QB)
-    assert power == pytest.approx(qb.power * (1 + coach.position_modifiers[FootballPosition.QB]) * 1.2)
+    assert power == pytest.approx(qb.power * 1.2)
     assert volatility == pytest.approx(qb.volatility)
     assert stamina == pytest.approx(min(1, qb.stamina + 0.3))
     assert controller.state == after
@@ -1173,7 +1181,7 @@ def test_result_return_then_new_run_uses_updated_profile(
         original_art(surface, rect, appearance, active)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture_art)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     desktop.router.draw(_surface())
     assert drawn_colors == [(tuple(desktop.theme.primary[:3]), tuple(desktop.theme.secondary[:3]))] * 3
     for position in PLAYER_DRAFT_ORDER:
@@ -1190,11 +1198,13 @@ def test_invalid_action_is_visible_and_does_not_change_controller_state(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
+    _activate(desktop, "RUN HEAVY")
+    _activate(desktop, "TAKEAWAYS")
     desktop.router.draw(_surface())
     coach_button = next(
         button
         for button in desktop.run_screen.buttons
-        if button.label == "CHOOSE STAFF 01"
+        if button.label == "HIRE STAFF"
     )
     coach_button.action()
     controller = desktop.football_controller
@@ -1229,7 +1239,7 @@ def test_repeated_draws_do_not_change_state_or_consume_gameplay_rng(
         first.router.draw(_surface())
     assert first_controller.state == before == replay_controller.state
     for desktop in (first, replay):
-        _activate(desktop, "CHOOSE STAFF 01")
+        _hire_staff(desktop)
     assert first_controller.state == replay_controller.state
 
     for _ in range(30):
@@ -1397,20 +1407,19 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
     assert match_font(TEXT_16).size(text.detail) == plain_font(TEXT_16).size(text.detail)
 
 
-def test_match_outcome_and_log_label_ball_hawk_defensive_touchdown() -> None:
+def test_match_outcome_and_log_label_a_defensive_touchdown() -> None:
     pygame.font.init()
     result = FootballPlayResult(
         offensive_play=OffensivePlayAction.DEEP_PASS_QB, yards_gained=0.0, clock_seconds_used=18,
         points_scored=6, turnover=True, possession_changed=True,
         defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
-        perk_effects=("Ball-Hawk: +10 interception return yards",),
     )
     event = FootballMatchEvent(
         sequence=1, action=OffensivePlayAction.DEEP_PASS_QB, team_a_score=0, team_b_score=6,
         possession=FootballTeamSide.TEAM_B, offense_field_position=98.0, down=1,
         yards_to_go=2.0, game_clock_seconds=882, period=1,
         status=FootballMatchStatus.IN_PROGRESS, clock_seconds_used=18, play_result=result,
-        points_scored=6, scoring_team=FootballTeamSide.TEAM_B, perk_effects=result.perk_effects,
+        points_scored=6, scoring_team=FootballTeamSide.TEAM_B,
     )
     text = outcome(event, None, "Home", "Away")
     assert text.headline == "INTERCEPTION · RETURNED FOR TD!"
@@ -1644,7 +1653,7 @@ def test_match_interaction_reset_between_runs(tmp_path: Path) -> None:
     match_screen.open_play_log()
     screen.shop_review.open_playbook()
     screen.shop_review.playbook_scroll = 3
-    screen.coach_inspection.hover_index = 1
+    screen.staff_picks.hover_index = 1
     screen.player_inspection.hover_index = 1
     screen.player_inspection.card_rects.append(pygame.Rect(0, 0, 10, 10))
     desktop.navigate("main_menu")
@@ -1658,7 +1667,7 @@ def test_match_interaction_reset_between_runs(tmp_path: Path) -> None:
     assert match_screen.playback.match_key is None
     assert screen.shop_review.mode is None
     assert screen.shop_review.playbook_scroll == 0
-    assert screen.coach_inspection.hover_index is None
+    assert screen.staff_picks.hover_index is None
     assert screen.player_inspection.hover_index is None
     assert screen.player_inspection.card_rects == []
 

@@ -71,7 +71,7 @@ from src.engine.football_card_effects import (
     TWO_MINUTE_CLOCK_SCALE,
 )
 from src.engine.football_ai_teams import ai_team
-from src.engine.football_coaches import coaches_for_assignment
+from src.engine.football_coaches import random_staff
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     BONUS_CARD_TEAM_BARS,
@@ -82,7 +82,6 @@ from src.engine.football_decks import (
 )
 from src.engine.football_player_catalog import (
     OFFENSIVE_POSITIONS,
-    player_contribution_modifier,
 )
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER,
@@ -384,7 +383,10 @@ def _build_steps(
     if not isinstance(difficulty, FootballAIDifficulty):
         raise ValueError("Difficulty must be a FootballAIDifficulty.")
     team = ai_team(team_id)
-    roster = draft_roster(random.Random(stable_seed(ai_seed, team_id, "draft")), team.name)
+    roster = draft_roster(
+        random.Random(stable_seed(ai_seed, team_id, "draft")), team.name,
+        random_staff(random.Random(stable_seed(ai_seed, team_id, "coaches"))),
+    )
     shop = FootballShop(
         roster,
         rng=random.Random(stable_seed(ai_seed, team_id, "shop")),
@@ -722,10 +724,9 @@ class _TeamValues:
 
     # -- positions --------------------------------------------------------------
     def usage(self) -> Counter:
-        """Per position: the share of its deck it leads x its modifiers."""
+        """Per position: the share of its deck it leads x its coaches' power."""
         if self._usage is not None:
             return self._usage
-        offense_coach, defense_coach = coaches_for_assignment(self.roster.coach_assignment)
         upgrades = self.coach_effects()
         weights: Counter = Counter()
         for offense, definitions in (
@@ -733,15 +734,11 @@ class _TeamValues:
                     if c.card_id in OFFENSIVE_PLAY_CATALOG]),
             (False, [DEFENSIVE_SCHEME_CATALOG[c.card_id] for c in self.shop.defensive_deck]),
         ):
-            coach = offense_coach if offense else defense_coach
             multiplier = coach_power_multiplier(upgrades, offense=offense) * (
                 1.0 if offense else DEFENSE_WEIGHT
             )
             for lead, count in Counter(definition.lead for definition in definitions).items():
-                modifier = player_contribution_modifier(
-                    coach.position_modifiers[lead] if coach is not None else 0.0,
-                )
-                weights[lead] += count / len(definitions) * modifier * multiplier
+                weights[lead] += count / len(definitions) * multiplier
         self._usage = weights
         return weights
 

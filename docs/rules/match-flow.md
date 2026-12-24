@@ -34,7 +34,7 @@ Code: `football_clock.py`, `football_match_flow.py`, `football_simulator.py`,
 * Overtime has no clock. `run_clock` leaves it alone in periods 3+ (each holds the
   nominal `OVERTIME_PERIOD_SECONDS`, 240, which never runs), so plays,
   incompletions, bonus cards, and kicks take no time there, there is no two-minute
-  warning, Clock Killer and the paused head coach clock perks never work, and coach clock upgrades do nothing.
+  warning, Clock Killer never works, and coach clock upgrades do nothing.
 
 ## Two-minute warning
 

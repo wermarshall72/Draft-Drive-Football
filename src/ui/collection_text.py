@@ -58,17 +58,6 @@ BONUS_SENTENCES: dict[str, str | None] = {
 }
 
 COACH_SENTENCES: dict[str, str | None] = {
-    # Head coaches: the perk. Their position bonuses are listed under it.
-    "head:ground_and_pound": "Your first run of each drive gains 3 more yards.",
-    "head:option_spread": "Your plays on 4th down gain 1 more yard.",
-    "head:air_raid": "Your first completed pass of each drive gains 3 more yards.",
-    "head:pro_style": "Your completed passes on 1st down gain 2 more yards.",
-    "head:balanced_offense": "Every offensive player gets 5% more power.",
-    "head:run_stop": "Runs your defense call stops gain 2 fewer yards.",
-    "head:pressure_blitz": "Adds 5% to the interception chance of passes your defense call stops.",
-    "head:coverage": "Adds 5% to the incompletion chance of passes your defense call stops.",
-    "head:ball_hawk": "Your interceptions are returned 10 yards farther.",
-    "head:balanced_defense": "Every defensive player gets 5% more power.",
     # Shop coaches
     "two_minute_drill": "Your offensive players get 5% more power.",
     "front_seven_film": "Your defensive players get 5% more power.",

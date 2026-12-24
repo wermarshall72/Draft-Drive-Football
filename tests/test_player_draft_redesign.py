@@ -1,4 +1,4 @@
-"""Player draft redesign: coached power, tracker rows, partner links, names, and text fit."""
+"""Player draft redesign: power, tracker rows, partner links, names, and text fit."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -7,14 +7,10 @@ import pygame
 import pytest
 
 from src.engine.football_enums import FootballPosition
-from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_run_state import FootballRunPhase
-from src.engine.football_player_catalog import (
-    PLAYER_PERKS, player_contribution_modifier,
-)
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import football_player_draft_view as draft_view
-from src.ui.football_coach_perks import modifier_text
 from src.ui.football_player_perks import perk_names
 from src.ui.stat_text import format_power, format_power_change
 from src.ui.football_depth_chart import _comparison, modified_player_stats
@@ -22,13 +18,13 @@ from src.ui.football_ui_kit import text_audit
 from src.ui.style import CYAN
 from src.ui.text import wrap_text_lines
 from src.ui.football_run_screen import COACH_ERROR_RECT
-from test_football_desktop import _activate, _new_desktop, _start_run, _surface
+from test_football_desktop import _activate, _hire_staff, _new_desktop, _start_run, _surface
 
 
 def _to_draft(tmp_path: Path, **kwargs):
     desktop = _new_desktop(tmp_path, **kwargs)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     return desktop
 
 
@@ -53,52 +49,7 @@ def _hover_card(desktop, index: int) -> None:
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, {"pos": (card.centerx, card.top + 120)}))
 
 
-def _engine_power(player, modifier: float) -> float:
-    return player.power * player_contribution_modifier(modifier)
-
-
-def _with_modifier(builder, position: FootballPosition, value: float):
-    pair = builder.selected_coach_pair
-    side = "offense" if position in OFFENSIVE_POSITIONS else "defense"
-    coach = getattr(pair, side)
-    modifiers = dict(coach.position_modifiers)
-    # Swap values so the coach keeps its valid +10/+10/0/0 spread.
-    other = next(p for p, v in modifiers.items() if v == value)
-    modifiers[other], modifiers[position] = modifiers[position], value
-    coach = replace(coach, position_modifiers=modifiers)
-    return replace(builder, selected_coach_pair=replace(pair, **{side: coach}))
-
-
-@pytest.mark.parametrize("value", [0.1, 0.0])
-def test_coached_power_on_cards_and_tracker_matches_engine_math(tmp_path: Path, value: float) -> None:
-    desktop = _to_draft(tmp_path)
-    screen = desktop.run_screen
-    state = _state(desktop)
-    builder = _with_modifier(state.team_builder, FootballPosition.QB, value)
-    offer = builder.current_offer[0]
-    expected = _engine_power(offer.player, value)
-    assert draft_view.draft_coached_power(builder, offer.player) == expected
-    screen.state = replace(state, team_builder=builder)
-    records = _draw(desktop)
-    card = screen.player_inspection.card_rects[0]
-    texts = [text for text, rect, _ in records if card.contains(rect)]
-    assert f"{modifier_text(value)} COACH" in texts
-    base = format_power(offer.player.power)
-    coached = format_power(expected)
-    assert base in texts
-    if value == 0:
-        assert coached == base and texts.count(base) == 1
-    else:
-        assert coached in texts and coached != base
-    # The drafted tracker row uses the same math.
-    drafted = replace(builder, selected_players={FootballPosition.QB: offer.player},
-                      required_position=FootballPosition.RB)
-    row = draft_view.tracker_row(drafted, FootballPosition.QB)
-    assert row.power == coached
-    assert row.chip == modifier_text(value)
-
-
-def test_coached_power_matches_depth_chart_modified_stats_after_draft(tmp_path: Path) -> None:
+def test_drafted_power_matches_the_depth_chart_after_the_draft(tmp_path: Path) -> None:
     desktop = _to_draft(tmp_path)
     shown: dict[FootballPosition, str] = {}
     for position in PLAYER_DRAFT_ORDER:
@@ -107,7 +58,7 @@ def test_coached_power_matches_depth_chart_modified_stats_after_draft(tmp_path: 
         records = _draw(desktop)
         card = desktop.run_screen.player_inspection.card_rects[0]
         texts = [text for text, rect, _ in records if card.contains(rect)]
-        shown[position] = format_power(draft_view.draft_coached_power(builder, offer.player))
+        shown[position] = format_power(offer.player.power)
         assert shown[position] in texts
         _pick(desktop, 0)
     state = _state(desktop)
@@ -118,22 +69,6 @@ def test_coached_power_matches_depth_chart_modified_stats_after_draft(tmp_path: 
                                         lower_is_better=False, percentage=False)
         assert displayed == shown[position]
         assert draft_view.tracker_row(state.team_builder, position).power == shown[position]
-
-
-def test_every_tracker_row_shows_its_side_coach_chip(tmp_path: Path) -> None:
-    desktop = _to_draft(tmp_path)
-    builder = _state(desktop).team_builder
-    pair = builder.selected_coach_pair
-    records = _draw(desktop)
-    rows = draft_view.tracker_row_rects()
-    for position in PLAYER_DRAFT_ORDER:
-        coach = pair.offense if position in OFFENSIVE_POSITIONS else pair.defense
-        expected = modifier_text(coach.position_modifiers[position])
-        assert draft_view.tracker_row(builder, position).chip == expected
-        texts = [text for text, rect, _ in records if rows[position].contains(rect)]
-        assert expected in texts
-    # Both sides include a non-zero chip, so the side mapping is actually exercised.
-    assert {draft_view.tracker_row(builder, p).modifier for p in OFFENSIVE_POSITIONS} != {0.0}
 
 
 def test_drafted_rows_show_name_and_power_with_no_partner_text(tmp_path: Path) -> None:
@@ -147,7 +82,7 @@ def test_drafted_rows_show_name_and_power_with_no_partner_text(tmp_path: Path) -
         for position, player in builder.selected_players.items():
             row = draft_view.tracker_row(builder, position)
             assert row.status == "drafted" and row.name == perk_names(player)
-            assert row.power == format_power(draft_view.draft_coached_power(builder, player))
+            assert row.power == format_power(player.power)
             texts = [text for text, rect, _ in records if rows[position].contains(rect)]
             assert f"PWR {row.power}" in texts
             # The name is whole: never shortened.
@@ -299,30 +234,23 @@ def test_format_power_shows_at_most_one_decimal() -> None:
     assert (format_power_change(2), format_power_change(0.5), format_power_change(-3)) == ("+2", "+0.5", "-3")
 
 
-def test_a_five_percent_coach_shows_power_with_one_decimal_on_every_screen(tmp_path: Path) -> None:
-    """A +5% (balanced) staff makes coached power like 53.55: the draft card, draft
-    roster list, shop strip, Depth Chart, and player popup all show "53.6"."""
+def test_a_fractional_power_shows_one_decimal_on_every_screen(tmp_path: Path) -> None:
+    """Power like 53.55 shows as "53.6" on the draft card, draft roster list, shop strip,
+    Depth Chart, and player popup alike."""
     import re
 
-    from src.engine.football_coaches import COACH_PAIR_OFFERS
-
     two_decimals = re.compile(r"\d\.\d\d")
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
+    desktop = _to_draft(tmp_path)
     builder = desktop.football_controller._builder
-    balanced = next(pair for pair in COACH_PAIR_OFFERS if pair.offense.coach_id == "balanced_offense"
-                    and pair.defense.coach_id == "balanced_defense")
-    builder._coach_offer = builder._current_offer = (balanced,) + builder._coach_offer[1:]
-    _activate(desktop, "CHOOSE STAFF 01")
     texts: list[str] = []
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
-        power = 51.0 if index % 2 == 0 else 53.0
+        power = 53.55 if index % 2 == 0 else 55.65
         builder._current_offer = tuple(replace(c, player=replace(c.player, power=power))
                                        for c in builder._current_offer)
         desktop.run_screen.state = desktop.football_controller.state
         shown = [text for text, _rect, _ in _draw(desktop)]
         if index == 0:
-            assert "+5% COACH" in shown and "51" in shown and "53.6" in shown
+            assert "53.6" in shown
         if index == 2:
             assert {"PWR 53.6", "PWR 55.7"} <= set(shown)  # the draft roster list
         texts += shown

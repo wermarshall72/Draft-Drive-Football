@@ -357,8 +357,11 @@ its rules files, and leaves a game that can be played from start to finish.
     with one or two perks; gold titles; new save format (older runs set aside). Values are starting
     points: [docs/player-perk-balance.md](docs/player-perk-balance.md). Details in
     [plan-history.md](docs/plan-history.md#plan-step-25-2026-12-24).
-26. [ ] Head coaches, first four: the +10% bonus with no penalties, plus two offense and two
-    defense coaches with new rules (suggested: Run Heavy, Many Plays, Takeaways, Same Call).
+26. [x] Head coaches, first four (done 2026-12-24): Run Heavy, Many Plays, Takeaways, and Same Call,
+    one rule each and no position or power bonus; pick one a side, then HIRE STAFF; random coaches
+    for rivals; new save format (older runs set aside). Measured:
+    [docs/head-coach-balance.md](docs/head-coach-balance.md). Details in
+    [plan-history.md](docs/plan-history.md#plan-step-26-2026-12-24).
 27. [ ] Playtest checkpoint. The user and a friend play several runs. Do the builds differ, and
     do they want another run? Fix or rethink here before making more content.
 28. [ ] The rest of the head coaches, up to eight per side; each must support three builds.
@@ -368,7 +371,8 @@ its rules files, and leaves a game that can be played from start to finish.
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.
 32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
-    drafts evenly and values all 20 perks the same (`PERK_POWER`).
+    drafts evenly, values all 20 perks the same (`PERK_POWER`), gets random head coaches, and
+    doesn't repeat calls on purpose for Same Call.
 33. [ ] Difficulty retune and playtests (was step 23). Known from 24A: Easy is hardly
     easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
     one-play decks to 31-38%. Set every number from steps 23-32,
@@ -420,7 +424,7 @@ its rules files, and leaves a game that can be played from start to finish.
     habits, secret stops, lead players, tired players, and energy cards.
 36. [ ] Audio: the looping song and sound effects, once the files exist.
 37. [ ] Visual polish: halftime moment, temporary vs permanent
-    upgrade look, coach pairs sharing a coach
+    upgrade look
     (whatever the reskin, steps 18-22, did not already cover).
 38. [ ] More content: plays and schemes, coach upgrades, group upgrades
     (the brainstormed cards moved to steps 22A-22G, saving AP to 22I).
@@ -499,7 +503,7 @@ one run should take 15-30 minutes, so defense stays light.
   Standard-shopping proxy (`measure_football_balance.py --season`): about 79% /
   66% / 51% wins per game against Easy / Standard / Hard. Don't retune from
   sims alone; consider a quick "try again" on the Fired screen.
-- [ ] Smaller UI issues: two of three coach pairs share a coach; temporary and
+- [ ] Smaller UI issues: temporary and
   permanent upgrades look alike apart from a small icon; no halftime moment beyond the
   drive result box's HALFTIME. (Done: the "Hands & piles update after replay" notice is
   gone; a rival drive now ends in a drive chart and result box; result-screen stat bars
@@ -530,10 +534,3 @@ one run should take 15-30 minutes, so defense stays light.
   (`football_ai_shop.py`); Easy never opens coach slots; snaps drop a few per game because rivals play bonus
   cards (10 s each); the measure is `measure_football_balance.py --season`.
   Do not ease difficulty from sims alone (a human playtester beat them).
-- [ ] Follow-ups from the rebalance: Option / Spread is weakest at the Option
-  family and Pro Style strongest at it while its perk rewards passes (proposal
-  decision 8, revisit in difficulty tuning); offense and defense positions no
-  longer mirror one-to-one (Toss Run, Screen, and Play-Action use their own
-  defense pairs), so the coach cards' fixed position order no longer lines up
-  partners for every family; the 12 new cards have text-only descriptions and
-  reuse the pair tiles.

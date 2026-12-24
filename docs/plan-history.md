@@ -343,6 +343,28 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 26 (2026-12-24)
+
+The first four head coaches. Rules: [shop.md](rules/shop.md#head-coaches),
+[screens.md](rules/screens.md#coach-pick-and-player-draft), [defense.md](rules/defense.md).
+Measurements: [head-coach-balance.md](head-coach-balance.md). The approved picture and screenshots in
+a dark and a light team color: `docs/mockups/balatro/step26/`.
+
+* **Coaches:** Run Heavy, Many Plays, Takeaways, and Same Call replace all ten old ones, whoever leads
+  the card. Every position and power bonus, both Balanced coaches, the old perk code, and
+  `HEAD_COACH_PERKS_ON` are gone. The unused portraits stay for step 28.
+* **Staff screen:** all coaches at once, one picked a side, then HIRE STAFF. Three a side fit too.
+* **In a game:** the coach is in the hover box, On or Off for this play, and never turns a title gold.
+  No badge or Play Log line says a coach worked, for either team.
+* **Secrecy:** no screen names a rival's coach, and no estimate counts their Same Call. A picture test
+  draws one snap with it off and on.
+* **Changed after measuring:** Takeaways from 3 points to 1 (3 won 69.5%). Same Call was tried at 3 yards and put
+  back to 2: at 3, decks built for it gained 15 to 19 points of win rate.
+* **Rivals** get one random coach a side from their own seeded stream.
+* **Saves:** format 20; older runs are set aside with a message, never deleted.
+* **Checked:** 16 seeded seasons with a strong team (14 titles, 2 playoff losses), saved and reloaded
+  628 times, 617 of them during a game, matched uninterrupted ones exactly.
+
 ## Plan step 24C (2026-12-23)
 
 The finished card look; drawing only, no rule, number, or save change. Rules:

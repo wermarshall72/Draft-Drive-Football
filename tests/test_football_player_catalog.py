@@ -16,7 +16,6 @@ from src.engine.football_player_catalog import (
     STAT_SPREAD,
     draft_offer,
     perks_for_position,
-    player_contribution_modifier,
 )
 from src.engine.football_roster import FootballPlayer
 
@@ -64,10 +63,3 @@ def test_an_offer_leaves_out_drafted_perks() -> None:
 def test_a_player_rejects_another_sides_repeated_and_unknown_perks(perks) -> None:
     with pytest.raises(ValueError):
         FootballPlayer("Nobody", FootballPosition.RB, perks=perks, transfer=FootballTransferTier.VERY_RARE, **STATS)
-
-
-def test_contribution_modifier_is_the_coach_alone_with_an_upper_only_cap() -> None:
-    assert player_contribution_modifier(0.0) == 1.0
-    assert player_contribution_modifier(0.20) == pytest.approx(1.20)
-    assert player_contribution_modifier(0.50) == pytest.approx(1.30)
-    assert player_contribution_modifier(-0.10) == pytest.approx(0.90)

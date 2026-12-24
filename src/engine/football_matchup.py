@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
-from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DefensiveSchemeAction,
@@ -16,7 +15,6 @@ from src.engine.football_enums import (
     stop_result,
 )
 from src.engine.football_fatigue import FULL_BARS, MIN_BARS, power_kept
-from src.engine.football_player_catalog import player_contribution_modifier
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import (
     coach_power_floor,
@@ -97,7 +95,6 @@ def calculate_matchup_power(
     defense_energy = _energy_map(defense_energy, "Defense")
 
     def lead_power(roster, position, energy, upgrades, card_power, *, offense: bool) -> float:
-        coach = coaches_for_assignment(roster.coach_assignment)[0 if offense else 1]
         return (
             _adjusted_player_power(
                 roster.players[position],
@@ -105,9 +102,6 @@ def calculate_matchup_power(
                 stamina_bonus=coach_stamina_bonus(upgrades, offense=offense),
                 power_delta=card_power,
                 power_floor=coach_power_floor(upgrades, offense=offense),
-            )
-            * player_contribution_modifier(
-                coach.position_modifiers[position] if coach is not None else 0.0,
             )
             * coach_power_multiplier(upgrades, offense=offense)
         )

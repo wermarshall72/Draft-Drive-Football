@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from src.engine.football_enums import FootballCoachUpgradeKind
 
-# Every head coach's perk until plan step 26. Read by ``FootballCoachProfile.perk``.
-HEAD_COACH_PERKS_ON = False
 # Shop coaches that are not offered. Small Playbook (8 cards or fewer) would always be on:
 # a run starts with 8 offensive cards.
 PAUSED_SHOP_COACHES = frozenset((FootballCoachUpgradeKind.SMALL_PLAYBOOK_YARDS,))

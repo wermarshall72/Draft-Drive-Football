@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from types import MappingProxyType
 
-from src.engine.football_coaches import OFFENSIVE_POSITIONS, coaches_for_assignment
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_enums import (
     FootballBonusCardAction,
     FootballCardFamily,
@@ -15,7 +15,6 @@ from src.engine.football_enums import (
     FootballPosition,
     FootballTeamSide,
 )
-from src.engine.football_player_catalog import coached_player_power
 from src.engine.football_roster import FootballPlayer, FootballRoster
 
 REGULATION_PERIOD_SECONDS = 720  # 12-minute halves (strategy step 6)
@@ -244,9 +243,7 @@ def coached_player_baseline_stats(
     """Power, volatility and stamina without play-specific effects or fatigue."""
     player = roster.players[position]
     offense = position in OFFENSIVE_POSITIONS
-    coach = coaches_for_assignment(roster.coach_assignment)[0 if offense else 1]
-    modifier = coach.position_modifiers[position] if coach is not None else 0.0
-    power = coached_player_power(player, modifier) * coach_power_multiplier(upgrades, offense=offense)
+    power = player.power * coach_power_multiplier(upgrades, offense=offense)
     stamina = effective_player_stamina(player, coach_stamina_bonus(upgrades, offense=offense))
     return power, player.volatility, stamina
 

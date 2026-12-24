@@ -13,9 +13,9 @@ over time). To change the save format:
 A migration may raise ``UnsupportedSave`` when an old save cannot be carried
 forward; the player is then offered to abandon it.
 
-Format 19 (plan step 25) replaced every player and perk, so a run from before it can't be
-converted fairly: ``migrate_payload`` raises ``OldRulesSave`` and the store moves the files
-aside, kept. The steps up to format 18 are in git history.
+Format 20 (plan step 26) replaced every head coach, as format 19 (step 25) had replaced
+every player and perk, so a run from before it can't be converted fairly: ``migrate_payload`` raises ``OldRulesSave`` and the store moves the files
+aside, kept. The steps up to format 19 are in git history.
 """
 
 from __future__ import annotations
@@ -26,9 +26,9 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 19
-# The first format with today's players and perks; older runs are set aside.
-OLDEST_PLAYABLE_VERSION = 19
+CURRENT_SCHEMA_VERSION = 20
+# The first format with today's players, perks, and head coaches; older runs are set aside.
+OLDEST_PLAYABLE_VERSION = 20
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -62,7 +62,7 @@ def migrate_payload(
         )
     if migrations is None and from_version < OLDEST_PLAYABLE_VERSION:
         raise OldRulesSave(
-            f"Saved before the game's new players (save format {from_version}; "
+            f"Saved before the game's new head coaches (save format {from_version}; "
             f"this build plays {OLDEST_PLAYABLE_VERSION} and up)."
         )
     upgraded = copy.deepcopy(payload) if from_version < to_version else payload

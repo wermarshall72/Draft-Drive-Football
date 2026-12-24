@@ -254,7 +254,6 @@ class FootballPlayResult:
     incomplete: bool = False
     offense_power: float = 0.0
     defense_power: float = 0.0
-    perk_effects: tuple[str, ...] = ()
     turnover_on_downs: bool = False
     turnover_type: FootballTurnoverType | None = None
     conversion_attempt: bool = False
@@ -303,11 +302,6 @@ class FootballPlayResult:
         _validate_finite_number(self.defense_power, "Defense power")
         if self.offense_power < 0 or self.defense_power < 0:
             raise ValueError("Play powers must be non-negative.")
-        if not isinstance(self.perk_effects, tuple) or any(
-            not isinstance(effect, str) or not effect.strip()
-            for effect in self.perk_effects
-        ):
-            raise ValueError("Perk effects must be a tuple of non-empty strings.")
 
 
 @dataclass(frozen=True)
@@ -338,7 +332,6 @@ class FootballMatchEvent:
     points_scored: int = 0
     scoring_team: FootballTeamSide | None = None
     field_goal_distance: float | None = None
-    perk_effects: tuple[str, ...] = ()
     description: str | None = None
     gross_yards: float | None = None
     return_yards: float | None = None
@@ -495,13 +488,6 @@ class FootballMatchEvent:
             raise ValueError("Event clock use must match its play result.")
         if self.play_result is not None and self.points_scored != self.play_result.points_scored:
             raise ValueError("Event scoring must match its play result.")
-        if not isinstance(self.perk_effects, tuple) or any(
-            not isinstance(effect, str) or not effect.strip()
-            for effect in self.perk_effects
-        ):
-            raise ValueError("Perk effects must be a tuple of non-empty strings.")
-        if self.play_result is not None and self.perk_effects != self.play_result.perk_effects:
-            raise ValueError("Event perk effects must match its play result.")
         if (
             self.play_result is not None
             and self.perk_activations != self.play_result.perk_activations

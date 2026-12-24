@@ -82,9 +82,9 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "stamina back; Breather, Water Break, and Second Wind give your team more.",
     )),
     ("Coaches", (
-        "Each of your two head coaches gives two positions +10% power. A balanced coach "
-        "gives all four positions +5%.",
-        "Coaches from the shop add bonuses of their own.",
+        "You hire one offense and one defense head coach for the whole run. Each has one "
+        "rule that works whoever leads the card.",
+        "Assistant coaches from the shop add bonuses of their own.",
     )),
 )
 

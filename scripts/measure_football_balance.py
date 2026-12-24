@@ -50,7 +50,7 @@ from src.engine.football_ai_shop import (
 )
 from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
 from src.engine.football_coach_effects import match_start_power
-from src.engine.football_coaches import coaches_for_assignment
+from src.engine.football_coaches import random_staff
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
@@ -89,7 +89,6 @@ from src.engine.football_match_flow import toss_winner
 from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_player_catalog import (
     PLAYER_PERKS,
-    player_contribution_modifier,
     roll_transfer,
 )
 from src.engine.football_playoffs import (
@@ -136,7 +135,7 @@ SCENARIOS = (
     Scenario("same edge, countered", 65.0, 55.0),
     Scenario("offense -20% / defense +20%", 40.0, 60.0),
     Scenario("equal, low stamina", 50.0, 50.0, stamina=0.5),
-    Scenario("Ground and Pound + Run Stop", 50.0, 50.0, coached=True),
+    Scenario("Run Heavy coach + one-play perks", 50.0, 50.0, coached=True),
 )
 
 PLAYS = tuple(play for play, key in PLAY_KEYS.items() if key.effect is None)
@@ -172,7 +171,7 @@ def _roster(
         coach=FootballCoach(name),
         special_teams=FootballSpecialTeams(name),
         coach_assignment=(
-            FootballCoachAssignment("ground_and_pound", "run_stop")
+            FootballCoachAssignment("run_heavy", "same_call")
             if coached
             else None
         ),
@@ -385,17 +384,12 @@ def legacy_opponent_decks(
          FootballAIDifficulty.HARD: 4}[ai.difficulty],
         1 + (game_number - 1) // 3,
     ) + bonus_cards
-    offense, defense = coaches_for_assignment(roster.coach_assignment)
     offense_cards = list(starting_offensive_deck(f"ai:{game_number}"))
     defense_cards = list(starting_defensive_deck(f"ai:{game_number}"))
 
-    def weighted_choice(definitions, *, is_offense: bool):
-        coach = offense if is_offense else defense
-
+    def weighted_choice(definitions):
         def strength(position) -> float:
-            return roster.players[position].power * player_contribution_modifier(
-                coach.position_modifiers[position] if coach is not None else 0.0,
-            )
+            return roster.players[position].power
 
         leads = sorted({d.lead for d in definitions}, key=lambda p: (-strength(p), p.value))
         pool_size = {FootballAIDifficulty.EASY: 4, FootballAIDifficulty.STANDARD: 3,
@@ -407,8 +401,8 @@ def legacy_opponent_decks(
     plays = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect is None)
     schemes = tuple(d for d in DEFENSIVE_SCHEME_CATALOG.values() if d.effect is None)
     for index in range(extra_count):
-        play = weighted_choice(plays, is_offense=True)
-        scheme = weighted_choice(schemes, is_offense=False)
+        play = weighted_choice(plays)
+        scheme = weighted_choice(schemes)
         offense_cards.append(FootballCardCopy(
             f"ai:{game_number}:offense:purchased:{index + 1}", play.card_id))
         defense_cards.append(FootballCardCopy(
@@ -574,7 +568,10 @@ WEEK_BUCKETS = (("1-3", range(1, 4)), ("4-6", range(4, 7)), ("7-10", range(7, 11
 def _proxy_weeks(seed: int):
     """The human proxy after each of its 13 shops: (roster, decks, coaches, their
     flat power, unspent AP). It has no schedule, so it never buys Win Streak."""
-    roster = draft_roster(random.Random(stable_seed(seed, "proxy", "draft")), "Proxy")
+    roster = draft_roster(
+        random.Random(stable_seed(seed, "proxy", "draft")), "Proxy",
+        random_staff(random.Random(stable_seed(seed, "proxy", "coaches"))),
+    )
     shop = FootballShop(roster, rng=random.Random(stable_seed(seed, "proxy", "shop")))
     policy = FootballAIShopPolicy(
         FootballAIDifficulty.STANDARD, random.Random(stable_seed(seed, "proxy", "policy"))
@@ -608,7 +605,7 @@ def _season_rival(seed: int, week: int, difficulty: FootballAIDifficulty, rivals
                 rival.coach_power, rival.unspent_ap)
     ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, ai_seed)
     roster = with_power_bonus(
-        draft_roster(ai._rng, ai_team(team_id).name),
+        draft_roster(ai._rng, ai_team(team_id).name, random_staff(ai._rng)),
         LEGACY_POWER_OFFSETS[difficulty] + (PLAYOFF_POWER_STEP * playoff.value if playoff else 0.0),
     )
     decks = legacy_opponent_decks(ai, week, roster, bonus_cards=playoff.value if playoff else 0)

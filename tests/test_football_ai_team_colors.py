@@ -60,7 +60,7 @@ def test_match_field_and_scoreboard_wear_the_rivals_colors() -> None:
         "Test Owls", difficulty=FootballAIDifficulty.EASY,
         builder_seed=1, shop_seed=2, ai_seed=3, match_seed=4,
     )
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     state = controller.finish_shop()

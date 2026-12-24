@@ -52,8 +52,12 @@ hand, the Play Log, or in replays.
 * **Every rival defense perk is secret**, since each works only for the player leading the call:
   no callout, badge, plate line, Play Log entry, hover box, preview, or replay timing names one or
   hints that it worked, though it still does. `scheme_keyed_defense` classes all ten as call-keyed.
-  So are the coach perks Coverage, Pressure / Blitz, and Run Stop (paused). The human's own
-  defense perks show, and so do a rival's offense perks.
+  The human's own defense perks show, and so do a rival's offense perks.
+* **A rival's Same Call coach is secret** (plan step 26): seeing it work would say whether they
+  repeated their call. No screen names a rival's head coach at all, nothing records that one
+  worked, and every blind estimate leaves Same Call out; only the real play uses it. Takeaways
+  works on every play, so it says nothing about the call and counts in the turnover chance.
+  `tests/test_secret_pictures.py` draws one snap with the coach off and on.
 * Whether the AI's call gave a big stop, a small stop, or nothing stays secret: a sack shows
   only as a loss, never "SACKED", "STOPPED", or "SLOWED". Neither words, colors, timing, energy, the
   Play Log, nor replays differ.

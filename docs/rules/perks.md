@@ -9,7 +9,7 @@ Code: `football_player_catalog.py` (perks, values, draft and Transfer rolls),
 ## The main rule (plan step 25)
 
 **A player's perk works only on plays or defense calls that player leads.** Players help their
-own cards. Head coaches ([paused](#paused-until-step-26)) and the shop's coach upgrades
+own cards. Head coaches ([shop.md](shop.md#head-coaches)) and the shop's coach upgrades
 ("assistant coaches" in new text) help more than one player.
 
 ## Roster
@@ -125,10 +125,8 @@ Signing:
   ("SPARK PLUG + BULLDOZER").
 * Rivals sign Transfers through their simulated shopping with the same rules.
 
-## Paused until step 26
+## Paused
 
 `football_pauses.py` is the one switch, read when used, never at import:
 
-* `HEAD_COACH_PERKS_ON` (off): head coaches give only their bonus
-  ([shop.md](shop.md#head-coaches)). The `coach_perks_on` fixture turns it on for its tests.
 * `PAUSED_SHOP_COACHES`: Small Playbook ([shop.md](shop.md#paused)).

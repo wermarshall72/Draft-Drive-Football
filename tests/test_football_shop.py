@@ -17,6 +17,7 @@ from src.engine.football_enums import (
 )
 from src.engine.football_roster import (
     FootballCoach,
+    FootballCoachAssignment,
     FootballPlayer,
     FootballRoster,
     FootballSpecialTeams,
@@ -47,7 +48,6 @@ from src.engine.football_shop_models import (
     FootballUpgradeStat,
     MIN_PLAYBOOK_DECK_SIZE,
 )
-from src.engine.football_coaches import COACH_PAIR_OFFERS
 from src.engine.football_estimates import calculate_play_estimate
 from src.engine.football_matchup import calculate_matchup_power
 from src.engine.football_simulator import FootballMatchSimulator
@@ -82,7 +82,7 @@ def _roster(
 
 def _drafted_roster(seed: int = 17) -> FootballRoster:
     builder = FootballTeamBuilder("Built Team", seed)
-    builder.choose_coach(0)
+    builder.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         builder.choose_player(position, 0)
     return builder.build_roster()
@@ -285,7 +285,7 @@ def test_projection_tracks_partial_and_zero_changes_across_scopes(
 @pytest.mark.parametrize("duration", list(FootballUpgradeDuration))
 def test_coached_projection_matches_simulator_with_pending_upgrades(position, stat, duration) -> None:
     offense = position is FootballPosition.QB
-    roster = replace(_roster(stamina=0.82), coach_assignment=COACH_PAIR_OFFERS[0].assignment)
+    roster = replace(_roster(stamina=0.82), coach_assignment=FootballCoachAssignment("run_heavy", "same_call"))
     other = _roster("Opponent")
     kinds = (
         (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST)
@@ -618,7 +618,7 @@ def test_builder_and_shop_do_not_consume_ai_match_or_global_random_streams() -> 
     global_rng = random.getstate()
 
     builder = FootballTeamBuilder("Independent", 19)
-    builder.choose_coach(0)
+    builder.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         builder.choose_player(position, 0)
     shop = FootballShop(builder.build_roster(), 23)

@@ -19,6 +19,7 @@ from src.ui.football_ui_kit import text_audit
 from test_football_desktop import (
     _play_human_decision,
     _activate,
+    _hire_staff,
     _assert_text_fits,
     _draft_to_shop,
     _force_result,
@@ -77,7 +78,7 @@ def _clocked(desktop) -> FakeClock:
 
 def _to_player_draft(desktop) -> None:
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
 
 
 def _to_shop(desktop) -> None:
@@ -302,9 +303,10 @@ def test_continue_resumes_the_coach_draft_with_the_same_focus(tmp_path: Path) ->
     screen = desktop.run_screen
     controller = desktop.football_controller
     _draw(desktop)
+    _key(desktop, pygame.K_TAB)  # the first key only shows the highlight
     _key(desktop, pygame.K_TAB)
     focus = screen.focus_index
-    assert focus != 0
+    assert focus == 1
     before = controller.state
     _esc(desktop)
     _activate(desktop, "RETURN TO MENU")
@@ -506,7 +508,7 @@ def test_continue_run_summary_text(tmp_path: Path) -> None:
     state = lambda: desktop.football_controller.state  # noqa: E731
     assert run_summary(state()) == "DRAFT · COACHES · HARD"
     assert replace_run_summary(state()) == "Draft · 0-0 · Hard"
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     _activate(desktop, "DRAFT QB", keyboard=True)
     assert run_summary(state()) == "DRAFT · PLAYERS 1/8 · HARD"
     from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
@@ -594,6 +596,7 @@ def test_keyboard_focus_on_pause_survives_redraw_and_resume(tmp_path: Path, phas
     _draw(desktop)
     pause_index = next(i for i, b in enumerate(screen.buttons) if b.label == "PAUSE")
     screen._focus(pause_index)
+    screen.staff_picks.keyboard = True
     _draw(desktop)
     _draw(desktop)
     assert screen.focus_index == pause_index

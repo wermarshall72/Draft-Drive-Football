@@ -1,20 +1,20 @@
-"""Immutable interactive-football coach catalog and typed perk definitions."""
+"""The head coach catalog: one simple rule each, and nothing else.
+
+To add a coach (plan step 28): add its kind, a row in its side's tuple, its rule in
+``football_head_coaches``, its sentence in ``src/ui/football_head_coaches.py``, and its
+portrait in ``src/ui/coach_art.py``. Every offer, screen, and rival reads these tuples.
+"""
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
 from types import MappingProxyType
-from typing import Mapping
 
-from src.engine import football_pauses
-from src.engine.football_enums import DefensiveSchemeAction, FootballPosition, OffensivePlayAction
+from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballCoachAssignment
-from src.engine.football_decks import (
-    STARTING_DEFENSIVE_ACTIONS,
-    STARTING_OFFENSIVE_ACTIONS,
-)
 
 
 class FootballCoachSide(str, Enum):
@@ -22,15 +22,13 @@ class FootballCoachSide(str, Enum):
     DEFENSE = "defense"
 
 
-class FootballCoachPerkKind(str, Enum):
-    FIRST_RUN_YARDS = "first_run_yards"
-    FOURTH_DOWN_PLAY_YARDS = "fourth_down_play_yards"
-    FIRST_COMPLETED_PASS_YARDS = "first_completed_pass_yards"
-    FIRST_DOWN_PASS_YARDS = "first_down_pass_yards"
-    MATCHED_RUN_YARDS_REDUCTION = "matched_run_yards_reduction"
-    MATCHED_PASS_INTERCEPTION_BONUS = "matched_pass_interception_bonus"
-    MATCHED_PASS_INCOMPLETE_BONUS = "matched_pass_incomplete_bonus"
-    INTERCEPTION_RETURN_YARDS = "interception_return_yards"
+class FootballCoachKind(str, Enum):
+    """Each coach's rule. The value is the coach's ID, which saves store."""
+
+    RUN_HEAVY = "run_heavy"
+    MANY_PLAYS = "many_plays"
+    TAKEAWAYS = "takeaways"
+    SAME_CALL = "same_call"
 
 
 OFFENSIVE_POSITIONS = (
@@ -45,101 +43,33 @@ DEFENSIVE_POSITIONS = (
     FootballPosition.CORNERBACKS,
     FootballPosition.SAFETIES,
 )
-OFFENSIVE_ACTIONS = STARTING_OFFENSIVE_ACTIONS
-DEFENSIVE_ACTIONS = STARTING_DEFENSIVE_ACTIONS
-
-
-@dataclass(frozen=True)
-class FootballCoachPerk:
-    kind: FootballCoachPerkKind
-    value: float
-    trigger: str
-    effect: str
-    duration: str
-    reset: str
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.kind, FootballCoachPerkKind):
-            raise ValueError("Perk kind must be a FootballCoachPerkKind.")
-        if (
-            isinstance(self.value, bool)
-            or not isinstance(self.value, (int, float))
-            or not isfinite(self.value)
-            or self.value < 0
-        ):
-            raise ValueError("Perk value must be a finite non-negative number.")
-        if not all(
-            isinstance(text, str) and text.strip()
-            for text in (self.trigger, self.effect, self.duration, self.reset)
-        ):
-            raise ValueError("Perk trigger, effect, duration, and reset must be described.")
 
 
 @dataclass(frozen=True)
 class FootballCoachProfile:
-    coach_id: str
+    kind: FootballCoachKind
     name: str
     side: FootballCoachSide
-    position_modifiers: Mapping[FootballPosition, float]
-    own_perk: FootballCoachPerk | None  # its perk even while perks are paused
-    balanced: bool = False
+    # What the rule is worth: yards, or an added turnover chance (Takeaways).
+    value: float
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.coach_id, str)
-            or not self.coach_id.strip()
-            or not isinstance(self.name, str)
-            or not self.name.strip()
-        ):
-            raise ValueError("Coach profile identifiers and names must be non-empty.")
+        if not isinstance(self.kind, FootballCoachKind):
+            raise ValueError("Coach kind must be a FootballCoachKind.")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("A coach needs a name.")
         if not isinstance(self.side, FootballCoachSide):
             raise ValueError("Coach profile side must be a FootballCoachSide.")
-        if not isinstance(self.position_modifiers, Mapping):
-            raise ValueError("Coach modifiers must map positions to bonus values.")
-        if not isinstance(self.balanced, bool):
-            raise ValueError("Balanced must be a boolean.")
-        if self.own_perk is not None and not isinstance(self.own_perk, FootballCoachPerk):
-            raise ValueError("Coach perk must be a FootballCoachPerk or None.")
-        positions = (
-            OFFENSIVE_POSITIONS
-            if self.side is FootballCoachSide.OFFENSE
-            else DEFENSIVE_POSITIONS
-        )
-        if set(self.position_modifiers) != set(positions):
-            raise ValueError("Coach modifiers must cover exactly the positions on their side.")
-        if any(
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not isfinite(value)
-            or value not in (0.0, 0.05, 0.1)
-            for value in self.position_modifiers.values()
+        if (
+            isinstance(self.value, bool) or not isinstance(self.value, (int, float))
+            or not isfinite(self.value) or self.value <= 0
         ):
-            raise ValueError("Coach position modifiers must use supported bonus values.")
-        values = tuple(self.position_modifiers.values())
-        if self.balanced:
-            if self.own_perk is not None or any(value != 0.05 for value in values):
-                raise ValueError("Balanced coaches require +5% at each position and no perk.")
-        elif sorted(values) != [0.0, 0.0, 0.1, 0.1]:
-            raise ValueError("Other coaches require +10% at two positions and nothing else.")
-        object.__setattr__(
-            self, "position_modifiers", MappingProxyType(dict(self.position_modifiers))
-        )
-
-    def __hash__(self) -> int:
-        return hash(self.coach_id)
+            raise ValueError("A coach's value must be a positive number.")
 
     @property
-    def perk(self) -> FootballCoachPerk | None:
-        """The coach's working perk: None for Balanced, and for everyone while paused."""
-        return self.own_perk if football_pauses.HEAD_COACH_PERKS_ON else None
+    def coach_id(self) -> str:
+        return self.kind.value
 
-    @property
-    def actions(self) -> tuple[OffensivePlayAction, ...] | tuple[DefensiveSchemeAction, ...]:
-        return (
-            OFFENSIVE_ACTIONS
-            if self.side is FootballCoachSide.OFFENSE
-            else DEFENSIVE_ACTIONS
-        )
 
 @dataclass(frozen=True)
 class FootballCoachPair:
@@ -151,226 +81,46 @@ class FootballCoachPair:
             not isinstance(self.offense, FootballCoachProfile)
             or self.offense.side is not FootballCoachSide.OFFENSE
         ):
-            raise ValueError("Coach pair offense must be an offensive profile.")
+            raise ValueError("The offense coach must be an offensive profile.")
         if (
             not isinstance(self.defense, FootballCoachProfile)
             or self.defense.side is not FootballCoachSide.DEFENSE
         ):
-            raise ValueError("Coach pair defense must be a defensive profile.")
+            raise ValueError("The defense coach must be a defensive profile.")
 
     @property
     def assignment(self) -> FootballCoachAssignment:
         return FootballCoachAssignment(self.offense.coach_id, self.defense.coach_id)
 
 
-def _perk(
-    kind: FootballCoachPerkKind,
-    value: float,
-    trigger: str,
-    effect: str,
-    duration: str,
-    reset: str,
-) -> FootballCoachPerk:
-    return FootballCoachPerk(kind, value, trigger, effect, duration, reset)
-
-
-def _profile(
-    coach_id: str,
-    name: str,
-    side: FootballCoachSide,
-    modifiers: Mapping[FootballPosition, float],
-    perk: FootballCoachPerk | None,
-    *,
-    balanced: bool = False,
-) -> FootballCoachProfile:
-    return FootballCoachProfile(coach_id, name, side, modifiers, perk, balanced)
-
-
-_OFFENSE = FootballCoachSide.OFFENSE
-_DEFENSE = FootballCoachSide.DEFENSE
-
 OFFENSIVE_COACHES = (
-    _profile(
-        "ground_and_pound",
-        "Ground and Pound",
-        _OFFENSE,
-        {
-            FootballPosition.O_LINE: 0.1,
-            FootballPosition.RB: 0.1,
-            FootballPosition.WR: 0.0,
-            FootballPosition.QB: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.FIRST_RUN_YARDS,
-            3,
-            "First run attempt per offensive drive.",
-            "+3 yards on a non-turnover run.",
-            "That run.",
-            "Attempt is spent on turnover; refreshes next offensive drive.",
-        ),
-    ),
-    _profile(
-        "option_spread",
-        "Option / Spread",
-        _OFFENSE,
-        {
-            FootballPosition.RB: 0.1,
-            FootballPosition.WR: 0.1,
-            FootballPosition.QB: 0.0,
-            FootballPosition.O_LINE: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.FOURTH_DOWN_PLAY_YARDS,
-            1,
-            "The offense chooses Go For It on fourth down.",
-            "+1 yard on a non-turnover run or completed pass.",
-            "That fourth-down play.",
-            "Eligible on every fourth-down card play.",
-        ),
-    ),
-    _profile(
-        "air_raid",
-        "Air Raid",
-        _OFFENSE,
-        {
-            FootballPosition.WR: 0.1,
-            FootballPosition.QB: 0.1,
-            FootballPosition.O_LINE: 0.0,
-            FootballPosition.RB: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.FIRST_COMPLETED_PASS_YARDS,
-            3,
-            "First completed pass per offensive drive.",
-            "+3 yards to the pass.",
-            "That pass.",
-            "Incomplete/INT does not consume it; refreshes next drive.",
-        ),
-    ),
-    _profile(
-        "pro_style",
-        "Pro Style",
-        _OFFENSE,
-        {
-            FootballPosition.QB: 0.1,
-            FootballPosition.O_LINE: 0.1,
-            FootballPosition.RB: 0.0,
-            FootballPosition.WR: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.FIRST_DOWN_PASS_YARDS,
-            2,
-            "A completed, non-turnover pass called on first down.",
-            "Add 2 yards to the pass.",
-            "That play.",
-            "Eligible on every first-down pass.",
-        ),
-    ),
-    _profile(
-        "balanced_offense",
-        "Balanced Offense",
-        _OFFENSE,
-        {position: 0.05 for position in OFFENSIVE_POSITIONS},
-        None,
-        balanced=True,
-    ),
+    FootballCoachProfile(FootballCoachKind.RUN_HEAVY, "Run Heavy", FootballCoachSide.OFFENSE, 2.0),
+    FootballCoachProfile(FootballCoachKind.MANY_PLAYS, "Many Plays", FootballCoachSide.OFFENSE, 2.0),
 )
-
 DEFENSIVE_COACHES = (
-    _profile(
-        "run_stop",
-        "Run Stop",
-        _DEFENSE,
-        {
-            FootballPosition.D_LINE: 0.1,
-            FootballPosition.LINEBACKERS: 0.1,
-            FootballPosition.CORNERBACKS: 0.0,
-            FootballPosition.SAFETIES: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION,
-            2,
-            "Your defense call stops the opponent's run (any run family).",
-            "Reduce the non-turnover result by 2 yards.",
-            "That snap.",
-            "Eligible on every matching snap.",
-        ),
-    ),
-    _profile(
-        "pressure_blitz",
-        "Pressure / Blitz",
-        _DEFENSE,
-        {
-            FootballPosition.LINEBACKERS: 0.1,
-            FootballPosition.CORNERBACKS: 0.1,
-            FootballPosition.SAFETIES: 0.0,
-            FootballPosition.D_LINE: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS,
-            0.05,
-            "A pass play matches the selected scheme.",
-            "+5 percentage points to interception chance.",
-            "That snap.",
-            "Eligible on every matching pass.",
-        ),
-    ),
-    _profile(
-        "coverage",
-        "Coverage",
-        _DEFENSE,
-        {
-            FootballPosition.CORNERBACKS: 0.1,
-            FootballPosition.SAFETIES: 0.1,
-            FootballPosition.D_LINE: 0.0,
-            FootballPosition.LINEBACKERS: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS,
-            0.05,
-            "A pass play matches the selected scheme.",
-            "+5 percentage points to incompletion chance.",
-            "That snap.",
-            "Eligible on every matching pass.",
-        ),
-    ),
-    _profile(
-        "ball_hawk",
-        "Ball-Hawk",
-        _DEFENSE,
-        {
-            FootballPosition.SAFETIES: 0.1,
-            FootballPosition.D_LINE: 0.1,
-            FootballPosition.LINEBACKERS: 0.0,
-            FootballPosition.CORNERBACKS: 0.0,
-        },
-        _perk(
-            FootballCoachPerkKind.INTERCEPTION_RETURN_YARDS,
-            10,
-            "The defense intercepts a pass.",
-            "Add 10 yards to resulting field position, capped at 100.",
-            "That interception.",
-            "Eligible on every interception.",
-        ),
-    ),
-    _profile(
-        "balanced_defense",
-        "Balanced Defense",
-        _DEFENSE,
-        {position: 0.05 for position in DEFENSIVE_POSITIONS},
-        None,
-        balanced=True,
-    ),
+    FootballCoachProfile(FootballCoachKind.TAKEAWAYS, "Takeaways", FootballCoachSide.DEFENSE, 0.01),
+    FootballCoachProfile(FootballCoachKind.SAME_CALL, "Same Call", FootballCoachSide.DEFENSE, 2.0),
 )
+HEAD_COACHES = OFFENSIVE_COACHES + DEFENSIVE_COACHES
+COACHES_BY_ID = MappingProxyType({coach.coach_id: coach for coach in HEAD_COACHES})
 
-COACHES_BY_ID = MappingProxyType(
-    {coach.coach_id: coach for coach in (*OFFENSIVE_COACHES, *DEFENSIVE_COACHES)}
-)
-COACH_PAIR_OFFERS = tuple(
-    FootballCoachPair(offense, defense)
-    for offense in OFFENSIVE_COACHES
-    for defense in DEFENSIVE_COACHES
-)
+
+@dataclass(frozen=True)
+class FootballCoachOffer:
+    """The coaches a run may hire, side by side: one is picked from each."""
+
+    offense: tuple[FootballCoachProfile, ...] = OFFENSIVE_COACHES
+    defense: tuple[FootballCoachProfile, ...] = DEFENSIVE_COACHES
+
+    def __post_init__(self) -> None:
+        for side, coaches in ((FootballCoachSide.OFFENSE, self.offense), (FootballCoachSide.DEFENSE, self.defense)):
+            if not coaches or any(coach.side is not side for coach in coaches):
+                raise ValueError(f"A staff offer needs {side.value} coaches on that side.")
+
+    @property
+    def coaches(self) -> tuple[FootballCoachProfile, ...]:
+        """Every offered coach, offense first, as the staff screen shows them."""
+        return self.offense + self.defense
 
 
 def coach_for_id(coach_id: str) -> FootballCoachProfile:
@@ -392,3 +142,8 @@ def coaches_for_assignment(
     if defense.side is not FootballCoachSide.DEFENSE:
         raise ValueError("Assigned defensive coach must have a defensive profile.")
     return offense, defense
+
+
+def random_staff(rng: random.Random) -> FootballCoachPair:
+    """One coach per side, each as likely as the others."""
+    return FootballCoachPair(rng.choice(OFFENSIVE_COACHES), rng.choice(DEFENSIVE_COACHES))

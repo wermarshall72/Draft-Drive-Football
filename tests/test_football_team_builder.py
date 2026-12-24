@@ -3,6 +3,7 @@ import pytest
 from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import (
     FootballCoach,
+    FootballCoachAssignment,
     FootballPlayer,
     FootballRoster,
     FootballSpecialTeams,
@@ -12,7 +13,7 @@ from src.engine.football_team_builder import (
     FootballPlayerCandidate,
     FootballTeamBuilder,
 )
-from src.engine.football_coaches import COACH_PAIR_OFFERS
+from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES, FootballCoachOffer
 from src.engine.football_player_catalog import DRAFT_BASE_STATS
 
 
@@ -20,7 +21,7 @@ def _draft(
     seed: int,
 ) -> tuple[FootballTeamBuilder, tuple[tuple[FootballPlayerCandidate, ...], ...]]:
     builder = FootballTeamBuilder("Draft Team", seed)
-    builder.choose_coach(0)
+    builder.hire_staff("run_heavy", "takeaways")
     offers = []
     for position in PLAYER_DRAFT_ORDER:
         offers.append(builder.current_offer)
@@ -32,11 +33,9 @@ def test_draft_order_offers_three_valid_distinct_players_per_position() -> None:
     builder = FootballTeamBuilder("Draft Team", 4)
 
     assert builder.required_position is None
-    assert builder.current_offer == builder.coach_offer
-    assert len(builder.coach_offer) == 3
-    assert len(set(builder.coach_offer)) == 3
-    assert all(pair in COACH_PAIR_OFFERS for pair in builder.coach_offer)
-    builder.choose_coach(builder.current_offer[1])
+    assert builder.current_offer == ()  # no player yet: the staff comes first
+    assert builder.coach_offer == FootballCoachOffer(OFFENSIVE_COACHES, DEFENSIVE_COACHES)
+    builder.hire_staff("many_plays", "same_call")
 
     for position in PLAYER_DRAFT_ORDER:
         assert builder.required_position is position
@@ -59,7 +58,7 @@ def test_draft_order_offers_three_valid_distinct_players_per_position() -> None:
     assert builder.required_position is None
     assert builder.current_offer == ()
     assert set(roster.players) == set(PLAYER_DRAFT_ORDER)
-    assert builder.selected_coach_pair is builder.coach_offer[1]
+    assert builder.selected_coach_pair.assignment == FootballCoachAssignment("many_plays", "same_call")
     assert roster.coach_assignment == builder.selected_coach_pair.assignment
     assert isinstance(roster.special_teams, FootballSpecialTeams)
     assert len(roster.players) == 8
@@ -83,17 +82,16 @@ def test_invalid_actions_preserve_state_and_random_stream() -> None:
     state = builder.state
     rng_state = builder._rng.getstate()
 
-    with pytest.raises(ValueError, match="Choose a coach"):
+    with pytest.raises(ValueError, match="Hire the staff"):
         builder.choose_player(FootballPosition.QB, 0)
-    with pytest.raises(ValueError, match="valid offer index"):
-        builder.choose_coach(True)
-    with pytest.raises(ValueError, match="out of range"):
-        builder.choose_coach(3)
+    for staff in (("same_call", "takeaways"), ("run_heavy", "run_heavy"), ("run_heavy", "retired")):
+        with pytest.raises(ValueError, match="offered offense coach|Unknown coach"):
+            builder.hire_staff(*staff)
 
     assert builder.state == state
     assert builder._rng.getstate() == rng_state
 
-    builder.choose_coach(0)
+    builder.hire_staff("run_heavy", "takeaways")
     state = builder.state
     rng_state = builder._rng.getstate()
     qb_offer = builder.current_offer
@@ -127,7 +125,7 @@ def test_completion_rejects_more_draft_actions_without_mutation() -> None:
     with pytest.raises(ValueError, match="already complete"):
         builder.choose_player(FootballPosition.SAFETIES, 0)
     with pytest.raises(ValueError, match="already complete"):
-        builder.choose_coach(0)
+        builder.hire_staff("run_heavy", "takeaways")
 
     assert builder.state == state
     assert builder.build_roster() is roster

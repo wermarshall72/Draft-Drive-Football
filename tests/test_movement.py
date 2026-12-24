@@ -51,7 +51,7 @@ from src.ui.style import (
     TITLE_FLIP_MS,
 )
 
-from test_football_desktop import _activate, _draft_to_shop, _new_desktop, _start_match, _start_run
+from test_football_desktop import _activate, _draft_to_shop, _hire_staff, _new_desktop, _start_match, _start_run
 from test_football_result_screen import _bracket
 from tests.football_run_driver import settle_desktop_toss
 
@@ -332,7 +332,7 @@ def test_the_ripple_moves_only_pictures(tmp_path: Path, now, where: str) -> None
     else:
         _start_run(desktop)
         if where == "draft":
-            _activate(desktop, "CHOOSE STAFF 01")
+            _hire_staff(desktop)
         elif where == "shop":
             _draft_to_shop(desktop)
             _rest(desktop, now)
@@ -591,7 +591,7 @@ def _open(desktop, where: str) -> None:
     _start_run(desktop)
     if where == "coach":
         return
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     if where == "draft":
         return
     for position in PLAYER_DRAFT_ORDER:
@@ -629,7 +629,7 @@ def test_a_screens_title_flips_in_once_and_ends_as_it_always_was(
 def test_a_title_flips_again_only_on_a_new_visit(tmp_path: Path, now) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
-    _activate(desktop, "CHOOSE STAFF 01")
+    _hire_staff(desktop)
     screen = desktop.run_screen
     _frame(desktop)
     started = screen.title_flip._start

@@ -15,7 +15,7 @@ from src.engine.football_enums import (
     FootballTeamSide,
     OffensivePlayAction,
 )
-from src.engine.football_estimates import _play_perk_effect_messages, calculate_match_play_estimate
+from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football_match_flow import (
     _add_score,
     _advance_period_if_expired,
@@ -91,7 +91,6 @@ class ConversionsMixin:
         points = 0
         blocked = False
         gross_yards: float | None = None
-        perk_effects: tuple[str, ...] = ()
         description: str
         selected_play: OffensivePlayAction | None = None
         selected_card: FootballCardCopy | None = None
@@ -148,12 +147,6 @@ class ConversionsMixin:
                 description = (
                     f"Two-point {OFFENSIVE_PLAY_CATALOG[play.value].name.lower()} {result}"
                 )
-            perk_effects = _play_perk_effect_messages(
-                estimate,
-                play,
-                incomplete=incomplete,
-                turnover=turnover,
-            )
             if selected_card is not None:
                 self._cycle_played_card(team, offensive=True, card=selected_card)
 
@@ -188,7 +181,6 @@ class ConversionsMixin:
             gross_yards=gross_yards,
             blocked=blocked,
             clock_seconds_used=0,
-            perk_effects=perk_effects,
             card_id=selected_play.value if selected_play is not None else None,
             card_copy_id=(
                 selected_card.copy_id if selected_card is not None else None

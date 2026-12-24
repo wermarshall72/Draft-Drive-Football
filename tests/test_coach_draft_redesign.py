@@ -1,35 +1,28 @@
-from dataclasses import replace
+"""The head coach portraits: every one is drawn cleanly, in the team's color alone."""
 
 import pygame
 import pytest
 
-from src.engine.football_coaches import COACH_PAIR_OFFERS
-from src.engine.football_run_state import FootballRunPhase
-from src.ui import coach_art, football_coach_view
-from src.ui.football_coach_perks import (
-    coach_perk_rules,
-    coach_perk_short,
-    modifier_text,
-    COACH_POSITION_LABELS,
-)
-from src.ui.football_ui_kit import text_audit
+from src.engine.football_coaches import HEAD_COACHES
+from src.ui import coach_art
 from src.ui.style import MATCH_PANEL, MODIFIER_NEGATIVE, MODIFIER_NEUTRAL, MODIFIER_POSITIVE
 from src.ui.theme import readable_ink, relative_luminance
-from test_football_desktop import _new_desktop, _start_run, _surface
 
 
 EXPECTED_PORTRAITS = {
-    "ground_and_pound": "ground_and_pound", "option_spread": "option_spread",
-    "air_raid": "air_raid", "pro_style": "pro_style", "run_stop": "run_stop",
-    "pressure_blitz": "pressure_blitz", "coverage": "coverage", "ball_hawk": "ball_hawk",
-    "balanced_offense": "balanced", "balanced_defense": "balanced",
+    "run_heavy": "ground_and_pound", "many_plays": "option_spread",
+    "takeaways": "ball_hawk", "same_call": "run_stop",
 }
+# Kept for the coaches of plan step 28.
+UNUSED_PORTRAITS = ("air_raid", "pro_style", "pressure_blitz", "coverage", "balanced")
+PORTRAITS = (*EXPECTED_PORTRAITS, *UNUSED_PORTRAITS)
 
 
 @pytest.mark.slow
 def test_portrait_mapping_assets_and_color_isolation():
     assert coach_art.COACH_PORTRAITS == EXPECTED_PORTRAITS
-    for coach_id in EXPECTED_PORTRAITS:
+    assert set(EXPECTED_PORTRAITS) == {coach.coach_id for coach in HEAD_COACHES}
+    for coach_id in PORTRAITS:
         base, mask = coach_art.coach_portrait_layers(coach_id)
         assert base.get_size() == mask.get_size()
         assert base.get_at((0, 0)).a == mask.get_at((0, 0)).a == 0
@@ -45,15 +38,9 @@ def test_portrait_mapping_assets_and_color_isolation():
                     assert red.get_at((x, y)) == blue.get_at((x, y)) == base.get_at((x, y))
                     unchanged += 1
         assert changed > 100 and unchanged > 100
-    assert coach_art.coach_portrait_layers("balanced_offense")[0].get_size() == (
-        coach_art.coach_portrait_layers("balanced_defense")[0].get_size()
-    )
-    assert pygame.image.tobytes(coach_art.coach_portrait_layers("balanced_offense")[0], "RGBA") == (
-        pygame.image.tobytes(coach_art.coach_portrait_layers("balanced_defense")[0], "RGBA")
-    )
 
 
-@pytest.mark.parametrize("coach_id", EXPECTED_PORTRAITS)
+@pytest.mark.parametrize("coach_id", PORTRAITS)
 def test_coach_portraits_have_clean_edges_and_connected_details(coach_id):
     base, clothing = coach_art.coach_portrait_layers(coach_id)
     combined = base.copy()
@@ -70,139 +57,8 @@ def test_missing_portrait_fails_instead_of_showing_another_coach(tmp_path, monke
     coach_art.coach_portrait_layers.cache_clear()
     monkeypatch.setattr(coach_art, "_COACH_DIR", tmp_path)
     with pytest.raises((FileNotFoundError, pygame.error)):
-        coach_art.coach_portrait_layers("ground_and_pound")
+        coach_art.coach_portrait_layers("run_heavy")
     coach_art.coach_portrait_layers.cache_clear()
-
-
-@pytest.mark.parametrize("pair", COACH_PAIR_OFFERS)
-def test_every_pair_renders_complete_inline_data(tmp_path, monkeypatch, pair):
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    state = desktop.football_controller.state
-    state = replace(state, team_builder=replace(state.team_builder, coach_offer=(pair,) * 3))
-    view = desktop.run_screen._coach_view()
-    portraits = []
-
-    def portrait(surface, rect, coach_id, primary):
-        portraits.append(coach_id)
-        return coach_art.draw_coach_portrait(surface, rect, coach_id, primary)
-
-    monkeypatch.setattr(football_coach_view, "draw_coach_portrait", portrait)
-    with text_audit() as records:
-        buttons = view.draw(_surface(), pygame.Rect(38, 122, 1204, 558), state)
-    texts = [(text, rect) for text, rect, _container in records]
-    assert portraits == [pair.offense.coach_id, pair.defense.coach_id] * 3
-    assert all(not a.rect.colliderect(b.rect) for a, b in zip(buttons, buttons[1:]))
-    for text, rect, container in records:
-        assert container.contains(rect), (text, rect, container)
-    width = football_coach_view._column_rects(football_coach_view.pair_card_rects(3)[0])[0].width
-    names = {coach: football_coach_view.name_lines(coach.name, width) for coach in (pair.offense, pair.defense)}
-    for coach in (pair.offense, pair.defense):
-        # The whole name in the big pixel font, on one or two lines.
-        assert " ".join(names[coach]) == coach.name and 1 <= len(names[coach]) <= 2
-        for line in names[coach]:
-            sharing = sum(line in lines for lines in names.values())
-            assert sum(text == line for text, _ in texts) == 3 * sharing, (line, coach.name)
-        same = sum(coach_perk_short(other) == coach_perk_short(coach) for other in (pair.offense, pair.defense))
-        # A longer line may wrap, so read the text as one run of words.
-        assert " ".join(text for text, _ in texts).count(coach_perk_short(coach)) == 3 * same
-        assert all(text != coach_perk_rules(coach) for text, _ in texts)
-        for position, modifier in coach.position_modifiers.items():
-            assert sum(text == COACH_POSITION_LABELS[position] for text, _ in texts) >= 3
-            assert sum(text == modifier_text(modifier) for text, _ in texts) >= 3
-
-
-@pytest.mark.parametrize("window_size", [(1280, 720), (960, 540), (1024, 768)])
-@pytest.mark.parametrize("index", range(3))
-def test_scaled_pointer_and_batched_selection(tmp_path, window_size, index):
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    desktop.window_size = window_size
-    desktop.router.draw(_surface())
-    screen = desktop.run_screen
-    before = desktop.football_controller.state
-    scale = min(window_size[0] / 1280, window_size[1] / 720)
-    offset = ((window_size[0] - round(1280 * scale)) // 2,
-              (window_size[1] - round(720 * scale)) // 2)
-
-    def send(kind, pos, **kw):
-        physical = tuple(round(offset[i] + pos[i] * scale) for i in range(2))
-        desktop.router.handle_event(desktop._logical_event(
-            pygame.event.Event(kind, {"pos": physical, **kw})))
-
-    card = screen.coach_inspection.card_rects[index]
-    send(pygame.MOUSEMOTION, (card.centerx, card.top + 55))
-    assert screen.coach_inspection.active_index(screen.focus_index) == index
-    for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
-        send(kind, (card.centerx, card.top + 55), button=1)
-    assert desktop.football_controller.state == before
-    button = screen.buttons[index]
-    send(pygame.MOUSEBUTTONDOWN, button.rect.center, button=1)
-    desktop.router.draw(_surface())
-    send(pygame.MOUSEBUTTONUP, button.rect.center, button=1)
-    assert desktop.football_controller.state.selected_coach_pair is before.team_builder.coach_offer[index]
-    assert desktop.football_controller.state.phase is FootballRunPhase.PLAYER_DRAFT
-    send(pygame.MOUSEBUTTONDOWN, button.rect.center, button=1)
-    send(pygame.MOUSEBUTTONUP, button.rect.center, button=1)
-    assert not desktop.football_controller.state.team_builder.selected_players
-
-
-def test_keyboard_window_leave_and_confirmation_batch(tmp_path):
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    desktop.router.draw(_surface())
-    screen = desktop.run_screen
-    button = screen.buttons[1]
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=button.rect.center, button=1))
-    desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=button.rect.center, button=1))
-    assert screen.coach_inspection.hover_index is None and screen.pressed_index is None
-    assert desktop.football_controller.state.phase is FootballRunPhase.COACH_DRAFT
-    screen._focus(0)
-    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
-    assert screen.coach_inspection.active_index(screen.focus_index) == 1
-    desktop.router.draw(_surface())
-    expected = desktop.football_controller.state.team_builder.coach_offer[1]
-    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-    assert desktop.football_controller.state.selected_coach_pair is expected
-
-
-def test_cancelled_drag_and_exit_confirmation_block_stale_buttons(tmp_path):
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    desktop.router.draw(_surface())
-    screen = desktop.run_screen
-    before = desktop.football_controller.state
-    first, second = screen.buttons[:2]
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=first.rect.center, button=1))
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=second.rect.center))
-    assert screen.coach_inspection.active_index(screen.focus_index) == 1
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=second.rect.center, button=1))
-    assert desktop.football_controller.state == before
-    exit_button = screen.buttons[-1]
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=exit_button.rect.center, button=1))
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=exit_button.rect.center, button=1))
-    assert screen.pause.is_open
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=first.rect.center, button=1))
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=first.rect.center, button=1))
-    assert desktop.football_controller.state == before
-    desktop.router.draw(_surface())
-    assert [button.label for button in screen.buttons] == [
-        "KEEP PLAYING", "COLLECTION", "AUDIO", "RETURN TO MENU", "QUIT RUN",
-    ]
-
-
-def test_hover_then_enter_in_same_frame_chooses_highlighted_pair(tmp_path):
-    desktop = _new_desktop(tmp_path)
-    _start_run(desktop)
-    desktop.router.draw(_surface())
-    screen = desktop.run_screen
-    expected = desktop.football_controller.state.team_builder.coach_offer[2]
-    card = screen.coach_inspection.card_rects[2]
-    desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(card.centerx, card.top + 55)))
-    assert screen.coach_inspection.active_index(screen.focus_index) == 2
-    desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
-    assert desktop.football_controller.state.selected_coach_pair is expected
 
 
 def test_primary_and_stat_colors_are_readable():

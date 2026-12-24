@@ -5,7 +5,6 @@ import pygame
 from src.ui.style import (
     RIPPLE_HEIGHT_SMALL,
     RUN_SCREEN_CANVAS,
-    TEXT_17,
 )
 from src.ui import frame_clock, pixel
 from src.engine.football_controller import FootballGameController
@@ -17,7 +16,6 @@ from src.engine.football_run_state import (
 from src.engine.football_playoffs import game_label
 from src.engine.football_shop_models import FootballShopSection
 from src import playtest_recorder as playtest
-from src.ui.coach_fonts import staff_font
 from src.ui.collection_items import owned_marks
 from src.ui.football_champion import FootballChampionView
 from src.ui.football_playoff_bracket import FootballPlayoffBracketView
@@ -26,10 +24,9 @@ from src.ui.football_review_view import FootballReviewView
 from src.ui.football_shop_header import PAUSE_RECT as SHOP_PAUSE_RECT, paint_pause
 from src.ui.football_shop_view import NOTE_RECT as SHOP_NOTE_RECT, FootballShopView
 from src.ui.football_player_draft_view import FootballPlayerDraftView
-from src.ui.football_coach_view import RAISE, FootballCoachView
+from src.ui.football_coach_view import CARD_VARIANT, HIRE_VARIANT, RAISE, FootballCoachView
 from src.ui.football_match_screen import FootballMatchScreen
-from src.ui.football_draft_interaction import CoachInspection, PlayerInspection
-from src.ui.football_inspect import InspectState
+from src.ui.football_draft_interaction import PlayerInspection, StaffPicks
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.football_pause_menu import (
     PauseMenu, draw_pause_audio, draw_pause_button, draw_pause_menu,
@@ -112,9 +109,9 @@ class FootballRunScreen(RunMatchMixin, Screen):
         self.match_screen = FootballMatchScreen(
             theme, self._small_font, self._label_font, pause_menu=self.pause,
         )
-        self.coach_inspection = self._new_coach_inspection()
+        self.staff_picks = StaffPicks()
+        self._staff_card = 0  # the staff card keyboard focus last left
         self.player_inspection = PlayerInspection()
-        self._staff_button_font = staff_font(TEXT_17, semibold=True)
         self.shop_review = ShopReviewInteraction()
         self._shop_view_instance: FootballShopView | None = None
         self._result_view = FootballResultView(
@@ -137,7 +134,8 @@ class FootballRunScreen(RunMatchMixin, Screen):
         self.last_error = None
         self._resume_focus = None
         self.match_screen.reset()
-        self.coach_inspection = self._new_coach_inspection()
+        self.staff_picks = StaffPicks()
+        self._staff_card = 0  # the staff card keyboard focus last left
         self.player_inspection = PlayerInspection()
         self.buttons = []
         self.focus_index = 0
@@ -289,23 +287,16 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     return
             if self.shop_review.handle_scroll(event):
                 return
-        if self._current_state().phase in (FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT):
-            if self._pick_key(event):
-                return
+        if self._current_state().phase is FootballRunPhase.PLAYER_DRAFT and self._pick_key(event):
+            return
         if self._current_state().phase is FootballRunPhase.COACH_DRAFT:
-            self.coach_inspection.handle_event(event)
-            if (
-                event.type == pygame.MOUSEMOTION
-                and self.coach_inspection.hover_index is not None
-                and self.coach_inspection.hover_index < len(self.buttons)
-            ):
-                self._focus(self.coach_inspection.hover_index)
+            if self._staff_key(event):
+                return
+            if not self.pause.is_open:
+                self.staff_picks.handle_event(event)
             if event.type == pygame.WINDOWLEAVE:
                 self.hover_index = None
                 self.pressed_index = None
-            # Esc hides a visible coach panel before it can pause.
-            if self.coach_inspection.inspect.handle_event(event):
-                return
         if self._current_state().phase is FootballRunPhase.PLAYER_DRAFT:
             self.player_inspection.handle_event(event)
             if event.type == pygame.WINDOWLEAVE:
@@ -336,17 +327,15 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 self._focus(previous_focus)
 
     def _pick_key(self, event: pygame.event.Event) -> bool:
-        """Arrow and Tab keys on coach pick and the draft move from the card drawn
+        """Arrow and Tab keys on the draft move from the card drawn
         selected: arrows wrap round the cards, Tab goes on to PAUSE after the last one,
         and Shift+Tab or Left from the first goes to the last. True when handled."""
         if self.pause.is_open or event.type != pygame.KEYDOWN or event.key not in (
             pygame.K_TAB, pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP,
         ):
             return False
-        coach = self._current_state().phase is FootballRunPhase.COACH_DRAFT
-        inspection = self.coach_inspection if coach else self.player_inspection
-        cards = [index for index, button in enumerate(self.buttons)
-                 if button.variant in ("coach-select", "draft-select")]
+        inspection = self.player_inspection
+        cards = [index for index, button in enumerate(self.buttons) if button.variant == "draft-select"]
         if not cards:
             return False
         shown = inspection.active_index(self.focus_index)
@@ -363,9 +352,47 @@ class FootballRunScreen(RunMatchMixin, Screen):
         else:
             target = pause if event.key == pygame.K_TAB and pause is not None else cards[0]
         inspection.handle_event(event)  # hands the highlight to the keyboard
-        if coach:
-            self.coach_inspection.inspect.handle_event(event)
         self._focus(target)
+        return True
+
+    def _staff_key(self, event: pygame.event.Event) -> bool:
+        """Keys on the staff screen. Left and Right go round the coach cards; Down goes to
+        HIRE STAFF once it is on, Up to PAUSE, and either comes back to the last card; Tab
+        visits everything; Enter or Space picks the highlighted coach. The first key only
+        shows the highlight, so nothing is picked by surprise. True when handled."""
+        if self.pause.is_open or event.type != pygame.KEYDOWN or not self.buttons or event.key not in (
+            pygame.K_TAB, pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP,
+            pygame.K_RETURN, pygame.K_SPACE,
+        ):
+            return False
+        picks = self.staff_picks
+        cards = [index for index, button in enumerate(self.buttons) if button.variant == CARD_VARIANT]
+        hire = next(index for index, button in enumerate(self.buttons) if button.variant == HIRE_VARIANT)
+        pause = next(index for index, button in enumerate(self.buttons) if button.variant == RUN_PAUSE_VARIANT)
+        at = self.focus_index if picks.keyboard else picks.hover_index
+        back = event.key in (pygame.K_LEFT, pygame.K_UP) or (
+            event.key == pygame.K_TAB and bool(getattr(event, "mod", 0) & pygame.KMOD_SHIFT))
+        picks.handle_event(event)  # hands the highlight to the keyboard
+        if at in cards:
+            self._staff_card = at
+        if at is None:
+            self._focus(cards[-1] if back else cards[0])
+        elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+            self._focus(at)
+            return False  # the focused button acts
+        elif event.key == pygame.K_TAB:
+            stops = [index for index in (*cards, hire, pause) if self.buttons[index].enabled]
+            self._focus(stops[(stops.index(at) + (-1 if back else 1)) % len(stops)])
+        elif at not in cards:
+            if (event.key == pygame.K_UP) is (at == hire) or event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self._focus(self._staff_card)
+        elif event.key == pygame.K_UP:
+            self._focus(pause)
+        elif event.key == pygame.K_DOWN:
+            if self.buttons[hire].enabled:
+                self._focus(hire)
+        else:
+            self._focus(cards[(at + (-1 if back else 1)) % len(cards)])
         return True
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -476,7 +503,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 layout.content.height - 34,
             )
         if state.phase is FootballRunPhase.COACH_DRAFT:
-            self.buttons = self._coach_view().draw(surface, content, state)
+            self.buttons = self._coach_view().draw(surface, state)
         elif state.phase is FootballRunPhase.PLAYER_DRAFT:
             self.buttons = self._player_draft_view().draw(surface, content, state)
         elif state.phase is FootballRunPhase.PRE_MATCH_SHOP:
@@ -546,8 +573,6 @@ class FootballRunScreen(RunMatchMixin, Screen):
             self._shop_view().draw_overlay(surface)
         if playbook_review and not self.pause.is_open:
             self.shop_review.inspect.paint(surface)
-        if state.phase is FootballRunPhase.COACH_DRAFT and not self.pause.is_open:
-            self._coach_view().draw_overlay(surface)
         if self.last_error is not None and state.phase in (
             FootballRunPhase.COACH_DRAFT, FootballRunPhase.PLAYER_DRAFT,
         ):
@@ -624,19 +649,17 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     hovered=self.hover_index == index, pressed=self.pressed_index == index,
                 )
                 continue
-            if button.variant not in ("coach-select", "draft-select"):
-                button.draw(
-                    surface,
-                    self._staff_button_font
-                    if self._current_state().phase is FootballRunPhase.COACH_DRAFT
-                    else self._main_font,
-                    self.theme,
-                    hovered=self.hover_index == index, pressed=self.pressed_index == index,
+            if button.variant in (CARD_VARIANT, HIRE_VARIANT):
+                self._coach_view().draw_button(
+                    surface, button, hovered=self.hover_index == index, pressed=self.pressed_index == index,
                 )
                 continue
-            if button.variant == "coach-select":
-                self._coach_view().draw_button(
-                    surface, button, index, pressed=self.pressed_index == index,
+            if button.variant != "draft-select":
+                button.draw(
+                    surface,
+                    self._main_font,
+                    self.theme,
+                    hovered=self.hover_index == index, pressed=self.pressed_index == index,
                 )
                 continue
             if button.variant == "draft-select":
@@ -645,17 +668,15 @@ class FootballRunScreen(RunMatchMixin, Screen):
                 )
                 continue
 
-    def _new_coach_inspection(self) -> CoachInspection:
-        return CoachInspection(inspect=InspectState(lambda: self._clock()))
-
     def _coach_view(self) -> FootballCoachView:
         return FootballCoachView(
-            self.theme, self.coach_inspection, self.focus_index,
-            lambda choice: self._submit(
-                lambda: self._require_controller().choose_coach(choice)
-            ),
-            self.team_name, title_flip=self.title_flip, card_motion=self.card_motion,
+            self.theme, self.staff_picks, self.focus_index,
+            self._hire_staff, title_flip=self.title_flip, card_motion=self.card_motion,
         )
+
+    def _hire_staff(self, offense_id: str, defense_id: str) -> None:
+        self._submit(lambda: self._require_controller().hire_staff(offense_id, defense_id))
+        self.focus_index = 0  # the draft starts on its first card
 
     def _player_draft_view(self) -> FootballPlayerDraftView:
         return FootballPlayerDraftView(
@@ -811,8 +832,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
         if state.phase is FootballRunPhase.PRE_MATCH_SHOP:
             self._shop_view().inspect.reset()
             self.shop_review.inspect.reset()
-        self.coach_inspection.hover_index = None
-        self.coach_inspection.reset_inspect()
+        self.staff_picks.clear_highlight()
         self.pause.show(self.focus_index)
         self.buttons = []
         self.focus_index = 0

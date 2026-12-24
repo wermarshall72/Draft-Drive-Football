@@ -149,7 +149,7 @@ def test_every_button_variant_has_a_role() -> None:
     assert set(VARIANT_ROLES.values()) <= set(style.BUTTON_ROLES)
     box = pygame.Rect(0, 0, 100, 30)
     assert Button("PAUSE", lambda: None, box).job == "back"
-    assert Button("HIRE", lambda: None, box, variant="coach-select").job == "go"
+    assert Button("HIRE", lambda: None, box, variant="coach-hire").job == "go"
     assert Button("NEXT DAY", lambda: None, box, variant="kit", role="spend").job == "spend"
 
 

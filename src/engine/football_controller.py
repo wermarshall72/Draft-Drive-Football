@@ -19,7 +19,6 @@ from src.engine.football_enums import (
     OffensivePlayAction,
 )
 from src.engine.football_roster import FootballPlayer
-from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
@@ -211,9 +210,10 @@ class FootballGameController(ControllerSaveMixin):
         game = min(self._game_number, SCHEDULED_AI_TEAMS)
         return ai_team(self._ai_teams[game - 1])
 
-    def choose_coach(self, choice: FootballCoachPair | int) -> FootballGameControllerState:
+    def hire_staff(self, offense_id: str, defense_id: str) -> FootballGameControllerState:
+        """Hire one offered offense coach and one offered defense coach, by coach ID."""
         self._require_phase(FootballRunPhase.COACH_DRAFT)
-        self._builder.choose_coach(choice)
+        self._builder.hire_staff(offense_id, defense_id)
         self._phase = FootballRunPhase.PLAYER_DRAFT
         return self.state
 

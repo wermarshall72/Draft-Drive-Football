@@ -32,6 +32,7 @@ from src.ui.stat_text import format_power
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.football_shop_view import FIRST_TILE, FOOTER_TOP, PANELS
 from src.engine.football_player_catalog import player_perks
+from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import text_audit
 
@@ -372,10 +373,9 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
     for position in PLAYER_DRAFT_ORDER:
         texts = _popup_texts(desktop, position)
         joined = " ".join(texts)
-        coach, modifier, line, _owned = popup_module.coach_lines(state, position)
-        assert coach is not None and coach.name.upper() in texts
-        assert line in texts
-        assert "COACH BONUS" in texts
+        coach, _owned = popup_module.coach_lines(state, position)
+        assert coach is not None and f"{coach.name.upper()} · HEAD COACH" in texts
+        assert coach_sentence(coach) in joined and "COACHES" in texts
         perk = player_perks(state.shop.roster.players[position])[0]
         assert perk.name.upper() in texts and perk_sentence(perk) in joined
         assert not any("partner" in text.lower() or text.startswith("WITH ") for text in texts)

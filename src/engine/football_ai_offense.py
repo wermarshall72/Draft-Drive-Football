@@ -45,6 +45,7 @@ from src.engine.football_estimates import (
 )
 from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_perk_context import YARD_PERKS, offense_perk_effects
+from src.engine.football_head_coaches import offense_coach_yards
 from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
 
@@ -269,11 +270,12 @@ class AIOffenseMixin:
         return gain
 
     def _perk_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Easy and Standard's nudge toward plays whose lead's perk would work now (Hard
-        sees it in the estimate). It reads only this AI's own perks and public facts."""
+        """Easy and Standard's nudge toward plays whose lead's perk or whose head coach would
+        work now (Hard sees both in the estimate). It reads only this AI's own team and
+        public facts."""
         if state.awaited_action is FootballAwaitedAction.CONVERSION:
             return 0.0
-        return sum(
+        return BARS_PER_YARD * offense_coach_yards(state, self.team_side, play) + sum(
             max(PERK_PLAY_BARS, BARS_PER_YARD * effect.value if effect.kind in YARD_PERKS else 0.0)
             for effect in offense_perk_effects(state, self.team_side, play)
         )

@@ -7,6 +7,7 @@ from typing import Any
 
 from src.engine.save_data import build, enum_value, required, rng_from_data, rng_to_data
 from src.engine.football import FootballMatchState
+from src.engine.football_coaches import random_staff
 from src.engine.football_enums import (
     FALLBACK_CALL,
     FALLBACK_PLAY,
@@ -101,7 +102,7 @@ class FootballAI(AIOffenseMixin, AIDefenseMixin, AIKickingMixin):
         player's power on top of the difficulty offset.
         """
         name = team_name if team_name is not None else self.team_name
-        roster = draft_roster(self._rng, name)
+        roster = draft_roster(self._rng, name, random_staff(self._rng))
         return with_power_bonus(
             roster, DIFFICULTY_POWER_ADJUSTMENTS[self.difficulty] + power_bonus
         )

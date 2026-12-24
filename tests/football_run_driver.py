@@ -139,7 +139,8 @@ def step(controller: FootballGameController, rng: random.Random) -> bool:
         return False
     match = state.match
     if decision is FootballHumanDecision.CHOOSE_COACH:
-        controller.choose_coach(rng.randrange(3))
+        offer = state.team_builder.coach_offer
+        controller.hire_staff(rng.choice(offer.offense).coach_id, rng.choice(offer.defense).coach_id)
     elif decision is FootballHumanDecision.DRAFT_PLAYER:
         position = state.team_builder.required_position
         assert position is not None

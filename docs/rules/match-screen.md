@@ -150,8 +150,13 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Hands shrink, then scroll, to fit. Scrolling reveals a playable card once per decision.
 * The hover boxes sit beside the card (left of it when there is no room on the right),
   inside the hand area: they never cover the box under the field or the card. The card's own box
-  shows its name and what it does, then the live estimate lines (the blind estimate),
+  shows its name and what it does, the lead's perks, your head coach for that side ("RUN HEAVY
+  COACH", its sentence), then the live estimate lines (the blind estimate),
   ending "Rival call: secret" on plays.
+* A coach's "On for this play" / "Off for this play" (`coach_lines`): on a play you could run now, not
+  on a try; on a defense call while you pick one, and on the call in force. The shop, Playbook, and
+  pile popups show only the name and sentence. When the card's box would be taller than the hand's
+  rows (`TALL_BOX`), the coach gets a box of its own beside it. Titles turn gold for the lead's perk, never a coach.
 
 ## The result on the field (`football_match_plate.py`)
 

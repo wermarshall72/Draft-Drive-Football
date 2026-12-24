@@ -13,7 +13,7 @@ from src.ui.theme import Theme
 # name another with ``role``; a variant not listed is a quiet "back" button.
 VARIANT_ROLES = {
     "primary": "go", "kit-primary": "go", "popup-primary": "go", "strip-primary": "go",
-    "coach-select": "go", "popup-toss": "go", "draft-select": "go", "continue": "go",
+    "coach-hire": "go", "popup-toss": "go", "draft-select": "go", "continue": "go",
     "kit": "open", "kit-small": "open", "kit-toggle-on": "open",
     "strip": "open", "strip-challenge": "open", "strip-back": "back",
     "popup-danger": "danger", "abandon": "danger",

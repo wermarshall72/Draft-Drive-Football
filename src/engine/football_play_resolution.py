@@ -22,7 +22,7 @@ from src.engine.football_enums import (
     FootballTurnoverType,
     OffensivePlayAction,
 )
-from src.engine.football_estimates import _play_perk_effect_messages, calculate_match_play_estimate
+from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football_match_flow import (
     _add_score,
     _after_possession_change,
@@ -111,13 +111,6 @@ class PlayResolutionMixin:
         )
         activations = _perks_that_worked(estimate.player_perks, snap)
 
-        perk_effects = list(_play_perk_effect_messages(
-            estimate,
-            play,
-            incomplete=incomplete,
-            turnover=turnover,
-        ))
-
         # Step 2: clock. Card time x coach multiplier, plus Clock Killer's seconds.
         offense_upgrades = (
             pre.team_a_coach_upgrades
@@ -173,33 +166,12 @@ class PlayResolutionMixin:
                 scheme,
             )
         elif turnover:
-            return_yards = (
-                estimate.interception_return_yards
-                if is_pass
-                else 0.0
+            next_state = _after_possession_change(
+                pre,
+                possession=defensive_side,
+                field_position=100.0 - new_position,
+                clock_cost=clock_cost,
             )
-            if return_yards:
-                perk_effects.append("Ball-Hawk: +10 interception return yards")
-            return_field_position = 100.0 - new_position + return_yards
-            if return_yards and return_field_position >= GOAL_LINE_YARDS:
-                scoring_team = defensive_side
-                points_scored = TOUCHDOWN_POINTS
-                scored = _add_score(pre, scoring_team, points_scored)
-                next_state = self._conversion_state(
-                    replace(
-                        scored,
-                        game_clock_seconds=run_clock(pre, clock_cost),
-                    ),
-                    scoring_team,
-                    scheme,
-                )
-            else:
-                next_state = _after_possession_change(
-                    pre,
-                    possession=defensive_side,
-                    field_position=return_field_position,
-                    clock_cost=clock_cost,
-                )
         else:
             first_down = yards >= line_to_gain
             remaining_goal_distance = _drive_yards_remaining(new_position)
@@ -295,7 +267,6 @@ class PlayResolutionMixin:
             incomplete=incomplete,
             offense_power=offense_power,
             defense_power=defense_power,
-            perk_effects=tuple(perk_effects),
             turnover_on_downs=turnover_on_downs,
             turnover_type=turnover_type,
             perk_activations=tuple(activations),
@@ -308,7 +279,6 @@ class PlayResolutionMixin:
             points_scored=points_scored,
             scoring_team=scoring_team,
             clock_seconds_used=result.clock_seconds_used,
-            perk_effects=result.perk_effects,
             perk_activations=result.perk_activations,
             card_id=play.value,
             card_copy_id=(

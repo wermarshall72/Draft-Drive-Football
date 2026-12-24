@@ -20,11 +20,9 @@ from src.ui import pixel
 from src.ui.style import (
     CYAN,
     GREEN,
-    GREEN_DK,
     ORANGE,
     PANEL_HI,
     PANEL_LO,
-    RED_DK,
     RED_TEXT,
     SELECTED_FILL,
     DRAFT_BUTTON_BOTTOM_GAP,
@@ -35,9 +33,6 @@ from src.ui.style import (
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_TEXT,
-    MODIFIER_NEGATIVE,
-    MODIFIER_NEUTRAL,
-    MODIFIER_POSITIVE,
     RADIUS_9,
     STROKE_1,
     TEXT_10,
@@ -55,16 +50,14 @@ from src.ui.style import (
 from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
-from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_run_state import FootballGameControllerState
-from src.engine.football_player_catalog import PLAYER_PERKS, coached_player_power
+from src.engine.football_player_catalog import PLAYER_PERKS
 from src.engine.football_team_builder import (
     PLAYER_DRAFT_ORDER, FootballPlayerCandidate, FootballTeamBuilderState,
 )
-from src.ui.football_coach_perks import COACH_POSITION_LABELS, modifier_text
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_draft_interaction import PlayerInspection
-from src.ui.football_player_perks import perk_names, perk_sentence
+from src.ui.football_player_perks import POSITION_SHORT, perk_names, perk_sentence
 from src.ui.football_ui_kit import (
     fitted,
     fitting_font,
@@ -123,46 +116,22 @@ _BUTTON_HEIGHT = 48
 VOLATILITY_BAR_FULL = 0.2
 
 
-def modifier_color(value: float) -> pygame.Color:
-    return MODIFIER_POSITIVE if value > 0 else MODIFIER_NEGATIVE if value < 0 else MODIFIER_NEUTRAL
-
-
-def position_coach_modifier(builder: FootballTeamBuilderState, position: FootballPosition) -> float:
-    """The selected staff's modifier for ``position`` (offense coach for offense, else defense)."""
-    pair = builder.selected_coach_pair
-    if pair is None:
-        return 0.0
-    coach = pair.offense if position in OFFENSIVE_POSITIONS else pair.defense
-    return coach.position_modifiers.get(position, 0.0)
-
-
-def draft_coached_power(builder: FootballTeamBuilderState, player: FootballPlayer) -> float:
-    """Coached power with the engine's own math, matching the Depth Chart's Modified Stats."""
-    return coached_player_power(player, position_coach_modifier(builder, player.position))
-
-
 @dataclass(frozen=True)
 class TrackerRow:
     """What one draft tracker row shows."""
 
     position: FootballPosition
-    modifier: float
-    chip: str  # the coach bonus, e.g. "+20%"
     status: str  # "drafted", "current", or "up_next"
     name: str | None = None  # the drafted player's perk
-    power: str | None = None  # coached power, e.g. "55"
+    power: str | None = None  # e.g. "55"
 
 
 def tracker_row(builder: FootballTeamBuilderState, position: FootballPosition) -> TrackerRow:
-    modifier = position_coach_modifier(builder, position)
     drafted = builder.selected_players.get(position)
     if drafted is None:
         status = "current" if position is builder.required_position else "up_next"
-        return TrackerRow(position, modifier, modifier_text(modifier), status)
-    return TrackerRow(
-        position, modifier, modifier_text(modifier), "drafted", perk_names(drafted),
-        format_power(draft_coached_power(builder, drafted)),
-    )
+        return TrackerRow(position, status)
+    return TrackerRow(position, "drafted", perk_names(drafted), format_power(drafted.power))
 
 
 def pair_card_rects(count: int) -> list[pygame.Rect]:
@@ -197,16 +166,8 @@ def draft_button_rect(card: pygame.Rect) -> pygame.Rect:
 
 
 def short_position(position: FootballPosition) -> str:
-    """The short position name of tags and links ('QB', 'OL', 'SAF')."""
-    return COACH_POSITION_LABELS[position]
-
-
-def _draw_arrow(surface: pygame.Surface, left: int, centery: int, color: pygame.Color) -> int:
-    """A small right arrow between base and coached power; returns its right edge."""
-    pygame.draw.rect(surface, color, (left, centery - 1, 10, 2))
-    for step in range(4):
-        pygame.draw.rect(surface, color, (left + 8 + step, centery - 4 + step, 2, 8 - 2 * step))
-    return left + 12
+    """The short position name of tags and links ('QB', 'OL', 'S')."""
+    return POSITION_SHORT[position]
 
 
 def _position_tag(surface: pygame.Surface, left: int, centery: int, text: str, container: pygame.Rect,
@@ -284,7 +245,7 @@ class FootballPlayerDraftView:
             self.card_motion.row(places, active)
         for index in range(len(offers)):
             self._draw_card(surface, cards[index].move(0, self._shift(index, active == index)), index,
-                            offers[index], appearances[index], builder, active == index)
+                            offers[index], appearances[index], active == index)
         for candidate, rect, appearance in zip(offers, cards, appearances):
             buttons.append(Button(
                 f"DRAFT {candidate.position.value}",
@@ -348,14 +309,9 @@ class FootballPlayerDraftView:
         text = pygame.Rect(row.left + _ROW_PAD, row.top, row.width - 2 * _ROW_PAD, row.height)
         line1 = row.top + _LINE1
         line2 = row.top + _LINE2
-        # The coach bonus on the right of the second line.
-        blit_text(surface, font, info.chip, modifier_color(info.modifier), text,
-                  topright=(text.right, line2))
         if not drafted:
             blit_text(surface, font, _POSITION_LABELS[position], MATCH_TEXT if current else MATCH_MUTED, text,
                       topleft=(text.left, line1))
-            steps = min(4, round(abs(info.modifier) / 0.05))  # one pip per 5%, as on coach pick
-            pixel.pips(surface, (text.right - 46, line1 + 4), steps, 4, modifier_color(info.modifier))
             blit_text(surface, font, PICKING_NOW if current else UP_NEXT,
                       YELLOW if current else MATCH_MUTED, text, topleft=(text.left, line2))
             return
@@ -365,14 +321,14 @@ class FootballPlayerDraftView:
         blit_text(surface, *fitted(small, info.name, text.right - name_left), MATCH_TEXT, text,
                   midleft=(name_left, tag.centery))
         middle = line2 + 9
-        blit_text(surface, small, f"PWR {info.power}", modifier_color(info.modifier), text,
+        blit_text(surface, small, f"PWR {info.power}", MATCH_TEXT, text,
                   midleft=(text.left, middle))
 
     # -- candidate cards -----------------------------------------------------------
 
     def _draw_card(self, surface: pygame.Surface, rect: pygame.Rect, index: int,
                    candidate: FootballPlayerCandidate, appearance: FootballPlayerAppearance,
-                   builder: FootballTeamBuilderState, active: bool) -> None:
+                   active: bool) -> None:
         draw_title_panel(surface, rect, "", active=active)
         if active:
             pixel.selection_arrow(surface, rect)
@@ -390,25 +346,18 @@ class FootballPlayerDraftView:
 
         self._draw_perk(surface, _perk_box(rect), candidate.player)
         self._draw_stats(surface, pygame.Rect(inner.left, rect.top + _STATS_TOP, inner.width, _STATS_HEIGHT),
-                         candidate.player, builder)
+                         candidate.player)
 
-    def _draw_stats(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer,
-                    builder: FootballTeamBuilderState) -> None:
+    def _draw_stats(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer) -> None:
         pixel.inset(surface, box)
-        layout = stat_box_layout(box, player, builder)
+        layout = stat_box_layout(box, player)
         font, small = plain_font(TEXT_18), narrow_font()
         for icon, rect in zip(layout.icons, layout.icon_rects):
             surface.blit(icon, rect)
         for (text, color), rect in zip(layout.labels, layout.label_rects):
             blit_text(surface, small, text, color, box, topleft=rect.topleft)
-        # Power: base, then coached power in the coach's color, with the coach tag before it.
-        modifier = layout.modifier
-        pygame.draw.rect(surface, GREEN_DK if modifier > 0 else RED_DK if modifier < 0 else PANEL_HI, layout.tag)
-        blit_text(surface, small, layout.tag_text, MATCH_TEXT, box, center=layout.tag.center)
-        for text, color, rect in layout.numbers:
-            blit_text(surface, layout.number_font, text, color, box, topleft=rect.topleft)
-        if layout.arrow is not None:
-            _draw_arrow(surface, layout.arrow.left, layout.arrow.centery, MATCH_MUTED)
+        power, power_rect = layout.power
+        blit_text(surface, font, power, MATCH_TEXT, box, topleft=power_rect.topleft)
         # Volatility and stamina: a pixel bar and the value.
         for (value, full, color), bar, (text, rect) in zip(layout.bar_values, layout.bars, layout.values):
             pixel.stat_bar(surface, bar, min(1.0, value / full), color)
@@ -446,20 +395,15 @@ class FootballPlayerDraftView:
 @dataclass(frozen=True)
 class StatBoxLayout:
     """Where everything in a candidate's stat box goes: three evenly spaced rows
-    (POWER, VOLATILITY, STAMINA), each an icon and label, then power's coach tag and
-    numbers, or a bar and the value."""
+    (POWER, VOLATILITY, STAMINA), each an icon and label, then the power, or a bar and
+    the value."""
 
     rows: tuple[int, int, int]
     icons: tuple[pygame.Surface, ...]
     icon_rects: tuple[pygame.Rect, ...]
     labels: tuple[tuple[str, pygame.Color], ...]
     label_rects: tuple[pygame.Rect, ...]
-    modifier: float
-    tag_text: str
-    tag: pygame.Rect
-    numbers: tuple[tuple[str, pygame.Color, pygame.Rect], ...]  # base, (coached)
-    number_font: pygame.font.Font  # the narrow font when the plain one would crowd the tag
-    arrow: pygame.Rect | None
+    power: tuple[str, pygame.Rect]
     bar_values: tuple[tuple[float, float, pygame.Color], ...]
     bars: tuple[pygame.Rect, pygame.Rect]
     values: tuple[tuple[str, pygame.Rect], tuple[str, pygame.Rect]]
@@ -468,7 +412,7 @@ class StatBoxLayout:
 STAT_LABEL_GAP = 8  # between a label and what follows it
 
 
-def stat_box_layout(box: pygame.Rect, player: FootballPlayer, builder: FootballTeamBuilderState) -> StatBoxLayout:
+def stat_box_layout(box: pygame.Rect, player: FootballPlayer) -> StatBoxLayout:
     inner = box.inflate(-16, 0)
     font, small = plain_font(TEXT_18), narrow_font()
     line = font.get_height()
@@ -482,31 +426,8 @@ def stat_box_layout(box: pygame.Rect, player: FootballPlayer, builder: FootballT
     label_rects = tuple(pygame.Rect((label_left, top + (line - small.get_height()) // 2), small.size(label))
                         for (_stat, label, _color), top in zip(stats, rows))
 
-    modifier = position_coach_modifier(builder, player.position)
-    base = format_power(player.power)
-    coached = format_power(draft_coached_power(builder, player))
-    tag_text = f"{modifier_text(modifier)} COACH"
-    # Power's numbers use the plain font, or the narrow one when a decimal base and
-    # coached power would push the coach tag into the POWER label.
-    for number_font in (font, small):
-        numbers: list[tuple[str, pygame.Color, pygame.Rect]] = []
-        arrow = None
-        right = inner.right
-        if coached != base:
-            rect = pygame.Rect((0, rows[0]), number_font.size(coached))
-            rect.right = right
-            numbers.append((coached, modifier_color(modifier), rect))
-            arrow = pygame.Rect(rect.left - 16, rows[0] + line // 2 - 4, 12, 8)
-            right = arrow.left - 4
-        rect = pygame.Rect((0, rows[0]), number_font.size(base))
-        rect.right = right
-        numbers.insert(0, (base, MATCH_TEXT, rect))
-        tag = pygame.Rect(0, 0, small.size(tag_text)[0] + 8, line)
-        tag.midright = (rect.left - 6, rows[0] + line // 2)
-        if tag.left - label_rects[0].right >= STAT_LABEL_GAP:
-            break
-    if number_font is small:  # line the narrow numbers up on the row's middle
-        numbers = [(text, color, r.move(0, (line - small.get_height()) // 2)) for text, color, r in numbers]
+    power = format_power(player.power)
+    power_rect = pygame.Rect((inner.right - font.size(power)[0], rows[0]), font.size(power))
 
     texts = (_draft_percentage(player.volatility), _draft_percentage(player.stamina))
     value_width = max(font.size(text)[0] for text in ("99%", *texts))
@@ -517,7 +438,7 @@ def stat_box_layout(box: pygame.Rect, player: FootballPlayer, builder: FootballT
                    for text, top in zip(texts, rows[1:]))
     return StatBoxLayout(
         rows, icons, icon_rects, tuple((label, color) for _stat, label, color in stats), label_rects,
-        modifier, tag_text, tag, tuple(numbers), number_font, arrow,
+        (power, power_rect),
         ((player.volatility, VOLATILITY_BAR_FULL, RED_TEXT), (player.stamina, 1.0, GREEN)), bars, values,
     )
 

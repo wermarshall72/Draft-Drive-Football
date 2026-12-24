@@ -30,11 +30,10 @@ of the run, the shop, offense vs defense, downs, players, and coaches. Small
 one-time tips also appear the first time you shop, call a play, pick a defense,
 reach 4th down, or score a touchdown; **Settings > Reset Tips** shows them again.
 
-Each coach pair shows both coaches' team-colored portraits and position
-bonuses inline; hover a pair or use Tab / arrow keys to
-highlight it, and choose a staff to lock both coaches. During the player draft,
+A run starts with your staff: pick one offense and one defense head coach, each
+with one simple rule, by mouse or keyboard, then press HIRE STAFF. During the player draft,
 each prospect card shows its perk first, then its stats. A perk works only on
-cards that player leads. (Head coach perks are paused while they are redesigned.) Prospects use original position-specific pixel-art sprites
+cards that player leads. Prospects use original position-specific pixel-art sprites
 with separate primary, secondary, and skin-tone masks so uniforms use the saved
 team colors; the highlighted prospect switches to a shared Heisman pose. Offense faces right and defense left. Enter
 or Space activates the focused button. The illustrations are not portraits of

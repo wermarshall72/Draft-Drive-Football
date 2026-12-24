@@ -250,7 +250,7 @@ def _controller_with_two_challenges():
         "Home", difficulty=FootballAIDifficulty.EASY,
         builder_seed=11, shop_seed=12, ai_seed=13, match_seed=14,
     )
-    controller.choose_coach(0)
+    controller.hire_staff("run_heavy", "takeaways")
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

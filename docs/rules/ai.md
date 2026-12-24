@@ -38,14 +38,15 @@ Always blind: nothing reads the human's defense call.
 
 By the human's rules ([perks.md](perks.md#drafting)): three choices with different perks, never a
 perk it already has. It picks one of the three evenly at every difficulty; building toward a plan
-is step 32. Drafts and rosters stay deterministic from their seeds.
+is step 32. Its two head coaches are random too, one a side from the human's four
+([shop.md](shop.md#head-coaches)). Drafts and rosters stay deterministic from their seeds.
 
 ## Building a rival (save format 9)
 
 When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
 `football_ai_shop.py` rebuilds the rival:
 
-1. its draft (`draft_roster`) on its own draft stream;
+1. its draft (`draft_roster`) on its own draft stream, and its head coaches on theirs (`"coaches"`);
 2. one simulated visit to the real `FootballShop` before each of weeks 1..N-1 for a
    week-N rival (copy ids `ai:<team_id>:...`, default catalogs, 12 AP plus its own +AP
    upgrades). Its pretend games are not played; temporaries expire after each;

@@ -15,7 +15,7 @@ from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_boxes import card_boxes, lead_of, perk_lines
+from src.ui.football_card_boxes import card_boxes, coach_lines, lead_of, perk_lines
 from src.ui.football_card_faces import card_definition, card_edge, card_rarity, copy_face, draw_card_face
 from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
@@ -27,7 +27,6 @@ from src.ui.football_match_events import (
     outcome,
     OutcomeEmphasis,
     perk_log_text,
-    shown_perk_effects,
     why_line,
 )
 from src.ui.football_match_replay import log_period_label, overturned_sequences
@@ -249,9 +248,6 @@ def draw_log_popup(
             pygame.draw.line(surface, MATCH_DIM, (text_left, row.top + 14),
                              (text_left + head_surface.get_width(), row.top + 14), STROKE_2)
         detail = result.detail
-        effects = shown_perk_effects(event, previous)
-        if effects:
-            detail = f"{detail} · {'; '.join(effects)}" if detail else "; ".join(effects)
         if result.why:
             detail = f"{detail} · {result.why}" if detail else result.why
         detail_surface = detail_font.render(fit_text(detail, detail_font, text_width), True, MATCH_MUTED)
@@ -349,7 +345,8 @@ def draw_pile_popup(
         variants = card_variants(card_tag(card, offensive), card.upgrades, live=True)
         contents[card.copy_id] = (
             card_boxes(definition, variants, rarity=card_rarity(card.card_id),
-                       perks=perk_lines(lead_of(definition, match.team_a.players))), card_rect)
+                       perks=perk_lines(lead_of(definition, match.team_a.players)),
+                       coach=coach_lines(definition, match.team_a)), card_rect)
         # Read only: a card is a button just so the pointer and Tab can reach its boxes.
         card_buttons.append(Button(definition.name.upper(), lambda: None, card_rect, variant=PILE_CARD_VARIANT))
     shown = tuple(contents)

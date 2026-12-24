@@ -11,7 +11,6 @@ from __future__ import annotations
 import random
 from collections.abc import Collection
 from dataclasses import dataclass
-from math import isfinite
 from types import MappingProxyType
 from typing import Mapping
 
@@ -41,7 +40,6 @@ TRANSFER_PERKS: Mapping[FootballTransferTier, int] = MappingProxyType({
 # Every player rolls uniformly over whole steps around their base.
 STAT_SPREAD = (2, 1, 3)  # power points, volatility and stamina percentage points
 DRAFT_CHOICES = 3
-MAX_COMBINED_PLAYER_MODIFIER = 1.30
 
 OFFENSIVE_POSITIONS = (
     FootballPosition.QB,
@@ -191,18 +189,3 @@ def is_transfer_roll(
             for value, base, spread in zip(stats, TRANSFER_BASE_STATS[tier], STAT_SPREAD)
         )
     )
-
-
-def player_contribution_modifier(coach_modifier: float) -> float:
-    """A contributing player's power multiplier: 1 plus the coach's position
-    modifier, with an upper-only cap. Nothing else about the play changes it."""
-    if isinstance(coach_modifier, bool) or not isinstance(coach_modifier, (int, float)):
-        raise ValueError("Coach modifier must be numeric.")
-    if not isfinite(coach_modifier):
-        raise ValueError("Coach modifier must be finite.")
-    return min(MAX_COMBINED_PLAYER_MODIFIER, 1.0 + coach_modifier)
-
-
-def coached_player_power(player: FootballPlayer, coach_modifier: float) -> float:
-    """Power with only the coach position modifier (no fatigue, perks, or scheme)."""
-    return player.power * player_contribution_modifier(coach_modifier)

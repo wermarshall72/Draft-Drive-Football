@@ -32,7 +32,6 @@ from src.ui.style import (
     TEXT_12,
 )
 from src.ui import frame_clock
-from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_shop_models import (
     SPONSOR_AP,
     FootballShopCard,
@@ -40,10 +39,6 @@ from src.engine.football_shop_models import (
     FootballUpgrade,
     FootballUpgradeDuration,
     FootballUpgradeStat,
-)
-from src.ui.football_coach_perks import (
-    coach_modifier_rows, coach_perk_rules, coach_perk_short, coach_text_title,
-    modifier_text,
 )
 from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.coach_upgrade_art import upgrade_picture
@@ -392,31 +387,3 @@ def sponsor_inspect(card: FootballShopCard, art: ArtPainter | None = None, *,
 def position_name(position) -> str:
     label = _POSITION_LABELS[position]
     return label if len(label) <= 2 else label.title()
-
-
-def coach_modifier_line(coach: FootballCoachProfile) -> str:
-    """Two modifiers per line in the fixed coach order, e.g. 'QB +0%  ·  RB +10%'."""
-    parts = [f"{label} {modifier_text(value)}" for label, value in coach_modifier_rows(coach)]
-    return "\n".join("  \u00b7  ".join(parts[i:i + 2]) for i in range(0, len(parts), 2))
-
-
-def coach_inspect(coach: FootballCoachProfile, art: ArtPainter | None = None) -> InspectContent:
-    """Draft coach: side, position modifiers, short perk line, and the full rules."""
-    return InspectContent(
-        coach.name, None, None,
-        ((coach_text_title().capitalize(), coach_perk_short(coach), True),
-         ("Position modifiers", coach_modifier_line(coach)),
-         ("Full rules", coach_perk_rules(coach))),
-        art, tag=f"{coach.side.value.title()} coach",
-    )
-
-
-def coach_pair_inspect(pair_number: int, offense: FootballCoachProfile,
-                       defense: FootballCoachProfile) -> InspectContent:
-    """Both coaches of a keyboard-focused pair: name, short perk line, full rules."""
-    sections: list[tuple] = []
-    for coach in (offense, defense):
-        sections.append((f"{coach.side.value} \u00b7 {coach.name}", coach_perk_short(coach), True))
-        sections.append(("", coach_perk_rules(coach)))
-    return InspectContent(f"Pair {pair_number:02d} staff", None, None, tuple(sections),
-                          tag="Offense and defense coaches")

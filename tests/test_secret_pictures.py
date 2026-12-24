@@ -33,6 +33,10 @@ from src.engine.football_enums import (
     FootballTeamSide,
     FootballTransferTier,
 )
+from src.engine.football_estimates import calculate_match_play_estimate
+from src.engine.football_head_coaches import defense_coach_yards
+from src.engine.football_perk_context import perk_history
+from src.engine.football_roster import FootballCoachAssignment
 from src.engine.football_run_state import FootballHumanDecision
 from src.ui import football_match_field
 from src.ui.football_player_perks import POSITION_SHORT
@@ -53,7 +57,7 @@ def _calls() -> list[DefensiveSchemeAction]:
             for shift in (0, 1) for index, family in enumerate(families)]
 
 
-def _a_human_snap():
+def _a_human_snap(ready=lambda state: True):
     """The states around one of the human's snaps, a few plays into a real match."""
     controller, rng = new_controller(1), random.Random(1)
     while True:
@@ -61,7 +65,7 @@ def _a_human_snap():
         assert step(controller, rng)
         after = controller.state
         count = len(before.match.match_events) if before.match else 0
-        if (before.human_decision is FootballHumanDecision.OFFENSIVE_PLAY and count > 8
+        if (before.human_decision is FootballHumanDecision.OFFENSIVE_PLAY and count > 8 and ready(before)
                 and after.match is not None and len(after.match.match_events) > count
                 and after.match.match_events[count].play_result is not None):
             return controller, before, after, count
@@ -146,3 +150,47 @@ def test_a_snap_draws_the_same_pictures_whatever_the_rival_called(tmp_path, monk
     assert any(plate.lead == POSITION_SHORT[lead] and plate.face is not None
                and plate.face.skin == faces[lead].skin for plate in plates[0])
     assert all(told == plates[0] for told in plates[1:])
+
+
+@pytest.mark.slow
+def test_a_snap_draws_the_same_pictures_with_the_rivals_same_call_coach_on_or_off(tmp_path, monkeypatch) -> None:
+    """Plan step 26: the coach works only when the rival repeats its secret call. The same
+    snap is drawn with no such coach, with one whose rule is off, and with one at work, for
+    two different calls: not a pixel may differ."""
+    rival = FootballTeamSide.TEAM_B
+    controller, before, after, index = _a_human_snap(
+        lambda state: perk_history(state.match).last_call(rival) is not None)
+    # Where the rival made the call of this drive and of its defensive drive before.
+    *_, last, drive = [at for at, event in enumerate(before.match.match_events)
+                       if isinstance(event.action, DefensiveSchemeAction) and event.possession is not rival]
+    play = after.match.match_events[index].play_result.offensive_play
+
+    def staffed(state, coach, previous, call):
+        events = list(state.match.match_events)
+        for at, action in ((last, previous), (drive, call)):
+            events[at] = replace(events[at], action=action, card_id=action.value)
+        if len(events) > index:
+            events[index] = replace(events[index], play_result=replace(
+                events[index].play_result, defensive_scheme=call))
+        scheme = call if state.match.current_drive_defensive_scheme is not None else None
+        staff = None if coach is None else FootballCoachAssignment("run_heavy", coach)
+        return replace(state, match=replace(
+            state.match, match_events=tuple(events), current_drive_defensive_scheme=scheme,
+            team_b=replace(state.match.team_b, coach_assignment=staff)))
+
+    deep, other_lead, inside = (DefensiveSchemeAction(name) for name in (
+        "stop_deep_pass_cb", "stop_deep_pass_dl", "stop_inside_run_s"))
+    shown, worked = [], []
+    for coach, previous, call in (
+        (None, deep, other_lead), ("same_call", inside, other_lead), ("same_call", deep, other_lead),
+        ("same_call", inside, inside),
+    ):
+        first, then = (staffed(state, coach, previous, call) for state in (before, after))
+        worked.append(defense_coach_yards(first.match, rival, call) > 0)
+        real, plain = (calculate_match_play_estimate(match, play).yards_on_success for match in (
+            first.match, replace(first.match, team_b=replace(first.match.team_b, coach_assignment=None))))
+        assert (real < plain) is worked[-1]  # the play itself really changes
+        shown.append(_frames(tmp_path / str(len(shown)), monkeypatch, controller, first, then))
+    assert worked == [False, False, True, True]
+    assert len(set(shown[0])) > 5
+    assert all(frames == shown[0] for frames in shown[1:])

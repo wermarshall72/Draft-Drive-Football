@@ -26,7 +26,7 @@ from src.ui.football_coach_upgrade_details import (
     coach_upgrade_status,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
-from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, coach_text_title, modifier_text
+from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_draft_view import (
     VOLATILITY_BAR_FULL,
@@ -95,7 +95,6 @@ from src.ui.style import (
     TEXT_12,
     TEXT_13,
     TEXT_14,
-    TEXT_15,
     TEXT_16,
     TEXT_17,
     TEXT_30,
@@ -149,29 +148,17 @@ def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, th
     name = coach.name.upper() if coach is not None else "NO COACH"
     blit_text(surface, plain_font(TEXT_17), fit_text(name, plain_font(TEXT_17), inner.width - FLIP_SIZE - 6), MATCH_TEXT,
               inner, topleft=(inner.left, inner.top + 18))
-    # The short perk line needs one compact strip; the portrait and modifiers get the rest.
-    perk = pygame.Rect(inner.left, inner.bottom - 46, inner.width, 46)
-    portrait_height = max(64, min(132, perk.top - 10 - (inner.top + 40)))
-    portrait = pygame.Rect(inner.left, inner.top + 40, 96, portrait_height)
+    portrait = pygame.Rect(inner.left, inner.top + 42, 104, inner.bottom - inner.top - 42)
     pixel.portrait_box(surface, portrait)
-    if coach is not None:
-        draw_coach_portrait(surface, portrait.inflate(-6, -4), coach.coach_id, theme.primary)
-    items = coach_modifier_rows(coach) if coach is not None else ()
-    row_step = min(28, portrait.height // 4)
-    mods = pygame.Rect(portrait.right + 12, 0, inner.right - portrait.right - 12, row_step * 4)
-    mods.centery = portrait.centery
-    row_font = plain_font(TEXT_15)
-    for row, (position_label, value) in enumerate(items[:4]):
-        y = mods.top + row * row_step + (row_step - 23) // 2
-        color = _POSITIVE if value > 0 else _NEGATIVE if value < 0 else _NEUTRAL
-        blit_text(surface, plain_font(TEXT_13, False), fit_text(position_label, plain_font(TEXT_13, False), mods.width - 52),
-                  MATCH_MUTED, mods, topleft=(mods.left, y + 2))
-        blit_text(surface, row_font, modifier_text(value), color, mods, topright=(mods.right, y))
-    pixel.inset(surface, perk)
-    blit_text(surface, plain_font(TEXT_10), coach_text_title(), MATCH_MUTED, perk, topleft=(perk.left + 8, perk.top + 5))
-    box = pygame.Rect(perk.left + 8, perk.top + 20, perk.width - 16, perk.height - 24)
-    font, lines = fit_wrapped(coach_perk_short(coach), box.width, (TEXT_13, TEXT_12, TEXT_11), 1)
-    blit_text(surface, font, lines[0], MATCH_TEXT, perk, topleft=(box.left, box.top))
+    if coach is None:
+        return
+    draw_coach_portrait(surface, portrait.inflate(-6, -4), coach.coach_id, theme.primary)
+    box = pygame.Rect(portrait.right + 12, portrait.top, inner.right - portrait.right - 12, portrait.height)
+    font, lines = fit_wrapped(coach_sentence(coach), box.width, (TEXT_16, TEXT_13), box.height // 20)
+    y = box.centery - 10 * len(lines)
+    for line in lines:
+        blit_text(surface, font, line, MATCH_TEXT, box, topleft=(box.left, y))
+        y += 20
 
 
 def _draw_staff(surface: pygame.Surface, rect: pygame.Rect, state: FootballGameControllerState,
@@ -718,8 +705,8 @@ def _roster_back(surface: pygame.Surface, card: pygame.Rect, position: FootballP
 
 
 def coach_back_rows(side: str, coach, shop) -> list[tuple]:
-    rows: list[tuple] = [("head", coach_text_title()), ("text", coach_perk_short(coach))]
-    rows.append(("head", f"{side} COACHES YOU BOUGHT"))
+    rows: list[tuple] = [("head", "HEAD COACH"), ("text", coach_sentence(coach))] if coach is not None else []
+    rows.append(("head", f"{side} ASSISTANT COACHES"))
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
              and coach_upgrade_area(card.coach_upgrade_effect.kind) == side]

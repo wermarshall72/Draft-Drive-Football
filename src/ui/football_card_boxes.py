@@ -15,15 +15,17 @@ from functools import lru_cache
 import pygame
 
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES
+from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_decks import FootballBonusCardDefinition, FootballPlayDefinition
 from src.engine.football_enums import FootballCardUpgrade, FootballPlayerPerkKind, FootballPosition
 from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.engine.football_player_catalog import player_perks
-from src.engine.football_roster import FootballPlayer
+from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_shop_models import FootballPayday, FootballShopCard, FootballShopState
 from src.ui import pixel
 from src.ui.football_card_faces import CardDefinition, position_code
 from src.ui.football_card_variants import BIG_SIDE, Variant, big_symbol
+from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, rarity_color, rarity_label
 from src.ui.style import (
@@ -46,6 +48,7 @@ CARD_GAP = 10  # between the card and its boxes
 LINE_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
 TITLE_STEP = 18
 WINDOW_MARGIN = 6
+TALL_BOX = 228  # the hand's rows: a taller card box gives its coach a box of their own
 
 TEXT, QUIET, GOLD, GREEN = "text", "quiet", "gold", "green"
 _TONES = {TEXT: MATCH_TEXT, QUIET: MATCH_MUTED, GOLD: MATCH_FOCUS, GREEN: MATCH_GOOD}
@@ -59,7 +62,7 @@ class CardBox:
     title: str
     lines: tuple[tuple[str, str], ...]
     symbol: str | None = None
-    active: bool = False  # the variant applies on this snap: its title is gold
+    active: bool = False  # the variant applies on this snap (or it is a coach's box): a gold title
     rarity: object | None = None  # the card's, named under its title
 
     @property
@@ -86,6 +89,21 @@ def perk_lines(
     return tuple(lines)
 
 
+def coach_lines(
+    definition: CardDefinition, roster: FootballRoster, on: bool | None = None,
+) -> tuple[tuple[str, str], ...]:
+    """The human's own head coach for a card's side, as ``perk_lines`` tells a perk: name,
+    sentence, and ``on`` for a card that could be used now. None for a bonus card."""
+    if isinstance(definition, FootballBonusCardDefinition):
+        return ()
+    coach = coaches_for_assignment(roster.coach_assignment)[
+        0 if isinstance(definition, FootballPlayDefinition) else 1]
+    if coach is None:
+        return ()
+    lines = ((f"{coach.name.upper()} COACH", GOLD), (coach_sentence(coach), TEXT))
+    return lines if on is None else (*lines, (ON_NOW, GREEN) if on else (OFF_NOW, QUIET))
+
+
 def lead_of(
     definition: CardDefinition, players: Mapping[FootballPosition, FootballPlayer],
 ) -> FootballPlayer | None:
@@ -96,29 +114,38 @@ def lead_of(
 def card_boxes(
     definition: CardDefinition, variants: tuple[Variant, ...] = (), *, rarity: object | None = None,
     estimate: tuple[str, ...] = (), extra: tuple[str, ...] = (),
-    perks: tuple[tuple[str, str], ...] = (),
+    perks: tuple[tuple[str, str], ...] = (), coach: tuple[tuple[str, str], ...] = (),
 ) -> tuple[CardBox, ...]:
     """The card's box, then one per variant. ``estimate`` is the live estimate's lines
     (the last one says the rival's call is secret) in place of the card's standard
     yards and clock; ``extra`` lines follow in the quiet color ("Copy 1 of 2").
-    ``perks`` are the lead's (``perk_lines``)."""
-    lines = [(definition.description, TEXT)]
-    if not isinstance(definition, FootballBonusCardDefinition):
-        lead = position_code(definition.lead)
-        if isinstance(definition, FootballPlayDefinition):
-            lines.insert(0, (f"{definition.football_name}, led by your {lead}", TEXT))
-            lines += perks
-            if estimate:
-                lines += [(line, TEXT) for line in estimate[:-1]]
-                lines.append((estimate[-1], QUIET))
+    ``perks`` are the lead's (``perk_lines``) and ``coach`` the head coach's
+    (``coach_lines``), told after them, or in a box of their own when the card's would be
+    too tall for the hand's rows."""
+
+    def card_box(told: tuple[tuple[str, str], ...]) -> CardBox:
+        lines = [(definition.description, TEXT)]
+        if not isinstance(definition, FootballBonusCardDefinition):
+            lead = position_code(definition.lead)
+            if isinstance(definition, FootballPlayDefinition):
+                lines.insert(0, (f"{definition.football_name}, led by your {lead}", TEXT))
+                lines += told
+                if estimate:
+                    lines += [(line, TEXT) for line in estimate[:-1]]
+                    lines.append((estimate[-1], QUIET))
+                else:
+                    yards = calculate_standardized_play_estimate(definition.action).expected_yards
+                    lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
             else:
-                yards = calculate_standardized_play_estimate(definition.action).expected_yards
-                lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
-        else:
-            lines.insert(0, (f"Led by your {lead}", TEXT))
-            lines += perks
-    lines += [(line, QUIET) for line in extra]
-    return (CardBox(definition.name.upper(), tuple(lines), rarity=rarity), *variant_boxes(variants))
+                lines.insert(0, (f"Led by your {lead}", TEXT))
+                lines += told
+        lines += [(line, QUIET) for line in extra]
+        return CardBox(definition.name.upper(), tuple(lines), rarity=rarity)
+
+    boxes = (card_box(perks + coach),)
+    if coach and _layout(boxes[0])[3] > TALL_BOX:
+        boxes = (card_box(perks), CardBox(coach[0][0], coach[1:], active=True))
+    return (*boxes, *variant_boxes(variants))
 
 
 def service_boxes(name: str, description: str, upgrade: FootballCardUpgrade | None, *, rarity: object,
@@ -237,4 +264,4 @@ def draw_card_boxes(
     return rects
 
 
-__all__ = ["CardBox", "card_boxes", "draw_card_boxes", "lead_of", "payday_boxes", "perk_lines", "place_boxes", "service_boxes", "variant_boxes"]
+__all__ = ["CardBox", "card_boxes", "coach_lines", "draw_card_boxes", "lead_of", "payday_boxes", "perk_lines", "place_boxes", "service_boxes", "variant_boxes"]

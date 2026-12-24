@@ -84,7 +84,7 @@ def _snap(
     return _event(
         sequence, play, possession, position, down=down, score=score,
         clock_seconds_used=20, play_result=result, points_scored=points,
-        scoring_team=scoring_team, perk_effects=result.perk_effects,
+        scoring_team=scoring_team,
     )
 
 
@@ -137,12 +137,11 @@ def test_incomplete_pass_draws_only_an_x_at_the_line_of_scrimmage() -> None:
 
 def test_interception_with_return_draws_turnover_then_grey_return() -> None:
     before = _scheme(1, A, 40.0)
-    # Ball-Hawk: the defense takes over 10 yards beyond the line of scrimmage.
+    # A returned interception: the defense takes over 10 yards beyond the line of scrimmage.
     event = _snap(
         2, OffensivePlayAction.DEEP_PASS_QB, B, 70.0, 0.0,
         turnover=True, possession_changed=True, down=1,
         turnover_type=FootballTurnoverType.INTERCEPTION,
-        perk_effects=("Ball-Hawk: +10 interception return yards",),
     )
     line = play_line(event, before)
     assert line is not None

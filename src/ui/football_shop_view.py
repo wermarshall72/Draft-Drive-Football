@@ -39,7 +39,15 @@ from src.engine.football_shop_models import (
     rarity_unlocking_at,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
-from src.ui.football_card_boxes import CardBox, card_boxes, lead_of, payday_boxes, perk_lines, service_boxes
+from src.ui.football_card_boxes import (
+    CardBox,
+    card_boxes,
+    coach_lines,
+    lead_of,
+    payday_boxes,
+    perk_lines,
+    service_boxes,
+)
 from src.ui.football_card_tags import plain_tag
 from src.ui.football_card_variants import card_variants
 from src.ui.football_display import _POSITION_LABELS
@@ -713,4 +721,5 @@ class FootballShopView(ShopCardPaintMixin):
                                  reason=slot.disabled_reason)
         definition = card.bonus_card or card.football_card
         return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity,
-                          perks=perk_lines(lead_of(definition, shop.roster.players)))
+                          perks=perk_lines(lead_of(definition, shop.roster.players)),
+                          coach=coach_lines(definition, shop.roster))

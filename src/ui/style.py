@@ -133,9 +133,7 @@ CARD_FACE_ROW_GAP = 4
 
 # -- Coach pick ------------------------------------------------------------------
 
-COACH_CARD_GAP = 12
-COACH_PERK_GAP = 8
-COACH_BUTTON_BOTTOM_GAP = 20
+STAFF_CARD_GAP = 14  # between coach cards; twice this between the two sides
 
 
 # -- Player draft ----------------------------------------------------------------
@@ -457,7 +455,7 @@ RIPPLE_FIRST_MS = 3000  # the first wave, after the cards come to rest
 RIPPLE_EVERY_MS = 6000
 RIPPLE_CARD_MS = 420  # one card up and down
 RIPPLE_HEIGHT = 6  # shop cards
-RIPPLE_HEIGHT_SMALL = 4  # coach pairs, draft candidates, the match hand
+RIPPLE_HEIGHT_SMALL = 4  # head coaches, draft candidates, the match hand
 RIPPLE_ACROSS = 130 / 220  # how much later a card starts, per pixel to the right ...
 RIPPLE_DOWN = 130 / 173  # ... and per pixel down
 # A gold card title's wave (plan step 25): its lead's perk works on this play.

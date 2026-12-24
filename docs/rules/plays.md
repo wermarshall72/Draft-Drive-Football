@@ -161,11 +161,13 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
   (Home Run) or the clock (Clock Killer). The lead's defense perks take yards off the same way, at
   resolution only. Values and conditions: [perks.md](perks.md#the-20-perks).
 
-## Coach perks on plays
+## Head coaches on plays
 
-Head coach perks are paused until plan step 26 ([perks.md](perks.md#paused-until-step-26)).
-Their code is kept working: Ground and Pound, Run Stop (any run the call gives a big stop),
-Ball-Hawk, Option / Spread, and the rest fire only when the switch is on.
+* Added right after the player perks, by the same rules, whoever leads the card
+  (`add_head_coaches`; [shop.md](shop.md#head-coaches)). Never on a two-point try.
+* Estimates count both teams' coaches except a rival's Same Call: YDS LIVE and every AI choice
+  leave it out, and only the real play uses it. A rival's Takeaways works on every play, so its
+  turnover chance is shown.
 
 ## Estimates are blind for the offense
 

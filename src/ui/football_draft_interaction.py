@@ -2,28 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import secrets
-from typing import TYPE_CHECKING
 
 import pygame
 
 from src.ui.style import SKIN_TONES
 from src.engine.football_team_builder import FootballPlayerCandidate
 from src.engine.football_appearance import FootballPlayerAppearance
-
-if TYPE_CHECKING:
-    from src.ui.football_inspect import InspectState
-
-
-def _new_inspect_state() -> InspectState:
-    # Imported lazily: football_inspect imports the player draft view, which imports this module.
-    from src.ui.football_inspect import InspectState
-    return InspectState()
-
-
-CoachKey = tuple[str, int, str]  # ("coach", pair index, "offense" | "defense" | "pair")
-# Keys that move keyboard focus; they hand the coach panel from the pointer to focus.
-_FOCUS_KEYS = frozenset({pygame.K_TAB, pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT})
-
 
 def selected_card(focus_index: int, keyboard: bool, hover_index: int | None, cards: int) -> int | None:
     if not keyboard and hover_index is not None:
@@ -32,63 +16,47 @@ def selected_card(focus_index: int, keyboard: bool, hover_index: int | None, car
 
 
 @dataclass
-class CoachInspection:
-    """Pair highlight plus the coach inspect panel on the coach selection screen.
+class StaffPicks:
+    """The staff screen's picks and highlight.
 
-    ``card_rects`` and ``coach_rects`` come from the last drawn frame. A coach's
-    portrait/modifier column and perk row open that coach's inspect panel; a
-    keyboard-focused pair opens one panel describing both of its coaches.
-    """
+    ``picked`` holds the coach IDs picked so far (offense, defense), kept while the pause
+    menu or Collection is open. Nothing is highlighted until the pointer is on a card or a
+    key is pressed, so a fresh screen never looks as if a coach were chosen."""
 
-    keyboard: bool = True
+    picked: list[str | None] = field(default_factory=lambda: [None, None])
+    keyboard: bool = False
     hover_index: int | None = None
-    window_left: bool = False
     card_rects: list[pygame.Rect] = field(default_factory=list)
-    coach_rects: list[tuple[CoachKey, pygame.Rect]] = field(default_factory=list)
-    hover_coach: CoachKey | None = None
-    inspect: InspectState = field(default_factory=_new_inspect_state)
+
+    @property
+    def complete(self) -> bool:
+        return None not in self.picked
+
+    def pick(self, side: int, coach_id: str) -> None:
+        """Pick ``side``'s coach (0 offense, 1 defense) in place of any other."""
+        self.picked[side] = coach_id
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.KEYDOWN:
-            # Only keys that move or use focus hand the highlight to the keyboard.
-            if event.key in _FOCUS_KEYS or event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                self.keyboard = True
-                self.hover_index = None
-            if event.key in _FOCUS_KEYS:
-                self.hover_coach = None
+            self.keyboard = True
+            self.hover_index = None
         elif event.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
-            if event.type == pygame.MOUSEBUTTONUP and self.window_left:
-                return
-            self.window_left = False
             self.keyboard = False
             self.hover_index = next(
-                (index for index, rect in enumerate(self.card_rects)
-                 if rect.collidepoint(event.pos)),
-                None,
-            )
-            self.hover_coach = next(
-                (key for key, rect in self.coach_rects if rect.collidepoint(event.pos)), None,
+                (index for index, rect in enumerate(self.card_rects) if rect.collidepoint(event.pos)), None,
             )
         elif event.type == pygame.WINDOWLEAVE:
-            self.hover_index = None
-            self.hover_coach = None
-            self.keyboard = False
-            self.window_left = True
+            self.clear_highlight()
+
+    def clear_highlight(self) -> None:
+        self.hover_index = None
+        self.keyboard = False
 
     def active_index(self, focus_index: int) -> int | None:
-        """The card drawn selected: the hovered one, else the focused one (so one is
-        always selected, as in the mockups), or None while focus is off the cards."""
-        return selected_card(focus_index, self.keyboard, self.hover_index, len(self.card_rects))
-
-    def focus_key(self, focus_index: int) -> CoachKey | None:
-        """The keyboard-focused pair, whose panel shows both coaches (None off the pairs)."""
-        if 0 <= focus_index < len(self.card_rects):
-            return ("coach", focus_index, "pair")
-        return None
-
-    def reset_inspect(self) -> None:
-        self.hover_coach = None
-        self.inspect.reset()
+        """The highlighted card: the hovered one, or the focused one once keys are used."""
+        if not self.keyboard:
+            return self.hover_index
+        return focus_index if focus_index < len(self.card_rects) else None
 
 
 @dataclass

@@ -57,7 +57,7 @@ def _without_perks(roster):
 def _scenario(tmp_path: Path, a_kinds=(), b_kinds=(), **overrides):
     """A real desktop match whose simulator is replaced by a perk scenario.
 
-    The teams have only the listed perks: their drafted ones vary with the seed.
+    The teams have only the listed perks and no head coach: their own vary with the seed.
     """
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
@@ -66,8 +66,8 @@ def _scenario(tmp_path: Path, a_kinds=(), b_kinds=(), **overrides):
     match = controller.state.match
     a, b = full_decks("a"), full_decks("b")
     values = dict(
-        team_a=_with_perks(_without_perks(match.team_a), *a_kinds),
-        team_b=_with_perks(_without_perks(match.team_b), *b_kinds),
+        team_a=replace(_with_perks(_without_perks(match.team_a), *a_kinds), coach_assignment=None),
+        team_b=replace(_with_perks(_without_perks(match.team_b), *b_kinds), coach_assignment=None),
         random_seed=4242, team_a_score=0, team_b_score=0, possession=A, down=1, yards_to_go=10.0,
         offense_field_position=40.0, game_clock_seconds=700, period=1,
         awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,

@@ -80,11 +80,12 @@ decide the whole run. Runs and passes start equal, and so does every player.
 
 ## 5. Head coaches
 
-* No coach weakens a position any more, and the +20% bonus becomes +10%.
-* Suggested **(open)**: the bonus goes to a kind of play, not to positions, or the favored
-  positions become the best leads for every build.
-* Each coach gets one simple rule and must support at least three different winning builds.
-* Eight themes per side. Whether the Balanced coaches stay is **(open)**.
+* **Built in step 26:** Run Heavy, Many Plays, Takeaways, and Same Call
+  ([rules](rules/shop.md#head-coaches), [measurements](head-coach-balance.md)).
+* Decided: a head coach is one simple rule and nothing else. No position or power bonus, no
+  weakness, and no Balanced coaches. You pick one a side, not a pair.
+* Each coach must support at least three different winning builds.
+* Up to eight themes per side; the rest come in step 28.
 
 | Offense theme | Defense theme |
 |---|---|
@@ -98,7 +99,8 @@ decide the whole run. Runs and passes start equal, and so does every player.
 | 4th Down Specialist: 4th-down plays gain more, field goals are likelier, punts go farther | Bend, don't break |
 
 * Takeaways can work: in 900-game week 1 tests, raising the chance on every rival play by 2 / 4 /
-  6 points moved wins from 36% to 44 / 55 / 62%. The total bonus needs a cap.
+  6 points moved wins from 36% to 44 / 55 / 62%. The total bonus needs a cap. (Step 26 measured
+  even teams: 3 points won 69.5%, so the coach gives 1, and at most 6 with Ball Hawk.)
 
 ## 6. The shop
 
