@@ -7,6 +7,7 @@ import pygame
 
 from src.ui.style import TRANSFER_GOLD, TRANSFER_VISOR
 from src.engine.football_appearance import FootballPlayerAppearance
+from src.ui.surfaces import shrink
 from src.ui.team_colors import uniform
 
 _ASSET_DIR = Path(__file__).parent / "assets" / "draft_players"
@@ -153,11 +154,34 @@ def draw_draft_player(
     surface.blit(scaled, scaled.get_rect(center=rect.center))
 
 
+@lru_cache(maxsize=16)
+def _bounds(asset_key: str) -> pygame.Rect:
+    """The part of a sprite that has any pixels (the same whatever its colors)."""
+    black = (0, 0, 0)
+    return _tinted_player(black, black, black, asset_key).get_bounding_rect()
+
+
+def player_sprite(asset_key: str, primary, secondary, skin, transfer: bool = False) -> pygame.Surface:
+    """The whole player with no empty border, feet on the bottom edge (shared: never draw
+    onto it)."""
+    sprite = (_transfer_sprite if transfer else _tinted_player)(primary, secondary, skin, asset_key)
+    return sprite.subsurface(_bounds(asset_key))
+
+
+def helmet_box(asset_key: str, scale: float) -> pygame.Rect:
+    """Where the helmet and face are on ``player_sprite`` drawn at ``scale``."""
+    cx, cy, rx, ry = _HELMETS[asset_key]
+    bounds = _bounds(asset_key)
+    left, top = (cx - rx - bounds.left) * scale, (cy - ry - bounds.top) * scale
+    return pygame.Rect(round(left), round(top), round(2 * rx * scale), round(3 * ry * scale))
+
+
 def player_head(appearance: FootballPlayerAppearance, width: int, transfer: bool = False,
                 *, rival: bool = False) -> pygame.Surface:
     """The player's helmet and shoulders cropped from the full sprite, ``width`` wide
     (the shop's position tiles, the match's perk badges). ``transfer`` adds the Transfer
-    gear; a ``rival`` wears the appearance's own colors, not the user's."""
+    gear; a ``rival`` wears the appearance's own colors, not the user's. Draw it with
+    ``blit_shrunk``."""
     colors = (appearance.primary, appearance.secondary) if rival else jersey_colors(appearance)
     return _player_head(*colors, appearance.skin,
                         appearance.asset_key, max(1, width), transfer)
@@ -172,4 +196,4 @@ def _player_head(primary, secondary, skin, asset_key: str, width: int, transfer:
     crop.center = (cx, cy + round(ry * 0.55))
     crop = crop.clip(sprite.get_rect())
     head = sprite.subsurface(crop)
-    return pygame.transform.smoothscale(head, (width, max(1, round(width * crop.height / crop.width))))
+    return shrink(head, (width, max(1, round(width * crop.height / crop.width))))

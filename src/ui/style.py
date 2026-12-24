@@ -360,19 +360,19 @@ TIRED_ORANGE = ORANGE
 FRESH_GREEN = GREEN
 REFILL_GREEN = pygame.Color(176, 255, 188)
 CARD_BONUS_FILL = PANEL_LO
-CARD_TIRED_FILL = pygame.Color(66, 36, 26)
-# The color of a card's picture: red for runs, blue for passes (a defense call takes the
+# The color of a card's title band: red for runs, blue for passes (a defense call takes the
 # color of the play it stops), teal for bonus cards, gray for shop services.
 CARD_RUN_ART = pygame.Color(232, 84, 76)
 CARD_PASS_ART = pygame.Color(52, 132, 220)
+CARD_RUN_DARK = pygame.Color(122, 34, 36)  # ... and the darker shade behind the player
+CARD_PASS_DARK = pygame.Color(22, 62, 122)
+ARROW_STOP = WHITE  # the bar across a stopped play's arrow
+TIRED_LEAD_SHADE = (165, 165, 165, 255)  # a TIRED lead: gray, and this much of its light
 CARD_BONUS_ART = pygame.Color(40, 116, 126)
 CARD_SERVICE_ART = pygame.Color(88, 101, 109)
-CARD_ART_EDGE = 0.82  # the picture's bottom line, this much of its color
-# Play diagrams: X's black, O's and arrows dark gray, faded marks a mix with the picture.
-DIAGRAM_X = pygame.Color(12, 12, 16)
-DIAGRAM_O = pygame.Color(66, 70, 80)
-DIAGRAM_FAINT = 0.38
-DIAGRAM_LINE = 0.35  # the line of scrimmage: the picture's color mixed toward white
+CARD_BONUS_DARK = pygame.Color(12, 66, 68)  # the darker shades behind their pictures
+CARD_SERVICE_DARK = pygame.Color(42, 48, 54)
+CARD_BAND_EDGE = 0.82  # the title band's bottom line, this much of its color
 # A situation tag's words (the active call's label on the field): gold while its effect
 # applies on the current snap, dim while it doesn't, plain outside a match.
 CARD_TAG_ON = YELLOW
@@ -498,6 +498,11 @@ PLATE_PERK_HEIGHT = 16  # what the perk's line adds to it
 PLATE_PERK_SIZE = TEXT_14
 PLATE_PERK_NAME = YELLOW
 PLATE_PERK_EFFECT = WHITE
+PLATE_LEAD_SIZE = TEXT_28  # the play's offensive lead before the result
+PLATE_LEAD_COLOR = YELLOW
+PLATE_LEAD_GAP = 12
+PLATE_FACE = 46  # their face's width
+PLATE_FACE_WELL = PANEL_HI
 PLATE_FRAME = PANEL_EDGE
 PLATE_FILL = PANEL_LO
 PLATE_SCORE = YELLOW

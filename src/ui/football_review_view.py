@@ -1,13 +1,14 @@
 """Read-only shop reviews and the explicit owned-card removal presentation."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 import pygame
 
 from src.engine.football import FootballCardCopy
+from src.engine.football_appearance import FootballPlayerAppearance
 from src.engine.football_card_upgrades import upgradable
 from src.engine.football_enums import FootballCardFamily, FootballPosition
 from src.engine.football_run_state import FootballGameControllerState
@@ -30,6 +31,7 @@ from src.ui.football_card_boxes import card_boxes
 from src.ui.football_card_faces import draw_play_card_face
 from src.ui.football_card_tags import card_title, plain_tag
 from src.ui.football_card_variants import card_variants
+from src.ui.football_lead_scene import Looks, team_looks
 from src.ui.football_ui_kit import (
     fitted,
     blit_text,
@@ -162,6 +164,7 @@ class FootballReviewView:
         self.remove = remove
         self.error = error
         self.flip = flip
+        self._looks: Looks = {}  # the players on the Playbook's cards
 
     def draw_depth_chart(
         self, surface: pygame.Surface, content: pygame.Rect,
@@ -180,6 +183,7 @@ class FootballReviewView:
         *,
         hover_key: object | None = None,
         focus_key: object | None = None,
+        appearances: Mapping[FootballPosition, FootballPlayerAppearance] | None = None,
     ) -> list[Button]:
         if shop is None:
             raise RuntimeError("The controller did not provide the active shop state.")
@@ -187,6 +191,7 @@ class FootballReviewView:
         pending = removal is not None
         # Plan step 22G: a pending card upgrade picks a copy the same way.
         upgrade = removal.card_upgrade if removal is not None else None
+        self._looks = team_looks(shop.roster.players, appearances or {})
         entries = _playbook_entries(shop)
         filtered = [
             entry
@@ -361,7 +366,7 @@ class FootballReviewView:
         highlighted = hovered or (button.focused and self.interaction.inspect.keyboard)
         rect = button.card_rect.move(0, -RAISE) if highlighted else pygame.Rect(button.card_rect)
         draw_play_card_face(surface, rect, entry.definition, entry.rarity, bottom_gap=44, selected=highlighted,
-                            upgrades=entry.copy.upgrades)
+                            upgrades=entry.copy.upgrades, looks=self._looks)
         if highlighted:
             pixel.selection_arrow(surface, rect)
         footer = pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30)
@@ -369,7 +374,7 @@ class FootballReviewView:
             badge_font = plain_font(TEXT_11)
             text = f"{number}/{total}"
             badge = pygame.Rect(0, 0, badge_font.size(text)[0] + 12, 18)
-            badge.bottomright = (rect.right - 10, footer.top - 10)  # clear of the title and variants
+            badge.midright = (rect.right - 10, rect.top + 1)  # on the card's edge, clear of its title
             pixel.rect(surface, MATCH_INK, badge, border_radius=RADIUS_7)
             blit_text(surface, badge_font, text, MATCH_TEXT, badge.inflate(2, 2), center=badge.center)
         if not pending:

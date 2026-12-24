@@ -12,9 +12,10 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 import pytest
 
-from src.ui.application import DesktopApplication, opaque_surface
+from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu_art import draw_menu_field
+from src.ui.surfaces import opaque_surface
 
 MAC_MASKS = (0xFF0000, 0xFF00, 0xFF, 0xFF000000)
 DRAWN = pygame.Rect(400, 300, 200, 80)

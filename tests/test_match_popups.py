@@ -22,12 +22,14 @@ from src.engine.football_enums import (
     FootballConversionAction,
     FootballFourthDownAction,
     FootballPlayerPerkKind,
+    FootballPosition,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
 )
 from src.engine.football_perk_context import DEFENSE_SCHEME_KEYED_PERKS
 from src.ui import frame_clock
+from src.ui.football_lead_scene import generic_look
 from src.ui.football_match_badges import (
     PERK_BADGE_VARIANT, BadgeTurns, perk_badges,
 )
@@ -37,7 +39,7 @@ from src.ui.football_match_drive import (
 )
 from src.ui.football_match_events import main_perk, outcome
 from src.ui.football_match_field import (
-    FieldOverlay, _down_marker, down_tag_rect, field_geometry, plate_rect, scheme_tag_rect,
+    FieldOverlay, _down_marker, down_tag_rect, field_geometry, fit_plate, plate_rect, scheme_tag_rect,
 )
 from src.ui.football_match_layout import FIELD_RECT, STRIP_RECT
 from src.ui.football_match_lines import absolute_spot, play_line
@@ -206,6 +208,40 @@ def test_the_plate_covers_nothing_anywhere_on_the_field(possession: FootballTeam
                 assert rect.collidelist([*avoid, arrow]) < 0, where
                 if geometry.playing.left + 200 < los_x < geometry.playing.right - 200:
                     assert abs(rect.centerx - los_x) <= 1, where  # right over the tip
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("possession", (A, B))
+def test_a_plate_with_its_lead_covers_nothing_and_never_loses_the_result(possession: FootballTeamSide) -> None:
+    """The face goes first, then the position, never the words (plan step 24C)."""
+    pygame.font.init()
+    geometry = field_geometry(FIELD_RECT)
+    face = generic_look(FootballPosition.WR)
+    base = replace(perk_match(), possession=possession, down=1, yards_to_go=10.0)
+    buttons = (skip_button_rect(FIELD_RECT, SKIP_DRIVE_LABEL), pause_button_rect(FIELD_RECT, SKIP_DRIVE_LABEL))
+    for spot in (0, 1, 3, 8, 20, 50, 80, 92, 97, 99, 100):
+        match = replace(base, offense_field_position=float(spot))
+        tip = absolute_spot(possession, spot)
+        los_x = geometry.x_for(tip)
+        ball = pygame.Rect(0, 0, 30, 16)
+        ball.center = (los_x, geometry.ball_y)
+        scheme = scheme_tag_rect(geometry, match)
+        avoid = [ball, _down_marker(geometry, los_x), down_tag_rect(geometry, match, buttons), *buttons,
+                 *((scheme,) if scheme is not None else ())]
+        for text, perk in product(TEXTS, (None, SHORTEST_PERK, LONGEST_PERK)):
+            whole = Plate(text, tuple(PLATE_OTHER)[:3], tip, perk=perk, lead="WR", face=face)
+            shown, rect = fit_plate(geometry, match, FieldOverlay(plate=whole, buttons=buttons), los_x, True)
+            where = (possession, spot, text, perk, rect)
+            assert shown in whole.shorter() and shown.text == text and shown.perk == perk, where
+            assert geometry.playing.contains(rect) and rect.collidelist(avoid) < 0, where
+            if perk is None:
+                assert shown == whole, where  # a plain result always has room for its lead
+
+
+def test_a_plate_drops_the_face_then_the_position() -> None:
+    plate = Plate("+4", (1, 2, 3), 50.0, lead="WR", face=generic_look(FootballPosition.WR))
+    assert [(p.text, p.lead, p.face is not None) for p in plate.shorter()] == [
+        ("+4", "WR", True), ("+4", "WR", False), ("+4", None, False)]
 
 
 def test_long_plates_fit_between_the_end_zones() -> None:

@@ -20,6 +20,7 @@ from src.ui.football_card_faces import card_definition, card_edge, card_rarity, 
 from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_inspect import InspectState
+from src.ui.football_lead_scene import Looks
 from src.ui.football_match_events import (
     bonus_owner,
     clock_note,
@@ -283,6 +284,7 @@ def draw_pile_popup(
     *,
     focus_index: int = 0,
     hover_index: int | None = None,
+    looks: Looks | None = None,
 ) -> list[Button]:
     _veil(surface)
     pile_id = popup.pile_id or "offense_draw"
@@ -329,7 +331,7 @@ def draw_pile_popup(
         )
         index = 1 + len(card_buttons)  # CLOSE is the first button
         highlighted = hover_index == index or (focus_index == index and popup.inspect.keyboard)
-        layout = draw_card_face(surface, card_rect, copy_face(card, offensive), edge=card_edge(card.card_id),
+        layout = draw_card_face(surface, card_rect, copy_face(card, offensive, looks), edge=card_edge(card.card_id),
                                 selected=highlighted)
         if card.copy_id in used:
             # Played this half: out of the reshuffle until halftime.

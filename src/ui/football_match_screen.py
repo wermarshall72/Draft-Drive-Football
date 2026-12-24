@@ -27,7 +27,8 @@ from src.engine.football_run_state import (
     FootballHumanDecision,
 )
 from src.ui.football_match_events import (
-    Outcome, OutcomeEmphasis, bonus_owner, clock_note, outcome, why_line,
+    Outcome, OutcomeEmphasis, bonus_owner, clock_note, offense_side, offensive_lead,
+    outcome, why_line,
 )
 from src.ui.football_match_lines import latest_play_line
 from src.ui.football_match_replay import (
@@ -48,6 +49,7 @@ from src.ui.football_match_drive import (
 )
 from src.ui.football_match_field import FieldOverlay, draw_match_field
 from src.ui.football_inspect import InspectState
+from src.ui.football_lead_scene import rival_looks, team_looks
 from src.ui.football_coin_toss import (
     TossPhase,
     TossView,
@@ -63,6 +65,7 @@ from src.ui.football_match_outcome import (
     prompt_lines,
     status_prompt,
 )
+from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import draw_kit_button, match_font
 from src.ui.style import (
     MATCH_CANVAS,
@@ -415,6 +418,8 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
 
         surface.fill(MATCH_CANVAS)  # plain gray: the field is the only green
         opponent = opponent_colors(state.opponent_team)
+        own = team_looks(match.team_a.players, state.player_appearances)
+        rival = rival_looks(match.team_b.players, opponent)
         opponent_hand_rect = draw_scoreboard(
             surface, SCOREBOARD_RECT, display, self.theme,
             game_number=state.game_number, wins=state.wins, losses=state.losses,
@@ -427,7 +432,11 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         plate = None
         if latest is not None:
             index = latest[0]
-            plate = result_plate(self._told(match, index), latest[1].tip)
+            told = self._told(match, index)
+            lead = offensive_lead(events[index], told)
+            offense = offense_side(events[index], events[index - 1] if index else None)
+            looks = own if offense is FootballTeamSide.TEAM_A else rival
+            plate = result_plate(told, latest[1].tip, POSITION_SHORT[lead] if lead else None, looks.get(lead))
         line_is_current = latest is not None and latest[0] >= playback.current_step_start()
         if plate is not None and line_is_current:
             # A replayed play never ends with its banner half closed.
@@ -501,7 +510,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
                 and has_read_keys(match)
                 and not self.read_keys_hidden
             ):
-                draw_read_keys_panel(surface, FIELD_RECT, match)
+                draw_read_keys_panel(surface, FIELD_RECT, match, rival)
 
         callbacks = StripCallbacks(
             actions.fourth_down, actions.conversion, actions.challenge, actions.challenge_touchdown,
@@ -585,6 +594,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
 
         self.interaction.play_areas = (FIELD_RECT, STRIP_RECT)
         self.motion.hold("popup", self.popup.open or self.perk_popup_key is not None)
+        self.hand.looks = own
         hand_buttons = self.hand.draw(
             surface, HAND_RECT, state, display, self.interaction,
             input_blocked=blocked,
@@ -619,6 +629,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
                     back_color=self.theme.primary, back_ink=readable_ink(self.theme.primary),
                     initial=initial, focus_index=under_focus, hover_index=under_hover,
                     button_offset=len(buttons), open_pile=self.open_pile, enabled=not box_open,
+                    looks=own,
                 )
             )
         if box_open:

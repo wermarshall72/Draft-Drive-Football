@@ -38,6 +38,7 @@ from src.ui.style import (
     WHITE,
     YELLOW,
 )
+from src.ui.surfaces import opaque_surface
 
 DOT = 2
 SHADOW = 2 * DOT
@@ -390,7 +391,7 @@ def turf_field(size: tuple[int, int]) -> pygame.Surface:
     """The background of every screen but the match: still, muted turf with faint yard
     lines and hash marks (shared: never draw onto it)."""
     width, height = size
-    field = pygame.Surface(size)
+    field = opaque_surface(size)
     for index, x in enumerate(range(0, width, TURF_STRIPE)):
         field.fill(TURF_BACK[index % 2], (x, 0, TURF_STRIPE, height))
     for x in range(0, width, 2 * TURF_STRIPE):

@@ -10,6 +10,7 @@ from src.engine.football_enums import FootballFourthDownAction
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
 from src.ui.football_card_boxes import draw_card_boxes
+from src.ui.football_lead_scene import team_looks
 from src.ui.football_match_badges import PERK_BADGE_VARIANT, Badge
 from src.ui.football_match_interaction import HandEvent, HandEventKind
 from src.ui.football_match_kick import (
@@ -263,7 +264,8 @@ class MatchOverlaysMixin:
             buttons = draw_log_popup(surface, display, self.popup, self.back_from_popup)
         else:
             buttons = draw_pile_popup(surface, match, self.popup, self.back_from_popup,
-                                      focus_index=focus_index, hover_index=hover_index)
+                                      focus_index=focus_index, hover_index=hover_index,
+                                      looks=team_looks(match.team_a.players, state.player_appearances))
         for index, button in enumerate(buttons):
             if button.variant == PILE_CARD_VARIANT:
                 continue  # drawn with its pile

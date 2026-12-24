@@ -18,8 +18,11 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import CALL_KEYS, DefensiveSchemeAction, FootballPosition
 from src.engine.football_run_state import FootballHumanDecision
+from src.ui import football_match_field
+from src.ui.football_player_perks import POSITION_SHORT
 from tests.football_run_driver import new_controller, step
 from tests.test_football_desktop import _new_desktop, _start_run, _surface
 
@@ -70,12 +73,23 @@ def _frames(folder: Path, monkeypatch, controller, before, after) -> list[bytes]
 def test_a_snap_draws_the_same_pictures_whatever_the_rival_called(tmp_path, monkeypatch) -> None:
     assert len(PLAIN_CALLS) == 4
     controller, before, after, index = _a_human_snap()
-    shown = []
+    shown, plates = [], []
+    draw_plate = football_match_field.draw_plate
+    monkeypatch.setattr(football_match_field, "draw_plate",
+                        lambda surface, plate, *rest: (plates[-1].append(plate), draw_plate(surface, plate, *rest)))
     for call in PLAIN_CALLS:
         events = list(after.match.match_events)
         events[index] = replace(events[index], play_result=replace(
             events[index].play_result, defensive_scheme=call))
         state = replace(after, match=replace(after.match, match_events=tuple(events)))
+        plates.append([])
         shown.append(_frames(tmp_path / call.value, monkeypatch, controller, before, state))
     assert len(set(shown[0])) > 5  # the replay really moved
     assert all(frames == shown[0] for frames in shown[1:])
+    # The pictures compared hold the yards plate with its lead (plan step 24C), and that
+    # lead is the human's own player.
+    lead = OFFENSIVE_PLAY_CATALOG[after.match.match_events[index].play_result.offensive_play.value].lead
+    faces = controller.state.player_appearances
+    assert any(plate.lead == POSITION_SHORT[lead] and plate.face is not None
+               and plate.face.skin == faces[lead].skin for plate in plates[0])
+    assert all(told == plates[0] for told in plates[1:])

@@ -336,6 +336,49 @@ class NarrowFont:
         return surface
 
 
+@lru_cache(maxsize=256)
+def _condensed(text: str, ink: tuple[int, int, int, int], font: "NarrowFont") -> pygame.Surface:
+    wide = font.render(text, False, ink)
+    height = wide.get_height()
+    columns = [tuple(wide.get_at((x, y))[3] > 0 for y in range(height)) for x in range(wide.get_width())]
+    keep: list[int] = []
+    start = 0
+    for x in range(len(columns) + 1):
+        if x < len(columns) and any(columns[x]):
+            continue
+        # Letter ``start`` to ``x``: drop one column that repeats its neighbor, near the
+        # middle, so its strokes keep their thickness.
+        letter = list(range(start, x))
+        repeats = [i for i in letter[2:-2] if columns[i] == columns[i + 1]]
+        if len(letter) >= 5 and repeats:
+            letter.remove(min(repeats, key=lambda i: abs(2 * i + 1 - start - x)))
+        keep += letter
+        if x < len(columns):
+            keep.append(x)  # the gap
+        start = x + 1
+    surface = pygame.Surface((max(1, len(keep)), height), pygame.SRCALPHA, 32)
+    for left, x in enumerate(keep):
+        surface.blit(wide, (left, 0), (x, 0, 1, height))
+    return surface
+
+
+class CondensedFont:
+    """The narrow font with each wide letter one dot narrower: only for a word that would
+    otherwise touch the edge of the smallest card's title band."""
+
+    def __init__(self, font: NarrowFont) -> None:
+        self._font = font
+
+    def get_height(self) -> int:
+        return self._font.get_height()
+
+    def size(self, text: str) -> tuple[int, int]:
+        return self.render(text, False, INK).get_size()
+
+    def render(self, text, antialias, color, background=None) -> pygame.Surface:
+        return _condensed(text, tuple(pygame.Color(color)), self._font)
+
+
 def kit_font(size: int) -> PixelFont | NarrowFont:
     """The font for a line height from style.py's type scale: the 5x7 font for a
     multiple of 9, the narrow one for a multiple of ``NARROW_HEIGHT``."""

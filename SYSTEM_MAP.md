@@ -16,6 +16,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Redraw:** [frame_clock.py](src/ui/frame_clock.py) (`keep_drawing`, `wake_at`, `begin_motion`), [font_cache.py](src/ui/font_cache.py) (`CachedFont`), [scaling.py](src/ui/scaling.py) (`SharpScaler`: window scaling on several cores, or of one area),
   `FootballMatchScreen._request_frames`. Tests: [test_idle_frames.py](tests/test_idle_frames.py),
   [test_present.py](tests/test_present.py).
+- **Making pictures:** [surfaces.py](src/ui/surfaces.py) (`opaque_surface`, `shrink`, `blit_shrunk`). Tests:
+  [test_solid_pictures.py](tests/test_solid_pictures.py) (macOS's format, clean edges, no plain surfaces).
 - **Movement:** [motion.py](src/ui/motion.py) (`MotionClock`, `TitleFlip`, `CardMotion`), [football_shop_sign.py](src/ui/football_shop_sign.py)
   (SHOP sign, `BallFlight`), [football_shop_opening.py](src/ui/football_shop_opening.py) (`ShopOpening`). Tests:
   [test_movement.py](tests/test_movement.py).
@@ -155,10 +157,11 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coin toss and 2:00 popups:** [football_match_alerts.py](src/ui/football_match_alerts.py), [football_coin_toss.py](src/ui/football_coin_toss.py),
   [football_two_minute.py](src/ui/football_two_minute.py). Tests: [test_coin_toss_popup.py](tests/test_coin_toss_popup.py), [test_two_minute_warning.py](tests/test_two_minute_warning.py).
 - **Card faces:** [football_card_faces.py](src/ui/football_card_faces.py) (`draw_card_face`), shared by the hand, shop, and
-  Playbook; [football_card_art.py](src/ui/football_card_art.py) (diagrams, bonus pictures),
+  Playbook; [football_card_art.py](src/ui/football_card_art.py) (bonus pictures),
+  [football_lead_scene.py](src/ui/football_lead_scene.py) (the lead and arrow: `place_scene`, `lead_scene`; `team_looks`, `rival_looks`),
   [football_card_variants.py](src/ui/football_card_variants.py) (symbols, ring, count),
   [football_card_boxes.py](src/ui/football_card_boxes.py) (hover boxes). Tests:
-  [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
+  [test_lead_cards.py](tests/test_lead_cards.py) (all 32 cards at every size, tired leads), [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
   the pixel coin).
 
 ## Saving and tools

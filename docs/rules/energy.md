@@ -62,8 +62,10 @@ extra ½-bar drain: the one deliberate exception to the secret call
 ([defense.md](defense.md)). Nothing else hints at it, and since a Tires call can stop
 any play it never reveals which play the call stops.
 
-* Four energy pips beside the lead on every offense and defense-call hand card. A
-  TIRED player's row turns orange.
+* Four energy pips under the lead's picture on every offense and defense-call hand card. When
+  the lead is TIRED the pips and position tag turn orange and the player is dimmed, read from
+  the same match snapshot as the pips, so a replay changes them together. Never in the
+  shop, Playbook, or pile popups, which know no energy.
 * A hover-box line, "QB 2 bars: 50% power" (the lead), between the
   clock and "Rival call: secret", when they have lost energy.
 * A bar plus FRESH/TIRED label on each player card of the in-match Depth Chart.

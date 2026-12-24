@@ -38,6 +38,7 @@ from src.ui.style import (
     TEXT_16,
     YELLOW,
 )
+from src.ui.surfaces import blit_shrunk
 from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
 from src.engine.football_shop_models import (
@@ -219,7 +220,7 @@ def draw_position_tile(
     head = player_head(appearance, rect.height - 4, transfer)
     clip = surface.get_clip()
     surface.set_clip(inner.clip(clip))
-    surface.blit(head, head.get_rect(midleft=(rect.left + 5, rect.centery)))
+    blit_shrunk(surface, head, head.get_rect(midleft=(rect.left + 5, rect.centery)))
     surface.set_clip(clip)
     if flash is not None:
         pixel.rect(surface, mix(fill, tint, strength), inner, STROKE_2)

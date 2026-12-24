@@ -441,11 +441,14 @@ def test_a_hidden_perk_changes_no_play_of_a_drive_nor_its_length(tmp_path: Path,
 @pytest.mark.slow
 @pytest.mark.parametrize("side", (A, B))
 def test_a_hidden_perk_leaves_no_tag_under_a_touchdown_banner(tmp_path: Path, side) -> None:
-    pictures = []
+    pictures, looks = [], None
     seen = FootballPerkActivation(K.PYLON_REACH, side, 1.0)
     hidden = [FootballPerkActivation(kind, team, 3.0, applied) for kind, team, applied in HIDDEN]
     for number, perks in enumerate(((), hidden, (seen,), (hidden[0], seen, *hidden[1:]))):
         game = touchdown(tmp_path / str(number), side, *perks)
+        # Every new game rolls its own players' looks, which the plate shows: use one set.
+        looks = looks or game.controller._player_appearances
+        game.controller._player_appearances = looks
         film = []
         for ms in (450, 350, 1_000, 130, 90, 500):
             game.after(ms)

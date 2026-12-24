@@ -18,9 +18,9 @@ from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.collection_items import CollectionItem, Owned
-from src.ui.football_card_art import diagram
-from src.ui.football_card_faces import draw_card_face, shop_face
+from src.ui.football_card_faces import WIDE_TAG, draw_card_face, draw_lead_picture, shop_face
 from src.ui.football_card_variants import EFFECT_SYMBOLS, SIDE, big_symbol, symbol_image
+from src.ui.football_lead_scene import arrow_picture, own_look
 from src.ui.football_shop_card_paint import PAYDAY_ART, STAT_WORDS
 from src.ui.football_ui_kit import (
     balanced_lines,
@@ -52,6 +52,7 @@ from src.ui.style import (
     TEXT_16,
     YELLOW,
 )
+from src.ui.surfaces import blit_shrunk
 from src.ui.theme import Theme
 
 MARK_RADIUS = 11
@@ -143,16 +144,20 @@ class CollectionArt:
         elif isinstance(subject, FootballShopCard) and subject.sponsor is not None:
             self._sponsor_tile(surface, rect, item, look.chosen)
         else:
-            self._card(surface, rect, item, look.chosen)
+            self._card(surface, rect, item, look.chosen, index)
         if look.owned is not None:
             draw_owned_mark(surface, rect, look.owned)
 
-    def _card(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem, chosen: bool) -> None:
+    def _card(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem, chosen: bool,
+              index: int = 0) -> None:
         """A play, defense call, bonus card, service, Payday card, or the Bye Week."""
         subject = item.subject
         if isinstance(subject, (FootballPlayDefinition, FootballSchemeDefinition)):
-            # Any lead: the tile stands for all four.
-            draw_card_face(surface, rect, replace(shop_face(subject), lead=None), edge=_edge(item), selected=chosen)
+            # The tile stands for all four leads: a different one on each, and no position.
+            lead = item.leads[index % len(item.leads)]
+            face = shop_face(lead, looks=self._looks())
+            draw_card_face(surface, rect, replace(face, lead=replace(face.lead, code=""), yards=None, clock=None),
+                           edge=_edge(item), selected=chosen)
             return
         assert isinstance(subject, FootballShopCard)
         if subject.payday is not None or subject.is_bye_week:
@@ -174,10 +179,8 @@ class CollectionArt:
             image = upgrade_picture(card.card_id, min(box.size))
             surface.blit(image, image.get_rect(center=box.center))
         else:
-            kind, color = PAYDAY_ART[card.payday]
-            pixel.rect(surface, color, box, border_radius=RADIUS_7)
-            image = diagram(kind, color, 36, 30, max(2, min(box.width // 40, box.height // 34)))
-            surface.blit(image, image.get_rect(center=box.center))
+            family, stopped, _color = PAYDAY_ART[card.payday]
+            surface.blit(arrow_picture(family, stopped, box.size), box)
             draw_gold_disc(surface, (box.right - 17, box.bottom - 17), 14, "AP")
         _centered(surface, name, MATCH_TEXT, inner, box.bottom + 3)
 
@@ -198,11 +201,34 @@ class CollectionArt:
             POSITION_ART[position], SKIN_TONES[index % len(SKIN_TONES)],
             tuple(self.theme.primary)[:3], tuple(self.theme.secondary)[:3])
 
+    def _looks(self) -> dict:
+        """The eight players the plays and calls show."""
+        return {position: own_look(self.appearance(position, index))
+                for index, position in enumerate(FootballPosition)}
+
+    def _leads(self, surface: pygame.Surface, box: pygame.Rect, item: CollectionItem) -> None:
+        """A play's or call's four leads side by side, each with their position and, for a
+        play, the football name it has with them."""
+        gap = 6
+        width = (box.width - gap * (len(item.leads) - 1)) // len(item.leads)
+        names = [balanced_lines(getattr(lead, "football_name", "").upper(), narrow_font(), width)
+                 for lead in item.leads]
+        below = max(len(lines) for lines in names) * LINE
+        looks = self._looks()
+        for index, (lead, lines) in enumerate(zip(item.leads, names)):
+            frame = pygame.Rect(box.left + index * (width + gap), box.top, width, box.height - below - 4)
+            pixel.rect(surface, INK, frame)
+            draw_lead_picture(surface, frame.inflate(-2 * pixel.DOT, -2 * pixel.DOT),
+                              shop_face(lead, looks=looks), WIDE_TAG)
+            for row, line in enumerate(lines):
+                blit_text(surface, narrow_font(), line, MATCH_GOLD, box,
+                          midtop=(frame.centerx, frame.bottom + 3 + row * LINE))
+
     def _head(self, surface: pygame.Surface, box: pygame.Rect, position: FootballPosition, index: int,
               transfer: bool = False) -> pygame.Rect:
         """A player's head and shoulders resting on the bottom of ``box``."""
         image = player_head(self.appearance(position, index), min(box.width, box.height), transfer)
-        return surface.blit(image, image.get_rect(midbottom=box.midbottom))
+        return blit_shrunk(surface, image, image.get_rect(midbottom=box.midbottom))
 
     def _player_tile(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem, chosen: bool,
                      index: int) -> None:
@@ -252,7 +278,9 @@ class CollectionArt:
     def large(self, surface: pygame.Surface, box: pygame.Rect, item: CollectionItem, index: int = 0) -> None:
         """The item's picture, as big as ``box`` allows, centered in it."""
         subject = item.subject
-        if isinstance(subject, FootballCardEffect):
+        if item.leads:
+            self._leads(surface, box, item)
+        elif isinstance(subject, FootballCardEffect):
             image = big_symbol(EFFECT_SYMBOLS[subject], max(2, min(6, box.height // 20)))
             surface.blit(image, image.get_rect(center=box.center))
         elif isinstance(subject, FootballPlayerType):

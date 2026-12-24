@@ -461,6 +461,7 @@ def _tagged_faces():
                 yield count, scheme_face(definition, bars=bars, tag=tag, live=True)
 
 
+@pytest.mark.slow
 def test_tagged_hand_shop_and_playbook_faces_are_whole() -> None:
     """Names, the variant with its count, and captions drawn whole at the real 1280x720
     hand card widths, normal and selected, and on shop and Playbook cards."""

@@ -44,6 +44,7 @@ from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, 
 from src.engine.football_perk_context import opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
 from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face
+from src.ui.football_lead_scene import Looks
 from src.ui.football_ui_kit import fitted, blit_text, mix, match_font, plain_font
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.text import fit_text
@@ -333,10 +334,10 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, match: FootballMatc
 
 
 def _mini_card(surface: pygame.Surface, rect: pygame.Rect, card_id: str, *, offensive: bool,
-               caption: str | None = None, highlight: bool = False) -> None:
-    """A small card face: band, positions, and name (plus an optional caption above)."""
+               looks: Looks | None = None, caption: str | None = None, highlight: bool = False) -> None:
+    """A small card face (plus an optional caption above)."""
     # Only the card's own effect shows: a rival copy's upgrades stay secret.
-    draw_mini_face(surface, rect, copy_face(FootballCardCopy("read-keys", card_id), offensive),
+    draw_mini_face(surface, rect, copy_face(FootballCardCopy("read-keys", card_id), offensive, looks),
                    edge=card_edge(card_id), selected=highlight, lit=False)
     if caption:
         tag_font = plain_font(TEXT_9)
@@ -375,8 +376,10 @@ def has_read_keys(match: FootballMatchState, side: FootballTeamSide = FootballTe
     return FootballPlayerPerkKind.READ_KEYS in team_perks(match, side)
 
 
-def draw_read_keys_panel(surface: pygame.Surface, field: pygame.Rect, match: FootballMatchState) -> pygame.Rect:
-    """The rival's whole offensive hand, shown over the field while you set your defense."""
+def draw_read_keys_panel(surface: pygame.Surface, field: pygame.Rect, match: FootballMatchState,
+                         looks: Looks | None = None) -> pygame.Rect:
+    """The rival's whole offensive hand, shown over the field while you set your defense:
+    their players (``looks``) in their colors, and nothing about their energy."""
     cards = read_keys_cards(match)
     card_width, gap = 112, 12
     count = max(1, len(cards))
@@ -395,6 +398,6 @@ def draw_read_keys_panel(surface: pygame.Surface, field: pygame.Rect, match: Foo
     x = content.centerx - total // 2
     for card_id in cards:
         _mini_card(surface, pygame.Rect(x, content.top + 6, card_width, content.height - 8),
-                   card_id, offensive=True)
+                   card_id, offensive=True, looks=looks)
         x += card_width + gap
     return rect

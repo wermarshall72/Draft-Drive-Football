@@ -315,6 +315,39 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 24C (2026-12-23)
+
+The finished card look; drawing only, no rule, number, or save change. Rules:
+[match-screen.md](rules/match-screen.md#card-faces-one-look-everywhere-football_card_facespy).
+Mockups and screenshots in three team color pairs: `docs/mockups/balatro/step24c/`.
+
+* **Cards:** the whole lead on a dark shade of the title's color, in front of one thick arrow for
+  each play; a white bar stops the arrow on a defense call. Position on a gold tag. The X's and
+  O's drawings, their colors, and their tests are gone (the older mockup scripts that borrowed
+  them no longer run).
+* **Unlike the mockup:** the player is smaller on narrow cards, so the arrow's tip and turn always
+  show; the arrow is placed from each player's real outline; the tag sits in the corner.
+* **Tired leads:** gray player and orange tag. **Yards plate:** the lead's face and position before the
+  result, for both teams.
+* **Collection:** a tile shows one lead; the details show all four, with the football names.
+* CHALLENGE's "AFTER YOUR NEXT PLAY" was cut off on narrow cards; it now has up to four lines.
+* **Speed:** typical frames take the same time as before (hand 1.9 ms, shop 2.4 ms). The first frame of
+  the Playbook and Collection takes about 11 ms longer, once, while the pictures are made.
+
+### Follow-up: black boxes and dark edges (2026-12-23)
+
+Drawing only. Rules: [screens.md](rules/screens.md#player-pictures). Before and after pictures:
+`docs/mockups/balatro/step24c-fix/`; the `step24c/` screenshots were retaken in a real macOS window.
+
+* **Black box around players on macOS:** the card picture was made in the display's format, whose
+  alpha channel turns see-through pixels black. The step's screenshots used the dummy driver,
+  which has no such channel. Every solid picture now comes from `opaque_surface`, moved to
+  `src/ui/surfaces.py`: card scenes, arrows, turf, end zones, perk tags, menu art, the curtain.
+* **Dark, rough edges:** player art and heads are shrunk with their colors weighted by alpha. The halo
+  is gone: with clean edges, none looked better than a soft one on both bright arrows.
+* **Speed:** typical frames take the same time; the Playbook and Collection take 2 to 3 ms longer the
+  first time they open.
+
 ## Plan step 24B (2026-12-23)
 
 New pictures for three positions; no rule, stat, or layout change. Rules:

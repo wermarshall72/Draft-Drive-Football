@@ -156,7 +156,9 @@ def test_a_play_and_its_defense_call_name_each_other() -> None:
         assert f"Stopped by Stop {family.label}, slowed by Stop {other}." in play.facts
         assert f"Stops {family.label}, slows {other}." in call.facts
         # Football names appear here and in the hover box only.
-        assert all(name in play.facts[0] for name in FOOTBALL_NAMES[family])
+        assert [lead.football_name for lead in play.leads] == list(FOOTBALL_NAMES[family])
+        assert not any(name in " ".join((*play.facts, *call.facts)) for name in FOOTBALL_NAMES[family])
+        assert len({lead.lead for lead in play.leads}) == len({lead.lead for lead in call.leads}) == 4
 
 
 # -- ownership ----------------------------------------------------------------------------

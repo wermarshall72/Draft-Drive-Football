@@ -14,16 +14,16 @@ from dataclasses import dataclass
 import pygame
 
 from src.engine.football import FootballMatchState, FootballPerkActivation
-from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearance
+from src.engine.football_appearance import FootballPlayerAppearance
 from src.engine.football_enums import FootballPosition, FootballTeamSide
 from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK, FootballPlayerPerk
 from src.ui import pixel
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
+from src.ui.football_lead_scene import look_head, own_look, stand_in
 from src.ui.football_match_events import Outcome
 from src.ui.football_player_perks import activation_result
 from src.ui.football_ui_kit import blit_text, plain_font
 from src.ui.motion import share
-from src.ui.player_art import player_head
 from src.ui.style import (
     BADGE_FILL,
     BADGE_FRAME,
@@ -42,11 +42,10 @@ from src.ui.style import (
     MATCH_TEXT,
     RADIUS_7,
     RADIUS_8,
-    SKIN_TONES,
     TEXT_14,
     TEXT_16,
 )
-from src.ui.team_colors import uniform_colors
+from src.ui.surfaces import blit_shrunk
 
 PERK_BADGE_VARIANT = "perk-badge"
 BADGE_SIZES = (TEXT_16, TEXT_14)  # the pixel font, then the narrow one
@@ -80,19 +79,15 @@ def _badge(
     position = player_type.position
     rival = activation.team is FootballTeamSide.TEAM_B
     player = (match.team_b if rival else match.team_a).players[position]
-    appearance = None if rival else appearances.get(position)
-    if appearance is None:
-        # A rival has no saved look: its position's art in its team's colors.
-        colors = opponent if rival else NEUTRAL_OPPONENT
-        tone = SKIN_TONES[list(FootballPosition).index(position) % len(SKIN_TONES)]
-        appearance = FootballPlayerAppearance(
-            POSITION_ART[position], tone,
-            *uniform_colors(tuple(colors.primary)[:3], tuple(colors.secondary)[:3]))
     transfer = player.transfer is not None
-    picture = player_head(appearance, BADGE_PICTURE[0], transfer, rival=rival)
+    if not rival and position in appearances:
+        look = own_look(appearances[position], transfer)
+    else:  # a rival has no saved look
+        colors = opponent if rival else NEUTRAL_OPPONENT
+        look = stand_in(position, colors.primary, colors.secondary, transfer)
+    picture = look_head(look, BADGE_PICTURE[0])
     if picture.get_height() > BADGE_PICTURE[1]:
-        width = BADGE_PICTURE[0] * BADGE_PICTURE[1] // picture.get_height()
-        picture = player_head(appearance, width, transfer, rival=rival)
+        picture = look_head(look, BADGE_PICTURE[0] * BADGE_PICTURE[1] // picture.get_height())
     return Badge(activation.team, position, player_type.perk, transfer,
                  activation_result(activation), picture)
 
@@ -128,7 +123,7 @@ def draw_badge(surface: pygame.Surface, badge: Badge, rect: pygame.Rect, size: i
     pixel.rect(surface, BADGE_FRAME, rect, border_radius=RADIUS_8)
     pixel.rect(surface, BADGE_FILL, rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT), border_radius=RADIUS_7)
     well = pygame.Rect((rect.left + 6, rect.top + (rect.height - BADGE_PICTURE[1]) // 2), BADGE_PICTURE)
-    surface.blit(badge.picture, badge.picture.get_rect(midbottom=well.midbottom))
+    blit_shrunk(surface, badge.picture, badge.picture.get_rect(midbottom=well.midbottom))
     font = plain_font(size)
     left = rect.left + BADGE_TEXT_LEFT
     blit_text(surface, font, badge.name, BADGE_FRAME, rect, midleft=(left, rect.top + 16))

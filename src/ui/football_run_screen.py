@@ -493,7 +493,7 @@ class FootballRunScreen(RunMatchMixin, Screen):
                     buttons = review.draw_depth_chart(surface, content, state)
                 else:
                     buttons = review.draw_playbook(
-                        surface, content, state.shop,
+                        surface, content, state.shop, appearances=state.player_appearances,
                         hover_key=getattr(self._button_at(self.hover_index), "inspect_key", None),
                         focus_key=getattr(self._button_at(self.focus_index), "inspect_key", None),
                     )

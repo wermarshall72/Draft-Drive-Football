@@ -26,6 +26,7 @@ from src.engine.football_enums import (
     FootballMatchStatus,
     FootballPerkDecision,
     FootballPlayerPerkKind,
+    FootballPosition,
     FootballTeamSide,
     FootballTurnoverType,
     OffensivePlayAction,
@@ -53,6 +54,7 @@ from src.ui.football_match_lines import (
     HUMAN_SIDE,
     kicking_side,
     opponent,
+    play_family_kind,
     play_kind,
     play_line,
     PlayLineKind,
@@ -468,7 +470,7 @@ def _base_outcome(
         return Outcome(
             f"DEFENSE SET · {card_title(scheme).upper()}",
             f"{defense.upper()} · STOPS {scheme.family.label.upper()}",
-            PlayLineKind.OTHER,
+            play_family_kind(scheme.family),  # your own call: the color of its card
         )
     if isinstance(action, FootballBonusCardAction):
         bonus = BONUS_CARD_CATALOG[action.value]
@@ -700,6 +702,22 @@ def _offensive_outcome(
                    plate=plate_yards(gained), notes=notes + (("FIRST DOWN",) if first_down else ()))
 
 
+def offensive_lead(event: FootballMatchEvent, told: Outcome) -> FootballPosition | None:
+    """Who led the play the plate is about: a snap's or a two-point try's offensive lead,
+    either team's. None for a kick, and when the other team ran it back to score."""
+    if told.touchdown and told.emphasis is not OutcomeEmphasis.SCORE or told.plate == RETURNED_FOR_2:
+        return None
+    if event.play_result is not None and isinstance(event.action, OffensivePlayAction):
+        return OFFENSIVE_PLAY_CATALOG[event.play_result.offensive_play.value].lead
+    if isinstance(event.action, FootballConversionAction) and event.action is not FootballConversionAction.EXTRA_POINT:
+        return OFFENSIVE_PLAY_CATALOG[
+            event.card_id if event.card_id in OFFENSIVE_PLAY_CATALOG else FALLBACK_PLAY.value].lead
+    return None
+
+
+RETURNED_FOR_2 = "RETURNED FOR 2"
+
+
 def _conversion_outcome(
     event: FootballMatchEvent, side: FootballTeamSide, team_a: str, team_b: str
 ) -> Outcome:
@@ -713,7 +731,7 @@ def _conversion_outcome(
         if event.points_scored:
             scorer = team_name(event.scoring_team, team_a, team_b).upper()
             return Outcome("BLOCKED XP · RETURNED FOR 2", f"+2 · {scorer}", PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER,
-                           plate="RETURNED FOR 2", play="EXTRA POINT", notes=("BLOCKED", "+2"), team=scorer)
+                           plate=RETURNED_FOR_2, play="EXTRA POINT", notes=("BLOCKED", "+2"), team=scorer)
         if event.blocked:
             return Outcome("EXTRA POINT BLOCKED", name, PlayLineKind.OTHER, OutcomeEmphasis.TURNOVER,
                            plate="BLOCKED!", **box)
@@ -735,7 +753,7 @@ def _conversion_outcome(
     if event.points_scored:
         scorer = team_name(event.scoring_team, team_a, team_b).upper()
         return Outcome("2-PT RETURNED FOR 2", f"+2 · {scorer}", kind, OutcomeEmphasis.TURNOVER,
-                       plate="RETURNED FOR 2", **tried("+2", team=scorer))
+                       plate=RETURNED_FOR_2, **tried("+2", team=scorer))
     if "incomplete" in description:
         return Outcome("2-PT FAILED · INCOMPLETE", detail, kind, plate="2-PT FAILED", **tried("INCOMPLETE"))
     if "intercepted" in description or "fumbled" in description:

@@ -10,7 +10,7 @@ from functools import lru_cache
 import pygame
 
 from src.engine.football_appearance import POSITION_ART
-from src.engine.football_enums import FootballCardUpgrade, FootballPosition
+from src.engine.football_enums import FootballCardFamily, FootballCardUpgrade, FootballPosition
 from src.engine.football_shop_models import (
     SPONSOR_AP,
     FootballPayday,
@@ -23,12 +23,13 @@ from src.engine.football_shop_models import (
 )
 from src.ui import frame_clock, pixel
 from src.ui.coach_upgrade_art import upgrade_picture
-from src.ui.football_card_art import bonus_picture, diagram
-from src.ui.football_card_faces import CardFace, card_facts, shop_face
+from src.ui.football_card_art import bonus_picture
+from src.ui.football_card_faces import WIDE_TAG, CardFace, card_facts, draw_lead_picture, shop_face
 from src.ui.football_card_variants import SIDE, UPGRADE_SYMBOLS, big_symbol, draw_variant_row
 from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_inspect import player_upgrade_effect
+from src.ui.football_lead_scene import arrow_picture, team_looks
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_transfer_view import (
     SIGNED_TEXT,
@@ -181,10 +182,12 @@ def _fit_block(
     return font, balanced_lines(split, font, width)
 
 
-# Which picture a Payday card shows, and its color: the cards it pays for.
+# Whose arrow a Payday card shows, whether it is stopped, and its color: the cards it pays for.
 PAYDAY_ART = {
-    FootballPayday.RUN: ("inside", CARD_RUN_ART), FootballPayday.PASS: ("deep", CARD_PASS_ART),
-    FootballPayday.RUN_STOP: ("d_inside", CARD_RUN_ART), FootballPayday.PASS_STOP: ("d_deep", CARD_PASS_ART),
+    FootballPayday.RUN: (FootballCardFamily.INSIDE_RUN, False, CARD_RUN_ART),
+    FootballPayday.PASS: (FootballCardFamily.DEEP_PASS, False, CARD_PASS_ART),
+    FootballPayday.RUN_STOP: (FootballCardFamily.INSIDE_RUN, True, CARD_RUN_ART),
+    FootballPayday.PASS_STOP: (FootballCardFamily.DEEP_PASS, True, CARD_PASS_ART),
 }
 BANDS = {"RUN": "RUN", "PASS": "PASS", "DEFENSE": "DEFENSE CALL", "BONUS": "BONUS CARD", "SERVICE": "SERVICE"}
 STAT_WORDS = {
@@ -398,10 +401,9 @@ class ShopCardPaintMixin:
     def _face_payday(self, surface: pygame.Surface, body: pygame.Rect, slot: FootballShopSlotState) -> None:
         card, shop = slot.card, self._shop
         assert card.payday is not None and shop is not None
-        kind, color = PAYDAY_ART[card.payday]
+        family, stopped, color = PAYDAY_ART[card.payday]
         art, text = self._band(surface, body, "PAYDAY", color)
-        image = diagram(kind, color, 36, 30, 2)
-        surface.blit(image, image.get_rect(center=art.center))
+        surface.blit(arrow_picture(family, stopped, art.size), art)
         draw_gold_disc(surface, (art.right - 15, art.bottom - 15), 14, "AP")
         font, lines = fit_block(card.name.upper(), text.width, 3, TEXT_11)
         self._centered(surface, font, lines, MATCH_TEXT, text, top=text.top)
@@ -415,15 +417,20 @@ class ShopCardPaintMixin:
         line = "PICK ANY COPY"
         if slot.disabled_reason is not None:
             line = "ALL UPGRADED" if card.card_upgrade is not None else "DECKS AT MINIMUM"
-        face = shop_face(definition, line, card.card_upgrade)
+        appearances = self._run_state.player_appearances if self._run_state is not None else {}
+        looks = team_looks(self._shop.roster.players, appearances)
+        face = shop_face(definition, line, card.card_upgrade, looks=looks)
         art, text = self._band(surface, body, BANDS[face.kind], face.art)
+        if face.variants:  # they get a row of their own, off the player
+            pixel.rect(surface, MATCH_PANEL_DEEP, art)
+            art.height -= SIDE + 5
         self._play_picture(surface, art, face)
         facts = self._facts(face, text.width)
-        font, lines = fit_block(face.name, text.width, 2 if facts else 3)
+        font, lines = fit_block(face.name, text.width, 2 if len(facts) > 1 else 3)
         self._centered(surface, font, lines, MATCH_TEXT, text, top=text.top)
         self._centered(surface, narrow_font(), facts, MATCH_MUTED, text)
         if face.variants:
-            draw_variant_row(surface, face.variants, (art.left + 3, art.bottom - SIDE - 3), side=SIDE,
+            draw_variant_row(surface, face.variants, (art.left + 1, art.bottom + 5), side=SIDE,
                              room=art.width - 6, lit=True)
 
     @staticmethod
@@ -433,7 +440,8 @@ class ShopCardPaintMixin:
         elif face.kind in ("BONUS", "SERVICE"):
             image = bonus_picture(face.picture, art.width - 6, art.height - 6)
         else:
-            image = diagram(face.picture, face.art, 36, 36, 2)
+            draw_lead_picture(surface, art, face, WIDE_TAG)
+            return
         surface.blit(image, image.get_rect(center=art.center))
 
     @staticmethod

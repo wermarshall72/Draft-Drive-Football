@@ -357,10 +357,10 @@ def test_mini_faces_break_names_only_at_spaces_and_hyphens(size) -> None:
         face = copy_face(FootballCardCopy("copy", card_id), offensive)
         with text_audit() as records:
             layout = draw_mini_face(surface, rect, face, edge=WHITE)
-        lines = [text for text, _drawn, _container in records]
+        lines = [text for text, _drawn, _container in records if face.lead is None or text != face.lead.code]
         assert all("..." not in line for line in lines), (face.name, size, lines)
         assert _rejoin(lines).replace("QUARTER-BACK", "QUARTERBACK") == face.name, (size, lines)
-        assert surface.get_at((layout.art.left + 3, layout.art.top + 3))[:3] == face.art[:3]
+        assert surface.get_at((layout.art.left + 1, layout.art.top + 1))[:3] == face.art[:3]
 
 
 @pytest.mark.parametrize("size", MINI_SIZES)

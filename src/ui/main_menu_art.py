@@ -38,6 +38,7 @@ from src.ui.style import (
     TURF_BACK_LINE,
     WHITE,
 )
+from src.ui.surfaces import opaque_surface
 from src.ui.team_colors import at_luminance, team_colors
 
 _ASSET_DIR = Path(__file__).parent / "assets"
@@ -291,7 +292,7 @@ def _scene(primary_rgb: tuple[int, int, int], secondary_rgb: tuple[int, int, int
     """The whole still scene in dots, back to front."""
     primary, secondary = pygame.Color(*primary_rgb), pygame.Color(*secondary_rgb)
     first, second = crowd_colors(primary, secondary)
-    art = pygame.Surface(ART_SIZE)
+    art = opaque_surface(ART_SIZE)
     art.fill(MENU_SKY[0])
     art.fill(MENU_SKY[1], (0, 96, ART_SIZE[0], 60))
     _dither(art, MENU_SKY[1], pygame.Rect(0, 70, ART_SIZE[0], 26))
@@ -322,7 +323,7 @@ def _crowd_groups(size: tuple[int, int], primary_rgb: tuple[int, int, int],
     fans in plain sight are in it, so nothing is drawn over the goalposts or helmet."""
     art = _scene(primary_rgb, secondary_rgb, letter)
     width = ART_SIZE[0]
-    groups = [pygame.Surface((width, WALL_TOP - STANDS_TOP)) for _ in range(CROWD_GROUPS)]
+    groups = [opaque_surface((width, WALL_TOP - STANDS_TOP)) for _ in range(CROWD_GROUPS)]
     for group in groups:
         group.fill(_CLEAR)
     for (x, y), color, group in _fans(*crowd_colors(primary_rgb, secondary_rgb)):

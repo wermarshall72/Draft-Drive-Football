@@ -1,5 +1,5 @@
 """The new look and card art (plan step 22J): team colors only where they belong, the
-user's players in the team's colors, the twelve diagrams and nine bonus pictures,
+user's players in the team's colors, the nine bonus pictures,
 variants and their rings and counts, the hover boxes, and what stays secret."""
 
 from dataclasses import replace
@@ -37,7 +37,7 @@ from src.ui.football_card_variants import (
     draw_variant_row,
     symbol_image,
 )
-from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, SECRET_DEFENSE_LINE, layout_groups
+from src.ui.football_match_hand import SECRET_DEFENSE_LINE, layout_groups
 from src.ui.football_match_layout import HAND_RECT, STRIP_RECT
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import (
@@ -45,8 +45,6 @@ from src.ui.style import (
     CARD_PASS_ART,
     CARD_RUN_ART,
     TITLE_FLIP_MS,
-    DIAGRAM_O,
-    DIAGRAM_X,
     YELLOW,
 )
 from src.ui.team_colors import _contrast, uniform_colors
@@ -112,11 +110,16 @@ def _screen(desktop):
     return draw
 
 
+def _picture(card: pygame.Rect) -> pygame.Rect:
+    """Where a card's player can be: under its title, above its last rows."""
+    return pygame.Rect(card.left + 3, card.top + 24, card.width - 6, card.height - 24 - 34)
+
+
 @pytest.mark.slow
 @pytest.mark.usefixtures("tips_seen")
 def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_path: Path, monkeypatch) -> None:
     """The shop's frames, title bars, cards, and buttons, the Playbook, the pause menu,
-    and the Depth Chart's frame look the same for every team."""
+    and the Depth Chart's frame look the same for every team, but for the players themselves."""
     now = [1_000_000]
     monkeypatch.setattr(pygame.time, "get_ticks", lambda: now[0])
     desktop = _new_desktop(tmp_path)
@@ -132,14 +135,17 @@ def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_
     land()
     run = desktop.run_screen
     changed = _changed(desktop, draw)
-    # Only the player tiles and the TEAM cards' portraits.
+    # Only the player tiles and the cards' players.
     players = [button.rect for button in run.buttons if button.variant == "shop-tile"
-               or getattr(button, "section", None) is not None and button.section.name == "TEAM"]
+               or getattr(button, "section", None) is not None]
     assert players and changed.count() > 0
     assert sum(_count(changed, rect) for rect in players) == changed.count()
     _activate(desktop, "PLAYBOOK")
     land()
-    assert _changed(desktop, draw).count() == 0
+    changed = _changed(desktop, draw)
+    cards = [button.rect for button in run.buttons if button.rect.height > 200]
+    assert len(cards) == 12
+    assert changed.count() == sum(_count(changed, _picture(rect)) for rect in cards) > 0
     run._leave_shop_review()
     _activate(desktop, "DEPTH CHART")
     land()
@@ -150,7 +156,7 @@ def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_
     assert _count(changed, pygame.Rect(0, 0, 14, 720)) == _count(changed, pygame.Rect(1266, 0, 14, 720)) == 0
 
 
-def test_team_colors_stay_out_of_the_deck_boxes_and_cards_in_a_match(tmp_path: Path) -> None:
+def test_team_colors_show_only_on_the_players_of_the_cards_in_a_match(tmp_path: Path) -> None:
     desktop, _controller, simulator = _scenario(tmp_path)
     _select(simulator, "stop_inside_run_dl")
     with_hand(simulator, A, ("deep_pass_qb", "breather", "outside_run_qb_later_downs"))
@@ -158,7 +164,9 @@ def test_team_colors_stay_out_of_the_deck_boxes_and_cards_in_a_match(tmp_path: P
     screen = desktop.run_screen.match_screen
     changed = _changed(desktop, _screen(desktop))
     assert changed.count() > 0  # the scoreboard, the end zone, and the card backs
-    assert _count(changed, HAND_RECT) == 0 and _count(changed, STRIP_RECT) == 0
+    pictures = [_picture(card.rect) for card in screen.hand.hover_cards]
+    assert pictures and _count(changed, STRIP_RECT) == 0
+    assert _count(changed, HAND_RECT) == sum(_count(changed, rect) for rect in pictures) > 0
     for title in (pygame.Rect(16, 484, 196, 50), pygame.Rect(1068, 484, 196, 50)):
         assert _count(changed, title) == 0
     screen.open_pause()
@@ -204,35 +212,10 @@ def test_dark_or_alike_team_colors_stay_readable_on_a_uniform(colors) -> None:
 
 # -- card art -----------------------------------------------------------------------------
 
-def test_there_are_eight_different_diagrams_and_nine_bonus_pictures() -> None:
-    assert len(art.DIAGRAMS) == 8
-    assert {art.play_kind(family, defense=defense) for family in FootballCardFamily
-            for defense in (False, True)} == set(art.DIAGRAMS)
-    for width, rows in ((art.GRID_WIDTH, art.GRID_HEIGHT), (31, 34)):
-        images = {pygame.image.tobytes(art.diagram(kind, CARD_RUN_ART, width, rows), "RGBA")
-                  for kind in art.DIAGRAMS}
-        assert len(images) == 8
+def test_there_are_nine_bonus_pictures() -> None:
     pictures = {pygame.image.tobytes(art.bonus_picture(action, 100, 100), "RGBA")
                 for action in FootballBonusCardAction}
     assert len(pictures) == len(BONUS_CARD_CATALOG) == 9
-
-
-@pytest.mark.parametrize("kind", art.DIAGRAMS)
-def test_diagrams_are_sharp_cached_and_their_xs_never_touch(kind: str) -> None:
-    image = art.diagram(kind, CARD_PASS_ART)
-    assert image is art.diagram(kind, CARD_PASS_ART)  # cached
-    colors = _pixels(image)
-    assert len(colors) <= 4  # X's, O's, faded marks, and the line: nothing smoothed
-    assert tuple(DIAGRAM_X[:3]) in colors and tuple(DIAGRAM_O[:3]) in colors
-    for x in range(0, image.get_width(), 2):
-        for y in range(0, image.get_height(), 2):
-            assert image.get_at((x, y)) == image.get_at((x + 1, y + 1))
-    for width in range(24, art.GRID_WIDTH + 1):
-        for rows in range(art.min_rows(kind), art.GRID_HEIGHT + 1):
-            boxes = art.diagram_x_boxes(kind, width, rows)
-            assert len(boxes) >= 2
-            for index, box in enumerate(boxes):
-                assert not any(box.inflate(2, 2).colliderect(other) for other in boxes[index + 1:]), (width, rows)
 
 
 def test_art_is_red_for_runs_blue_for_passes_and_teal_for_bonus_cards() -> None:
@@ -240,23 +223,6 @@ def test_art_is_red_for_runs_blue_for_passes_and_teal_for_bonus_cards() -> None:
     for definition in (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values()):
         assert shop_face(definition).art == (CARD_RUN_ART if definition.family in runs else CARD_PASS_ART)
     assert {tuple(shop_face(card).art) for card in BONUS_CARD_CATALOG.values()} == {tuple(CARD_BONUS_ART)}
-
-
-def test_a_title_never_overlaps_its_diagram() -> None:
-    for card_id, offensive in ((*((c, True) for c in OFFENSIVE_PLAY_CATALOG),
-                                *((c, False) for c in DEFENSIVE_SCHEME_CATALOG))):
-        face = copy_face(FootballCardCopy("copy", card_id, BOTH), offensive)
-        for width in (MIN_CARD_WIDTH, 84, 100, MAX_CARD_WIDTH):
-            surface = pygame.Surface((width + 20, 230))
-            with text_audit() as records:
-                layout = draw_card_face(surface, pygame.Rect(10, 10, width, 202), face, edge=WHITE)
-            title = pygame.Rect(records[0][1]).unionall(
-                [box for _text, box, _c in records if layout.name.contains(box.inflate(0, -6))])
-            for x in range(layout.art.left, layout.art.right):  # no X or O mark up to the title's end
-                for y in range(title.top + 4, layout.name.bottom - 2):
-                    assert surface.get_at((x, y))[:3] not in (tuple(DIAGRAM_X[:3]), tuple(DIAGRAM_O[:3]))
-            if width in (84, 100):
-                break
 
 
 # -- variants -----------------------------------------------------------------------------
@@ -422,7 +388,7 @@ def test_hand_cards_leave_yards_to_the_hover_box() -> None:
     face = play_face(definition, clock="32S", bars={p: 4.0 for p in (definition.lead,)}, live=True)
     with text_audit() as records:
         draw_card_face(pygame.Surface((140, 230)), pygame.Rect(10, 10, 116, 202), face, edge=WHITE)
-    assert [text for text, _r, _c in records] == ["DEEP PASS", "QB", "32S"]
+    assert [text for text, _r, _c in records] == ["DEEP", "PASS", "QB", "32S"]
     shop = shop_face(definition)
     assert shop.yards and shop.clock == "28S"
 

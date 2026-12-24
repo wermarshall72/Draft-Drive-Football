@@ -34,6 +34,7 @@ from src.ui.navigation import ScreenManager
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
 from src.ui.scaling import SharpScaler
 from src.ui.screens import GAME_NAME
+from src.ui.surfaces import opaque_surface
 from src.ui.team_colors import use_team_color
 from src.ui.theme import Theme
 from src.ui.volume_slider import AudioBinding
@@ -568,7 +569,7 @@ class DesktopApplication:
         if cover_width <= 0:
             return
 
-        curtain = pygame.Surface((cover_width, height))
+        curtain = opaque_surface((cover_width, height))
         for y in range(0, height, 4):
             position = y / max(1, height - 1)
             if position < 0.5:
@@ -651,13 +652,6 @@ class DesktopApplication:
             window.fill(WINDOW_LETTERBOX, bar)
         window.blit(scaled, (left, top))
         pygame.display.flip()
-
-
-def opaque_surface(size: tuple[int, int]) -> pygame.Surface:
-    """A surface with no alpha channel. ``pygame.Surface(size)`` copies the display's
-    format, which on macOS has one; blended drawing leaves it at 0, and the next
-    sprite drawn there would paint its see-through pixels black."""
-    return pygame.Surface(size, 0, 32, (0xFF0000, 0xFF00, 0xFF, 0))
 
 
 _scaler: SharpScaler | None = None  # the window's, with the last frame it scaled

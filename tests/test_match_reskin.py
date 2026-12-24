@@ -17,7 +17,6 @@ from src.engine.football_decks import (
 )
 from src.ui import football_match_popups, pixel
 from src.ui.football_card_faces import (
-    FACT,
     draw_card_face,
     scheme_face,
     shop_face,
@@ -28,7 +27,7 @@ from src.ui.football_match_hand import MIN_CARD_WIDTH, MAX_CARD_WIDTH, layout_gr
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT
 from src.ui.football_match_piles import pile_cards
 from src.ui.football_match_popups import PopupState, draw_pile_popup
-from src.ui.football_ui_kit import plain_font, text_audit
+from src.ui.football_ui_kit import text_audit
 from src.ui.style import STROKE_2
 
 LONG_NAMES = (
@@ -92,10 +91,10 @@ def test_stops_titles_are_one_size_on_every_defense_face() -> None:
                 title = f"STOPS {definition.family.label.upper()}"
                 pieces = [(text, drawn) for text, drawn, _box in records if text in title and len(text) > 2]
                 assert " ".join(text for text, _drawn in pieces) == title, (definition.name, rect.size)
-                sizes |= {drawn.height for _text, drawn in pieces}
+                # STOPS stands above the play it stops, in the narrow font where the play is big.
+                sizes |= {drawn.height for text, drawn in pieces if text != "STOPS"}
                 assert not any("..." in text for text, _rect, _box in records)
-        # A shop card has room for bigger letters, where the title fits on one line.
-        assert len(sizes) == 1 or gap, (width, sizes)
+        assert len(sizes) == 1, (width, sizes)
 
 
 def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[str, tuple]:
@@ -165,7 +164,7 @@ def test_pile_popup_stops_titles_are_one_size_and_clear_of_the_border(monkeypatc
     sizes = set()
     for card_id, (box, texts) in records.items():
         title = f"STOPS {DEFENSIVE_SCHEME_CATALOG[card_id].family.label.upper()}"
-        lines = [rect for text, rect in texts if text in title and len(text) > 2]
+        lines = [rect for text, rect in texts if text in title and len(text) > 2 and text != "STOPS"]
         sizes |= {rect.height for rect in lines}
         assert not any(text.startswith("VS ") for text, _rect in texts)
         for _text, rect in texts:  # clear of the frame
@@ -191,7 +190,7 @@ def test_selecting_a_hand_card_changes_no_text_size_or_line() -> None:
             assert drawn[0] == drawn[1], (face.name, width)
 
 
-def test_hand_card_rows_show_the_position_beside_its_pips() -> None:
+def test_hand_cards_show_the_position_on_a_gold_tag_and_their_bars_below() -> None:
     from test_whole_text import _hand_faces
 
     rect = pygame.Rect(10, 10, MIN_CARD_WIDTH, _hand_height())
@@ -201,11 +200,11 @@ def test_hand_card_rows_show_the_position_beside_its_pips() -> None:
         surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
         with text_audit() as records:
             layout = draw_card_face(surface, rect, face, edge=pygame.Color("white"))
-        box = layout.lead
-        code = next(drawn for text, drawn, _c in records
-                    if text == face.lead.code and box.inflate(0, 6).contains(drawn))
-        assert code.height == plain_font(FACT).get_height()
-        assert box.left < code.left and code.right < box.centerx
+        code = next(drawn for text, drawn, _c in records if text == face.lead.code)
+        assert layout.tag.contains(code.inflate(0, -7)) and layout.scene.contains(layout.tag)
+        assert layout.lead.top >= layout.scene.bottom
+        # Top left for a play, top right for a defense call.
+        assert layout.tag.right == layout.scene.right if face.kind == "DEFENSE" else layout.tag.left == layout.scene.left
 
 
 # -- shop position names --------------------------------------------------------------------

@@ -34,6 +34,7 @@ from src.engine.football_decks import (
 )
 from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face, position_code
 from src.ui.football_card_tags import CardTag, plain_tag
+from src.ui.football_lead_scene import Looks
 from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.widgets import Button
 
@@ -103,6 +104,7 @@ def draw_pile_panel(
     button_offset: int,
     open_pile: Callable[[str], None],
     enabled: bool,
+    looks: Looks | None = None,
 ) -> list[Button]:
     inside = pixel.panel(surface, rect)
     header = pygame.Rect(inside.left, inside.top, inside.width, rect.top + 36 - inside.top)
@@ -136,7 +138,7 @@ def draw_pile_panel(
         if pile == "draw":
             _draw_stack(surface, card_rect, count, back_color, back_ink, initial)
         else:
-            _draw_discard_top(surface, card_rect, deck, offensive, lit=highlighted)
+            _draw_discard_top(surface, card_rect, deck, offensive, looks, lit=highlighted)
         blit_text(surface, plain_font(COUNT_SIZE), str(count), MATCH_TEXT if count else MATCH_MUTED, cell,
                   midtop=(cell.centerx, card_rect.bottom + 2))
         blit_text(surface, fitting_font(caption, cell.width - 2, TEXT_16), caption, MATCH_MUTED, cell,
@@ -181,7 +183,7 @@ def _draw_stack(
 
 def _draw_discard_top(
     surface: pygame.Surface, rect: pygame.Rect, deck: FootballDeckState, offensive: bool,
-    *, lit: bool = False,
+    looks: Looks | None = None, *, lit: bool = False,
 ) -> None:
     if not deck.discard_pile:
         _draw_empty_pile(surface, rect.move(0, -6))
@@ -190,4 +192,4 @@ def _draw_discard_top(
     if len(deck.discard_pile) > 1:
         pixel.rect(surface, MATCH_PANEL_HIGH, top.move(4, 3), border_radius=RADIUS_8)
     card = deck.discard_pile[-1]
-    draw_mini_face(surface, top, copy_face(card, offensive), edge=card_edge(card.card_id), lit=lit)
+    draw_mini_face(surface, top, copy_face(card, offensive, looks), edge=card_edge(card.card_id), lit=lit)

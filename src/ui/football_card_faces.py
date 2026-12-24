@@ -1,13 +1,15 @@
-"""Card faces for plays, defense calls, bonus cards, and shop services (plan step 22J,
-matching docs/mockups/balatro/chalk-cards-color.png and chalk-bonus-and-stamps.png).
+"""Card faces for plays, defense calls, bonus cards, and shop services (plan step 24C,
+from row 2 of docs/mockups/balatro/step24c/card-choices.png).
 
-One look everywhere (match hand, active call slot, shop, Playbook, pile popups): the
-picture on top - the card's name over its X's and O's diagram, on red for a run, blue
-for a pass, teal for a bonus card (a defense call is titled STOPS and the play it stops) -
-then the player who leads it, then its variants at the bottom left (football_card_variants.py) and a play's clock at the bottom
-right. ``draw_card_face`` draws any size down to a 72-pixel hand card; the pile tops and
-Read Keys use ``draw_mini_face``. The outline is always the card's rarity; a selected card is
-framed in yellow with the rarity just inside, and nothing in it moves.
+One look everywhere (match hand, active call slot, shop, Playbook, pile popups): the title
+on a band of the card's color - red for a run, blue for a pass (a defense call says STOPS
+over the play it stops), teal for a bonus card - then the picture: the whole lead player in
+front of the play's arrow with their position on a tag (football_lead_scene.py), or a bonus
+card's object. Under it, in a match, the lead's four energy bars; then the card's variants
+at the bottom left (football_card_variants.py) and a play's clock at the bottom right.
+``draw_card_face`` draws any size down to a 72-pixel hand card; the pile tops and Read Keys
+use ``draw_mini_face``. The outline is always the card's rarity; a selected card is framed
+in yellow with the rarity just inside, and nothing in it moves.
 """
 
 from __future__ import annotations
@@ -32,11 +34,12 @@ from src.engine.football_enums import (
     FootballCardUpgrade,
     FootballPosition,
 )
+from src.engine.football_fatigue import is_tired
 from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.engine.football_shop_catalog import PLAYBOOK_CARD_RARITIES
 from src.engine.football_shop_models import FootballShopRarity
 from src.ui import pixel
-from src.ui.football_card_art import bonus_picture, diagram, min_rows, play_kind
+from src.ui.football_card_art import bonus_picture
 from src.ui.football_card_tags import CardTag, plain_tag
 from src.ui.football_card_variants import (
     NARROW_SIDE,
@@ -48,6 +51,7 @@ from src.ui.football_card_variants import (
     card_variants,
     draw_variant_row,
 )
+from src.ui.football_lead_scene import LeadLook, Looks, generic_look, lead_scene
 from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_match_lines import play_family_kind
 from src.ui.football_player_perks import POSITION_SHORT
@@ -58,17 +62,18 @@ from src.ui.football_ui_kit import (
     plain_font,
     rarity_color,
 )
-from src.ui.pixel_font import NARROW_HEIGHT
+from src.ui.pixel_font import NARROW_HEIGHT, CondensedFont
 from src.ui.style import (
-    CARD_ART_EDGE,
+    CARD_BAND_EDGE,
+    CARD_BONUS_DARK,
     CARD_BONUS_ART,
     CARD_PASS_ART,
     CARD_RUN_ART,
     CARD_SERVICE_ART,
-    CARD_TIRED_FILL,
+    CARD_SERVICE_DARK,
     FRESH_GREEN,
     MATCH_GOLD,
-    MATCH_MUTED,
+    MATCH_INK,
     MATCH_PANEL_EDGE_SOFT,
     MATCH_TEXT,
     PANEL,
@@ -85,24 +90,27 @@ from src.ui.style import (
 CardDefinition = FootballPlayDefinition | FootballSchemeDefinition | FootballBonusCardDefinition | None
 
 FRAME = 3  # the rarity outline
-NARROW_WIDTH = 90  # below this: small symbols, thin pips, and a squeezed diagram
-ROW_STEP = 16  # player rows and lines of facts
+NARROW_WIDTH = 90  # below this: small symbols and margins
+ROW_STEP = 16  # lines of facts
 NARROW_STEP = 13  # stacked narrow-font lines (its capitals are 10 pixels tall)
+TIGHT_STEP = 12  # ... on the smallest cards
 NAME_STEP = 16  # stacked 5x7 lines in a picture's title
 TITLE_TOP = 4
-BIG_TITLE_WIDTH = 130  # a picture this wide sets its title in the 5x7 font
+TITLE_PAD = 3  # the least room between a title and its band's edge
 TALL_CARD = 175  # a shop or Playbook card with this much room gives variants their own row
 PIP_GAP = 2
 PIP_HEIGHT = 8
-WIDE_PIP, NARROW_PIP = 7, 3
+ENERGY_ROW = 14  # the energy bars and the room around them
+WIDE_TAG, NARROW_TAG, MINI_TAG = (32, 22), (28, 20), (23, 18)  # the position tag
 FACT = TEXT_15  # the narrow font, for everything under the picture
 
 
 @dataclass(frozen=True)
 class FaceRow:
-    """The card's lead: a position code and, in a match, their bars."""
+    """The card's lead: a position code, how they look, and in a match their bars."""
 
     code: str
+    look: LeadLook | None = None  # a stand-in when nobody says
     bars: float | None = None  # None outside a match (no energy)
     perk: bool = False  # a gold star: a perk of this player's is ready or would fire
     # Bars a bonus card just gave back flash green: the bars before the refill and
@@ -110,14 +118,20 @@ class FaceRow:
     flash_from: float | None = None
     flash: float = 0.0
 
+    @property
+    def tired(self) -> bool:
+        """TIRED by the engine's rule: only ever in a match, where energy is known."""
+        return self.bars is not None and is_tired(self.bars)
+
 
 @dataclass(frozen=True)
 class CardFace:
     kind: str  # RUN, PASS, DEFENSE, BONUS, or SERVICE
     name: str
-    art: pygame.Color
-    # A diagram's name, a bonus card's action, or a service's upgrade (None: Remove).
-    picture: str | FootballBonusCardAction | FootballCardUpgrade | None
+    art: pygame.Color  # its band's
+    # The play (or the play a call stops), a bonus card's action, or a service's upgrade
+    # (None: Remove).
+    picture: FootballCardFamily | FootballBonusCardAction | FootballCardUpgrade | None
     lead: FaceRow | None = None  # None on a bonus card or service
     clock: str | None = None  # a play's ("22S"; a dash with no clock)
     yards: str | None = None  # a shop or Playbook play's standard yards
@@ -135,11 +149,13 @@ class CardFace:
 
 @dataclass(frozen=True)
 class FaceLayout:
-    art: pygame.Rect
-    name: pygame.Rect
-    lead: pygame.Rect | None
+    art: pygame.Rect  # the band and the picture
+    name: pygame.Rect  # the band
+    lead: pygame.Rect | None  # the energy bars
     variants: tuple[pygame.Rect, ...]
     facts: pygame.Rect  # everything under the picture
+    scene: pygame.Rect | None = None  # the picture
+    tag: pygame.Rect | None = None  # the lead's position tag
 
     @property
     def middle(self) -> pygame.Rect:
@@ -199,14 +215,14 @@ def draw_energy_pips(
     flash_from: float | None = None,
     flash: float = 0.0,
 ) -> None:
-    """Four pips filling ``rect`` (the energy bar's segments, colors, half bars, and
-    refill flash, drawn as the mockup's square pips)."""
+    """Four square pips across ``rect`` (the energy bar's segments, colors, half bars, and
+    refill flash)."""
     width = (rect.width - 3 * PIP_GAP) // 4
     height = rect.height
     color = bar_color(bars)
     refill = flash > 0 and flash_from is not None and flash_from < bars
     glow = color.lerp(REFILL_GREEN, min(1.0, flash)) if refill else color
-    left = rect.right - (4 * width + 3 * PIP_GAP)
+    left = rect.left + (rect.width - (4 * width + 3 * PIP_GAP)) // 2
     top = rect.centery - height // 2
     for index in range(4):
         pip = pygame.Rect(left + index * (width + PIP_GAP), top, width, height)
@@ -308,16 +324,31 @@ def fit_name(
 
 
 def fit_title(name: str, width: int) -> tuple[pygame.font.Font, list[str], int]:
-    """A picture's title: (font, lines, step). One line of the 5x7 font on a shop or
-    Playbook card; the narrow font everywhere else, so a hand's titles match and leave
-    the diagram its room. Words stay whole."""
+    """The lines of a band's title: (font, lines, step). The 5x7 font on one line where the
+    band is wide enough, else on a line per word; the narrow font when a word is too wide.
+    Every play is measured by the longest one, so a hand's titles match. Words stay whole."""
     big, narrow = plain_font(TEXT_16), plain_font(TEXT_15)
-    if width >= BIG_TITLE_WIDTH and big.size(name)[0] <= width:
+    room = width - 2 * TITLE_PAD
+    lines = name.split()
+    alike = [*lines, "OUTSIDE"] if name in PLAY_TITLES else lines
+    if big.size(max(name, "OUTSIDE RUN" if name in PLAY_TITLES else "", key=len))[0] <= room:
         return big, [name], NAME_STEP
-    return narrow, wrap_label(name, narrow, width) or [name], NARROW_STEP
+    if max(big.size(word)[0] for word in alike) <= room:
+        return big, wrap_label(name, big, room) if name not in PLAY_TITLES else lines, NAME_STEP
+    if name in PLAY_TITLES:
+        return narrow, lines, NARROW_STEP
+    whole = wrap_label(name, narrow, room)
+    if whole is None:
+        narrow = CondensedFont(narrow)
+        whole = wrap_label(name, narrow, room) or [name]
+    return narrow, whole, NARROW_STEP
 
 
 # -- the face -------------------------------------------------------------------------
+
+
+STOPS = "STOPS "
+PLAY_TITLES = frozenset(family.label.upper() for family in FootballCardFamily)
 
 
 def _label(surface: pygame.Surface, text: str, color, container: pygame.Rect, **anchor) -> pygame.Rect:
@@ -325,54 +356,80 @@ def _label(surface: pygame.Surface, text: str, color, container: pygame.Rect, **
     return blit_text(surface, plain_font(FACT), text, color, container, **anchor)
 
 
-def _draw_art(surface: pygame.Surface, box: pygame.Rect, face: CardFace) -> pygame.Rect:
-    """The picture: the title on the card's color with the diagram or object under it.
-    Returns the title's area."""
-    pixel.rect(surface, face.art, box, border_radius=RADIUS_5)
-    edge = tuple(int(value * CARD_ART_EDGE) for value in face.art[:3])
-    surface.fill(edge, (box.left + 2, box.bottom - 4, box.width - 4, 2))
-    surface.fill(edge, (box.left + 4, box.bottom - 2, box.width - 8, 2))
-    font, lines, step = fit_title(face.name, box.width if box.width < NARROW_WIDTH else box.width - 2)
-    top = box.top + TITLE_TOP
-    for index, line in enumerate(lines):
-        anchor = {"midtop": (box.centerx, top + index * step)}
-        narrow_shadow(surface, font, line, **anchor)
-        blit_text(surface, font, line, MATCH_TEXT, box, **anchor)
-    title = pygame.Rect(box.left, top, box.width, len(lines) * step + 2)
-    room = pygame.Rect(box.left, title.bottom, box.width, box.bottom - 6 - title.bottom)
-    is_diagram = face.kind not in ("BONUS", "SERVICE")
-    if is_diagram:
-        # A pile's small card can't always fit the diagram's double-size pixels.
-        scale = 2 if room.height // 2 >= min_rows(face.picture) else 1
-        if room.height // scale < min_rows(face.picture):
-            return title
-        image = diagram(face.picture, face.art, (box.width - 2) // scale, room.height // scale, scale)
-    elif isinstance(face.picture, FootballCardUpgrade):
+def _draw_band(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tight: bool = False) -> pygame.Rect:
+    """The title on the card's color across the top of ``box``; returns the band. A
+    ``tight`` one (the smallest cards) sets its lines closer, for a taller picture."""
+    stops = face.kind == "DEFENSE"
+    font, lines, step = fit_title(face.name.removeprefix(STOPS) if stops else face.name, box.width)
+    tight = tight and step == NARROW_STEP
+    if tight:
+        step = TIGHT_STEP
+    top = box.top + (0 if tight else TITLE_TOP)
+    rows: list[tuple[str, pygame.font.Font, int]] = []
+    if stops:
+        rows.append((STOPS.strip(), plain_font(FACT), top if tight else top - 2))
+        top += TIGHT_STEP if tight else NARROW_STEP - 2
+    rows += [(line, font, top + index * step) for index, line in enumerate(lines)]
+    # A line of the 5x7 font is as tall as its step; the narrow font's hangs lower.
+    below = 5 if step == NAME_STEP else 4
+    band = pygame.Rect(box.left, box.top, box.width, rows[-1][2] + step + below - box.top)
+    pixel.rect(surface, face.art, band, border_radius=RADIUS_5)
+    surface.fill(face.art, (band.left, band.bottom - 8, band.width, 8))
+    edge = tuple(int(value * CARD_BAND_EDGE) for value in face.art[:3])
+    surface.fill(edge, (band.left, band.bottom - 2, band.width, 2))
+    for line, line_font, y in rows:
+        anchor = {"midtop": (band.centerx, y)}
+        narrow_shadow(surface, line_font, line, **anchor)
+        blit_text(surface, line_font, line, MATCH_TEXT, band, **anchor)
+    return band
+
+
+def _draw_art(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tag_size: tuple[int, int],
+              tight: bool = False) -> tuple[pygame.Rect, pygame.Rect, pygame.Rect | None]:
+    """The title band and the picture under it; returns the band, the picture, and the
+    position tag (None on a bonus card or service)."""
+    band = _draw_band(surface, box, face, tight)
+    room = pygame.Rect(box.left, band.bottom, box.width, box.bottom - band.bottom)
+    if face.lead is not None:
+        return band, room, draw_lead_picture(surface, room, face, tag_size)
+    surface.fill(CARD_SERVICE_DARK if face.kind == "SERVICE" else CARD_BONUS_DARK, room)
+    if isinstance(face.picture, FootballCardUpgrade):
         image = big_symbol(UPGRADE_SYMBOLS[face.picture], 3 if room.height >= 60 <= room.width else 2)
     else:
-        image = bonus_picture(face.picture, room.width, room.height)
+        image = bonus_picture(face.picture, room.width - 4, room.height - 4)
     if image.get_height() <= room.height:
-        place = image.get_rect(midbottom=(room.centerx, room.bottom))
-        if not is_diagram:
-            place.centery = room.centery
-        surface.blit(image, place)
-    return title
+        surface.blit(image, image.get_rect(center=room.center))
+    return band, room, None
 
 
-def _draw_player(surface: pygame.Surface, box: pygame.Rect, row: FaceRow, pip: int) -> None:
-    """One player: the position code and, at the box's right, their four energy pips; a
-    TIRED player's turns orange, and a ready perk puts a gold star by the code."""
-    tired = row.bars is not None and row.bars <= 1.5
-    if tired:
-        pygame.draw.rect(surface, CARD_TIRED_FILL, box)
-    code = _label(surface, row.code, TIRED_ORANGE if tired else MATCH_MUTED, box,
-                  midleft=(box.left + 2, box.centery))
+def draw_lead_picture(surface: pygame.Surface, room: pygame.Rect, face: CardFace,
+                      tag_size: tuple[int, int]) -> pygame.Rect | None:
+    """The lead in front of the play's arrow, filling ``room``, with their position on a
+    tag: top left for offense, top right for defense, so it is behind them. A TIRED lead is
+    dimmed and their tag turns orange. Returns the tag, if any."""
+    lead = face.lead
+    stopped = face.kind == "DEFENSE"
+    if not lead.code:  # the Collection's tile, which stands for all four leads
+        surface.blit(lead_scene(face.picture, lead.look, room.size, stopped), room)
+        return None
+    corner = pygame.Rect(room.width - tag_size[0] if stopped else 0, 0, *tag_size)
+    surface.blit(lead_scene(face.picture, lead.look, room.size, stopped, tuple(corner), lead.tired), room)
+    tag = corner.move(room.topleft)
+    surface.fill(TIRED_ORANGE if lead.tired else MATCH_GOLD, tag)
+    font = plain_font(TEXT_16 if tag.width >= NARROW_TAG[0] else FACT)
+    blit_text(surface, font, lead.code, MATCH_INK, tag, center=(tag.centerx, tag.centery + 1))
+    return tag
+
+
+def _draw_energy(surface: pygame.Surface, box: pygame.Rect, row: FaceRow) -> None:
+    """The lead's four energy pips across the card; a ready perk's gold star leads them."""
+    pips = pygame.Rect(box.left, 0, box.width, PIP_HEIGHT)
+    pips.centery = box.centery
     if row.perk:
-        pixel.draw_icon(surface, "star", scale=1, midleft=(code.right + 2, box.centery))
-    if row.bars is not None:
-        pips = pygame.Rect(0, 0, 4 * pip + 3 * PIP_GAP, PIP_HEIGHT)
-        pips.midright = (box.right - 1, box.centery + 1)
-        draw_energy_pips(surface, pips, row.bars, flash_from=row.flash_from, flash=row.flash)
+        star = pixel.draw_icon(surface, "star", scale=1, midleft=(box.left, box.centery))
+        pips.width -= star.width + 2
+        pips.left = star.right + 2
+    draw_energy_pips(surface, pips, row.bars, flash_from=row.flash_from, flash=row.flash)
 
 
 def _variants_width(face: CardFace, side: int) -> int:
@@ -431,7 +488,8 @@ def _art_box(content: pygame.Rect, margin: int, below: int, face: CardFace) -> p
     """The picture's box, leaving ``below`` pixels under it. A word too long for it
     (CHALLENGE on the narrowest card) makes it fill the card edge to edge."""
     font = plain_font(FACT)
-    if max(font.size(word)[0] for word in face.name.replace("-", " ").split()) > content.width - 2 * margin:
+    widest = max(font.size(word)[0] for word in face.name.replace("-", " ").split())
+    if widest + 2 * TITLE_PAD > content.width - 2 * margin:
         margin = 0
     return pygame.Rect(content.left + margin, content.top + margin, content.width - 2 * margin,
                        content.height - margin - below)
@@ -439,8 +497,9 @@ def _art_box(content: pygame.Rect, margin: int, below: int, face: CardFace) -> p
 
 def _draw_match_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace, margin: int,
                      side: int, narrow: bool, lit: bool) -> FaceLayout:
-    """A hand card: the picture, its lead and their energy, then the variants and (a play)
-    the clock."""
+    """A hand card: the title, the lead, their energy, then the variants and (a play) the
+    clock. The picture takes whatever the rows under it leave, so another row (a perk's
+    name) only makes it shorter."""
     foot = side + 5
     room = inner.width - 8
     clock_row = 0
@@ -450,46 +509,39 @@ def _draw_match_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace
             room = beside
         else:
             clock_row = NARROW_STEP  # the clock gets its own line, still at the right
-    art = _art_box(inner, margin, 3 + ROW_STEP + clock_row + foot, face)
-    title = _draw_art(surface, art, face)
-    top = art.bottom + 3
-    lead = pygame.Rect(inner.left + 3, top, inner.width - 6, ROW_STEP)
-    _draw_player(surface, lead, face.lead, NARROW_PIP if narrow else WIDE_PIP)
+    art = _art_box(inner, margin, ENERGY_ROW + clock_row + foot, face)
+    title, scene, tag = _draw_art(surface, art, face, NARROW_TAG if narrow else WIDE_TAG)
+    top = art.bottom
+    lead = pygame.Rect(inner.left + 4, top, inner.width - 8, ENERGY_ROW)
+    _draw_energy(surface, lead, face.lead)
     variants = _draw_foot(surface, inner, inner.bottom - 5, face, side, room, lit)
     if face.clock is not None:
         center = inner.bottom - 5 - side // 2 if not clock_row else inner.bottom - 5 - side - NARROW_STEP // 2
         _label(surface, face.clock, MATCH_TEXT, inner, midright=(inner.right - 4, center))
     return FaceLayout(art, title, lead, variants,
-                      pygame.Rect(inner.left, top, inner.width, inner.bottom - top))
+                      pygame.Rect(inner.left, top, inner.width, inner.bottom - top), scene, tag)
 
 
 def _draw_plain_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace, margin: int,
                      side: int, lit: bool) -> FaceLayout:
-    """A card outside a match (shop, Playbook, pile popups): the picture, its lead, a
-    play's yards and clock, and its variants at the bottom left - on their own row on a
-    tall card, beside the facts on a short one."""
+    """A card outside a match (shop, Playbook, pile popups): the title, the lead, then one
+    row like a hand card's: its variants at the left, a play's yards and clock at the right.
+    The facts get a row of their own only where the two would meet."""
     font = plain_font(FACT)
-    lines = card_facts(face)
+    facts = card_facts(face)[-1] if face.yards or face.clock else ""  # the tag says who leads it
     width = inner.width - 12
     marks = _variants_width(face, side)
-    beside = width - (marks + 6 if marks else 0)
-    tall = inner.height >= TALL_CARD
-    stacked = tall or any(font.size(line)[0] > beside for line in lines)
-    if stacked:
-        below = 4 + len(lines) * ROW_STEP + (side + 6 if marks or tall else 2)
-    else:
-        below = 4 + max(len(lines) * ROW_STEP + 2, side + 4)
-    art = _art_box(inner, margin, below, face)
-    title = _draw_art(surface, art, face)
-    top = art.bottom + 4
-    for index, line in enumerate(lines):
-        y = top + index * ROW_STEP - 1
-        anchor = ({"topleft": (inner.left + 6, y)} if stacked or not marks
-                  else {"topright": (inner.right - 6, y)})
-        _label(surface, line, MATCH_TEXT, inner, **anchor)
+    stacked = bool(facts) and marks > 0 and marks + 6 + font.size(facts)[0] > width
+    foot = side + 8 if face.lead.code else margin  # the Collection's tile has nothing to add
+    art = _art_box(inner, margin, foot + (ROW_STEP if stacked else 0), face)
+    title, scene, tag = _draw_art(surface, art, face, WIDE_TAG)
+    top = art.bottom
+    if facts:
+        middle = top + 2 + ROW_STEP // 2 if stacked else inner.bottom - foot // 2
+        _label(surface, facts, MATCH_TEXT, inner, midright=(inner.right - 6, middle))
     variants = _draw_foot(surface, inner, inner.bottom - 4, face, side, width, lit)
     return FaceLayout(art, title, None, variants,
-                      pygame.Rect(inner.left, top, inner.width, inner.bottom - top))
+                      pygame.Rect(inner.left, top, inner.width, inner.bottom - top), scene, tag)
 
 
 def card_facts(face: CardFace) -> tuple[str, ...]:
@@ -512,28 +564,29 @@ def _draw_object_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFac
     step = ROW_STEP if len(lines) <= 2 else NARROW_STEP
     below = len(lines) * step + 8
     art = _art_box(inner, margin, below, face)
-    title = _draw_art(surface, art, face)
+    title, scene, tag = _draw_art(surface, art, face, WIDE_TAG)
     top = art.bottom + 3
     for index, line in enumerate(lines):
         _label(surface, line, MATCH_TEXT, inner, midtop=(inner.centerx, top + index * step))
-    return FaceLayout(art, title, None, (), pygame.Rect(inner.left, top, inner.width, inner.bottom - top))
+    return FaceLayout(art, title, None, (), pygame.Rect(inner.left, top, inner.width, inner.bottom - top), scene, tag)
 
 
 def draw_mini_face(surface: pygame.Surface, rect: pygame.Rect, face: CardFace, *,
                    edge: pygame.Color, selected: bool = False, lit: bool | None = None) -> FaceLayout:
-    """A small card (a discard pile's top, Read Keys): the title over the diagram with
-    its extra marks left out, and its variants along the bottom."""
+    """A small card (a discard pile's top, Read Keys): the title and
+    the lead, and its variants along the bottom."""
     lit = selected if lit is None else lit
     pixel.shadow(surface, rect, pixel.DOT)
     pixel.bevel(surface, rect, PANEL_LO, YELLOW if selected else edge, edge=pixel.DOT)
     inner = rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT)
     variants = face.variants
     art = _art_box(inner, 1, NARROW_SIDE + 4 if variants else 1, face)
-    title = _draw_art(surface, art, face)
+    title, scene, tag = _draw_art(surface, art, face, MINI_TAG if rect.width < NARROW_WIDTH else NARROW_TAG,
+                                 tight=rect.width < NARROW_WIDTH)
     drawn = draw_variant_row(surface, variants, (inner.left + 3, inner.bottom - NARROW_SIDE - 2),
                              side=NARROW_SIDE, room=inner.width - 6, lit=lit)
     return FaceLayout(art, title, None, drawn, pygame.Rect(inner.left, art.bottom, inner.width,
-                                                         inner.bottom - art.bottom))
+                                                         inner.bottom - art.bottom), scene, tag)
 
 
 # -- building faces -------------------------------------------------------------------
@@ -565,9 +618,10 @@ def _row_flash(
     return None, 0.0
 
 
-def _lead(definition, bars, perk_positions, flash) -> FaceRow:
+def _lead(definition, bars, perk_positions, flash, looks) -> FaceRow:
     position = definition.lead
-    return FaceRow(position_code(position), bars[position] if bars is not None else None,
+    look = (looks or {}).get(position) or generic_look(position)
+    return FaceRow(position_code(position), look, bars[position] if bars is not None else None,
                    position in perk_positions, *_row_flash(flash, position))
 
 
@@ -583,13 +637,14 @@ def play_face(
     upgrades: tuple[FootballCardUpgrade, ...] = (),
     note: str | None = None,
     live: bool = False,
+    looks: Looks | None = None,
 ) -> CardFace:
     return CardFace(
         kind=run_or_pass(definition.family),
         name=definition.name.upper(),
         art=family_art(definition.family),
-        picture=play_kind(definition.family),
-        lead=_lead(definition, bars, perk_positions, flash),
+        picture=definition.family,
+        lead=_lead(definition, bars, perk_positions, flash, looks),
         clock=clock,
         yards=yards,
         note=note,
@@ -608,13 +663,14 @@ def scheme_face(
     upgrades: tuple[FootballCardUpgrade, ...] = (),
     note: str | None = None,
     live: bool = False,
+    looks: Looks | None = None,
 ) -> CardFace:
     return CardFace(
         kind="DEFENSE",
-        name=f"STOPS {definition.family.label.upper()}",
+        name=f"{STOPS}{definition.family.label.upper()}",
         art=family_art(definition.family),
-        picture=play_kind(definition.family, defense=True),
-        lead=_lead(definition, bars, frozenset(), flash),
+        picture=definition.family,
+        lead=_lead(definition, bars, frozenset(), flash, looks),
         note=note,
         tag=tag,
         upgrades=upgrades,
@@ -655,6 +711,7 @@ def service_face(service_line: str, upgrade: FootballCardUpgrade | None = None) 
 def shop_face(
     definition: CardDefinition, service_line: str = "PICK ANY COPY",
     service: FootballCardUpgrade | None = None, upgrades: tuple[FootballCardUpgrade, ...] = (),
+    looks: Looks | None = None,
 ) -> CardFace:
     """The shop / Playbook face: no energy outside a match. With no definition, a
     service: Remove One Card, or the card upgrade ``service``."""
@@ -665,8 +722,8 @@ def shop_face(
     if isinstance(definition, FootballPlayDefinition):
         yards = calculate_standardized_play_estimate(definition.action).expected_yards
         return play_face(definition, yards=f"{yards:.1f} YDS", clock=f"{definition.clock_seconds}S",
-                         tag=plain_tag(definition), upgrades=upgrades)
-    return scheme_face(definition, tag=plain_tag(definition), upgrades=upgrades)
+                         tag=plain_tag(definition), upgrades=upgrades, looks=looks)
+    return scheme_face(definition, tag=plain_tag(definition), upgrades=upgrades, looks=looks)
 
 
 def card_definition(card_id: str, offensive: bool) -> CardDefinition:
@@ -676,7 +733,7 @@ def card_definition(card_id: str, offensive: bool) -> CardDefinition:
     return BONUS_CARD_CATALOG.get(card_id) or OFFENSIVE_PLAY_CATALOG[card_id]
 
 
-def copy_face(card: FootballCardCopy, offensive: bool) -> CardFace:
+def copy_face(card: FootballCardCopy, offensive: bool, looks: Looks | None = None) -> CardFace:
     """A card lying in a pile (or the rival's, in Read Keys) during a match: no energy or
     count, its variants muted."""
     definition = card_definition(card.card_id, offensive)
@@ -685,8 +742,8 @@ def copy_face(card: FootballCardCopy, offensive: bool) -> CardFace:
     tag = plain_tag(definition)
     if isinstance(definition, FootballPlayDefinition):
         return play_face(definition, clock=f"{definition.clock_seconds}S", tag=tag,
-                         upgrades=card.upgrades, live=True)
-    return scheme_face(definition, tag=tag, upgrades=card.upgrades, live=True)
+                         upgrades=card.upgrades, live=True, looks=looks)
+    return scheme_face(definition, tag=tag, upgrades=card.upgrades, live=True, looks=looks)
 
 
 def card_rarity(card_id: str) -> FootballShopRarity:
@@ -710,17 +767,19 @@ def draw_play_card_face(
     selected: bool = False,
     upgrades: tuple[FootballCardUpgrade, ...] = (),
     service: FootballCardUpgrade | None = None,
+    looks: Looks | None = None,
 ) -> FaceLayout:
     """The shop / Playbook card above a ``bottom_gap`` footer strip. ``upgrades`` are an
     owned copy's (Playbook); ``service`` names the card-upgrade service on a
     definition-less card."""
-    return draw_card_face(surface, rect, shop_face(definition, service_line, service, upgrades),
+    return draw_card_face(surface, rect, shop_face(definition, service_line, service, upgrades, looks),
                           edge=rarity_color(rarity), selected=selected, bottom_gap=bottom_gap)
 
 
 __all__ = [
     "CardFace", "FaceLayout", "FaceRow", "bar_color", "bonus_face", "bonus_short_text", "card_definition",
-    "card_edge", "card_facts", "card_rarity", "copy_face", "draw_card_face", "draw_energy_bar", "draw_mini_face",
+    "card_edge", "card_facts", "card_rarity", "copy_face", "draw_card_face", "draw_energy_bar", "draw_lead_picture",
+    "draw_mini_face",
     "draw_play_card_face", "family_art", "family_color", "fit_name", "fit_title",
     "play_face", "run_or_pass", "scheme_face", "service_face", "shop_face",
 ]

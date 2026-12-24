@@ -146,12 +146,12 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
     shop_texts = _texts(_draw(desktop))
     _activate(desktop, "PLAYBOOK")
     playbook_texts = _texts(_draw(desktop))
-    assert any(text.startswith("STOPS ") for text in playbook_texts)
+    assert "STOPS" in playbook_texts
     desktop.run_screen._leave_shop_review()
     _activate(desktop, "START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     match_texts = _texts(_draw(desktop))
-    assert any(text.startswith("STOPS ") for text in match_texts)
+    assert "STOPS" in match_texts
     # The rival's defense call is secret: the strip never says what it stops.
     assert not any("· STOPS " in text for text in match_texts)
     for texts in (shop_texts, playbook_texts, match_texts):

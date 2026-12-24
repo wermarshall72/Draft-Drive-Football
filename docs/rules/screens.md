@@ -41,9 +41,9 @@ The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mo
   scoreboard team boxes, card backs, the main menu's stadium scene, and the champion screen. Result
   stat bars and the small team marks on results and the bracket keep them too, since they
   say which team is which. Never on frames, title bars, popups, menus, match deck boxes,
-  card backgrounds, or buttons.
+  card backgrounds, or buttons (the players on cards do wear them).
 * **The user's own players** wear the profile's two colors everywhere (draft, shop, roster
-  strip, Depth Chart, player popup), picked when drawn (`player_art.jersey_colors`), so
+  strip, Depth Chart, player popup, play and defense cards, the yards plate), picked when drawn (`player_art.jersey_colors`), so
   saves store no colors. `team_colors.uniform_colors` keeps two dark or alike colors
   readable. Skin tones and Transfer gear are the player's own.
 * Normal text needs 4.5:1 contrast. `DIM` is only for disabled items and decoration.
@@ -76,6 +76,10 @@ Code: `player_art.py`; names in `football_appearance.py` (`POSITION_ART`, saved 
 * All share one size, pixel grid, and ground level. `scripts/process_player_art.py` rebuilds the
   D-line, linebacker, and cornerback from `docs/mockups/balatro/step24b/`.
 * A tag on a picture goes behind the player, never over the face (`transfer_badge_rect`).
+* Player art is shrunk smoothly only with `shrink` and drawn with `blit_shrunk` (`surfaces.py`), as
+  are the heads from `player_head` and `look_head`. A plain `smoothscale` and `blit` mix the black
+  stored in see-through pixels into the edges. The only outline is the one drawn in the art: no
+  halo or shadow is added around a player.
 
 ## Coach pick and player draft
 
@@ -215,11 +219,13 @@ call or which card is best. The turf stays still.
 * The window shows the 1280x720 canvas. At that size it is copied; otherwise it is
   enlarged by a whole number without smoothing, then smoothed down, so pixels stay crisp
   and even.
-* Canvases come from `opaque_surface`: macOS's display format has an alpha channel, which
-  turns see-through sprite pixels black.
+* Every solid picture, not only a canvas, comes from `opaque_surface` (`src/ui/surfaces.py`) and
+  has no alpha channel. A plain `pygame.Surface(size)` copies macOS's display format, which has
+  one, and see-through sprite pixels then turn black. See-through pictures use `SRCALPHA`.
+  `tests/test_solid_pictures.py` draws in macOS's format and fails on a new plain surface.
 * Text rendered through `font_cache` is shared and never drawn onto.
-* Headless tests can't catch macOS display-format bugs: check changes to presenting or
-  surface caching in a real window.
+* The dummy video driver hides macOS display-format bugs: check changes to presenting, surface
+  caching, or card pictures in a real macOS window, and take their screenshots there.
 
 ## Menus and settings
 
@@ -273,6 +279,8 @@ call or which card is best. The turf stays still.
   Remove One Card is from week 1, since it ignores the rarity unlocks. It never shows shop
   odds. Draft and Transfer stats are the catalog's base values and say they vary. Every
   player's picture is the same size, so the names stay put from tile to tile.
+* A play's or call's tile shows one lead and its arrow with no position tag; its panel shows all
+  four leads, each with its position and, for a play, its football name.
 * Pointing at a tile shows it; clicking it or moving to it by keyboard chooses it, so the
   panel is never empty. No scrolling: PLAYERS shows one position at a time.
 * In a run a gold disc marks what the player has now (a count, or a check mark) and a gold

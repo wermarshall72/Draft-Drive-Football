@@ -3,19 +3,21 @@ arrow, or the TOUCHDOWN! banner that closes to one.
 
 Everything is a fixed pattern of the time since the play began: closed until the arrow is
 drawn, then open. The words come from ``football_match_events.outcome``, so the plate always
-agrees with the Play Log and never says more than it. A second line names the perk closest to
-the result (``main_perk``). Times and sizes are in ``style.py``.
+agrees with the Play Log and never says more than it. The face and position of the play's
+offensive lead stand before the words, when there is room (``Plate.shorter``). A second line
+names the perk closest to the result (``main_perk``). Times and sizes are in ``style.py``.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import pygame
 
 from src.ui import pixel
+from src.ui.football_lead_scene import LeadLook, look_head
 from src.ui.football_match_events import Outcome, OutcomeEmphasis, main_perk
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_playback import LINE_DRAW_MS
@@ -33,10 +35,15 @@ from src.ui.style import (
     BANNER_STAY_MS,
     BANNER_TAG_HEIGHT,
     INK,
+    PLATE_FACE,
+    PLATE_FACE_WELL,
     PLATE_FILL,
     PLATE_FLIP_MS,
     PLATE_FRAME,
     PLATE_HEIGHT,
+    PLATE_LEAD_COLOR,
+    PLATE_LEAD_GAP,
+    PLATE_LEAD_SIZE,
     PLATE_OTHER,
     PLATE_PAD,
     PLATE_PERK_EFFECT,
@@ -56,6 +63,7 @@ from src.ui.style import (
     STROKE_4,
     TEXT_120,
 )
+from src.ui.surfaces import blit_shrunk, opaque_surface
 
 BANNER_TEXT = "TOUCHDOWN!"
 PLATE_MARGIN = 10  # the least room between a plate and an end zone
@@ -74,11 +82,23 @@ class Plate:
     touchdown: bool = False
     perk: tuple[str, str] | None = None  # its name, and what it did
     stay_ms: int = BANNER_STAY_MS  # how long after the arrow a touchdown's banner closes
+    lead: str | None = None  # the position of the play's offensive lead
+    face: LeadLook | None = None  # ... and how they look
+
+    def shorter(self) -> "tuple[Plate, ...]":
+        """This plate, then without the face, then without the position."""
+        plates = [self]
+        if self.face is not None:
+            plates.append(replace(self, face=None))
+        if self.lead is not None:
+            plates.append(replace(self, lead=None, face=None))
+        return tuple(plates)
 
 
-def result_plate(told: Outcome, tip: float | None) -> Plate | None:
+def result_plate(told: Outcome, tip: float | None, lead: str | None = None,
+                 face: LeadLook | None = None) -> Plate | None:
     """The plate of a play's outcome: red for a run and blue for a pass, gold for a score,
-    orange for a turnover, white for a kick."""
+    orange for a turnover, white for a kick. ``lead`` and ``face`` are its offensive lead's."""
     if not told.plate or tip is None:
         return None
     if told.touchdown or told.emphasis is OutcomeEmphasis.SCORE:
@@ -91,7 +111,7 @@ def result_plate(told: Outcome, tip: float | None) -> Plate | None:
     main = main_perk(told.perks)
     if main is not None:
         perk = player_perk(main.kind).name.upper(), activation_result(main)
-    return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, perk)
+    return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, perk, lead=lead, face=face)
 
 
 # -- timing ----------------------------------------------------------------------------
@@ -161,30 +181,50 @@ def _draw_perk(surface: pygame.Surface, perk: tuple[str, str], left: int, middle
         surface.blit(words, words.get_rect(midleft=(left + font.size(part)[0] if part else left, middle)))
 
 
-def plate_size(text: str, perk: tuple[str, str] | None = None) -> tuple[int, int]:
+def _lead_width(lead: str | None, face: LeadLook | None) -> int:
+    """The room the lead takes before the words, gaps included."""
+    if lead is None:
+        return 0
+    code = plain_font(PLATE_LEAD_SIZE).size(lead)[0]
+    return code + PLATE_LEAD_GAP + (PLATE_FACE + PLATE_LEAD_GAP - PLATE_PAD + STROKE_4 if face is not None else 0)
+
+
+def plate_size(text: str, perk: tuple[str, str] | None = None, lead: str | None = None,
+               face: LeadLook | None = None) -> tuple[int, int]:
     """The plate with its shadow."""
     font = _plate_font(text)
     letter_gap = font.get_height() // 9
-    width, height = font.size(text)[0] - letter_gap + 2 * PLATE_PAD, PLATE_HEIGHT + PLATE_SHADOW
+    width, height = _lead_width(lead, face) + font.size(text)[0] - letter_gap + 2 * PLATE_PAD, PLATE_HEIGHT + PLATE_SHADOW
     if perk is not None:
         width, height = max(width, _perk_width(perk) + 2 * PLATE_PAD), height + PLATE_PERK_HEIGHT
     return width, height
 
 
 @lru_cache(maxsize=64)
-def _plate_picture(text: str, color: tuple[int, int, int], perk: tuple[str, str] | None) -> pygame.Surface:
-    size = plate_size(text, perk)
+def _plate_picture(text: str, color: tuple[int, int, int], perk: tuple[str, str] | None,
+                   lead: str | None = None, face: LeadLook | None = None) -> pygame.Surface:
+    size = plate_size(text, perk, lead, face)
     picture = pygame.Surface(size, pygame.SRCALPHA)
-    face = pygame.Rect(0, 0, size[0], size[1] - PLATE_SHADOW)
-    pixel.rect(picture, INK, face.move(0, PLATE_SHADOW), border_radius=RADIUS_12)
-    pixel.rect(picture, PLATE_FRAME, face, border_radius=RADIUS_12)
-    pixel.rect(picture, PLATE_FILL, face.inflate(-2 * STROKE_4, -2 * STROKE_4), border_radius=RADIUS_8)
+    box = pygame.Rect(0, 0, size[0], size[1] - PLATE_SHADOW)
+    pixel.rect(picture, INK, box.move(0, PLATE_SHADOW), border_radius=RADIUS_12)
+    pixel.rect(picture, PLATE_FRAME, box, border_radius=RADIUS_12)
+    pixel.rect(picture, PLATE_FILL, box.inflate(-2 * STROKE_4, -2 * STROKE_4), border_radius=RADIUS_8)
     letters = _plate_font(text).render(text, False, color)
     place = letters.get_rect(centery=PLATE_HEIGHT // 2)
-    place.left = PLATE_PAD
+    left = (size[0] - plate_size(text, None, lead, face)[0]) // 2 + PLATE_PAD
+    place.left = left + _lead_width(lead, face)
+    if lead is not None:
+        if face is not None:
+            well = pygame.Rect(left - PLATE_PAD + STROKE_4, STROKE_4, PLATE_FACE, PLATE_HEIGHT - 2 * STROKE_4)
+            head = look_head(face, PLATE_FACE)
+            pixel.rect(picture, PLATE_FACE_WELL, well, border_radius=RADIUS_8)
+            blit_shrunk(picture, head, (well.left, max(well.top, well.bottom - head.get_height())),
+                        (0, 0, PLATE_FACE, well.height))
+            left = well.right + PLATE_LEAD_GAP
+        code = plain_font(PLATE_LEAD_SIZE).render(lead, False, PLATE_LEAD_COLOR)
+        picture.blit(code, code.get_rect(midleft=(left, place.centery)))
     if perk is not None:
-        place.left = (size[0] - plate_size(text)[0]) // 2 + PLATE_PAD
-        _draw_perk(picture, perk, (size[0] - _perk_width(perk)) // 2, face.bottom - PLATE_PERK_HEIGHT)
+        _draw_perk(picture, perk, (size[0] - _perk_width(perk)) // 2, box.bottom - PLATE_PERK_HEIGHT)
     picture.blit(letters, place)
     return picture
 
@@ -229,8 +269,10 @@ def _place(size, tip_x: int, lane_y: int, playing, taken, rows) -> tuple[int, in
 
 
 def draw_plate(surface: pygame.Surface, plate: Plate, rect: pygame.Rect, scale: float) -> None:
-    blit_flipped(surface, _plate_picture(plate.text, plate.color, plate.perk), rect.topleft, scale)
+    blit_flipped(surface, _plate_picture(plate.text, plate.color, plate.perk, plate.lead, plate.face), rect.topleft, scale)
     audit_text(plate.text, rect, rect)
+    if plate.lead is not None:
+        audit_text(plate.lead, rect, rect)
     if plate.perk is not None:
         audit_text(perk_text(plate.perk), rect, rect)
 
@@ -254,7 +296,7 @@ def banner_tag_rect(playing: pygame.Rect, lane_y: int, perk: tuple[str, str],
 
 @lru_cache(maxsize=16)
 def _tag_picture(perk: tuple[str, str]) -> pygame.Surface:
-    picture = pygame.Surface((_perk_width(perk) + 2 * PLATE_PAD, BANNER_TAG_HEIGHT))
+    picture = opaque_surface((_perk_width(perk) + 2 * PLATE_PAD, BANNER_TAG_HEIGHT))
     picture.fill(PLATE_SCORE)
     picture.fill(PLATE_FILL, (2, 0, picture.get_width() - 4, BANNER_TAG_HEIGHT - 2))
     _draw_perk(picture, perk, PLATE_PAD, BANNER_TAG_HEIGHT // 2 - 1)

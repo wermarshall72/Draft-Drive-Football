@@ -26,6 +26,7 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
     FootballPlayDefinition,
+    FootballSchemeDefinition,
 )
 from src.engine.football_enums import FootballPosition
 from src.engine.football_player_catalog import (
@@ -123,6 +124,8 @@ class CollectionItem:
     rarity: FootballShopRarity | None = None
     cost: int | None = None
     week: int | None = None
+    # A play's or defense call's four versions, one per lead.
+    leads: tuple[FootballPlayDefinition | FootballSchemeDefinition, ...] = ()
     facts: tuple[str, ...] = ()
     stats: tuple[StatLine, ...] = ()
     rarity_rows: tuple[RarityRow, ...] = ()
@@ -173,19 +176,12 @@ def _play_items() -> list[CollectionItem]:
     for group, prefix, by_family in ((PLAY_GROUP, "play", plays), (CALL_GROUP, "scheme", calls)):
         for family, cards in by_family.items():
             partner = next(f for f in by_family if f is not family and f.is_run is family.is_run)
-            leads = [POSITION_SHORT[card.football_card.lead] for card in cards]
-            facts = (
-                (", ".join(f"{card.football_card.football_name} ({lead})"
-                           for card, lead in zip(cards, leads)) + ".",
-                 f"Stopped by Stop {family.label}, slowed by Stop {partner.label}.")
-                if prefix == "play" else
-                (f"Led by {', '.join(leads[:-1])}, or {leads[-1]}.",
-                 f"Stops {family.label}, slows {partner.label}.")
-            )
+            fact = (f"Stopped by Stop {family.label}, slowed by Stop {partner.label}." if prefix == "play"
+                    else f"Stops {family.label}, slows {partner.label}.")
             items.append(CollectionItem(
                 f"{prefix}:{family.value}", PLAYS, group, cards[0].name, cards[0].football_card,
                 tuple(card.card_id for card in cards), cards[0].description,
-                facts=facts, **_shop_fields(cards[0]),
+                leads=tuple(card.football_card for card in cards), facts=(fact,), **_shop_fields(cards[0]),
             ))
     # Plays' effects first, then defense calls', each in the catalog's order.
     for effect, cards in sorted(versions.items(), key=lambda entry: entry[0].defensive):

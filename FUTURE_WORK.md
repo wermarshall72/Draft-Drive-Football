@@ -339,7 +339,7 @@ its rules files, and leaves a game that can be played from start to finish.
       toward the offense's habits by 25% on Easy, 50% on Standard, and 75% on Hard, and never
       always take the best guess (that costs one-play decks 12-16 points).
     - **(open)** One player leading every card wins 6%: how much steps 25-29 should help stars.
-24. [ ] Put the new plays in the game.
+24. [x] Put the new plays in the game (done 2026-12-23).
     - 24A. [x] Rules (done 2026-12-23): 16 play cards and 16 call cards with leads, 8-card
       starting decks, lead-only power and energy, the three results; play setups and the repeat
       penalty removed; rivals play by the new rules; new save format. Every player perk (until
@@ -349,8 +349,9 @@ its rules files, and leaves a game that can be played from start to finish.
     - 24B. [x] Player stances (done 2026-12-23): new pictures for D-line, linebackers, and
       cornerbacks, so all eight positions look different everywhere; defense faces left. Details in
       [plan-history.md](docs/plan-history.md#plan-step-24b-2026-12-23).
-    - 24C. Card look: the full-player card face (idea C) everywhere, field replays, defense
-      strip, Playbook, and Collection.
+    - 24C. [x] Card look (done 2026-12-23): the whole lead in front of the play's arrow on every
+      card, tired leads, and the lead on the yards plate; the X's and O's are gone. Details in
+      [plan-history.md](docs/plan-history.md#plan-step-24c-2026-12-23).
 25. [ ] Player perks: 10 offense and 10 defense perks paired with positions at random, the new
     draft, perk + position names, and Transfers with one or two perks. Today's art for now.
 26. [ ] Head coaches, first four: the +10% bonus with no penalties, plus two offense and two

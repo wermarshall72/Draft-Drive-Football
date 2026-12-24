@@ -66,6 +66,7 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_card_variants import card_variants
 from src.ui.football_card_tags import card_title, play_tag, scheme_tag
+from src.ui.football_lead_scene import Looks
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
 from src.ui.football_match_interaction import MatchInteraction
@@ -282,6 +283,7 @@ class HandView:
     _flash_event: object = None
     _flash_started: int = 0
     _flash_from: dict | None = None
+    looks: Looks | None = None  # the human's players, set by the match screen every frame
     _flash: dict | None = None  # this frame's position -> (bars before, strength)
     # Every card shown this frame (the active call slot included) as
     # ``HoverCard``s; the match screen opens a hovered or focused one's boxes.
@@ -672,6 +674,7 @@ class HandView:
             flash=self._flash,
             tag=None if fallback else self._tag(match, card, group, in_force),
             upgrades=() if fallback else card.upgrades,
+            looks=self.looks,
             note="FALLBACK" if fallback else None,
             live=True,
         )
@@ -734,7 +737,7 @@ class HandView:
             veil.fill((*MATCH_CANVAS[:3], 150))
             surface.blit(veil, rect.topleft)
             if reason:
-                font, reason_lines = fit_wrapped(reason, rect.width - 16, (TEXT_10, TEXT_9), 2)
+                font, reason_lines = fit_wrapped(reason, rect.width - 16, (TEXT_10, TEXT_9), 4)
                 line_height = font.get_height()
                 plate = pygame.Rect(0, 0, max(font.size(line)[0] for line in reason_lines) + 8,
                                     line_height * len(reason_lines) + 4)

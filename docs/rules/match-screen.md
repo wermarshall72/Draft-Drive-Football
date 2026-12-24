@@ -7,31 +7,42 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 
 ## Card faces (one look everywhere, `football_card_faces.py`)
 
-* **Art** (`football_card_art.py`): the title on top of a solid color area with the picture
-  under it. RUN red, PASS blue; a defense call uses the color of the play it stops. Each of
-  the four plays and four calls has its own X's and O's diagram, the same for every lead (until
-  step 24C's new faces): X's black, O's and arrows dark
-  gray, faded marks the other team's players or a fake. A bonus card has one of nine object
-  pictures on teal, with its short text (`bonus_short_text`).
-* Diagrams are sharp pixels drawn from coordinates and cached. Narrow cards (down to 72 px)
-  use fewer marks, and short art folds or crops the diagram; X's never touch each other and
-  the title never overlaps the diagram. The same art is used everywhere a card appears:
-  hand, active slot, shop, Playbook, pile tops, pile popups, drag image, and Read Keys.
-  Very small faces may drop the extra marks, never the title or the color.
+* **Title band:** red for RUN, blue for PASS; a defense call uses the color of the play it stops,
+  with STOPS above that play. Bonus cards are teal and services gray, in the same frame.
+* **Picture** (`football_lead_scene.py`): a darker shade of the band's color with the whole lead on
+  it, as big as fits, everyone's feet on one ground line. Behind them is one thick arrow:
+  Inside Run straight up; Outside Run out to the side, then up; Short Pass up a little, then
+  across; Deep Pass far up, then across. A defense call has the arrow of the play it stops with
+  a white bar across the tip.
+* The arrow is placed for each picture size by looking at the player's outline: the player and tag
+  never hide its tip or its turn. The player gets smaller before the arrow does (`place_scene`).
+* **Position tag:** gold, top left for offense and top right for defense, never over the face.
+  It is the only place a hand card names its lead; the shop's wide cards also say "LED BY RB".
+* **Whose player:** the user's own at that position (colors, skin, Transfer gear). Read Keys
+  shows the rival's, in the rival's colors, with no energy and nothing tired. Payday cards,
+  which stand for no one player, show the arrow alone.
+* **TIRED lead** (match only, [energy.md](energy.md)): the player turns gray and dark and the tag
+  orange, while the band and arrow stay bright. A card that can't be played is dim all over.
+* A bonus card has one of nine object pictures (`football_card_art.py`) with its short text
+  (`bonus_short_text`).
+* The same face is used everywhere a card appears: hand, active slot, shop, Playbook, card picks,
+  pile tops, pile popups, drag image, and Read Keys. Finished pictures are cached and shared.
+* A perk's name (step 25) gets a row under the energy: the picture takes whatever the rows
+  leave, so it needs no space kept for it.
 * Titles are whole, breaking only at spaces and the name's own hyphens, and fitted inside
   the thick selected frame, so selecting a card never changes its font or line breaks.
-* **Hand play card:** art with the play type as its title, one row with the lead's position and
-  energy ("QB ■■■■", four pips, half pips for half bars), then variants at the bottom left and the clock at the bottom right.
-  No expected yards: they show only in the hover box. A gold star sits at a row's corner
-  when its perk is ready.
-* **Hand defense call:** art titled STOPS and the play ("STOPS INSIDE RUN"), one row with the
-  lead's position and energy, then variants. STOPS wording is never cut.
+* **Hand play card:** band, picture, four energy pips (half pips for half bars), then variants at
+  the bottom left and the clock at the bottom right.
+  No expected yards: they show only in the hover box. A gold star leads the pips when a perk
+  of the lead's is ready.
+* **Hand defense call:** the same without a clock. STOPS wording is never cut, and every title in a
+  hand is the same size.
 * A play's football name ("Toss Run") is only in the hover box and the Collection.
 * **Hand movement** ([screens.md](screens.md#movement)): the selected card eases up, and the
   hand to choose from ripples every 6 s, only while the game waits for a card: never during a
   replay, coin toss, drag, or popup. The other hand and the active slot stay still. Every card
   moves alike, playable or not, so the ripple says nothing about them.
-* Shop and Playbook cards keep their standard yards and clock, or the STOPS line.
+* Shop and Playbook plays keep their standard yards and clock.
 * The shop's player-upgrade cards name the position in one size for every position:
   the biggest that keeps the longest (CORNERBACKS, LINEBACKERS) whole.
 * **Variants** (`football_card_variants.py`) are the special effects and the two card
@@ -56,7 +67,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * A special card has its plain card's name. Where there is one line and no card to hover
   (strip, Play Log, messages) it reads "OUTSIDE RUN · LAST 2:00" (`card_title`); when the
   strip's detail row can't hold it beside a very long team name, the team name gives way.
-  The field's YOUR DEFENSE tag adds your own call's effect in words, gold while it applies.
+  The field's YOUR DEFENSE tag is the call's red or blue, ends with its lead's position in gold,
+  and adds your own call's effect in words, gold while it applies.
   The Playbook groups cards by play, the plain card first, then defense calls the same
   way, then bonus cards. The draw pile lists A-Z by name, effect, upgrades, and copy id, so
   its order says nothing about the next draw.
@@ -139,6 +151,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 
 * When a play's arrow is drawn (400 ms), a dark plate flips open over its tip (250 ms) and
   stays until the next play starts. Both teams' plays; the words come from `Outcome.plate`.
+* The play's offensive lead comes first, face then position: "RB +16", "WR INCOMPLETE". Both teams'
+  plays, a rival's lead in the rival's colors. Never on kicks, the TOUCHDOWN! banner, or a ball
+  the other team ran back to score. Where it would cover something the face goes first, then the
+  position, never the result (`fit_plate`). It says nothing about the defense call or its lead.
 * Yards use `format_yards`, so the plate and the Play Log always agree: "+19", "-3", "NO
   GAIN". Everything else is named: INCOMPLETE, INTERCEPTION!, FUMBLE!, TURNOVER ON DOWNS,
   SAFETY, PUNT 42, FIELD GOAL GOOD / MISSED, BLOCKED!, EXTRA POINT GOOD / MISSED, 2-PT GOOD /
