@@ -47,7 +47,8 @@ The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mo
   saves store no colors. `team_colors.uniform_colors` keeps two dark or alike colors
   readable. Skin tones and Transfer gear are the player's own.
 * Normal text needs 4.5:1 contrast. `DIM` is only for disabled items and decoration.
-* Sword = offense, shield = defense; stats keep the power, volatility, and stamina icons.
+* Sword = offense, shield = defense; stats keep the power, Big Play (a blue
+  lightning bolt), and stamina icons.
 * Player power shows at most one decimal on every screen (halves round up, whole numbers
   stay whole: "53.6", "66"), always through `format_power` in `stat_text.py`; power
   changes use `format_power_change` ("+0.5").
@@ -114,8 +115,10 @@ sample text, RISK/STAM, or pair style tags.
   gold-framed box with the perk's sentence, and the stat box under it: the perk is read first, the
   stats second. The title is the perk and position ("BROKEN RECORD QB"). The stat box has three evenly spaced rows,
   each an icon and its full word: POWER with its number,
-  then VOLATILITY and STAMINA with a bar as long as the box allows and the whole %
-  (volatility's bar is full at 20%). Labels, numbers, and bars keep clear gaps.
+  then BIG PLAY and STAMINA with a bar as long as the box allows and the whole %
+  (Big Play's bar is full at 20%). Labels, numbers, and bars keep clear gaps. A strong stat has
+  a green up arrow and a green value, a weak one a red down arrow and a red value (`draw_lean`,
+  from `stat_leans`); a middling one has neither. The arrows show only in the draft.
 * Coach and player names, perk lines, and the team name are never cut with "..."
   (`tests/test_whole_text.py` checks every head coach, and every perk at every position). No player-facing
   text says "partner" or "partnership" (also checked there).
@@ -164,7 +167,7 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 * **Hover boxes** give a coach's full rule and, where it changes, its value RIGHT NOW.
 * The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
-  on it; a card's back keeps it top right), the POWER / VOLATILITY / STAMINA box with
+  on it; a card's back keeps it top right), the POWER / BIG PLAY / STAMINA box with
   bars, and each perk with its sentence. All eight share one name size; the perk
   text is never cut, the portrait gives up the room instead.
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the

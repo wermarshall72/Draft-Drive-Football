@@ -6,7 +6,7 @@ that came first (step 23), kept as it was written.
 ## In the real game (plan step 24A)
 
 [check_four_play_fairness.py](../scripts/check_four_play_fairness.py) plays whole matches on the
-real match engine: equal average players (50 power, 10% volatility, 50% stamina), no coaches,
+real match engine: equal average players (50 power, 6% Big Play, 50% stamina), no coaches,
 perks, upgrades, or special cards. The tested deck meets the starting deck, both teams pick plays
 like the Standard AI, and both defenses call evenly. The goal: within 4 points of 50%.
 
@@ -45,8 +45,9 @@ starting deck must be 50%, so its 51.4% shows the luck in the table.
 | Short Pass gain | 8.2 / 5.2 / 3.7 | 8.3 / 5.3 / 3.8 |
 | Deep Pass gain | 12.0 / 9.6 / 6.0 | 12.35 / 9.95 / 6.35 |
 
-* **Volatility:** the prototype's players had none. Two average leads now add ±1.2 yards, taken off
-  each play's own variation, so average players swing exactly as much as before.
+* **Volatility** (a player stat until plan step 29): the prototype's players had none, so two average
+  leads' ±1.2 yards were taken off each play's own variation. Step 29 put them back when Big Play
+  replaced it: average players have swung exactly as much all along.
 
 ### Every run
 

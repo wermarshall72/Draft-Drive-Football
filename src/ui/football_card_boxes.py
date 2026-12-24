@@ -115,20 +115,22 @@ def card_boxes(
     definition: CardDefinition, variants: tuple[Variant, ...] = (), *, rarity: object | None = None,
     estimate: tuple[str, ...] = (), extra: tuple[str, ...] = (),
     perks: tuple[tuple[str, str], ...] = (), coach: tuple[tuple[str, str], ...] = (),
+    lead: FootballPlayer | None = None,
 ) -> tuple[CardBox, ...]:
     """The card's box, then one per variant. ``estimate`` is the live estimate's lines
     (the last one says the rival's call is secret) in place of the card's standard
     yards and clock; ``extra`` lines follow in the quiet color ("Copy 1 of 2").
     ``perks`` are the lead's (``perk_lines``) and ``coach`` the head coach's
     (``coach_lines``), told after them, or in a box of their own when the card's would be
-    too tall for the hand's rows."""
+    too tall for the hand's rows. ``lead`` is the human's player: a defense card says their
+    Big Play."""
 
     def card_box(told: tuple[tuple[str, str], ...]) -> CardBox:
         lines = [(definition.description, TEXT)]
         if not isinstance(definition, FootballBonusCardDefinition):
-            lead = position_code(definition.lead)
+            code = position_code(definition.lead)
             if isinstance(definition, FootballPlayDefinition):
-                lines.insert(0, (f"{definition.football_name}, led by your {lead}", TEXT))
+                lines.insert(0, (f"{definition.football_name}, led by your {code}", TEXT))
                 lines += told
                 if estimate:
                     lines += [(line, TEXT) for line in estimate[:-1]]
@@ -137,7 +139,8 @@ def card_boxes(
                     yards = calculate_standardized_play_estimate(definition.action).expected_yards
                     lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
             else:
-                lines.insert(0, (f"Led by your {lead}", TEXT))
+                big_play = f" · Big Play {lead.big_play * 100:.0f}%" if lead is not None else ""
+                lines.insert(0, (f"Led by your {code}{big_play}", TEXT))
                 lines += told
         lines += [(line, QUIET) for line in extra]
         return CardBox(definition.name.upper(), tuple(lines), rarity=rarity)

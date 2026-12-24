@@ -49,7 +49,7 @@ from src.engine.football_perk_context import (
 from src.engine.football_player_catalog import (
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
-    PLAYER_BASE_VOLATILITY,
+    PLAYER_BASE_BIG_PLAY,
 )
 from src.engine.football_roster import (
     FootballCoach,
@@ -58,6 +58,10 @@ from src.engine.football_roster import (
     FootballSpecialTeams,
 )
 from src.engine.football_rules import (
+    BIG_PLAY_LOSS_SHARE,
+    BIG_PLAY_TURNOVER_SHARE,
+    MAX_BREAKAWAY_PROBABILITY,
+    MAX_LOSS_PROBABILITY,
     FAMILY_PROFILES,
     MATCHUP_INCOMPLETE_SENSITIVITY,
     MAX_COACH_RISK_REDUCTION,
@@ -69,7 +73,6 @@ from src.engine.football_rules import (
     MIN_PLAY_YARDAGE,
     OFFENSIVE_BASELINE_YARDAGE_BONUS,
     POWER_YARDAGE_MULTIPLIER,
-    VOLATILITY_SPREAD_MULTIPLIER,
     _clamp,
     _opponent,
     coach_upgrade_magnitude,
@@ -94,6 +97,10 @@ class FootballPlayEstimate:
     loss_probability: float
     incomplete_probability: float
     breakaway_probability: float
+    # How much of the turnover and loss chances the call's lead adds by having more Big Play
+    # than an average player.
+    big_play_turnover: float = 0.0
+    big_play_loss: float = 0.0
     # Player perks that would work on this snap.
     player_perks: tuple[FootballPerkActivation, ...] = ()
 
@@ -154,18 +161,21 @@ def calculate_play_estimate(
     perk_inputs: FootballPerkEstimateInputs = NO_PERK_INPUTS,
     offense_card_power: float = 0.0,
     defense_card_power: float = 0.0,
-    offense_volatility_scale: float = 1.0,
+    offense_card_big_play: float = 0.0,
+    average_offense_big_play: bool = False,
+    average_defense_big_play: bool = False,
 ) -> FootballPlayEstimate:
     """The estimate for ``play`` into ``scheme``. The ``*_card_power`` and
-    ``offense_volatility_scale`` arguments are the cards' situational effects
-    (``football_card_effects``): flat power for the card's lead, and a
-    multiplier on the offense lead's volatility."""
+    ``offense_card_big_play`` arguments are the cards' situational effects
+    (``football_card_effects``): flat power for the card's lead, and Big Play for the
+    play's. The ``average_*`` flags count that side's lead as having average Big Play: both
+    on a try, and the defense's whenever the call is secret."""
     if not isinstance(perk_inputs, FootballPerkEstimateInputs):
         raise ValueError("Player-perk inputs must be FootballPerkEstimateInputs.")
     if not (
         isfinite(yardage_bonus) and isfinite(completion_bonus)
         and isfinite(offense_card_power) and isfinite(defense_card_power)
-        and isfinite(offense_volatility_scale) and offense_volatility_scale >= 0
+        and isfinite(offense_card_big_play)
     ):
         raise ValueError("Play bonuses must be finite numbers.")
     for upgrades in (offense_coach_upgrades, defense_coach_upgrades):
@@ -189,10 +199,12 @@ def calculate_play_estimate(
     definition = OFFENSIVE_PLAY_CATALOG[play.value]
     profile = FAMILY_PROFILES[definition.family]
     level = matchup.result.level
-    # The two leads' volatility, on top of the play's own swing.
-    spread = profile.spread + VOLATILITY_SPREAD_MULTIPLIER * (
-        offense_roster.players[definition.lead].volatility * offense_volatility_scale
-        + defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].volatility
+    # Each lead's Big Play against an average player's.
+    offense_big_play = PLAYER_BASE_BIG_PLAY if average_offense_big_play else max(
+        0.0, offense_roster.players[definition.lead].big_play + offense_card_big_play)
+    wrecks = 0.0 if average_defense_big_play else (
+        defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].big_play
+        - PLAYER_BASE_BIG_PLAY
     )
     yards = (
         profile.gain[level]
@@ -212,10 +224,10 @@ def calculate_play_estimate(
         1.0 - MAX_COACH_YARDAGE_DELTA,
         1.0 + MAX_COACH_YARDAGE_DELTA,
     )
-    turnover = profile.turnover[level] + perk_inputs.turnover
+    turnover_scale = 1.0
     incomplete = 0.0
     if definition.family in PASS_FAMILIES:
-        turnover *= 1.0 - min(MAX_COACH_RISK_REDUCTION, coach_upgrade_magnitude(
+        turnover_scale = 1.0 - min(MAX_COACH_RISK_REDUCTION, coach_upgrade_magnitude(
             offense_coach_upgrades, FootballCoachUpgradeKind.INTERCEPTION_RISK_REDUCTION,
         ))
         incomplete = _clamp(
@@ -224,15 +236,30 @@ def calculate_play_estimate(
             MIN_INCOMPLETE_PROBABILITY,
             MAX_INCOMPLETE_PROBABILITY,
         )
+
+    def turnover(extra: float) -> float:
+        return _clamp((profile.turnover[level] + perk_inputs.turnover + extra) * turnover_scale,
+                      0.0, MAX_TURNOVER_PROBABILITY)
+
+    def loss(extra: float) -> float:
+        return _clamp(profile.loss[level] + extra, 0.0, MAX_LOSS_PROBABILITY)
+
+    turnover_chance = turnover(BIG_PLAY_TURNOVER_SHARE * wrecks)
+    loss_chance = loss(BIG_PLAY_LOSS_SHARE * wrecks)
     return FootballPlayEstimate(
         matchup,
         definition.family,
         _clamp(yards, MIN_PLAY_YARDAGE, MAX_PLAY_YARDAGE),
-        spread,
-        _clamp(turnover, 0.0, MAX_TURNOVER_PROBABILITY),
-        profile.loss[level],
+        profile.spread,
+        turnover_chance,
+        loss_chance,
         incomplete,
-        profile.breakaway[level] + perk_inputs.breakaway,
+        _clamp(
+            profile.breakaway[level] * offense_big_play / PLAYER_BASE_BIG_PLAY + perk_inputs.breakaway,
+            0.0, MAX_BREAKAWAY_PROBABILITY,
+        ),
+        max(0.0, turnover_chance - turnover(0.0)),
+        max(0.0, loss_chance - loss(0.0)),
         perk_inputs.activations,
     )
 
@@ -253,8 +280,8 @@ def calculate_match_play_estimate(
     """The estimate for ``play`` against ``scheme`` (default: the call in force),
     with every player's real energy and both cards' situational effects;
     ``rested_defense`` is the blind estimate's view: the defenders count as fresh
-    (their energy would reveal past calls) and the call's own effect and its lead's
-    perks are left out, and so is the Same Call head coach (they would reveal the call). The play's effect is always in, unless
+    (their energy would reveal past calls) with average Big Play, and the call's own
+    effect and its lead's perks are left out, and so is the Same Call head coach (they would reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 
     ``offense_copy`` is the copy looked at or played: its Power Upgrade and its own
@@ -333,7 +360,10 @@ def calculate_match_play_estimate(
             + coach_flat_power(state, defending)
             + copy_power_bonus(defense_copy)
         ),
-        offense_volatility_scale=offense_effect.volatility_scale,
+        offense_card_big_play=offense_effect.big_play,
+        # Tries ignore Big Play; the offense's view never reads the secret call's lead's.
+        average_offense_big_play=is_conversion,
+        average_defense_big_play=is_conversion or rested_defense,
     )
 
 
@@ -374,8 +404,29 @@ class FootballBlindPlayEstimate:
     def loss_probability(self) -> float:
         return self._average(lambda estimate: estimate.loss_probability)
 
+    @property
+    def breakaway_probability(self) -> float:
+        """The chance of a big play, once the play gains at all."""
+        return self._average(lambda estimate: estimate.breakaway_probability)
+
     def first_down_probability(self, yards_to_go: float) -> float:
         return self._average(lambda estimate: estimate.first_down_probability(yards_to_go))
+
+
+def open_big_play_chance(
+    state: FootballMatchState, play: OffensivePlayAction, offense_side: FootballTeamSide,
+    *, offense_copy: FootballCardCopy | None = None,
+) -> float:
+    """The chance ``play`` breaks for a big play when the defense call doesn't stop or slow
+    it, with the lead's Big Play, their perks, and the card's effect in. It never reads the
+    call in force: the call here is just one that leaves the play open."""
+    is_run = OFFENSIVE_PLAY_CATALOG[play.value].family.is_run
+    scheme = next(definition.action for definition in DEFENSIVE_SCHEME_CATALOG.values()
+                  if definition.family.is_run is not is_run)
+    return calculate_match_play_estimate(
+        state, play, scheme=scheme, offense_side=offense_side, rested_defense=True,
+        offense_copy=offense_copy,
+    ).breakaway_probability
 
 
 @lru_cache(maxsize=None)
@@ -388,7 +439,7 @@ def calculate_standardized_play_estimate(play: OffensivePlayAction) -> FootballB
         players={
             position: FootballPlayer(
                 name=position.value, position=position, power=PLAYER_BASE_POWER,
-                volatility=PLAYER_BASE_VOLATILITY, stamina=PLAYER_BASE_STAMINA,
+                big_play=PLAYER_BASE_BIG_PLAY, stamina=PLAYER_BASE_STAMINA,
             )
             for position in FootballPosition
         },
@@ -445,7 +496,7 @@ def calculate_blind_play_estimate(
     call (``current_drive_defensive_scheme``), so changing that call leaves the
     result unchanged. The offense's own players use their real energy; the
     defenders count as fully rested, because their real energy depends on their
-    past calls. Previews and AI offense use this; resolution uses the real call
+    past calls, and with average Big Play. Previews and AI offense use this; resolution uses the real call
     and everyone's real energy. ``offense_copy`` is the copy to be played (the one
     the engine would play when left out): its own card upgrades and Grows count are
     known to its owner, the call's upgrades never are.

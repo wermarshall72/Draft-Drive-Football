@@ -56,9 +56,7 @@ EFFECT_TEXT = {
         "Its lead gets +5 power on 3rd and 4th down, -5 before."
     ),
     FootballCardEffect.TWO_MINUTE: "In the last 2:00 of either half it uses half its clock time.",
-    FootballCardEffect.RED_ZONE: (
-        "Its lead is steadier inside the rival's 20, wilder everywhere else."
-    ),
+    FootballCardEffect.RED_ZONE: "More big plays near the goal line, fewer elsewhere.",
     FootballCardEffect.COMEBACK: "Its lead gets +1 power for every point you trail by.",
     FootballCardEffect.STRONG_EARLY: (
         "Its lead gets +3 power on the drive's first three snaps."

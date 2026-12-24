@@ -192,7 +192,7 @@ PAYDAY_ART = {
 BANDS = {"RUN": "RUN", "PASS": "PASS", "DEFENSE": "DEFENSE CALL", "BONUS": "BONUS CARD", "SERVICE": "SERVICE"}
 STAT_WORDS = {
     FootballUpgradeStat.POWER: "POWER", FootballUpgradeStat.STAMINA: "STAMINA",
-    FootballUpgradeStat.VOLATILITY: "VOLATILITY",
+    FootballUpgradeStat.BIG_PLAY: "BIG PLAY",
 }
 
 
@@ -374,15 +374,15 @@ class ShopCardPaintMixin:
             return
         current = shop.roster.players[transfer.position]
         rows = (
-            ("power", format_power(incoming.power), current.power, incoming.power, False),
-            ("volatility", f"{incoming.volatility * 100:.0f}%", current.volatility, incoming.volatility, True),
-            ("stamina", f"{incoming.stamina * 100:.0f}%", current.stamina, incoming.stamina, False),
+            ("power", format_power(incoming.power), current.power, incoming.power),
+            ("big_play", f"{incoming.big_play * 100:.0f}%", current.big_play, incoming.big_play),
+            ("stamina", f"{incoming.stamina * 100:.0f}%", current.stamina, incoming.stamina),
         )
         # Two columns under a three-line name, else one stat per line.
         room = text.bottom - (text.top + len(lines) * step)
         columns = 1 if room >= stats else 2
-        for index, (stat, value, before, after, lower) in enumerate(rows):
-            color = MATCH_TEXT if signed else stat_arrow(before, after, lower)
+        for index, (stat, value, before, after) in enumerate(rows):
+            color = MATCH_TEXT if signed else stat_arrow(before, after)
             x = text.left + (index % columns) * (text.width // 2)
             y = text.bottom - 7 - 15 * ((len(rows) - 1) // columns - index // columns)
             draw_stat_value(surface, stat, value, text.inflate(0, 6), size=TEXT_11, icon_height=12,

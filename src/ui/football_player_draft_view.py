@@ -7,7 +7,8 @@ coach bonus; a drafted one shows a position tag and the player's name, then coac
 power, with the bonus on the right. Each candidate card reads from the top: the player's
 name, which is their perk and position ("BULLDOZER RB"), a portrait (Heisman pose while
 selected), the perk's sentence in a gold box, then the stat box (power base to coached with
-the coach tag, then volatility and stamina bars).
+the coach tag, then Big Play and stamina bars). A green arrow up marks the stat this player
+is strong in and a red arrow down the one they gave up for it.
 """
 
 from collections.abc import Callable
@@ -23,13 +24,14 @@ from src.ui.style import (
     ORANGE,
     PANEL_HI,
     PANEL_LO,
-    RED_TEXT,
     SELECTED_FILL,
     DRAFT_BUTTON_BOTTOM_GAP,
     DRAFT_CARD_GAP,
     DRAFT_HEADING_STACK_GAP,
     DRAFT_ROW_GAP,
+    MATCH_DANGER,
     MATCH_GOLD,
+    MATCH_GOOD,
     MATCH_MUTED,
     MATCH_PANEL,
     MATCH_TEXT,
@@ -51,7 +53,7 @@ from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_run_state import FootballGameControllerState
-from src.engine.football_player_catalog import PLAYER_PERKS
+from src.engine.football_player_catalog import PLAYER_PERKS, stat_leans
 from src.engine.football_team_builder import (
     PLAYER_DRAFT_ORDER, FootballPlayerCandidate, FootballTeamBuilderState,
 )
@@ -112,8 +114,8 @@ _STATS_TOP = 422
 _STATS_HEIGHT = 108
 _PERK_SIZES = (TEXT_20, TEXT_18)
 _BUTTON_HEIGHT = 48
-# Bars: volatility runs 0-20%, stamina 0-100%.
-VOLATILITY_BAR_FULL = 0.2
+# Bars: Big Play runs 0-20%, stamina 0-100%.
+BIG_PLAY_BAR_FULL = 0.2
 
 
 @dataclass(frozen=True)
@@ -357,11 +359,14 @@ class FootballPlayerDraftView:
         for (text, color), rect in zip(layout.labels, layout.label_rects):
             blit_text(surface, small, text, color, box, topleft=rect.topleft)
         power, power_rect = layout.power
-        blit_text(surface, font, power, MATCH_TEXT, box, topleft=power_rect.topleft)
-        # Volatility and stamina: a pixel bar and the value.
-        for (value, full, color), bar, (text, rect) in zip(layout.bar_values, layout.bars, layout.values):
+        colors = [LEAN_COLORS[lean] for lean in layout.leans]
+        for mark, lean in zip(layout.marks, layout.leans):
+            draw_lean(surface, mark, lean)
+        blit_text(surface, font, power, colors[0], box, topleft=power_rect.topleft)
+        # Big Play and stamina: a pixel bar and the value.
+        for (value, full, color), bar, (text, rect), ink in zip(layout.bar_values, layout.bars, layout.values, colors[1:]):
             pixel.stat_bar(surface, bar, min(1.0, value / full), color)
-            blit_text(surface, font, text, MATCH_TEXT, box, topleft=rect.topleft)
+            blit_text(surface, font, text, ink, box, topleft=rect.topleft)
 
     def _draw_perk(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer) -> None:
         """The perk's sentence, large and centered, in a gold frame."""
@@ -395,8 +400,8 @@ class FootballPlayerDraftView:
 @dataclass(frozen=True)
 class StatBoxLayout:
     """Where everything in a candidate's stat box goes: three evenly spaced rows
-    (POWER, VOLATILITY, STAMINA), each an icon and label, then the power, or a bar and
-    the value."""
+    (POWER, BIG PLAY, STAMINA), each an icon and label, then the power, or a bar and
+    the value. ``leans`` are ``stat_leans``: an arrow before a strong or weak value."""
 
     rows: tuple[int, int, int]
     icons: tuple[pygame.Surface, ...]
@@ -407,9 +412,21 @@ class StatBoxLayout:
     bar_values: tuple[tuple[float, float, pygame.Color], ...]
     bars: tuple[pygame.Rect, pygame.Rect]
     values: tuple[tuple[str, pygame.Rect], tuple[str, pygame.Rect]]
+    leans: tuple[int, int, int]
+    marks: tuple[pygame.Rect, ...]
 
 
 STAT_LABEL_GAP = 8  # between a label and what follows it
+LEAN_MARK = (10, 10)  # the arrow of a strong or weak stat
+LEAN_COLORS = {1: MATCH_GOOD, 0: MATCH_TEXT, -1: MATCH_DANGER}
+
+
+def draw_lean(surface: pygame.Surface, box: pygame.Rect, lean: int) -> None:
+    """An arrow up for a strong stat, down for a weak one, nothing in between."""
+    for row in range(5 if lean else 0):
+        width = 2 * (row + 1)
+        top = box.top + 2 * (row if lean > 0 else 4 - row)
+        surface.fill(LEAN_COLORS[lean], (box.centerx - width // 2, top, width, 2))
 
 
 def stat_box_layout(box: pygame.Rect, player: FootballPlayer) -> StatBoxLayout:
@@ -419,7 +436,7 @@ def stat_box_layout(box: pygame.Rect, player: FootballPlayer) -> StatBoxLayout:
     step = (box.height - line) // 3
     first = box.top + (box.height - line - 2 * step) // 2
     rows = (first, first + step, first + 2 * step)
-    stats = (("power", "POWER", ORANGE), ("volatility", "VOLATILITY", RED_TEXT), ("stamina", "STAMINA", GREEN))
+    stats = (("power", "POWER", ORANGE), ("big_play", "BIG PLAY", CYAN), ("stamina", "STAMINA", GREEN))
     icons = tuple(stat_icon(stat, 12) for stat, _label, _color in stats)
     label_left = inner.left + max(icon.get_width() for icon in icons) + 6
     icon_rects = tuple(icon.get_rect(midleft=(inner.left, top + line // 2)) for icon, top in zip(icons, rows))
@@ -429,17 +446,21 @@ def stat_box_layout(box: pygame.Rect, player: FootballPlayer) -> StatBoxLayout:
     power = format_power(player.power)
     power_rect = pygame.Rect((inner.right - font.size(power)[0], rows[0]), font.size(power))
 
-    texts = (_draft_percentage(player.volatility), _draft_percentage(player.stamina))
+    texts = (_draft_percentage(player.big_play), _draft_percentage(player.stamina))
     value_width = max(font.size(text)[0] for text in ("99%", *texts))
     bar_left = max(label_rects[1].right, label_rects[2].right) + STAT_LABEL_GAP
-    bar_right = inner.right - value_width - 8
+    marks = tuple(pygame.Rect(inner.right - value_width - 4 - LEAN_MARK[0], top + line // 2 - LEAN_MARK[1] // 2,
+                              *LEAN_MARK) for top in rows)
+    bar_right = marks[0].left - 6
+    marks[0].right = min(marks[0].right, power_rect.left - 4)  # a power with a decimal is wider
     bars = tuple(pygame.Rect(bar_left, top + line // 2 - 5, bar_right - bar_left, 10) for top in rows[1:])
     values = tuple((text, pygame.Rect((inner.right - font.size(text)[0], top), font.size(text)))
                    for text, top in zip(texts, rows[1:]))
     return StatBoxLayout(
         rows, icons, icon_rects, tuple((label, color) for _stat, label, color in stats), label_rects,
         (power, power_rect),
-        ((player.volatility, VOLATILITY_BAR_FULL, RED_TEXT), (player.stamina, 1.0, GREEN)), bars, values,
+        ((player.big_play, BIG_PLAY_BAR_FULL, CYAN), (player.stamina, 1.0, GREEN)), bars, values,
+        stat_leans(player), marks,
     )
 
 

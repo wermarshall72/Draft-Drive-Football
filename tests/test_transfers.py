@@ -77,9 +77,9 @@ def test_a_transfer_rolls_better_stats_and_its_number_of_perks(tier) -> None:
     assert seen == set(K)
     # About 10% (Rare) and 20% (Very Rare) better than a drafted player.
     better = 1.1 if tier is RARE else 1.2
-    power, volatility, stamina = TRANSFER_BASE_STATS[tier]
+    power, big_play, stamina = TRANSFER_BASE_STATS[tier]
     assert power == pytest.approx(DRAFT_BASE_STATS[0] * better, abs=0.7)
-    assert volatility == pytest.approx(DRAFT_BASE_STATS[1] * (2 - better), abs=0.7)
+    assert big_play == pytest.approx(DRAFT_BASE_STATS[1] * better, abs=0.9)
     assert stamina == pytest.approx(DRAFT_BASE_STATS[2] * better, abs=0.7)
     assert not is_transfer_roll(replace(player, power=99.0), position, tier)
 

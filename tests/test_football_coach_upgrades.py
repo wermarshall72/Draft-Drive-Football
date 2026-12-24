@@ -70,7 +70,7 @@ def _roster(
     name: str,
     *,
     power: float = 10.0,
-    volatility: float = 0.2,
+    big_play: float = 0.06,
     stamina: float = 0.75,
     coach_assignment: FootballCoachAssignment | None = None,
 ) -> FootballRoster:
@@ -79,7 +79,7 @@ def _roster(
             name=f"{name} {position.value}",
             position=position,
             power=power,
-            volatility=volatility,
+            big_play=big_play,
             stamina=stamina,
         )
         for position in FootballPosition
@@ -333,8 +333,8 @@ def test_stamina_effects_use_existing_caps_and_fatigue_model() -> None:
 
 
 def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> None:
-    offense = _roster("Offense", volatility=0.0)
-    defense = _roster("Defense", volatility=0.0)
+    offense = _roster("Offense", big_play=0.06)
+    defense = _roster("Defense", big_play=0.06)
     deep_pass = calculate_play_estimate(
         offense,
         defense,

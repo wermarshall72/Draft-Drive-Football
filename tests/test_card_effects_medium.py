@@ -563,8 +563,8 @@ def test_a_mid_match_save_with_the_new_cards_continues_identically() -> None:
     from src.engine.football_controller import FootballGameController
     from tests.football_run_driver import new_controller, step
 
-    controller = new_controller(1)
-    rng = random.Random(1)
+    controller = new_controller(2)  # a Grows play has a count when it is saved
+    rng = random.Random(2)
     while controller.state.match is None:
         assert step(controller, rng)
     match = controller.state.match

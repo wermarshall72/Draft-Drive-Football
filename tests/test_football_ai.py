@@ -1,3 +1,4 @@
+from dataclasses import replace
 import random
 
 import pytest
@@ -31,7 +32,7 @@ from src.engine.football_ai_settings import (
     STANDARD_POWER_ADJUSTMENT,
 )
 from src.engine.football_player_catalog import (
-    DRAFT_BASE_STATS,
+    stat_leans,
 )
 from src.engine.football_simulator import FootballMatchSimulator
 
@@ -48,7 +49,7 @@ def _roster(
             name=f"{team_name} {position.value}",
             position=position,
             power=power_by_position.get(position, default_power),
-            volatility=0.2,
+            big_play=0.06,
             stamina=0.75,
         )
         for position in FootballPosition
@@ -134,12 +135,10 @@ def test_generated_roster_is_complete_valid_and_keeps_non_player_slots_separate(
     for position, player in roster.players.items():
         assert player.position is position
         assert len(player.perks) == 1
-        # Every position's base stats with the draft's spread, then the difficulty offset.
-        power, volatility, stamina = DRAFT_BASE_STATS
-        rolled = player.power - adjustment
-        assert rolled == int(rolled) and abs(rolled - power) <= 2
-        assert abs(round(player.volatility * 100) - volatility) <= 1
-        assert abs(round(player.stamina * 100) - stamina) <= 3
+        # The draft's own trade, then the difficulty offset.
+        rolled = replace(player, power=player.power - adjustment)
+        assert rolled.power == int(rolled.power)
+        assert 1 in stat_leans(rolled) and -1 in stat_leans(rolled)
     assert isinstance(roster.coach, FootballCoach)
     assert isinstance(roster.special_teams, FootballSpecialTeams)
     assert roster.coach not in roster.players.values()

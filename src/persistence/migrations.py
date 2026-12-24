@@ -19,17 +19,22 @@ aside, kept. The steps up to format 19 are in git history.
 
 Format 21 (plan step 28) offers three head coaches a side instead of two, out of 16. No old
 coach changed, so an older run carries on with its staff.
+
+Format 22 (plan step 29) replaces a player's volatility, where lower was better, with Big
+Play, where higher is. An older run carries on: every point of volatility a player was
+under the old average becomes a point of Big Play over the new one.
 """
 
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable, MutableMapping
 from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 21
+CURRENT_SCHEMA_VERSION = 22
 # The first format with today's players, perks, and head coaches; older runs are set aside.
 OLDEST_PLAYABLE_VERSION = 20
 
@@ -45,8 +50,35 @@ def _migrate_20_to_21(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+_VOLATILITY_UPGRADE = re.compile(r"([a-z_]+)_volatility_(common|uncommon|rare|very_rare)_(permanent|temporary)")
+
+
+def _migrate_21_to_22(payload: dict[str, Any]) -> dict[str, Any]:
+    """Players' volatility becomes Big Play wherever a player is saved (the draft, the shop
+    and its Transfer offers, the match, the Challenge snapshot): the old average of 10% is
+    the new average of 6%, and each point lower is a point higher, so nobody gets better or
+    worse against the average and every upgrade paid for keeps its amount. Volatility
+    upgrades on offer, bought, or waiting become the same Big Play upgrades."""
+
+    def upgraded(value: Any) -> Any:
+        if isinstance(value, dict):
+            changed = {key: upgraded(item) for key, item in value.items()}
+            if "volatility" in changed and "stamina" in changed:
+                volatility = changed.pop("volatility")
+                changed["big_play"] = round(min(0.40, max(0.0, 0.16 - volatility)), 6)
+            return changed
+        if isinstance(value, list):
+            return [upgraded(item) for item in value]
+        if isinstance(value, str):
+            found = _VOLATILITY_UPGRADE.fullmatch(value)
+            return f"{found[1]}_big_play_{found[2]}_{found[3]}" if found else value
+        return value
+
+    return upgraded(payload)
+
+
 # schema_version N -> function returning the payload at N + 1.
-MIGRATIONS: MutableMapping[int, Migration] = {20: _migrate_20_to_21}
+MIGRATIONS: MutableMapping[int, Migration] = {20: _migrate_20_to_21, 21: _migrate_21_to_22}
 
 
 class NewerSaveVersion(UnsupportedSave):

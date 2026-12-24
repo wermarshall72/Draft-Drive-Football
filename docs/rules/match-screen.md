@@ -66,6 +66,9 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   the card and one per variant, with its symbol, its name and any count, and one plain
   sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). They never cover the card or leave the window.
   This holds in the hand, active slot, shop, Playbook, and pile popups.
+* **Big Play** (plan step 29): a play's box in the hand says "14% big play if open", the real chance after
+  the lead's stat, Home Run, and the card's effect; "if open" because the rival's call is secret. Not on a
+  try. Your own defense call says "Led by your LB · Big Play 9%".
 * In a match the card's box names each of the lead's perks in gold with its sentence
   (`perk_lines`). A play adds "On for this play" or "Off for this play" while the human has the
   ball; a defense call says only what the perk does.
@@ -182,6 +185,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   it did in white ("CLUTCH · +6 YDS", the badge's text), always whole. It opens with the
   plate. For a touchdown it hangs on a small tag under the banner, opening and closing with
   it, then goes on the TOUCHDOWN plate. The plate grows upward for it.
+* **A big play** (plan step 29) by the human's offense says BIG PLAY on that second line, beside a perk if
+  one shows ("HOME RUN · BIG PLAY"). When the human's own defender's Big Play wrecked a play, the
+  line is "BRICK WALL LB · WRECKED IT". Neither adds time to a replay. A rival's big play keeps its note in
+  the box; a rival defender's Big Play never shows ([defense.md](defense.md)).
 * One perk only, `main_perk`: the one closest to the result (see the box, below).
 * The perks that work on many plays (`_QUIET_PERKS`: the yard perks except Clutch and Last Stand,
   Clock Killer, Bruiser) are quiet:

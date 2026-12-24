@@ -398,7 +398,7 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
     for line in item.stats:
         color = MATCH_TEXT if line.rarity is None else rarity_color(line.rarity)
         _terms(surface, box, y, label=line.label, color=color, cost=line.cost, week=line.week)
-        stats = f"POWER {line.power}   VOLATILITY {line.volatility_pct}%   STAMINA {line.stamina_pct}%"
+        stats = f"POWER {line.power}   BIG PLAY {line.big_play_pct}%   STAMINA {line.stamina_pct}%"
         blit_text(surface, narrow, stats, MATCH_TEXT, box, topleft=(box.left, y + step))
         y += 2 * step + 4
     if item.stats:
@@ -409,8 +409,10 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
         for row in item.rarity_rows:
             color = rarity_color(row.rarity)
             blit_text(surface, narrow, rarity_label(row.rarity), color, box, topleft=(box.left, y))
-            blit_text(surface, narrow, row.amount, MATCH_GOOD, box, topleft=(box.left + 120, y))
-            blit_text(surface, narrow, f"FROM WEEK {row.week}", color, box, topleft=(box.left + 200, y))
+            amount = row.amount if row.defense is None else f"OFF {row.amount} DEF {row.defense}"
+            shown = blit_text(surface, narrow, amount, MATCH_GOOD, box, topleft=(box.left + 120, y))
+            blit_text(surface, narrow, f"FROM WEEK {row.week}", color, box,
+                      topleft=(max(box.left + 200, shown.right + 10), y))
             y += step
         y += 6
     y = _lines(surface, big, sentence, MATCH_TEXT, box, y, COLLECTION_SENTENCE_LINE) + 6

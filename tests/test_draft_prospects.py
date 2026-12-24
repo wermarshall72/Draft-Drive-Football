@@ -9,7 +9,7 @@ from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import STANDARD_POWER_ADJUSTMENT, FootballAIDifficulty
 from src.engine.football_controller import FootballGameController
 from src.engine.football_enums import FootballPosition, FootballTeamSide
-from src.engine.football_player_catalog import DRAFT_BASE_STATS, STAT_SPREAD, perks_for_position
+from src.engine.football_player_catalog import DEFENSE_TRADE, DRAFT_BASE_STATS, perks_for_position
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
 from src.engine.save_data import UnsupportedSave
@@ -56,7 +56,7 @@ def test_rivals_draft_by_the_same_rules() -> None:
         assert len(kinds) == len(set(kinds)) == 8
         seen.update(kinds)
         for player in players.values():
-            assert abs(player.power - STANDARD_POWER_ADJUSTMENT - DRAFT_BASE_STATS[0]) <= STAT_SPREAD[0]
+            assert abs(player.power - STANDARD_POWER_ADJUSTMENT - DRAFT_BASE_STATS[0]) <= DEFENSE_TRADE.size[1]
     assert len(seen) == 20
 
 

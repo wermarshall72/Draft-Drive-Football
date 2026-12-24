@@ -50,13 +50,13 @@ NONE = "none"
 
 
 def team(name: str, perk: str = NONE, position: FootballPosition | None = None) -> FootballRoster:
-    power, volatility, stamina = DRAFT_BASE_STATS
+    power, big_play, stamina = DRAFT_BASE_STATS
     return FootballRoster(
         team_name=name,
         players={
             slot: FootballPlayer(
                 name=f"{name} {slot.value}", position=slot, power=float(power),
-                volatility=volatility / 100, stamina=stamina / 100,
+                big_play=big_play / 100, stamina=stamina / 100,
                 perks=(FootballPlayerPerkKind(perk),) if slot is position else (),
             )
             for slot in FootballPosition

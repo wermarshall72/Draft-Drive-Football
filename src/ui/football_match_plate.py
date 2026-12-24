@@ -5,7 +5,8 @@ Everything is a fixed pattern of the time since the play began: closed until the
 drawn, then open. The words come from ``football_match_events.outcome``, so the plate always
 agrees with the Play Log and never says more than it. The face and position of the play's
 offensive lead stand before the words, when there is room (``Plate.shorter``). A second line
-names the perk closest to the result (``main_perk``). Times and sizes are in ``style.py``.
+says BIG PLAY for the human's own, names the perk closest to the result (``main_perk``), or
+names the human's defender who wrecked the play (``second_line``). Times and sizes are in ``style.py``.
 """
 
 from __future__ import annotations
@@ -81,7 +82,7 @@ class Plate:
     color: tuple[int, int, int]
     tip: float  # absolute yards
     touchdown: bool = False
-    perk: tuple[str, str] | None = None  # its name, and what it did
+    perk: tuple[str, ...] | None = None  # the second line: a name, and what it did
     stay_ms: int = BANNER_STAY_MS  # how long after the arrow a touchdown's banner closes
     lead: str | None = None  # the position of the play's offensive lead
     face: LeadLook | None = None  # ... and how they look
@@ -96,10 +97,28 @@ class Plate:
         return tuple(plates)
 
 
+BIG_PLAY = "BIG PLAY"
+WRECKED = "WRECKED IT"
+
+
+def second_line(told: Outcome, wrecker: str | None = None) -> tuple[str, ...] | None:
+    """The small line under the result: BIG PLAY for the human's own (with the perk that
+    matters, if any), else that perk and what it did, else ``wrecker``, the name of the human's
+    defender whose Big Play wrecked a rival play. Nothing marks a rival's."""
+    main = main_perk(told.perks)
+    perk = None if main is None else (PLAYER_PERKS[main.kind].name.upper(), activation_result(main))
+    if told.big_play and (perk is None or perk[1] != BIG_PLAY):
+        return (BIG_PLAY,) if perk is None else (BIG_PLAY, perk[0])
+    if perk is None and told.wrecker is not None and wrecker is not None:
+        return wrecker.upper(), WRECKED
+    return perk
+
+
 def result_plate(told: Outcome, tip: float | None, lead: str | None = None,
-                 face: LeadLook | None = None) -> Plate | None:
+                 face: LeadLook | None = None, wrecker: str | None = None) -> Plate | None:
     """The plate of a play's outcome: red for a run and blue for a pass, gold for a score,
-    orange for a turnover, white for a kick. ``lead`` and ``face`` are its offensive lead's."""
+    orange for a turnover, white for a kick. ``lead`` and ``face`` are its offensive lead's,
+    and ``wrecker`` names ``told.wrecker``."""
     if not told.plate or tip is None:
         return None
     if told.touchdown or told.emphasis is OutcomeEmphasis.SCORE:
@@ -108,11 +127,8 @@ def result_plate(told: Outcome, tip: float | None, lead: str | None = None,
         color = PLATE_TURNOVER
     else:
         color = _KIND_COLORS[told.kind]
-    perk = None
-    main = main_perk(told.perks)
-    if main is not None:
-        perk = PLAYER_PERKS[main.kind].name.upper(), activation_result(main)
-    return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, perk, lead=lead, face=face)
+    return Plate(told.plate, tuple(color)[:3], tip, told.touchdown, second_line(told, wrecker),
+                 lead=lead, face=face)
 
 
 # -- timing ----------------------------------------------------------------------------
@@ -166,18 +182,19 @@ def _plate_font(text: str) -> pygame.font.Font:
 PERK_DOT = " · "
 
 
-def perk_text(perk: tuple[str, str]) -> str:
+def perk_text(perk: tuple[str, ...]) -> str:
     return PERK_DOT.join(perk)
 
 
-def _perk_width(perk: tuple[str, str]) -> int:
+def _perk_width(perk: tuple[str, ...]) -> int:
     return plain_font(PLATE_PERK_SIZE).size(perk_text(perk))[0]
 
 
-def _draw_perk(surface: pygame.Surface, perk: tuple[str, str], left: int, middle: int) -> None:
+def _draw_perk(surface: pygame.Surface, perk: tuple[str, ...], left: int, middle: int) -> None:
     """The perk's name in gold, then what it did in white."""
     font = plain_font(PLATE_PERK_SIZE)
-    for part, text, color in (("", perk[0], PLATE_PERK_NAME), (perk[0], PERK_DOT + perk[1], PLATE_PERK_EFFECT)):
+    for part, text, color in (("", perk[0], PLATE_PERK_NAME),
+                              *((perk[0], PERK_DOT + did, PLATE_PERK_EFFECT) for did in perk[1:])):
         words = font.render(text, False, color)
         surface.blit(words, words.get_rect(midleft=(left + font.size(part)[0] if part else left, middle)))
 
@@ -190,7 +207,7 @@ def _lead_width(lead: str | None, face: LeadLook | None) -> int:
     return code + PLATE_LEAD_GAP + (PLATE_FACE + PLATE_LEAD_GAP - PLATE_PAD + STROKE_4 if face is not None else 0)
 
 
-def plate_size(text: str, perk: tuple[str, str] | None = None, lead: str | None = None,
+def plate_size(text: str, perk: tuple[str, ...] | None = None, lead: str | None = None,
                face: LeadLook | None = None) -> tuple[int, int]:
     """The plate with its shadow."""
     font = _plate_font(text)
@@ -202,7 +219,7 @@ def plate_size(text: str, perk: tuple[str, str] | None = None, lead: str | None 
 
 
 @lru_cache(maxsize=64)
-def _plate_picture(text: str, color: tuple[int, int, int], perk: tuple[str, str] | None,
+def _plate_picture(text: str, color: tuple[int, int, int], perk: tuple[str, ...] | None,
                    lead: str | None = None, face: LeadLook | None = None) -> pygame.Surface:
     size = plate_size(text, perk, lead, face)
     picture = pygame.Surface(size, pygame.SRCALPHA)
@@ -287,7 +304,7 @@ def banner_rect(playing: pygame.Rect, lane_y: int, open_share: float = 1.0) -> p
     return rect
 
 
-def banner_tag_rect(playing: pygame.Rect, lane_y: int, perk: tuple[str, str],
+def banner_tag_rect(playing: pygame.Rect, lane_y: int, perk: tuple[str, ...],
                     open_share: float = 1.0) -> pygame.Rect:
     """The perk's tag, hanging from the band's bottom line."""
     rect = pygame.Rect(0, 0, _perk_width(perk) + 2 * PLATE_PAD, max(1, round(BANNER_TAG_HEIGHT * open_share)))
@@ -296,7 +313,7 @@ def banner_tag_rect(playing: pygame.Rect, lane_y: int, perk: tuple[str, str],
 
 
 @lru_cache(maxsize=16)
-def _tag_picture(perk: tuple[str, str]) -> pygame.Surface:
+def _tag_picture(perk: tuple[str, ...]) -> pygame.Surface:
     picture = opaque_surface((_perk_width(perk) + 2 * PLATE_PAD, BANNER_TAG_HEIGHT))
     picture.fill(PLATE_SCORE)
     picture.fill(PLATE_FILL, (2, 0, picture.get_width() - 4, BANNER_TAG_HEIGHT - 2))
@@ -305,7 +322,7 @@ def _tag_picture(perk: tuple[str, str]) -> pygame.Surface:
 
 
 def draw_banner_plate(surface: pygame.Surface, playing: pygame.Rect, lane_y: int, elapsed: int,
-                      perk: tuple[str, str] | None = None, stay_ms: int = BANNER_STAY_MS) -> None:
+                      perk: tuple[str, ...] | None = None, stay_ms: int = BANNER_STAY_MS) -> None:
     """TOUCHDOWN! ``elapsed`` ms into its play: the band opens, the letters flip in one after
     another, and later it all closes onto its middle line. ``perk``'s tag opens and closes
     with it."""

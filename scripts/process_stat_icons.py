@@ -1,4 +1,7 @@
-"""Prepare the supplied green-screen power, stamina, and volatility icons."""
+"""Prepare the supplied green-screen power and stamina icons, and draw the Big Play bolt.
+
+With no arguments only the bolt is drawn; it needs no source image.
+"""
 
 import sys
 from collections import deque
@@ -7,7 +10,7 @@ from pathlib import Path
 import pygame
 
 OUTPUT = Path(__file__).resolve().parents[1] / "src/ui/assets/stat_icons"
-NAMES = ("power.png", "stamina.png", "volatility.png")
+NAMES = ("power.png", "stamina.png")
 ICON_SIZE = 128
 
 
@@ -50,8 +53,49 @@ def process(source_path: str, output_path: Path) -> None:
     pygame.image.save(pygame.transform.scale(cropped, size), output_path)
 
 
+# The Big Play lightning bolt, 8 pixels a dot: k outline, w highlight, b blue, d shade.
+BOLT = (
+    ".....kkkkkkk",
+    "....kwbbbbdk",
+    "....kwbbbdk.",
+    "...kwbbbbdk.",
+    "...kwbbbdk..",
+    "..kwbbbbdkkk",
+    "..kwbbbbbbdk",
+    "..kkkkbbbdk.",
+    ".....kbbdk..",
+    "....kwbbk...",
+    "....kbbdk...",
+    "...kwbdk....",
+    "...kbdk.....",
+    "..kwdk......",
+    "..kdk.......",
+    "..kk........",
+)
+# Each letter's color at the top and at the bottom of the bolt.
+BOLT_COLORS = {
+    "k": ((18, 22, 40), (18, 22, 40)), "w": ((240, 254, 255), (168, 232, 255)),
+    "b": ((112, 220, 255), (36, 160, 246)), "d": ((40, 146, 236), (16, 92, 190)),
+}
+
+
+def draw_bolt(output_path: Path) -> None:
+    dot = ICON_SIZE // len(BOLT)
+    result = pygame.Surface((dot * len(BOLT[0]), ICON_SIZE), pygame.SRCALPHA, 32)
+    for y, row in enumerate(BOLT):
+        for x, letter in enumerate(row):
+            if letter in BOLT_COLORS:
+                # Two shades a dot, like the other icons' shading.
+                for half in range(2):
+                    share = (2 * y + half) / (2 * len(BOLT) - 1)
+                    color = [round(a + (b - a) * share) for a, b in zip(*BOLT_COLORS[letter])]
+                    result.fill(color, (x * dot, y * dot + half * dot // 2, dot, dot // 2))
+    pygame.image.save(result.subsurface(result.get_bounding_rect()), output_path)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        raise SystemExit("Pass the power, stamina, and volatility source image paths, in that order.")
+    if len(sys.argv) not in (1, 3):
+        raise SystemExit("Pass the power and stamina source image paths, in that order, or nothing.")
+    draw_bolt(OUTPUT / "big_play.png")
     for path, name in zip(sys.argv[1:], NAMES):
         process(path, OUTPUT / name)

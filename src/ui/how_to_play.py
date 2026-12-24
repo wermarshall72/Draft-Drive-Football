@@ -3,7 +3,7 @@ heading on a title strip in the 5x7 font.
 
 The icons of the run screens stand beside the ideas they name: the sword for
 offense, the shield for defense, the gold whistle for AP, and the power,
-volatility, and stamina icons inside the text. Opened from the main menu; Esc and
+Big Play, and stamina icons inside the text. Opened from the main menu; Esc and
 BACK return to it. Every line is drawn with the fit-audited ``blit_text`` so
 ``text_audit`` can check it at 1280x720.
 """
@@ -77,7 +77,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("Players", (
         "A player's perk works only on cards they lead. A gold card title means it's on.",
-        "Power is strength. Volatility is how swingy results are; lower is steadier.",
+        "Power is strength. Big Play is the chance to break a long gain or wreck a play.",
         "Stamina is how much power a tired player keeps. Bonus cards give both teams 1 "
         "stamina back; Breather, Water Break, and Second Wind give your team more.",
     )),
@@ -89,7 +89,7 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 # Icons beside a paragraph, by (section heading, paragraph index): the paragraph's
-# first line starts after them. Power, volatility, and stamina sit in the text.
+# first line starts after them. Power, Big Play, and stamina sit in the text.
 ICONS: dict[tuple[str, int], tuple[str, ...]] = {
     ("The shop", 0): ("whistle",),
     ("The shop", 1): ("whistle",),

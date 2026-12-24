@@ -31,9 +31,17 @@ cornerbacks, safeties. Coach and special teams are separate from those slots.
   (`draft_offer`), for the human and the AI alike.
 * A perk already drafted is not offered again in that draft, so a drafted team never has one twice.
 * No rerolls, and no promise that any choice fits the coach.
-* Every position and perk has the same base stats (`DRAFT_BASE_STATS`: 53 power, 10% volatility,
-  53% stamina) plus a seeded spread rolled once (power ±2, volatility ±1 point, stamina ±3
-  points; `STAT_SPREAD`), kept when drafted.
+* **Every player trades one stat for another** (plan step 29). All start from the same base
+  (`DRAFT_BASE_STATS`: 53 power, 6% Big Play, 53% stamina) and are worth the same in all, but each is
+  split differently between the three (`stat_split`). The split is rolled fresh for every offer of
+  every run, on the draft's own stream, and has nothing to do with the perk or position.
+  * The three choices at a pick point in three evenly spread directions, so each is best at something
+    else. How far a split goes is rolled too.
+  * What a point of power trades for is each side's measured rate (`StatTrade`,
+    [big-play-balance.md](../big-play-balance.md)): 1.5% Big Play or 8% stamina on offense, 1% or 6% on
+    defense. An offensive player's split is 3 to 3.6 power long, a defender's 3.5 to 4.5.
+  * So a drafted player has about 49-57 power, 1-11% Big Play, and 19-87% stamina.
+  * `stat_leans` says which stats are strong and which weak, for the draft's marks.
 * AI drafting: [ai.md](ai.md).
 
 ## The 20 perks
@@ -52,7 +60,7 @@ starting points until plan step 33.
 | Clock Killer | Uses 12 more seconds while ahead (not on an incompletion or in overtime) |
 | Clutch | +6 yards on 4th down |
 | Iron Man | Leading never costs energy (Bruiser and Tires included) |
-| Home Run | A big play is 8 points more likely |
+| Home Run | A big play is 8 points more likely, on top of the player's Big Play |
 
 | Defense perk | Rule |
 |---|---|
@@ -103,8 +111,8 @@ In the shop:
   position that can still take one is one item per rarity ([shop.md](shop.md)). At most one offer
   per position is visible.
 * A Rare one has one random perk of its side and stats about 10% better than a drafted player
-  (58 / 9% / 58%). A Very Rare one has two different perks and about 20% better (64 / 8% / 64%):
-  `TRANSFER_BASE_STATS`, with the draft's spread.
+  (58 power, 7% Big Play, 58% stamina). A Very Rare one has two different perks and about 20% better
+  (64 / 8% / 64%): `TRANSFER_BASE_STATS`, split at random by the same trade as a drafted player.
 * The whole player is rolled on the shop RNG when offered and saved (`transfer_offers`). A perk
   may repeat one the team already has: the only way to have two of the same.
 

@@ -367,8 +367,16 @@ its rules files, and leaves a game that can be played from start to finish.
     each run, and the rival's coaches shown in the shop and the match (Same Call and Many Calls
     only as SECRET). Measured: [docs/head-coach-balance.md](docs/head-coach-balance.md). Details in
     [plan-history.md](docs/plan-history.md#plan-step-28-2026-12-24).
-29. [ ] Shop for builds: shop coaches that fit a strategy, special plays and calls that reward
-    one, overlapping items removed ([docs/shop-review-23.md](docs/shop-review-23.md)).
+29. [ ] Shop for builds, in two parts (decided 2026-12-24).
+    * [x] First (done 2026-12-24): Big Play % replaced volatility as the third player stat, and drafted
+      players trade one stat for another, rolled fresh every run whatever the perk. Measured:
+      [docs/big-play-balance.md](docs/big-play-balance.md). Details in
+      [plan-history.md](docs/plan-history.md#plan-step-29-first-part-2026-12-24). For step 33: on offense,
+      stamina is worth little unless one player leads most of the plays.
+    * [ ] Then the shop: 13 new assistant coaches (nothing removed), 8 new special versions (nothing
+      removed: COPIES, NEW PLAY, SAME LEAD, DRAWS; BALL HUNTER, SAME CALL, NEW CALL, GOAL LINE),
+      and one TEAM slot that is always an assistant coach, clearly marked; the other slots keep
+      equal odds. Background: [docs/shop-review-23.md](docs/shop-review-23.md).
 30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.

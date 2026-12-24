@@ -429,7 +429,9 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             lead = offensive_lead(events[index], told)
             offense = offense_side(events[index], events[index - 1] if index else None)
             looks = own if offense is FootballTeamSide.TEAM_A else rival
-            plate = result_plate(told, latest[1].tip, POSITION_SHORT[lead] if lead else None, looks.get(lead))
+            wrecker = match.team_a.players[told.wrecker].name if told.wrecker is not None else None
+            plate = result_plate(told, latest[1].tip, POSITION_SHORT[lead] if lead else None, looks.get(lead),
+                                 wrecker)
         line_is_current = latest is not None and latest[0] >= playback.current_step_start()
         if plate is not None and line_is_current:
             # A replayed play never ends with its banner half closed.

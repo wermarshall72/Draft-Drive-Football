@@ -33,7 +33,6 @@ from src.engine.football_roster import (
     FootballRoster,
     FootballSpecialTeams,
 )
-from src.engine.football_estimates import calculate_play_estimate
 from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability,
@@ -54,10 +53,7 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_shop import FootballShop
-from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG
 from src.engine.football_shop_models import (
-    apply_player_upgrade,
-    FootballShopRarity,
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
@@ -135,7 +131,7 @@ def _roster(
             name=f"{team_name} {position.value}",
             position=position,
             power=power,
-            volatility=0.2,
+            big_play=0.06,
             stamina=stamina,
         )
         for position in FootballPosition
@@ -146,32 +142,6 @@ def _roster(
         coach=FootballCoach(f"{team_name} Coach"),
         special_teams=FootballSpecialTeams(),
     )
-
-
-def test_volatility_adds_to_the_plays_swing_and_only_the_leads_count() -> None:
-    offense, defense = _roster("Offense"), _roster("Defense")  # 20% volatility
-    play, scheme = OffensivePlayAction.DEEP_PASS_QB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL
-
-    def spread(offense=offense, defense=defense) -> float:
-        return calculate_play_estimate(offense, defense, play, scheme).yardage_spread
-
-    def steadier(roster, position):
-        return replace(roster, players={
-            **roster.players, position: replace(roster.players[position], volatility=0.10),
-        })
-
-    base = FAMILY_PROFILES[FootballCardFamily.DEEP_PASS].spread
-    # 6 yards of swing for each lead's volatility.
-    assert spread() == pytest.approx(base + 6.0 * 0.20 * 2)
-    assert spread(steadier(offense, FootballPosition.QB)) == pytest.approx(base + 6.0 * 0.30)
-    assert spread(defense=steadier(defense, FootballPosition.D_LINE)) == pytest.approx(base + 6.0 * 0.30)
-    assert spread(steadier(offense, FootballPosition.WR)) == spread()  # not the lead
-    card = next(card for card in PLAYER_UPGRADE_CATALOG
-                if card.upgrade.position is FootballPosition.QB
-                and card.upgrade.stat is FootballUpgradeStat.VOLATILITY
-                and card.upgrade.duration is FootballUpgradeDuration.TEMPORARY
-                and card.rarity is FootballShopRarity.COMMON)
-    assert spread(apply_player_upgrade(offense, card.upgrade)) < spread()
 
 
 def _match_state(**overrides) -> FootballMatchState:

@@ -307,6 +307,7 @@ class FootballReviewView:
             copy_text = f"Copy {copy_numbers[entry.copy.copy_id]} of {counts[(entry.category, entry.copy.card_id)]}"
             variants = card_variants(plain_tag(entry.definition), entry.copy.upgrades)
             contents[key] = (card_boxes(entry.definition, variants, rarity=entry.rarity, extra=(copy_text,),
+                                        lead=lead_of(entry.definition, shop.roster.players),
                                         perks=perk_lines(lead_of(entry.definition, shop.roster.players)),
                                         coach=coach_lines(entry.definition, shop.roster)), rect)
             remove_rect = hit_rect(pygame.Rect(rect.left + 8, rect.bottom - 38, rect.width - 16, 30))

@@ -218,7 +218,10 @@ its bonus would always be on. Its code and value stay.
 Effect math:
 
 * Power bonuses apply after player, coach, energy, and scheme calculations. Matching bonuses add and cap at +20%.
-* Volatility reductions add to a 30% cap.
+* **Big Play upgrades** (plan step 29) add to the player's Big Play, up to 40% (`MAX_BIG_PLAY`). By rarity,
+  for the whole run: +2 / 3 / 5 / 6% on offense and +1 / 2 / 3 / 4% on defense, since a point is worth less on
+  offense ([big-play-balance.md](../big-play-balance.md)). For the next game: twice that. Prices, odds,
+  rarities, and weeks are the other upgrades'.
 * Effective stamina bonuses (Fourth-Quarter Conditioning / Iron Lungs: "your offensive /
   defensive players lose less power when tired") add to +0.30 and cap each player's
   effective stamina at 1.0. They only lower the power each lost bar costs; every player
@@ -304,7 +307,7 @@ Player popup (`football_player_popup.py`, 860 × 520), opened by a click or Ente
 a tile:
 
 * Left: position title and "N OF 8 · OFFENSE", the sprite (TRANSFER ribbon and tier line
-  when signed), the name, and DRAFTED -> NOW power / volatility / stamina in the Depth
+  when signed), the name, and DRAFTED -> NOW power / Big Play / stamina in the Depth
   Chart's colors.
 * Right, scrolling when tall (wheel, Page Up/Down, Home/End): each perk (its name and sentence, and
   Bounty Hunter's AP so far during a game); the upgrades (the Depth Chart card back's rows, and the Sponsor); COACHES (the

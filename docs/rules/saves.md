@@ -28,6 +28,7 @@ steps).
 | 19 | plan step 25's perks: a player is `position`, stats, `perks` (stable perk ids), and `transfer`; the shop's `transfer_offers` holds each offered Transfer whole (replacing `transfer_offer_stats`); a match has `team_a_saved_ap` / `team_b_saved_ap`; an event's perk activation is `[perk, team, position, amount]` (no amount when 0). Older runs are **not converted** (below) |
 | 20 | plan step 26's head coaches: new coach ids; the builder's `coach_offer` is `[[offense ids], [defense ids]]` instead of pairs; plays and events no longer hold `perk_effects`. Older runs are **not converted** (below) |
 | 21 | plan step 28's 16 head coaches, three offered a side: `_migrate_20_to_21` leaves a hired staff alone and gives a run that hasn't hired yet a fresh offer from its seed (`coach_offer` null) |
+| 22 | plan step 29's Big Play: a player's `big_play` replaces `volatility`, upgrade ids `*_volatility_*` become `*_big_play_*`, and a snap's play result may carry `wrecked`. `_migrate_21_to_22` gives each player 16% less their volatility (the average 10% becomes the average 6%, steadier players more), within 0-40%, everywhere players are stored |
 
 ## Runs from before format 20
 

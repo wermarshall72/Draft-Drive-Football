@@ -502,7 +502,7 @@ def test_every_player_is_whole_on_cards_and_roster_rows(tmp_path: Path) -> None:
 
 
 def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
-    """POWER, VOLATILITY, and STAMINA sit evenly; labels, the power, bars,
+    """POWER, BIG PLAY, and STAMINA sit evenly; labels, the power, bars,
     and values never overlap or touch, for every real player at its roll extremes."""
     pygame.font.init()
     card = draft_view.pair_card_rects(3)[0]
@@ -510,15 +510,15 @@ def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
     box = pygame.Rect(inner.left, card.top + draft_view._STATS_TOP, inner.width, draft_view._STATS_HEIGHT)
     for base in {player.position: player for player in every_player()}.values():
         # Decimal base powers (a rolled 51.25 shows "51.3") are the widest numbers.
-        for power, volatility, stamina in ((base.power - 2, base.volatility - 0.01, base.stamina - 0.03),
-                                           (base.power + 2, base.volatility + 0.01, base.stamina + 0.03),
-                                           (base.power + 2.25, base.volatility, base.stamina)):
-            player = replace(base, power=power, volatility=round(volatility, 2), stamina=round(stamina, 2))
+        for power, big_play, stamina in ((base.power - 2, base.big_play - 0.01, base.stamina - 0.03),
+                                           (base.power + 2, base.big_play + 0.01, base.stamina + 0.03),
+                                           (base.power + 2.25, base.big_play, base.stamina)):
+            player = replace(base, power=power, big_play=round(big_play, 2), stamina=round(stamina, 2))
             layout = draft_view.stat_box_layout(box, player)
             rows = layout.rows
             assert rows[1] - rows[0] == rows[2] - rows[1] >= 22, rows
             assert rows[0] - box.top == box.bottom - (rows[2] + 18), rows  # even margins
-            parts = [*layout.icon_rects, *layout.label_rects, layout.power[1], *layout.bars,
+            parts = [*layout.icon_rects, *layout.label_rects, layout.power[1], *layout.bars, *layout.marks,
                      *(rect for _t, rect in layout.values)]
             for index, part in enumerate(parts):
                 assert box.inflate(-8, -4).contains(part), (base.name, part)

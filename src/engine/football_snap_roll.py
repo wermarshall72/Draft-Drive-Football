@@ -21,6 +21,8 @@ class SnapRoll(NamedTuple):
     kind: SnapKind
     yards: float
     breakaway: bool = False
+    # The loss or turnover an average call's lead would not have caused with the same roll.
+    wrecked: bool = False
 
 
 def roll_loss(rng: random.Random, estimate: FootballPlayEstimate) -> float:
@@ -30,10 +32,13 @@ def roll_loss(rng: random.Random, estimate: FootballPlayEstimate) -> float:
 def roll_snap(rng: random.Random, estimate: FootballPlayEstimate) -> SnapRoll:
     roll = rng.random()
     if roll < estimate.turnover_probability:
-        return SnapRoll(SnapKind.TURNOVER, 0.0)
+        average = estimate.turnover_probability - estimate.big_play_turnover
+        return SnapRoll(SnapKind.TURNOVER, 0.0, wrecked=0 < estimate.big_play_turnover and roll >= average)
     roll -= estimate.turnover_probability
     if roll < estimate.loss_probability:
-        return SnapRoll(SnapKind.LOSS, roll_loss(rng, estimate))
+        average = estimate.loss_probability - estimate.big_play_loss
+        return SnapRoll(SnapKind.LOSS, roll_loss(rng, estimate),
+                        wrecked=0 < estimate.big_play_loss and roll >= average)
     if roll - estimate.loss_probability < estimate.incomplete_probability:
         return SnapRoll(SnapKind.INCOMPLETE, 0.0)
     yards = max(0.0, estimate.yards_on_success + rng.uniform(

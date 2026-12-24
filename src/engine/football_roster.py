@@ -22,12 +22,18 @@ from src.engine.save_data import (
 )
 
 
+# The most Big Play a player can have, however many upgrades they get.
+MAX_BIG_PLAY = 0.40
+
+
 @dataclass(frozen=True)
 class FootballPlayer:
     name: str
     position: FootballPosition
     power: float
-    volatility: float
+    # On offense, the chance their play breaks for a long gain; on defense, the chance they
+    # wreck a rival's play. Higher is better; an average player has 6%.
+    big_play: float
     stamina: float
     # What they are good at (docs/rules/perks.md): one, or two different ones on a Very
     # Rare Transfer. None only on hand-built rosters.
@@ -42,9 +48,9 @@ class FootballPlayer:
         _validate_finite_number(self.power, "Power")
         if self.power < 0:
             raise ValueError("Power must be non-negative.")
-        _validate_finite_number(self.volatility, "Volatility")
-        if not 0 <= self.volatility <= 1:
-            raise ValueError("Volatility must be between 0 and 1.")
+        _validate_finite_number(self.big_play, "Big Play")
+        if not 0 <= self.big_play <= MAX_BIG_PLAY:
+            raise ValueError(f"Big Play must be between 0 and {MAX_BIG_PLAY:g}.")
         _validate_finite_number(self.stamina, "Stamina")
         if not 0 <= self.stamina <= 1:
             raise ValueError("Stamina must be between 0 and 1.")
@@ -73,7 +79,7 @@ class FootballPlayer:
             "name": self.name,
             "position": self.position.value,
             "power": self.power,
-            "volatility": self.volatility,
+            "big_play": self.big_play,
             "stamina": self.stamina,
             "perks": [kind.value for kind in self.perks],
         }
@@ -101,7 +107,7 @@ class FootballPlayer:
                     FootballPosition, required(data, "position", str, what), "position"
                 ),
                 power=required(data, "power", float, what),
-                volatility=required(data, "volatility", float, what),
+                big_play=required(data, "big_play", float, what),
                 stamina=required(data, "stamina", float, what),
                 perks=perks,
                 transfer=transfer,

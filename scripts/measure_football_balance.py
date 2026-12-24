@@ -88,6 +88,7 @@ from src.engine.football_kicking import (
 from src.engine.football_match_flow import toss_winner
 from src.engine.football_match_stats import GAIN_BUCKETS, TeamMatchStats, match_team_stats
 from src.engine.football_player_catalog import (
+    PLAYER_BASE_BIG_PLAY,
     PLAYER_PERKS,
     roll_transfer,
 )
@@ -159,7 +160,7 @@ def _roster(
             name=f"{name} {position.value}",
             position=position,
             power=power,
-            volatility=0.1,
+            big_play=PLAYER_BASE_BIG_PLAY,
             stamina=stamina,
             perks=perks.get(position, ()),
         )

@@ -256,7 +256,7 @@ class CollectionArt:
         text = pygame.Rect(inner.left + 104, inner.top, inner.width - 112, inner.height)
         blit_text(surface, plain_font(TEXT_16), STAT_WORDS[item.subject], MATCH_TEXT, text,
                   midtop=(text.centerx, text.top + 26))
-        amounts = [row.amount for row in item.rarity_rows]
+        amounts = [item.rarity_rows[0].defense or item.rarity_rows[0].amount, item.rarity_rows[-1].amount]
         span = f"{amounts[0]} to {amounts[-1]}"
         blit_text(surface, fitting_font(span, text.width, TEXT_16), span, MATCH_GOOD, text,
                   midtop=(text.centerx, text.top + 58))

@@ -300,7 +300,7 @@ def _name(coach: str) -> str:
 
 
 def team(name: str, coach: str = NONE, perks=()) -> FootballRoster:
-    power, volatility, stamina = DRAFT_BASE_STATS
+    power, big_play, stamina = DRAFT_BASE_STATS
     held = dict(perks)
     # The other side's seat holds a coach that ``_use`` has made worth nothing.
     assignment = None if _name(coach) == NONE else (
@@ -313,7 +313,7 @@ def team(name: str, coach: str = NONE, perks=()) -> FootballRoster:
         players={
             slot: FootballPlayer(
                 name=f"{name} {slot.value}", position=slot, power=float(power),
-                volatility=volatility / 100, stamina=stamina / 100,
+                big_play=big_play / 100, stamina=stamina / 100,
                 perks=(held[slot],) if slot in held else (),
             )
             for slot in FootballPosition

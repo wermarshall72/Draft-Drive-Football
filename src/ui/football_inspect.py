@@ -32,8 +32,10 @@ from src.ui.style import (
     TEXT_12,
 )
 from src.ui import frame_clock
+from src.engine.football_roster import MAX_BIG_PLAY
 from src.engine.football_shop_models import (
     SPONSOR_AP,
+    UPGRADE_STAT_NAMES,
     FootballShopCard,
     FootballShopState,
     FootballUpgrade,
@@ -271,12 +273,10 @@ def draw_inspect_panel(
 
 
 def player_upgrade_effect(upgrade: FootballUpgrade) -> tuple[str, str]:
-    """(stat key, compact value) shown on cards: '+1', '+10%', '-2%'."""
+    """(stat key, compact value) shown on cards: '+1', '+10%', '+2%'."""
     if upgrade.stat is FootballUpgradeStat.POWER:
         return "power", format_power_change(upgrade.amount)
-    if upgrade.stat is FootballUpgradeStat.STAMINA:
-        return "stamina", f"+{round(upgrade.amount * 100, 4):g}%"
-    return "volatility", f"-{round(upgrade.amount * 100, 4):g}%"
+    return upgrade.stat.value, f"+{round(upgrade.amount * 100, 4):g}%"
 
 
 def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | None,
@@ -284,7 +284,7 @@ def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | Non
     upgrade = card.upgrade
     assert upgrade is not None
     _stat, value = player_upgrade_effect(upgrade)
-    stat_name = upgrade.stat.value.title()
+    stat_name = UPGRADE_STAT_NAMES[upgrade.stat]
     position = position_name(upgrade.position)
     temporary = upgrade.duration is FootballUpgradeDuration.TEMPORARY
     sections: list[tuple[str, str]] = [
@@ -295,7 +295,7 @@ def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | Non
     ]
     cap = {
         FootballUpgradeStat.STAMINA: "Stamina is capped at 100%.",
-        FootballUpgradeStat.VOLATILITY: "Volatility cannot drop below 0%.",
+        FootballUpgradeStat.BIG_PLAY: f"Big Play is capped at {MAX_BIG_PLAY:.0%}.",
     }.get(upgrade.stat)
     if cap:
         sections.append(("Limit", cap))
@@ -330,7 +330,7 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     if signed:
         return InspectContent(title, card.rarity, card.cost, (
             ("Signed", f"{player.name} joined for the rest of the run."),
-            ("Stats", f"Power {format_power(player.power)} · Volatility {player.volatility * 100:.0f}% · "
+            ("Stats", f"Power {format_power(player.power)} · Big Play {player.big_play * 100:.0f}% · "
                       f"Stamina {player.stamina * 100:.0f}%"),
             *perk_rows,
             ("", "One Transfer per position per run."),

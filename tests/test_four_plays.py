@@ -179,27 +179,14 @@ def test_only_the_two_leads_power_counts(play: P) -> None:
 
 
 @pytest.mark.parametrize("family", tuple(F))
-def test_average_players_swing_as_much_as_the_prototype_and_volatility_moves_it(family: F) -> None:
+def test_a_plays_swing_is_its_own_whoever_leads(family: F) -> None:
     prototype = {F.INSIDE_RUN: 3.5, F.OUTSIDE_RUN: 8.0, F.SHORT_PASS: 4.0, F.DEEP_PASS: 4.5}
     play = next(card for card in PLAIN_PLAYS if card.family is family)
-    call = D.STOP_DEEP_PASS_CB
-
-    def spread(offense: float, defense: float) -> float:
-        home = _with(_roster("Home"), play.lead, volatility=offense)
-        away = _with(_roster("Away"), Pos.CORNERBACKS, volatility=defense)
-        return _estimate(play.action, call, home=home, away=away).yardage_spread
-
-    assert spread(0.10, 0.10) == pytest.approx(prototype[family])
-    assert spread(0.05, 0.10) < spread(0.10, 0.10) < spread(0.10, 0.20)
-    # Nobody else's volatility matters.
-    others = _roster("Home")
-    for position in OFFENSIVE_LEADS:
-        if position is not play.lead:
-            others = _with(others, position, volatility=0.5)
-    others = _with(others, play.lead, volatility=0.10)
-    away = _with(_roster("Away"), Pos.CORNERBACKS, volatility=0.10)
-    assert _estimate(play.action, call, home=others, away=away).yardage_spread == pytest.approx(
-        prototype[family])
+    for big_play in (0.0, 0.06, 0.40):
+        home = _with(_roster("Home"), play.lead, big_play=big_play)
+        away = _with(_roster("Away"), Pos.CORNERBACKS, big_play=big_play)
+        estimate = _estimate(play.action, D.STOP_DEEP_PASS_CB, home=home, away=away)
+        assert estimate.yardage_spread == pytest.approx(prototype[family])
 
 
 # -- the one roll ----------------------------------------------------------------------------
@@ -332,12 +319,12 @@ def test_a_sack_and_a_stuffed_run_lose_yards_and_use_the_clock_with_one_roll() -
         assert state.down == 2 and state.yards_to_go == pytest.approx(13.0)
 
 
-def test_the_breakaway_headline() -> None:
+def test_the_big_play_headline() -> None:
     before = _scheme(1, A, 30.0)
     event = _snap(2, P.DEEP_PASS_QB, A, 77.0, 47.0, breakaway=True)
-    assert outcome(event, before, "Home", "Away").headline == "BREAKAWAY! +47 YARDS"
+    assert outcome(event, before, "Home", "Away").headline == "BIG PLAY! +47 YARDS"
     plain = _snap(2, P.DEEP_PASS_QB, A, 42.0, 12.0)
-    assert "BREAKAWAY" not in outcome(plain, before, "Home", "Away").headline
+    assert "BIG PLAY" not in outcome(plain, before, "Home", "Away").headline
 
 
 # -- the WHY line (the stop on your own snap stays secret) -----------------------------------------

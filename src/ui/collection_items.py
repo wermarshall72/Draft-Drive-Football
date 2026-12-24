@@ -32,6 +32,7 @@ from src.engine.football_player_catalog import (
     DEFENSE_PERKS,
     DRAFT_BASE_STATS,
     OFFENSE_PERKS,
+    OFFENSIVE_POSITIONS,
     TRANSFER_BASE_STATS,
 )
 from src.engine.football_run_state import FootballGameControllerState
@@ -45,6 +46,7 @@ from src.engine.football_shop_catalog import (
 )
 from src.engine.football_shop_models import (
     RARITY_UNLOCK_WEEKS,
+    UPGRADE_STAT_NAMES,
     FootballByeWeek,
     FootballShopCard,
     FootballShopRarity,
@@ -57,8 +59,9 @@ from src.ui.football_head_coaches import coach_rule, coach_sentence
 from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspect
 from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
 from src.ui.football_transfer_view import TIER_LABELS
+from src.ui.stat_text import BIG_PLAY_DEFENSE, BIG_PLAY_OFFENSE
 
-STATS_NOTE = "Each player's stats vary a little from these."
+STATS_NOTE = "Every player trades some of one stat for another."
 
 PLAYBOOK_CATALOG = _play_scheme_catalog()  # what the shop's PLAYBOOK section offers
 
@@ -80,20 +83,16 @@ NEXT_GROUP, RUN_GROUP, SPONSOR_GROUP = "NEXT GAME", "REST OF THE RUN", "SPONSOR"
 _DURATION_GROUPS = {
     FootballUpgradeDuration.TEMPORARY: NEXT_GROUP, FootballUpgradeDuration.PERMANENT: RUN_GROUP,
 }
-_STAT_NAMES = {
-    FootballUpgradeStat.POWER: "Power", FootballUpgradeStat.STAMINA: "Stamina",
-    FootballUpgradeStat.VOLATILITY: "Volatility",
-}
 
 
 @dataclass(frozen=True)
 class StatLine:
     """A player's stats from one source ("DRAFT", "RARE TRANSFER"): the base each one
-    rolls close to. A Transfer's also has its rarity, price, and first week."""
+    trades around. A Transfer's also has its rarity, price, and first week."""
 
     label: str
     power: int
-    volatility_pct: int
+    big_play_pct: int
     stamina_pct: int
     rarity: FootballShopRarity | None = None
     cost: int | None = None
@@ -107,6 +106,7 @@ class RarityRow:
     rarity: FootballShopRarity
     amount: str
     week: int
+    defense: str | None = None  # a defender's amount, where it isn't the same
 
 
 @dataclass(frozen=True)
@@ -264,20 +264,28 @@ def _upgrade_items() -> list[CollectionItem]:
     for duration in _DURATION_GROUPS:
         for stat in FootballUpgradeStat:
             cards = groups[duration, stat]
-            by_rarity = {card.rarity: card for card in cards}
+            by_rarity: dict[FootballShopRarity, dict[str, str]] = {}  # the amounts, a side each
+            for card in cards:
+                side = "offense" if card.upgrade.position in OFFENSIVE_POSITIONS else "defense"
+                by_rarity.setdefault(card.rarity, {})[side] = player_upgrade_effect(card.upgrade)[1]
             costs = {card.cost for card in cards}
             assert len(costs) == 1, "one price for every rarity and position"
             positions = {card.upgrade.position for card in cards}
             sections = dict(player_upgrade_inspect(cards[0], None).sections)
             items.append(CollectionItem(
-                upgrade_key(stat, duration), UPGRADES, _DURATION_GROUPS[duration], _STAT_NAMES[stat],
+                upgrade_key(stat, duration), UPGRADES, _DURATION_GROUPS[duration], UPGRADE_STAT_NAMES[stat],
                 stat, tuple(card.card_id for card in cards),
                 " ".join(sections[name] for name in ("Duration", "Limit") if name in sections),
                 kind=f"PLAYER UPGRADE · {_DURATION_GROUPS[duration]}", cost=costs.pop(),
-                facts=(f"Can be offered for any of your {len(positions)} positions.",),
+                facts=(
+                    *((f"Offense: {BIG_PLAY_OFFENSE}", f"Defense: {BIG_PLAY_DEFENSE}")
+                      if stat is FootballUpgradeStat.BIG_PLAY else ()),
+                    f"Can be offered for any of your {len(positions)} positions."),
                 rarity_rows=tuple(
-                    RarityRow(rarity, player_upgrade_effect(by_rarity[rarity].upgrade)[1],
-                              first_week(by_rarity[rarity]))
+                    RarityRow(rarity, by_rarity[rarity]["offense"],
+                              first_week(next(card for card in cards if card.rarity is rarity)),
+                              by_rarity[rarity]["defense"]
+                              if by_rarity[rarity]["defense"] != by_rarity[rarity]["offense"] else None)
                     for rarity in FootballShopRarity if rarity in by_rarity),
             ))
     sponsor = SPONSOR_CATALOG[0]

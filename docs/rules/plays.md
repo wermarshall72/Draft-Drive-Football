@@ -10,7 +10,7 @@ numbers are what they are: [four-play-fairness.md](../four-play-fairness.md).
 * `FootballCardFamily`: Inside Run (safe run), Outside Run (risky run), Short Pass (safe
   pass), Deep Pass (risky pass). `RUN_FAMILIES` / `PASS_FAMILIES` / `SAFE_FAMILIES`.
 * Every play card has one lead: QB, RB, WR, or O-line. So there are 16 plain plays. Only the
-  lead counts: their power, volatility, stamina, upgrades, and energy, against the lead of
+  lead counts: their power, Big Play, stamina, upgrades, and energy, against the lead of
   the defense call ([defense.md](defense.md)). Every play works with every lead.
 * A call does one of three things to a play (`FootballStopResult`):
 
@@ -31,12 +31,12 @@ big stop.
 | | Inside Run | Outside Run | Short Pass | Deep Pass |
 |---|---|---|---|---|
 | Middle of a normal gain | 6.9 / 4.0 / 1.5 | 9.4 / 6.9 / 6.2 | 8.3 / 5.3 / 3.8 | 12.35 / 9.95 / 6.35 |
-| Gain varies by (average leads) | ±3.5 | ±8 | ±4 | ±4.5 |
-| Breakaway chance | 6 / 3.5 / 1% | 6 / 3.5 / 1% | 6 / 3.5 / 1% | 4 / 2 / 1% |
+| Gain varies by | ±3.5 | ±8 | ±4 | ±4.5 |
+| Breakaway chance (average leads) | 6 / 3.5 / 1% | 6 / 3.5 / 1% | 6 / 3.5 / 1% | 4 / 2 / 1% |
 | Breakaway yards | 15-42 | 18-65 | 15-38 | 25-75 |
-| Loss (a run) or sack (a pass) | 8 / 10 / 14% | 10.5 / 21 / 35.5% | 1 / 3 / 6% | 3 / 5 / 9% |
+| Loss (a run) or sack (a pass), average leads | 8 / 10 / 14% | 10.5 / 21 / 35.5% | 1 / 3 / 6% | 3 / 5 / 9% |
 | Loss or sack yards | 1-3 | 1-4 | 1-5 | 1-6 |
-| Fumble or interception | 1.1 / 1.6 / 2.6% | 1.3 / 1.9 / 3.2% | 1.1 / 1.6 / 2.6% | 1.4 / 2 / 3.4% |
+| Fumble or interception, average leads | 1.1 / 1.6 / 2.6% | 1.3 / 1.9 / 3.2% | 1.1 / 1.6 / 2.6% | 1.4 / 2 / 3.4% |
 | Incomplete | | | 15 / 22 / 31% | 28 / 31 / 36% |
 | Clock (incomplete: 5 s) | 22 s | 22 s | 24 s | 28 s |
 
@@ -46,9 +46,17 @@ big stop.
 * **Power:** each point of power between the two leads is 0.16 yards
   (`POWER_YARDAGE_MULTIPLIER`), and 0.16 points of incompletion per 100
   (`MATCHUP_INCOMPLETE_SENSITIVITY`).
-* **Volatility:** the gain varies by the play's own `spread` plus 6 yards × the two leads'
-  volatility. Two average leads (10% each) add 1.2, which gives the row above; steadier or
-  wilder players move it from there.
+* **Big Play (plan step 29):** a percent each player has, higher always better, counted only on the
+  cards they lead. The average is 6% (`PLAYER_BASE_BIG_PLAY`), and two average leads give exactly the
+  numbers above. It never drops when a player is tired, and a two-point try ignores it.
+  * **Offense:** the chance their play breaks away when it is open. A small or big stop, and Deep Pass,
+    cut it in the table's proportions (9% on a Deep Pass that is open: 4 × 9 / 6 = 6%). Home Run adds its
+    8 points on top. The chance stays within 0-50% (`MAX_BREAKAWAY_PROBABILITY`).
+  * **Defense:** each point the call's lead is above or below 6% adds or takes 0.45 points of loss
+    or sack chance (`BIG_PLAY_LOSS_SHARE`) and 0.045 of turnover chance (`BIG_PLAY_TURNOVER_SHARE`), on every
+    play and result alike. Losses stay within 0-50%, turnovers within 0-12%.
+  * No player goes above 40% (`MAX_BIG_PLAY`). Why these numbers:
+    [big-play-balance.md](../big-play-balance.md).
 
 ## Resolving a snap
 
@@ -94,12 +102,12 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 |---|---|---|---|
 | Later downs | Uncommon | 3RD & 4TH DOWN | The lead has −5 power on 1st and 2nd down, +5 on 3rd and 4th; no change on a try |
 | Two-minute | Rare | LAST 2:00 | In the last 2:00 of either half (clock ≤ 120, periods 1-2, never overtime) the play uses half its clock, rounded up |
-| Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line (tries included): its lead's volatility ×0.5; anywhere else ×1.25 |
+| Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line : its lead has 20 more points of Big Play; anywhere else 1 fewer. No change on a try |
 | Comeback | Rare | WHEN BEHIND | The lead has +1 power per point the offense trails by at the snap, no cap; nothing when tied or ahead |
 
 * Power is flat power on the card's lead, added before
-  energy (`calculate_matchup_power`'s `offense_card_power`). Volatility multiplies the
-  offense lead's share of the variation.
+  energy (`calculate_matchup_power`'s `offense_card_power`). RED ZONE's points join the lead's Big
+  Play before the table's proportions.
 * Two-minute clock: the card's clock with coach clock upgrades, then halved; Hurry-Up
   Captain's cap (paused) and added seconds (Clock Killer, Keep It Inbounds) come after.
   Incomplete passes keep their 5 seconds. `play_clock_seconds` is the one rule for
@@ -180,7 +188,8 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
   (Easy and Standard's card-effect yards, Hard's play score, the two-point card). Fourth-down choices
   never read it.
 * It includes the lead's own offense perks and leaves out every defense perk, which works only for
-  the player leading the secret call (`rested_defense`).
+  the player leading the secret call (`rested_defense`). It counts every defender's Big Play as
+  average: a rival defender's real one is only in the real play.
 * In the shop, Playbook, and Collection a card's yards average all four calls evenly
   against an average lead (`calculate_standardized_play_estimate`).
 * Resolution uses the real call. AI defense (scheme choice) is unchanged by this.

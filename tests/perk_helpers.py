@@ -28,7 +28,7 @@ from src.engine.football_player_catalog import (
     OFFENSIVE_POSITIONS,
     PLAYER_BASE_POWER,
     PLAYER_BASE_STAMINA,
-    PLAYER_BASE_VOLATILITY,
+    PLAYER_BASE_BIG_PLAY,
     PLAYER_PERKS,
     player_name,
 )
@@ -37,9 +37,9 @@ from src.engine.football_simulator import FootballMatchSimulator
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 K = FootballPlayerPerkKind
-# Perk math is checked on the old uniform 50 / 10% / 50% players, not the per-type stats.
+# Perk math is checked on the average 50 / 6% / 50% players, not the per-type stats.
 NEUTRAL_STATS = {
-    "power": PLAYER_BASE_POWER, "volatility": PLAYER_BASE_VOLATILITY,
+    "power": PLAYER_BASE_POWER, "big_play": PLAYER_BASE_BIG_PLAY,
     "stamina": PLAYER_BASE_STAMINA,
 }
 BASIC_PLAYS = ("outside_run_qb", "outside_run_wr", "inside_run_rb", "short_pass_wr", "deep_pass_ol", "deep_pass_qb")

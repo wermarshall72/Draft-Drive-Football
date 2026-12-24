@@ -520,7 +520,7 @@ def test_a_half_ending_kickoff_after_a_score_is_drawn_the_right_way() -> None:
     import random
     from tests.football_run_driver import new_controller, step
 
-    controller, rng = new_controller(6), random.Random(6)
+    controller, rng = new_controller(5), random.Random(5)  # a score, then the half's kickoff
     events = ()
     while step(controller, rng):
         match = controller.state.match

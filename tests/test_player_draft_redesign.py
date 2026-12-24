@@ -65,8 +65,7 @@ def test_drafted_power_matches_the_depth_chart_after_the_draft(tmp_path: Path) -
     assert state.phase is FootballRunPhase.PRE_MATCH_SHOP
     for position in PLAYER_DRAFT_ORDER:
         power = modified_player_stats(state, position)[0]
-        displayed, _color = _comparison(power, state.drafted_players[position].power,
-                                        lower_is_better=False, percentage=False)
+        displayed, _color = _comparison(power, state.drafted_players[position].power, percentage=False)
         assert displayed == shown[position]
         assert draft_view.tracker_row(state.team_builder, position).power == shown[position]
 

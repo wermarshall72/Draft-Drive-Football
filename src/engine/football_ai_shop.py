@@ -37,7 +37,13 @@ from src.engine.football_enums import (
     plain_call,
     plain_play,
 )
-from src.engine.football_roster import FootballRoster
+from src.engine.football_roster import (
+    MAX_BIG_PLAY,
+    FootballCoach,
+    FootballPlayer,
+    FootballRoster,
+    FootballSpecialTeams,
+)
 from src.engine.football_coach_effects import match_start_power, start_power
 from src.engine.football_ai_draft import draft_roster, with_power_bonus
 from src.engine.football_ai_settings import (
@@ -65,8 +71,8 @@ from src.engine.football_card_effects import (
     REPEAT_YARDS,
     STAYS_UP_POWER_PER_SNAP,
     LATER_DOWNS_POWER,
-    OUTSIDE_RED_ZONE_VOLATILITY,
-    RED_ZONE_VOLATILITY,
+    OUTSIDE_RED_ZONE_BIG_PLAY,
+    RED_ZONE_BIG_PLAY,
     STRONG_EARLY_POWER,
     THIRD_DOWN_POWER,
     TWO_MINUTE_CLOCK_SCALE,
@@ -81,9 +87,7 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
     FootballPlayDefinition,
 )
-from src.engine.football_player_catalog import (
-    OFFENSIVE_POSITIONS,
-)
+from src.engine.football_player_catalog import DRAFT_BASE_STATS, OFFENSIVE_POSITIONS, stat_trade
 from src.engine.football_playoffs import (
     FINAL_GAME_NUMBER,
     PLAYOFF_POWER_STEP,
@@ -140,11 +144,10 @@ DEFENSE_HAND = 2
 # Hard values stamina by how much power it protects over an average drive
 # (``football_fatigue.average_drive_power``), measured over this much stamina.
 STAMINA_VALUE_STEP = 0.10
-# Stat weights in power per unit: (power, stamina per 1.0, volatility per 1.0).
-# Easy and Standard use the draft's overall score; Hard the simulator's real
-# effect (stamina by the power it protects, volatility only lightly).
-SCORE_STAT_WEIGHTS = (1.0, 40.0, 100.0)
-HARD_STAT_WEIGHTS = (1.0, None, 10.0)
+# Stat weights in power per unit: (power, stamina per 1.0). Big Play's is the draft's own
+# rate for the player's side (``stat_trade``). Hard values stamina by the power it protects.
+SCORE_STAT_WEIGHTS = (1.0, 40.0)
+HARD_STAT_WEIGHTS = (1.0, None)
 # Each perk a player has, in power on their own snaps: a yard or so a snap. All 20 count the
 # same; choosing perks that fit the team is plan step 32.
 PERK_POWER = 5.0
@@ -289,9 +292,20 @@ REFERENCE_CALLS = (
     DefensiveSchemeAction.STOP_INSIDE_RUN_DL, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB,
     DefensiveSchemeAction.STOP_SHORT_PASS_LB, DefensiveSchemeAction.STOP_DEEP_PASS_S,
 )
-REFERENCE_SEED = 424242
-# A fixed Standard draft every rival scores its cards against.
-REFERENCE_ROSTER = draft_roster(random.Random(REFERENCE_SEED), "Reference")
+# The team every rival scores its cards against: eight drafted players with no strong or weak
+# stat, so no position's own split colors a card's value.
+REFERENCE_ROSTER = FootballRoster(
+    team_name="Reference",
+    players={
+        position: FootballPlayer(
+            name=f"Reference {position.value}", position=position, power=float(DRAFT_BASE_STATS[0]),
+            big_play=DRAFT_BASE_STATS[1] / 100, stamina=DRAFT_BASE_STATS[2] / 100,
+        )
+        for position in FootballPosition
+    },
+    coach=FootballCoach("Reference Coach"),
+    special_teams=FootballSpecialTeams("Reference Special Teams"),
+)
 
 
 def stable_seed(*parts: object) -> int:
@@ -543,7 +557,7 @@ def _card_values(
 
 def _play_effect_yards(gain, clock: int, effect: FootballCardEffect) -> float:
     """A play effect's expected extra yards per snap of its card, from ``gain``
-    (yards per snap with the effect's power or volatility, minus without): the
+    (yards per snap with the effect's power or Big Play, minus without): the
     share of snaps in its situation times its gain there, plus the rest of the
     snaps' change at ``AI_OFF_SITUATION_WEIGHT`` (the AI mostly calls another card
     then)."""
@@ -554,8 +568,8 @@ def _play_effect_yards(gain, clock: int, effect: FootballCardEffect) -> float:
         return (AI_LATE_DOWN_SHARE * later_on
                 + (1.0 - AI_LATE_DOWN_SHARE) * AI_OFF_SITUATION_WEIGHT * later_off)
     if effect is E.RED_ZONE:
-        red_on = gain(offense_volatility_scale=RED_ZONE_VOLATILITY)
-        red_off = gain(offense_volatility_scale=OUTSIDE_RED_ZONE_VOLATILITY)
+        red_on = gain(offense_card_big_play=RED_ZONE_BIG_PLAY)
+        red_off = gain(offense_card_big_play=OUTSIDE_RED_ZONE_BIG_PLAY)
         return (AI_RED_ZONE_SHARE * red_on
                 + (1.0 - AI_RED_ZONE_SHARE) * AI_OFF_SITUATION_WEIGHT * red_off)
     if effect is E.COMEBACK:
@@ -750,12 +764,12 @@ class _TeamValues:
         return weights
 
     def power_equivalent(self, position: FootballPosition, power: float,
-                         stamina: float, volatility: float) -> float:
+                         stamina: float, big_play: float) -> float:
         weights = HARD_STAT_WEIGHTS if self.difficulty is _D.HARD else SCORE_STAT_WEIGHTS
         stamina_weight = weights[1]
         if stamina_weight is None:
             stamina_weight = self.stamina_power_per_point(position)
-        return weights[0] * power + stamina_weight * stamina + weights[2] * volatility
+        return weights[0] * power + stamina_weight * stamina + 100 * big_play / stat_trade(position).big_play
 
     def stamina_power_per_point(self, position: FootballPosition) -> float:
         """Power one full point of stamina is worth to this player (Hard's weight).
@@ -791,7 +805,7 @@ class _TeamValues:
         elif upgrade.stat is FootballUpgradeStat.STAMINA:
             deltas = (0.0, min(upgrade.amount, 1.0 - player.stamina), 0.0)
         else:
-            deltas = (0.0, 0.0, min(upgrade.amount, player.volatility))
+            deltas = (0.0, 0.0, min(upgrade.amount, MAX_BIG_PLAY - player.big_play))
         return self.yards_per_game(
             upgrade.position, self.power_equivalent(upgrade.position, *deltas)
         )
@@ -856,7 +870,7 @@ class _TeamValues:
         current = self.shop.roster.players[transfer.position]  # run stats, no temporaries
         equivalent = self.power_equivalent(
             transfer.position, player.power - current.power,
-            player.stamina - current.stamina, current.volatility - player.volatility,
+            player.stamina - current.stamina, player.big_play - current.big_play,
         ) + PERK_POWER * (len(player.perks) - len(current.perks))
         lost = sum(
             self.upgrade_per_game(upgrade)

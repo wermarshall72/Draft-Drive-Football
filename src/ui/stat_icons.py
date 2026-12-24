@@ -1,4 +1,4 @@
-"""Inline Power, Stamina, and Volatility icons for any rendered text."""
+"""Inline Power, Stamina, and Big Play icons for any rendered text."""
 
 import re
 from functools import lru_cache
@@ -13,9 +13,9 @@ ICON_DIR = Path(__file__).parent / "assets" / "stat_icons"
 STAT_ICON_FILES = {
     "power": "power.png",
     "stamina": "stamina.png",
-    "volatility": "volatility.png",
+    "big_play": "big_play.png",
 }
-STAT_PATTERN = re.compile(r"\b(power|stamina|volatility)\b", re.IGNORECASE)
+STAT_PATTERN = re.compile(r"\b(power|stamina|big play)\b", re.IGNORECASE)
 _ICON_HEIGHT_RATIO = 0.8
 _MIN_ICON_HEIGHT = 8
 
@@ -89,7 +89,7 @@ def _segments(text: str) -> list[tuple[str, str | None]]:
     for match in _stat_matches(text):
         if match.start() > position:
             pieces.append((text[position:match.start()], None))
-        pieces.append((match.group(0), match.group(1).lower()))
+        pieces.append((match.group(0), match.group(1).lower().replace(" ", "_")))
         position = match.end()
     if position < len(text):
         pieces.append((text[position:], None))

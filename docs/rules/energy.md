@@ -46,6 +46,7 @@ saved (no format bump).
 * Power is (base + flat power from cards and coaches) × power kept, before coach modifiers and coach-upgrade power multipliers.
   `calculate_matchup_power` takes `offense_energy` / `defense_energy` in bars;
   missing means fresh.
+* Big Play never changes with energy (plan step 29).
 * The coach stamina upgrades raise effective stamina (capped at 1.0).
 * Next Man Up (offense) and Deep Rotation (defense), plan step 22F: that side's players
   never keep less than 75% of their power from tiredness (`coach_power_floor`, the

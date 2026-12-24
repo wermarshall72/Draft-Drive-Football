@@ -18,6 +18,8 @@ from src.engine.football import (
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_card_effects import (
+    OUTSIDE_RED_ZONE_BIG_PLAY,
+    RED_ZONE_BIG_PLAY,
     SCHEME_KEYED_CARD_EFFECTS,
     effect_reading,
     play_clock_seconds,
@@ -63,11 +65,11 @@ PLAY_EFFECTS = (E.LATER_DOWNS, E.TWO_MINUTE, E.RED_ZONE, E.COMEBACK)
 CALL_EFFECTS = (E.STRONG_EARLY, E.THIRD_DOWN)
 
 
-def _roster(name: str, volatility: float = 0.2) -> FootballRoster:
+def _roster(name: str, big_play: float = 0.06) -> FootballRoster:
     return FootballRoster(
         team_name=name,
         players={
-            position: FootballPlayer(f"{name} {position.value}", position, 10.0, volatility, 1.0)
+            position: FootballPlayer(f"{name} {position.value}", position, 10.0, big_play, 1.0)
             for position in FootballPosition
         },
         coach=FootballCoach(f"{name} Coach"),
@@ -186,25 +188,25 @@ def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
     play = P.INSIDE_RUN_RB_RED_ZONE
     sim = _snap_ready()
 
-    def spread(position: float, conversion=False) -> float:
+    def chance(position: float, conversion=False) -> float:
         state = _at(sim, offense_field_position=position)
         if conversion:
             state = _try(state)
         return calculate_match_play_estimate(
-            state, play, scheme=D.STOP_OUTSIDE_RUN_CB, is_conversion=conversion).yardage_spread
+            state, play, scheme=D.STOP_DEEP_PASS_CB, is_conversion=conversion).breakaway_probability
 
     def plain(position: float) -> float:
         return calculate_match_play_estimate(
-            _at(sim, offense_field_position=position), play, scheme=D.STOP_OUTSIDE_RUN_CB,
-            card_effects=False).yardage_spread
+            _at(sim, offense_field_position=position), play, scheme=D.STOP_DEEP_PASS_CB,
+            card_effects=False).breakaway_probability
 
     reading = {pos: effect_reading(E.RED_ZONE, snap_situation(_at(sim, offense_field_position=pos)))
                for pos in (79.9, 80.0)}
-    assert reading[80.0].active and reading[80.0].volatility_scale == 0.5
-    assert not reading[79.9].active and reading[79.9].volatility_scale == 1.25
-    assert spread(80.0) < plain(80.0) and spread(79.0) > plain(79.0)
-    # Tries are inside the 20.
-    assert spread(98.0, True) < plain(98.0)
+    assert reading[80.0].active and reading[80.0].big_play == RED_ZONE_BIG_PLAY > 0
+    assert not reading[79.9].active and reading[79.9].big_play == OUTSIDE_RED_ZONE_BIG_PLAY < 0
+    assert chance(80.0) == pytest.approx(plain(80.0) + RED_ZONE_BIG_PLAY)
+    assert chance(79.0) == pytest.approx(plain(79.0) + OUTSIDE_RED_ZONE_BIG_PLAY)
+    assert chance(98.0, True) == pytest.approx(0.06)  # tries keep an average player's
 
 
 @pytest.mark.parametrize(("trailing", "power"), [(0, 0.0), (1, 1.0), (21, 21.0), (-7, 0.0)])
@@ -254,7 +256,7 @@ def test_third_down_calls_help_on_third_and_fourth_down_only() -> None:
 ])
 def test_play_effects_are_in_the_blind_estimate_and_resolution_alike(play) -> None:
     """YDS LIVE (the blind estimate) includes the play's effect, and resolution
-    uses the very same estimate (power, volatility) against the real call."""
+    uses the very same estimate (power, Big Play) against the real call."""
     sim = _snap_ready(down=3, offense_field_position=85.0)
     state = sim.state
     if OFFENSIVE_PLAY_CATALOG[play.value].effect is E.COMEBACK:
@@ -263,8 +265,8 @@ def test_play_effects_are_in_the_blind_estimate_and_resolution_alike(play) -> No
     plain_blind = calculate_blind_play_estimate(state, play, card_effects=False)
     with_effect = [estimate for _weight, estimate in blind.components]
     without = [estimate for _weight, estimate in plain_blind.components]
-    assert any(  # power (later downs, comeback) or volatility (red zone)
-        (a.matchup.offense, a.yardage_spread) != (b.matchup.offense, b.yardage_spread)
+    assert any(  # power (later downs, comeback) or Big Play (red zone)
+        (a.matchup.offense, a.breakaway_probability) != (b.matchup.offense, b.breakaway_probability)
         for a, b in zip(with_effect, without)
     )
     estimate = calculate_match_play_estimate(state, play)
@@ -276,7 +278,7 @@ def test_play_effects_are_in_the_blind_estimate_and_resolution_alike(play) -> No
     # fresh defenders (they are fresh here).
     assert any(
         component.matchup.offense == pytest.approx(estimate.matchup.offense)
-        and component.yardage_spread == pytest.approx(estimate.yardage_spread)
+        and component.breakaway_probability == pytest.approx(estimate.breakaway_probability)
         for component in with_effect
     )
 

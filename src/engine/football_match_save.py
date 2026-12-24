@@ -79,7 +79,7 @@ _PLAY_RESULT_DEFAULTS = MappingProxyType({
     "defensive_scheme": None, "incomplete": False, "offense_power": 0.0,
     "defense_power": 0.0, "turnover_on_downs": False,
     "turnover_type": None, "conversion_attempt": False, "perk_activations": [],
-    "breakaway": False,
+    "breakaway": False, "wrecked": False,
 })
 
 
@@ -104,6 +104,7 @@ def play_result_to_save_data(result: FootballPlayResult) -> dict[str, Any]:
         "conversion_attempt": result.conversion_attempt,
         "perk_activations": activations_to_save_data(result.perk_activations),
         "breakaway": result.breakaway,
+        "wrecked": result.wrecked,
     }, _PLAY_RESULT_DEFAULTS)
 
 
@@ -133,6 +134,7 @@ def play_result_from_save_data(data: Any) -> FootballPlayResult:
             optional(data, "perk_activations", list, what, [])
         ),
         breakaway=optional(data, "breakaway", bool, what, False),
+        wrecked=optional(data, "wrecked", bool, what, False),
     ))
 
 

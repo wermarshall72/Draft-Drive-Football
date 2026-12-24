@@ -261,11 +261,16 @@ class FootballPlayResult:
     # A breakaway whose long gain survived to the final result (a breakaway
     # capped by a defensive perk is recorded as an ordinary play).
     breakaway: bool = False
+    # A loss or turnover that the call lead's above-average Big Play caused. For a rival's
+    # defense it is as secret as the call: no screen may show or hint at it.
+    wrecked: bool = False
 
     def __post_init__(self) -> None:
         _validate_activations(self.perk_activations)
         if not isinstance(self.breakaway, bool):
             raise ValueError("Breakaway must be a boolean.")
+        if not isinstance(self.wrecked, bool):
+            raise ValueError("Wrecked must be a boolean.")
         if not isinstance(self.offensive_play, OffensivePlayAction):
             raise ValueError("Offensive play must be an OffensivePlayAction.")
         _validate_finite_number(self.yards_gained, "Yards gained")

@@ -750,5 +750,6 @@ class FootballShopView(ShopCardPaintMixin):
                                  reason=slot.disabled_reason)
         definition = card.bonus_card or card.football_card
         return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity,
+                          lead=lead_of(definition, shop.roster.players),
                           perks=perk_lines(lead_of(definition, shop.roster.players)),
                           coach=coach_lines(definition, shop.roster))

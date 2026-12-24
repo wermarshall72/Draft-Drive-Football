@@ -27,7 +27,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Styles and shared widgets:** [style.py](src/ui/style.py), [theme.py](src/ui/theme.py) (team colors), [football_ui_kit.py](src/ui/football_ui_kit.py)
   (fonts, `text_audit`, panels, buttons), [widgets.py](src/ui/widgets.py), [screens.py](src/ui/screens.py), [layout.py](src/ui/layout.py), [text.py](src/ui/text.py),
   [coach_fonts.py](src/ui/coach_fonts.py), [stat_icons.py](src/ui/stat_icons.py) (`StatIconFont`),
-  [stat_text.py](src/ui/stat_text.py) (`format_power`). Tests: [test_stat_icons.py](tests/test_stat_icons.py),
+  [stat_text.py](src/ui/stat_text.py) (`format_power`, `big_play_sentence`). Tests: [test_stat_icons.py](tests/test_stat_icons.py),
   [test_coach_fonts.py](tests/test_coach_fonts.py), [test_playtest_quick_fixes.py](tests/test_playtest_quick_fixes.py), [test_quick_polish.py](tests/test_quick_polish.py).
 - **Main menu:** [main_menu.py](src/ui/main_menu.py), [main_menu_art.py](src/ui/main_menu_art.py) (`draw_menu_field`, `draw_menu_motion`), [football_run_summary.py](src/ui/football_run_summary.py). Tests:
   [test_main_menu.py](tests/test_main_menu.py), [test_menu_scene.py](tests/test_menu_scene.py).
@@ -98,7 +98,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Simulator core:** [football_simulator.py](src/engine/football_simulator.py) (`FootballMatchSimulator`: calls,
   period boundaries; mixins below). Tests: [test_football_simulator.py](tests/test_football_simulator.py).
 - **Snaps:** [football_play_resolution.py](src/engine/football_play_resolution.py) (`resolve_offensive_play`), [football_rules.py](src/engine/football_rules.py)
-  (`FAMILY_PROFILES`, constants), [football_snap_roll.py](src/engine/football_snap_roll.py) (`roll_snap`). Tests: [test_four_plays.py](tests/test_four_plays.py)
+  (`FAMILY_PROFILES`, Big Play's constants), [football_snap_roll.py](src/engine/football_snap_roll.py) (`roll_snap`, `wrecked`). Tests: [test_big_play.py](tests/test_big_play.py) (the stat, the draft's trade), [test_four_plays.py](tests/test_four_plays.py)
   (the plays, leads, three results, WHY line).
 - **Head coaches:** [football_coaches.py](src/engine/football_coaches.py) (catalog), [football_head_coaches.py](src/engine/football_head_coaches.py) (their rules, `add_head_coaches`), [football_rival_coaches.py](src/ui/football_rival_coaches.py) (the rival's, in the shop and match). Tests: [test_football_coaches.py](tests/test_football_coaches.py), [test_football_new_coaches.py](tests/test_football_new_coaches.py) (step 28's 12, whole seasons), [test_secret_pictures.py](tests/test_secret_pictures.py).
 - **Paused:** [football_pauses.py](src/engine/football_pauses.py) (Small Playbook). Tests: [test_pauses.py](tests/test_pauses.py).
@@ -124,7 +124,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [football_match_flow.py](src/engine/football_match_flow.py) (`_advance_period_if_expired`, `_overtime_after_drive`,
   `_record_event`). Tests: [test_two_minute_warning.py](tests/test_two_minute_warning.py), [test_coin_toss_overtime.py](tests/test_coin_toss_overtime.py)
   (helpers [overtime_helpers.py](tests/overtime_helpers.py)).
-- **Player perks:** the 20 perks, their values, and draft and Transfer rolls in [football_player_catalog.py](src/engine/football_player_catalog.py);
+- **Player perks:** the 20 perks, their values, and draft and Transfer rolls (`stat_split`, `StatTrade`) in [football_player_catalog.py](src/engine/football_player_catalog.py);
   when each works in [football_perk_context.py](src/engine/football_perk_context.py) (`lead_perks`, `offense_perk_effects`, `defense_perk_effects`, `perk_history`,
   `scheme_keyed_defense`); [football_player_perks.py](src/ui/football_player_perks.py) (wording), [football_match_perks.py](src/ui/football_match_perks.py)
   (tray, popup), gold titles in `football_card_faces` with their wave `motion.TitleWaves`. Secrecy tests: [test_secret_defense.py](tests/test_secret_defense.py),
@@ -177,7 +177,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
-  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [backtest_football_models.py](scripts/backtest_football_models.py)
+  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_big_play.py](scripts/measure_big_play.py): each stat's worth, draft styles, a star, RED ZONE. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:

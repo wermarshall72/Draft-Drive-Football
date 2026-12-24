@@ -1,6 +1,6 @@
 """Are the four plays fair in the real game? A seeded check on the real match engine.
 
-Whole matches between equal average players (50 power, 10% volatility, 50% stamina), with no
+Whole matches between equal average players (50 power, 6% Big Play, 50% stamina), with no
 coaches, perks, upgrades, or special cards. The tested offensive deck always meets the
 starting deck, both teams pick plays like the Standard AI, and both defenses use the
 starting defense deck. A deck passes when it wins within ``FAIR_MARGIN`` points of 50%
@@ -106,7 +106,7 @@ def average_team(name: str) -> FootballRoster:
         players={
             position: FootballPlayer(
                 name=f"{name} {position.value}", position=position,
-                power=50.0, volatility=0.10, stamina=0.50,
+                power=50.0, big_play=0.06, stamina=0.50,
             )
             for position in FootballPosition
         },

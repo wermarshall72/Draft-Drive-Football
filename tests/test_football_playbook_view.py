@@ -46,7 +46,7 @@ def _roster() -> FootballRoster:
                 name=f"Review {position.value}",
                 position=position,
                 power=10,
-                volatility=0,
+                big_play=0.06,
                 stamina=1,
             )
             for position in FootballPosition

@@ -20,7 +20,7 @@ overturned neither cost energy nor count as rest. A 4th-down play of a team with
 Go-For-It Coach (plan step 22F) costs its lead nothing, and so does a card
 copy with a No-Tire Upgrade (plan step 22G): its lead loses nothing when it is
 played, or on each rival snap while it is the call in force. A Wear Down head coach
-(plan step 28) takes half a bar more from the lead of every rival play.
+(plan step 28) takes a full bar more from the lead of every rival play.
 """
 
 from __future__ import annotations

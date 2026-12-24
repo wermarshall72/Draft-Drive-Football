@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from src.engine.football_rules import FAMILY_PROFILES
+from src.engine.football_rules import BIG_PLAY_LOSS_SHARE, FAMILY_PROFILES
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import (
     FootballCardFamily,
@@ -15,7 +15,9 @@ from src.engine.football_enums import (
     FootballTeamSide,
     OffensivePlayAction,
 )
+from src.engine.football_player_catalog import DEFENSIVE_POSITIONS
 from src.engine.football_roster import (
+    MAX_BIG_PLAY,
     FootballCoach,
     FootballCoachAssignment,
     FootballPlayer,
@@ -35,6 +37,7 @@ from src.engine.football_shop_catalog import (
     PLAYER_UPGRADE_CATALOG,
 )
 from src.engine.football_shop_models import (
+    UPGRADE_STAT_NAMES,
     apply_player_upgrade,
     apply_player_upgrades,
     player_upgrade_effect_text,
@@ -68,7 +71,7 @@ def _roster(
             name=f"{team_name} {position.value}",
             position=position,
             power=10.0,
-            volatility=0.2,
+            big_play=0.06,
             stamina=stamina,
         )
         for position in FootballPosition
@@ -129,14 +132,16 @@ def test_complete_player_upgrade_catalog_has_exact_metadata_and_effects() -> Non
         combinations.add(key)
         rank = list(FootballShopRarity).index(upgrade.rarity) + 1
         factor = 2 if upgrade.duration is FootballUpgradeDuration.TEMPORARY else 1
-        unit = {FootballUpgradeStat.POWER: 1, FootballUpgradeStat.STAMINA: 0.05,
-                FootballUpgradeStat.VOLATILITY: 0.01}[upgrade.stat]
-        assert upgrade.amount == pytest.approx(rank * factor * unit)
+        defense = upgrade.position in DEFENSIVE_POSITIONS
+        big_play = ((0.01, 0.02, 0.03, 0.04) if defense else (0.02, 0.03, 0.05, 0.06))[rank - 1]
+        amount = {FootballUpgradeStat.POWER: rank, FootballUpgradeStat.STAMINA: 0.05 * rank,
+                  FootballUpgradeStat.BIG_PLAY: big_play}[upgrade.stat]
+        assert upgrade.amount == pytest.approx(factor * amount)
         assert card.cost == (2 if factor == 2 else 3)
         assert upgrade.duration.value.title() in card.name
         assert upgrade.rarity.value.replace("_", " ").title() in card.name
         assert names[upgrade.position] in card.name
-        assert upgrade.stat.value.title() in card.name
+        assert UPGRADE_STAT_NAMES[upgrade.stat] in card.name
         assert player_upgrade_effect_text(upgrade.stat, upgrade.amount) in card.description
         assert f"{card.cost} AP" in card.description
         assert card.eligible(_roster(stamina=1.0))
@@ -173,13 +178,13 @@ def test_repeat_after_reroll_stacks_and_clamps(duration, stat) -> None:
     elif stat is FootballUpgradeStat.STAMINA:
         assert target.stamina == 1
     else:
-        assert target.volatility == pytest.approx(max(0, 0.2 - 3 * card.upgrade.amount))
+        assert target.big_play == pytest.approx(min(MAX_BIG_PLAY, 0.06 + 3 * card.upgrade.amount))
 
 
-def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
+def test_temporary_stats_feed_match_power_fatigue_and_big_play() -> None:
     original = _roster()
     players = dict(original.players)
-    players[FootballPosition.QB] = replace(players[FootballPosition.QB], volatility=0.10)
+    players[FootballPosition.QB] = replace(players[FootballPosition.QB], big_play=0.06)
     original = replace(original, players=players)
     cards = tuple(card for card in PLAYER_UPGRADE_CATALOG
                   if card.upgrade.position is FootballPosition.QB
@@ -190,13 +195,13 @@ def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
         shop.buy_card(FootballShopSection.TEAM, card.card_id)
     effective = shop.match_roster()
     qb = effective.players[FootballPosition.QB]
-    assert (qb.power, qb.stamina, qb.volatility) == pytest.approx((12.0, 0.85, 0.08))
+    assert (qb.power, qb.stamina, qb.big_play) == pytest.approx((12.0, 0.85, 0.10))
     assert shop.roster == original
     defense = _roster("Defense")
     play, scheme = OffensivePlayAction.DEEP_PASS_QB, DefensiveSchemeAction.STOP_SHORT_PASS_LB
     before = calculate_play_estimate(original, defense, play, scheme)
     after = calculate_play_estimate(effective, defense, play, scheme)
-    assert after.yardage_spread < before.yardage_spread
+    assert after.breakaway_probability > before.breakaway_probability
     before_power = calculate_matchup_power(original, defense, play, scheme)
     after_power = calculate_matchup_power(effective, defense, play, scheme)
     assert after_power.offense > before_power.offense
@@ -206,18 +211,18 @@ def test_permanent_and_temporary_upgrades_combine_at_bounds() -> None:
     original = _roster(stamina=0.95)
     players = dict(original.players)
     players[FootballPosition.QB] = replace(
-        players[FootballPosition.QB], power=1000, volatility=0.01,
+        players[FootballPosition.QB], power=1000, big_play=MAX_BIG_PLAY - 0.01,
     )
     original = replace(original, players=players)
     cards = tuple(card for card in PLAYER_UPGRADE_CATALOG
                   if card.upgrade.position is FootballPosition.QB
                   and card.upgrade.rarity is FootballShopRarity.COMMON
-                  and card.upgrade.stat in (FootballUpgradeStat.STAMINA, FootballUpgradeStat.VOLATILITY))
+                  and card.upgrade.stat in (FootballUpgradeStat.STAMINA, FootballUpgradeStat.BIG_PLAY))
     shop = FootballShop(original, 11, catalogs={FootballShopSection.TEAM: cards})
     for card in shop.state.section(FootballShopSection.TEAM).slots[:3]:
         shop.buy_card(FootballShopSection.TEAM, card.card.card_id)
     qb = shop.match_roster().players[FootballPosition.QB]
-    assert qb.stamina == 1.0 and qb.volatility == 0.0
+    assert qb.stamina == 1.0 and qb.big_play == MAX_BIG_PLAY
     power = next(card for card in PLAYER_UPGRADE_CATALOG
                  if card.upgrade.position is FootballPosition.QB
                  and card.upgrade.stat is FootballUpgradeStat.POWER
@@ -231,7 +236,7 @@ def test_permanent_and_temporary_upgrades_combine_at_bounds() -> None:
     ("stat", "initial", "partial", "permanent", "cap"),
     [
         (FootballUpgradeStat.STAMINA, 0.94, 0.01, 0.01, 1.0),
-        (FootballUpgradeStat.VOLATILITY, 0.025, -0.015, -0.01, 0.0),
+        (FootballUpgradeStat.BIG_PLAY, MAX_BIG_PLAY - 0.045, 0.025, 0.02, MAX_BIG_PLAY),
     ],
 )
 def test_projection_tracks_partial_and_zero_changes_across_scopes(
@@ -273,8 +278,8 @@ def test_projection_tracks_partial_and_zero_changes_across_scopes(
     shop.buy_card(FootballShopSection.TEAM, temp.card_id)
     shop.buy_card(FootballShopSection.TEAM, perm.card_id)
     assert getattr(shop.roster.players[position], stat.value) == pytest.approx(
-        min(1.0, max(0.0, initial + 2 * permanent))
-        if stat is FootballUpgradeStat.VOLATILITY else cap
+        initial + 2 * permanent
+        if stat is FootballUpgradeStat.BIG_PLAY else cap
     )
     assert getattr(shop.match_roster().players[position], stat.value) == pytest.approx(cap)
     if stat is FootballUpgradeStat.STAMINA:
@@ -320,10 +325,11 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
         )
 
     first, second = estimate(before), estimate(after)
-    if stat is FootballUpgradeStat.VOLATILITY:
-        contributors = ((OFFENSIVE_PLAY_CATALOG[play.value].lead,) if offense
-                        else (DEFENSIVE_SCHEME_CATALOG[scheme.value].lead,))
-        actual_change = (second.yardage_spread - first.yardage_spread) * len(contributors) / 6
+    if stat is FootballUpgradeStat.BIG_PLAY:
+        chance = "breakaway_probability" if offense else "loss_probability"
+        profile = FAMILY_PROFILES[FootballCardFamily.DEEP_PASS]
+        per_point = profile.breakaway[0] / 0.06 if offense else BIG_PLAY_LOSS_SHARE  # this call leaves the pass open
+        actual_change = (getattr(second, chance) - getattr(first, chance)) / per_point
     else:
         first_power = first.matchup.offense if offense else first.matchup.defense
         second_power = second.matchup.offense if offense else second.matchup.defense
@@ -374,9 +380,9 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     effects = tuple(card.coach_upgrade_effect for card in cards for _ in range(5))
     state = replace(FootballShop(roster, 1).state,
                     owned_coach_upgrades=tuple(card for card in cards for _ in range(5)))
-    power, volatility, stamina = state.coached_player_stats(roster, position)
+    power, big_play, stamina = state.coached_player_stats(roster, position)
     assert power == pytest.approx(12)
-    assert volatility == pytest.approx(0.2)
+    assert big_play == pytest.approx(0.06)
     assert stamina == pytest.approx(0.9)
     offense = position is FootballPosition.QB
     result = calculate_play_estimate(
@@ -386,9 +392,7 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     )
     matchup = result.matchup.offense if offense else result.matchup.defense
     assert matchup == pytest.approx(power)  # the lead alone, fresh: stamina only slows tiring
-    # Players' volatility spread plus Deep Pass's fixed spread.
-    assert result.yardage_spread == pytest.approx(
-        (0.2 + 0.2) * 6 + FAMILY_PROFILES[FootballCardFamily.DEEP_PASS].spread)
+    assert result.yardage_spread == FAMILY_PROFILES[FootballCardFamily.DEEP_PASS].spread
 
 
 def _shop_with_both_upgrade_stats(
@@ -434,7 +438,7 @@ def test_power_and_stamina_purchases_change_only_the_targeted_stat() -> None:
     powered = shop.roster
     updated_target = powered.players[power_upgrade.position]
     assert updated_target.power == old_target.power + power_upgrade.amount
-    assert updated_target.volatility == old_target.volatility
+    assert updated_target.big_play == old_target.big_play
     assert updated_target.stamina == old_target.stamina
     assert shop.remaining_ap == initial_ap - power_upgrade.cost
 
@@ -444,7 +448,7 @@ def test_power_and_stamina_purchases_change_only_the_targeted_stat() -> None:
     upgraded = shop.roster.players[stamina_upgrade.position]
     assert upgraded.stamina == pytest.approx(old_stamina_target.stamina + stamina_upgrade.amount)
     assert upgraded.power == old_stamina_target.power
-    assert upgraded.volatility == old_stamina_target.volatility
+    assert upgraded.big_play == old_stamina_target.big_play
     assert 0 <= upgraded.stamina <= 1
     assert original.players[power_upgrade.position] is old_target
     assert shop.roster.coach is original.coach
@@ -537,7 +541,7 @@ def test_roster_updates_are_immutable_valid_and_seeded_outcomes_match() -> None:
     assert first.roster.team_name == original.team_name
     assert set(first.roster.players) == set(FootballPosition)
     assert all(
-        0 <= player.volatility <= 1 and 0 <= player.stamina <= 1
+        0 <= player.big_play <= 1 and 0 <= player.stamina <= 1
         for player in first.roster.players.values()
     )
 

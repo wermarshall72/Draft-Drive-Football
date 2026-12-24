@@ -23,7 +23,7 @@ def _roster(team_name: str = "Home") -> FootballRoster:
             name=f"{team_name} {position.value}",
             position=position,
             power=10.0,
-            volatility=0.2,
+            big_play=0.06,
             stamina=0.75,
         )
         for position in FootballPosition

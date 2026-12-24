@@ -302,13 +302,13 @@ def draw_player_popup(
     now = shop.coached_player_stats(shop.roster, position)
     for row_index, (stat, base, current, percentage) in enumerate((
         ("power", start.power, now[0], False),
-        ("volatility", start.volatility, now[1], True),
+        ("big_play", start.big_play, now[1], True),
         ("stamina", start.stamina, now[2], True),
     )):
         row = pygame.Rect(stats.left + 12, stats.top + 24 + row_index * 28, stats.width - 24, 28)
         base_text = _draft_percentage(round(base, 8)) if percentage else format_power(base)
         draw_stat_value(surface, stat, base_text, row, size=TEXT_19, midleft=row.midleft)
-        shown, color = _comparison(current, base, lower_is_better=stat == "volatility", percentage=percentage)
+        shown, color = _comparison(current, base, percentage=percentage)
         if not percentage:
             shown = format_power(current)
         value = blit_text(surface, plain_font(TEXT_19), shown, color, row, midright=row.midright)

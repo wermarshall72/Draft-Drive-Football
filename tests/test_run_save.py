@@ -684,7 +684,7 @@ def test_a_run_with_the_first_four_head_coaches_carries_on(tmp_path: Path, where
     old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_20_{where}.json.gz").read_bytes())
     envelope = json.loads(old)
     assert envelope["schema_version"] == 20
-    before = envelope["payload"]["run"]
+    before = migrate_payload(envelope["payload"], 21)["run"]  # only format 22's own change
     (tmp_path / RUN_FILE_NAME).write_bytes(old)
     result = _store(tmp_path).load()
     assert result.status is LoadStatus.OK and not result.moved_aside
@@ -699,6 +699,51 @@ def test_a_run_with_the_first_four_head_coaches_carries_on(tmp_path: Path, where
     rng = random.Random(1)
     for _ in range(12):
         assert step(result.controller, rng)
+
+
+@pytest.mark.parametrize("where", ("shop", "match"))
+def test_a_run_with_volatility_carries_on_with_big_play(tmp_path: Path, where: str) -> None:
+    """Real saves from the build before: a permanent QB and a next-game safeties volatility
+    upgrade bought, another on offer."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_21_{where}.json.gz").read_bytes())
+    envelope = json.loads(old)
+    assert envelope["schema_version"] == 21
+    before = envelope["payload"]["run"]
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK and not result.moved_aside
+    controller = result.controller
+    run = json.loads(json.dumps(controller.to_save_data()))
+    assert "volatil" not in json.dumps(run)
+    for key in ("builder", "drafted_players", "opponent"):
+        assert key not in before or key in run
+
+    def players(value, found):
+        """Every saved player in order, wherever they are."""
+        if isinstance(value, dict):
+            if "stamina" in value and "position" in value:
+                found.append(value)
+            for item in value.values():
+                players(item, found)
+        elif isinstance(value, list):
+            for item in value:
+                players(item, found)
+        return found
+
+    was, now = players(before, []), players(run, [])
+    assert len(was) == len(now) > 8
+    for one, other in zip(was, now):
+        # The old average of 10% is the new 6%, and lower was better.
+        assert other["big_play"] == pytest.approx(0.16 - one["volatility"])
+        assert {key: one[key] for key in one if key != "volatility"} == {
+            key: other[key] for key in other if key != "big_play"}
+    shop = controller._shop
+    assert [upgrade.stat.value for upgrade in shop.purchased_upgrades] == ["big_play", "big_play"]
+    twin = FootballGameController.from_save_data(run)
+    one, two = random.Random(3), random.Random(3)
+    for _ in range(60):
+        assert step(controller, one) == step(twin, two)
+    assert controller.to_save_data() == twin.to_save_data()
 
 
 def _mid_match_controller() -> FootballGameController:

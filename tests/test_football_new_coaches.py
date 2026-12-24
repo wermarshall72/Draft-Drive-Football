@@ -184,7 +184,7 @@ def test_last_line_works_inside_the_defenses_thirty(team) -> None:
 
 
 @SIDES
-def test_wear_down_costs_every_lead_half_a_bar_more(team) -> None:
+def test_wear_down_costs_every_lead_a_full_bar_more(team) -> None:
     offense = opponent(team)
 
     def left(*perks, position=Pos.RB, play="inside_run_rb", scheme="stop_deep_pass_dl", coach="wear_down",

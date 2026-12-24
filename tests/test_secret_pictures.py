@@ -208,6 +208,42 @@ def test_a_snap_draws_the_same_pictures_with_either_secret_coach_on_or_off(tmp_p
     assert all(frames == shown[0] for frames in shown[1:])
 
 
+def _wreckers(state, big_play: float, index: int, wrecked: bool):
+    """The state with every rival defender at ``big_play``, and its snap marked ``wrecked``."""
+    match = state.match
+    rival = replace(match.team_b, players={
+        position: replace(player, big_play=big_play) if position in DEFENDERS else player
+        for position, player in match.team_b.players.items()})
+    events = list(match.match_events)
+    if len(events) > index:
+        events[index] = replace(events[index], play_result=replace(events[index].play_result, wrecked=wrecked))
+    return replace(state, match=replace(match, team_b=rival, match_events=tuple(events)))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("result", ("loss", "turnover"))
+def test_a_snap_draws_the_same_pictures_whatever_the_rival_defenders_big_play(tmp_path, monkeypatch, result) -> None:
+    """Plan step 29: the choice before the snap (its preview included), and a loss or a
+    takeaway, look the same whether or not a rival defender's Big Play caused it."""
+    controller, before, after, index = _a_human_snap()
+    events = list(after.match.match_events)
+    snap = events[index]
+    changes = {"yards_gained": -4.0, "breakaway": False, "incomplete": False, "turnover": False}
+    if result == "turnover":
+        changes.update(yards_gained=0.0, turnover=True)
+    events[index] = replace(snap, play_result=replace(snap.play_result, **changes))
+    after = replace(after, match=replace(after.match, match_events=tuple(events)))
+    play = snap.play_result.offensive_play
+    shown, real = [], []
+    for big_play, wrecked in ((0.0, False), (0.06, False), (0.40, True)):
+        first, then = (_wreckers(state, big_play, index, wrecked) for state in (before, after))
+        real.append(calculate_match_play_estimate(first.match, play).loss_probability)
+        shown.append(_frames(tmp_path / str(len(shown)), monkeypatch, controller, first, then))
+    assert real[0] < real[1] < real[2]  # the play itself really changes
+    assert len(set(shown[0])) > 5
+    assert all(frames == shown[0] for frames in shown[1:])
+
+
 @pytest.mark.slow
 def test_the_shop_draws_the_same_pictures_with_either_secret_coach(tmp_path, monkeypatch) -> None:
     now = [100_000]

@@ -271,6 +271,7 @@ class PlayResolutionMixin:
             turnover_type=turnover_type,
             perk_activations=tuple(activations),
             breakaway=breakaway and not turnover and yards > 0,
+            wrecked=snap.wrecked,
         )
         self.state = _record_event(
             self._with_current_decks(next_state),

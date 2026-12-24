@@ -345,6 +345,7 @@ def draw_pile_popup(
         variants = card_variants(card_tag(card, offensive), card.upgrades, live=True)
         contents[card.copy_id] = (
             card_boxes(definition, variants, rarity=card_rarity(card.card_id),
+                       lead=lead_of(definition, match.team_a.players),
                        perks=perk_lines(lead_of(definition, match.team_a.players)),
                        coach=coach_lines(definition, match.team_a)), card_rect)
         # Read only: a card is a button just so the pointer and Tab can reach its boxes.

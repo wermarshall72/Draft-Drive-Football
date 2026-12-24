@@ -7,7 +7,7 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
 
 * Four calls: Stop Inside Run, Stop Outside Run, Stop Short Pass, Stop Deep Pass. Each has one
   lead: D-line, linebackers, cornerbacks, or safeties (16 plain calls, ids like
-  `stop_deep_pass_s`). Only the lead's power, volatility, upgrades, and energy count, against
+  `stop_deep_pass_s`). Only the lead's power, Big Play, upgrades, and energy count, against
   the play's lead.
 * The exact play is a big stop, the other play of the same type a small stop, and the other
   type is open ([plays.md](plays.md)).
@@ -60,6 +60,11 @@ hand, the Play Log, or in replays.
   ([match-screen.md](match-screen.md#the-rivals-coaches)) and count in previews: they work whatever the call,
   so they say nothing about it. `tests/test_secret_pictures.py` swaps the two and turns their rules off
   and on, and wants the same pixels.
+* **A rival defender's Big Play is secret** (plan step 29): every estimate and AI offensive choice counts
+  an average defender (6%), and a loss, sack, or takeaway it caused looks exactly like any other. The
+  human's own defender gets a "WRECKED IT" note ([match-screen.md](match-screen.md)); the event's
+  `wrecked` is never shown for a rival's. `tests/test_secret_pictures.py` draws the choice, a loss, and
+  a takeaway at 0%, 6%, and 40%, and wants the same pixels.
 * Whether the AI's call gave a big stop, a small stop, or nothing stays secret: a sack shows
   only as a loss, never "SACKED", "STOPPED", or "SLOWED". Neither words, colors, timing, energy, the
   Play Log, nor replays differ.

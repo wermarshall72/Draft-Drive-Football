@@ -61,7 +61,7 @@ SCHEME_CARDS = [card for card in PLAYS if card.card_id.startswith("scheme:")]
 BONUS_CARDS = [card for card in PLAYS if card.bonus_card is not None]
 REMOVAL = next(card for card in PLAYS if card.is_removal)
 COACHES = {card.card_id: card for card in COACH_UPGRADE_CATALOG}
-STAT_WORDS = ("power", "stamina", "volatility", "temporary", "permanent")
+STAT_WORDS = ("power", "stamina", "big play", "temporary", "permanent")
 
 
 def _shop_desktop(tmp_path: Path, **kwargs):
@@ -102,7 +102,7 @@ def _every_kind(desktop, *, ap=12, message=None):
         [_slot(T, 1, _player_card(), purchased=True),
          _slot(T, 2, _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA,
                                   FootballShopRarity.UNCOMMON, FootballUpgradeDuration.TEMPORARY)),
-         _slot(T, 3, _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
+         _slot(T, 3, _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
                                   FootballShopRarity.RARE)),
          _slot(T, 4, COACHES["vertical_threat"]),
          _slot(T, 5, unlocked=False, cost=4, can=ap >= 4,
@@ -269,7 +269,7 @@ def test_price_buttons_show_cost_purchased_and_dimmed_states(tmp_path: Path) -> 
     affordable = cards[_player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA,
                                     FootballShopRarity.UNCOMMON, FootballUpgradeDuration.TEMPORARY).card_id]
     assert affordable.label == "2 AP" and affordable.purchasable
-    expensive = cards[_player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
+    expensive = cards[_player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
                                    FootballShopRarity.RARE).card_id]
     coach = cards["vertical_threat"]
     for button in (expensive, coach):
@@ -555,8 +555,8 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
         "vertical_threat": ("Rule", "Lasts all run", "Selling pays 1 AP"),
         _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA, FootballShopRarity.UNCOMMON,
                      FootballUpgradeDuration.TEMPORARY).card_id: ("next completed match", "capped at 100%"),
-        _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
-                     FootballShopRarity.RARE).card_id: ("rest of the run", "cannot drop below 0%"),
+        _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
+                     FootballShopRarity.RARE).card_id: ("rest of the run", "capped at 40%"),
         PLAY_CARDS[0].card_id: ("yards, ", "seconds", PLAY_CARDS[0].description[:20]),
         SCHEME_CARDS[5].card_id: ("Big stop on ", SCHEME_CARDS[5].description[:20]),
         BONUS_CARDS[5].card_id: (BONUS_CARDS[5].description[:20],),
@@ -1070,9 +1070,10 @@ def test_depth_chart_modified_values_use_comparison_colors(tmp_path: Path, monke
         # number the shop's position tile shows.
         assert any(texts[i:i + 3] == [f"{start:g}", "->", f"{round(power, 1):g}"]
                    for i in range(len(texts) - 2)), position
-    value, color = depth_module._comparison(51, 50, lower_is_better=False, percentage=False)
+    value, color = depth_module._comparison(51, 50, percentage=False)
     assert (value, color) == ("51", depth_module._POSITIVE)
-    assert depth_module._comparison(0.12, 0.10, lower_is_better=True, percentage=True)[1] == depth_module._NEGATIVE
+    assert depth_module._comparison(0.12, 0.10, percentage=True)[1] == depth_module._POSITIVE
+    assert depth_module._comparison(0.08, 0.10, percentage=True)[1] == depth_module._NEGATIVE
 
 
 def test_depth_chart_small_viewport_scrolls(tmp_path: Path) -> None:
@@ -1094,7 +1095,7 @@ def test_depth_chart_small_viewport_scrolls(tmp_path: Path) -> None:
 def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     controller = desktop.football_controller
-    card = _player_card(FootballPosition.QB, FootballUpgradeStat.VOLATILITY,
+    card = _player_card(FootballPosition.QB, FootballUpgradeStat.BIG_PLAY,
                         duration=FootballUpgradeDuration.TEMPORARY)
     controller._shop._offers[FootballShopSection.TEAM][0] = card
     before = controller.state
@@ -1108,8 +1109,8 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     _activate(desktop, "START MATCH")
     settle_desktop_toss(desktop)
     started = controller.state
-    assert started.match.team_a.players[FootballPosition.QB].volatility == pytest.approx(
-        max(0, before.shop.roster.players[FootballPosition.QB].volatility - card.upgrade.amount))
+    assert started.match.team_a.players[FootballPosition.QB].big_play == pytest.approx(
+        before.shop.roster.players[FootballPosition.QB].big_play + card.upgrade.amount)
     _activate(desktop, "PAUSE")
     _activate(desktop, "DEPTH CHART")
     texts.clear()

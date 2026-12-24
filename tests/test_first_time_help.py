@@ -31,12 +31,12 @@ from src.engine.football_enums import (
 from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_clock import adjusted_offensive_play_clock_seconds
-from src.engine.football_estimates import calculate_blind_play_estimate
+from src.engine.football_estimates import calculate_blind_play_estimate, open_big_play_chance
 from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
 from src.ui.football_card_boxes import card_boxes
 from src.ui.football_card_boxes import coach_lines, perk_lines
-from src.ui.football_match_hand import SECRET_DEFENSE_LINE
+from src.ui.football_match_hand import SECRET_DEFENSE_LINE, _percent
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
     DEFENSE_SUBLINE,
@@ -229,8 +229,10 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
             assert value == pytest.approx(estimate.turnover_probability * 100, abs=0.06)
         else:
             assert lines[1] == f"~{estimate.incomplete_probability * 100:.0f}% incomplete"
-        assert lines[2] == f"{seconds}s clock"
-        assert lines[3] == SECRET_DEFENSE_LINE
+        chance = open_big_play_chance(match, definition.action, FootballTeamSide.TEAM_A)
+        assert lines[2] == f"{_percent(chance)} big play if open"
+        assert lines[3] == f"{seconds}s clock"
+        assert lines[4] == SECRET_DEFENSE_LINE
         hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
         box, *others = hand.hover_boxes(match, hovered)
         coach = [line for line, _tone in coach_lines(definition, match.team_a, definition.family in RUN_FAMILIES)]
@@ -630,7 +632,7 @@ def test_how_to_play_opens_from_the_menu_fits_and_closes(tmp_path: Path) -> None
     canvas = pygame.Rect((0, 0), LOGICAL_SIZE)
     assert all(canvas.contains(rect) for _text, rect, _ in records)
     joined = " ".join(texts)
-    for phrase in ("stop", "slowed", "volatility", "Stamina", "AP"):
+    for phrase in ("stop", "slowed", "big play", "Stamina", "AP"):
         assert phrase.lower() in joined.lower()
     for gone in ("partner", "setup", "sets up", "toss run", "play-action", "screen pass"):
         assert gone not in joined.lower()

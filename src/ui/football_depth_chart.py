@@ -10,6 +10,7 @@ from src.engine.football_enums import FootballPosition, FootballTeamSide
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_player_catalog import player_perks
+from src.engine.football_roster import MAX_BIG_PLAY
 from src.engine.football_shop_models import (
     player_upgrade_stat_value,
     SPONSOR_AP,
@@ -29,7 +30,7 @@ from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_draft_view import (
-    VOLATILITY_BAR_FULL,
+    BIG_PLAY_BAR_FULL,
     _draft_percentage,
     draw_perk_heading,
     perk_heading_extra,
@@ -37,7 +38,7 @@ from src.ui.football_player_draft_view import (
 from src.ui.football_player_perks import POSITION_SHORT, perk_progress, perk_sentence
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
-from src.ui.stat_text import format_power, format_power_change
+from src.ui.stat_text import big_play_sentence, format_power, format_power_change
 from src.ui.player_art import draw_draft_player
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.text import fit_text, wrap_text_lines
@@ -70,7 +71,6 @@ from src.ui.style import (
     MODIFIER_POSITIVE as _POSITIVE,
     CYAN,
     GREEN,
-    RED_TEXT,
     YELLOW,
     ORANGE,
     YEL_DK,
@@ -107,7 +107,7 @@ from src.ui.football_match_energy import draw_energy_row, human_energy
 
 def modified_player_stats(state: FootballGameControllerState, position: FootballPosition) -> tuple[float, float, float]:
     """Return coached contribution power (fresh: no energy loss) and effective
-    volatility/stamina."""
+    Big Play/stamina."""
     shop = state.shop
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
@@ -118,10 +118,9 @@ class DepthChartButton(PaintedButton):
     """Depth Chart controls use the shared match-strip button style."""
 
 
-def _comparison(value: float, base: float, *, lower_is_better: bool, percentage: bool) -> tuple[str, pygame.Color]:
+def _comparison(value: float, base: float, *, percentage: bool) -> tuple[str, pygame.Color]:
     delta = round(value - base, 8)
-    beneficial = -delta if lower_is_better else delta
-    color = _POSITIVE if beneficial > 0 else _NEGATIVE if beneficial < 0 else _NEUTRAL
+    color = _POSITIVE if delta > 0 else _NEGATIVE if delta < 0 else _NEUTRAL
     # Power reads to one decimal, as on the shop's position tiles.
     displayed = _draft_percentage(round(value, 8)) if percentage else format_power(value)
     return displayed, color
@@ -203,17 +202,15 @@ def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
     for stat, amount in totals.items():
         if stat is FootballUpgradeStat.POWER:
             badges.append(("power", format_power_change(amount)))
-        elif stat is FootballUpgradeStat.STAMINA:
-            badges.append(("stamina", f"+{round(amount * 100, 4):g}%"))
         else:
-            badges.append(("volatility", f"-{round(amount * 100, 4):g}%"))
+            badges.append((stat.value, f"+{round(amount * 100, 4):g}%"))
     return badges
 
 
 CARD_LINE_STEP = 14  # a card's perk lines sit a little closer than the font's own
 CARD_STRIP = 30  # the name strip across a roster card's top
 CARD_INSET = 10
-STATS_HEIGHT = 58  # POWER, VOLATILITY, STAMINA: three rows
+STATS_HEIGHT = 58  # POWER, BIG PLAY, STAMINA: three rows
 CARD_GAP = 3  # between a card's blocks
 PERK_HEADING = 18
 MIN_PORTRAIT = 40
@@ -280,8 +277,8 @@ def _name_strip(surface: pygame.Surface, card: pygame.Rect, name: str, tag_text:
 
 
 def _stat_rows(surface: pygame.Surface, box: pygame.Rect, start, values, modified: bool) -> None:
-    """The draft's stat box: POWER, VOLATILITY, and STAMINA, each an icon and its word,
-    then (volatility and stamina) a bar and the value. MODIFIED STATS shows the
+    """The draft's stat box: POWER, BIG PLAY, and STAMINA, each an icon and its word,
+    then (Big Play and stamina) a bar and the value. MODIFIED STATS shows the
     starting value, an arrow, and the modified one in its comparison color."""
     pixel.inset(surface, box)
     inner = box.inflate(-16, 0)
@@ -291,7 +288,7 @@ def _stat_rows(surface: pygame.Surface, box: pygame.Rect, start, values, modifie
     first = box.top + (box.height - line - 2 * step) // 2
     rows = (
         ("power", "POWER", ORANGE, start.power, values[0], False, None),
-        ("volatility", "VOLATILITY", RED_TEXT, start.volatility, values[1], True, VOLATILITY_BAR_FULL),
+        ("big_play", "BIG PLAY", CYAN, start.big_play, values[1], True, BIG_PLAY_BAR_FULL),
         ("stamina", "STAMINA", GREEN, start.stamina, values[2], True, 1.0),
     )
     icons = [stat_icon(stat, 12) for stat, *_rest in rows]
@@ -304,8 +301,7 @@ def _stat_rows(surface: pygame.Surface, box: pygame.Rect, start, values, modifie
         base_text = _draft_percentage(round(base, 8)) if percentage else format_power(base)
         pieces = [(base_text, MATCH_TEXT)]
         if modified:
-            shown, shown_color = _comparison(current, base, lower_is_better=stat == "volatility",
-                                             percentage=percentage)
+            shown, shown_color = _comparison(current, base, percentage=percentage)
             pieces = [(base_text, MATCH_MUTED), ("->", MATCH_MUTED), (shown, shown_color)]
         value_font = font
         width = sum(value_font.size(text)[0] for text, _c in pieces) + 4 * (len(pieces) - 1)
@@ -356,7 +352,7 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
                         human_energy(state.match)[position])
     start = state.drafted_players[position]
     values = modified_player_stats(state, position) if interaction.modified_stats else (
-        start.power, start.volatility, start.stamina)
+        start.power, start.big_play, start.stamina)
     stats = pygame.Rect(inner.left, tile.bottom + CARD_GAP, inner.width, STATS_HEIGHT)
     _stat_rows(surface, stats, start, values, interaction.modified_stats)
     y = stats.bottom + CARD_GAP
@@ -635,12 +631,10 @@ def _scrolled_back(surface: pygame.Surface, box: pygame.Rect, rows: list[tuple],
 def _stat_amount(stat: FootballUpgradeStat, amount: float) -> tuple[str, str]:
     if stat is FootballUpgradeStat.POWER:
         return "power", format_power_change(amount)
-    if stat is FootballUpgradeStat.STAMINA:
-        return "stamina", f"+{round(amount * 100, 4):g}%"
-    return "volatility", f"-{round(amount * 100, 4):g}%"
+    return stat.value, f"+{round(amount * 100, 4):g}%"
 
 
-_CAPS = {FootballUpgradeStat.STAMINA: " · max 100%", FootballUpgradeStat.VOLATILITY: " · min 0%"}
+_CAPS = {FootballUpgradeStat.STAMINA: " · max 100%", FootballUpgradeStat.BIG_PLAY: f" · max {MAX_BIG_PLAY:.0%}"}
 
 
 def player_back_rows(state: FootballGameControllerState, position: FootballPosition,
@@ -652,6 +646,7 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
     if player.transfer is not None:
         rows.append(("head", TIER_LABELS[player.transfer]))
         rows.append(("small", "Joined in the shop for the rest of the run."))
+    rows.append(("small", f"Big Play: {big_play_sentence(position)}"))
     rows.append(("small", "Stamina: how much power this player keeps when tired."))
     rows.append(("head", "UPGRADES"))
     permanent: dict[FootballUpgradeStat, list] = {}

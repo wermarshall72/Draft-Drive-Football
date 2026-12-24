@@ -65,8 +65,9 @@ def test_icon_assets_are_transparent_trimmed_packaged_and_keep_artwork(stat: str
         # The battery charge is bright green and must not be keyed out.
         assert count(lambda r, g, b: g > 180 and r < 120 and b < 120) > 3
     else:
-        assert count(lambda r, g, b: r > 180 and g < 80 and b < 80) > 3
-        assert count(lambda r, g, b: r > 220 and g > 220 and b > 220) > 3
+        # A blue bolt with a pale edge.
+        assert count(lambda r, g, b: r < 120 and g > 140 and b > 230) > 3
+        assert count(lambda r, g, b: r > 200 and g > 230 and b > 240) > 3
     # No opaque keyed-green backdrop remains on the borders of the trimmed image.
     edge = [image.get_at((x, y)) for x in range(image.get_width()) for y in (0, image.get_height() - 1)]
     assert not any(c.a and c.g > 150 and c.g > c.r * 1.6 and c.g > c.b * 1.6 for c in edge)
@@ -115,7 +116,8 @@ def test_stat_words_in_names_can_render_without_icons() -> None:
 @pytest.mark.parametrize("variant", ("{}", "{}".upper(), "{}".title()))
 def test_each_stat_word_gets_its_matching_inline_icon(stat: str, variant: str) -> None:
     font = staff_font(16)
-    word = stat.upper() if variant == "{}".upper() else stat.title() if variant == "{}".title() else stat
+    words = stat.replace("_", " ")
+    word = words.upper() if variant == "{}".upper() else words.title() if variant == "{}".title() else words
     text = f"{word} +5%"
     icon = stat_icon(stat, icon_height_for(font.get_height()))
     gap = STAT_ICON_GAP
@@ -150,7 +152,7 @@ def test_icon_is_text_scaled_nearest_neighbour_and_small() -> None:
 
 def test_multiple_stats_and_word_boundaries() -> None:
     font = staff_font(14)
-    text = "Power, stamina and volatility; empower staminas"
+    text = "Power, stamina and big play; empower staminas"
     plain = font._font
     extra = sum(stat_icon(s, icon_height_for(font.get_height())).get_width() + STAT_ICON_GAP
                 for s in STATS)
@@ -161,8 +163,8 @@ def test_multiple_stats_and_word_boundaries() -> None:
 @pytest.mark.parametrize("width", (90, 140, 220))
 def test_wrapped_paragraphs_keep_icons_inside_rect_and_wrap_within_width(width: int) -> None:
     font = staff_font(14)
-    text = ("Power excludes fatigue. Stamina max 100%; volatility min 0%. "
-            "Volatility is a coached player stat; POWER and STAMINA matter.")
+    text = ("Power excludes fatigue. Stamina max 100%; Big Play max 40%. "
+            "Big Play is a coached player stat; POWER and STAMINA matter.")
     lines = wrap_text_lines(text, font, width)
     assert all(font.size(line)[0] <= width for line in lines)
     assert " ".join(lines).split() == text.split()
@@ -181,14 +183,14 @@ def test_wrapped_paragraphs_keep_icons_inside_rect_and_wrap_within_width(width: 
 
 def test_wrapped_line_spacing_is_unchanged_by_icons() -> None:
     font = staff_font(14)
-    with_icons = font.render("Power Stamina Volatility", True, WHITE)
+    with_icons = font.render("Power Stamina Big Play", True, WHITE)
     without = font.render("Plain words here", True, WHITE)
     assert with_icons.get_height() == without.get_height() == font.get_height()
 
 
 def test_labels_cards_and_buttons_render_icons_without_clipping() -> None:
     font = staff_font(14, semibold=True)
-    label = font.render("VOLATILITY -2%", True, WHITE)
+    label = font.render("BIG PLAY +2%", True, WHITE)
     assert label.get_bounding_rect().top >= 0 and label.get_bounding_rect().right <= label.get_width()
     button = Button("STAMINA +20%", lambda: None, pygame.Rect(10, 10, 220, 30))
     surface = pygame.Surface((260, 60))

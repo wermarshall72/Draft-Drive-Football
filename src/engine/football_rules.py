@@ -68,7 +68,6 @@ KICKOFF_RETURN_TOUCHDOWN_CHANCE = 0.002
 EXTRA_POINT_SUCCESS_CHANCE = 0.94
 TWO_POINT_RETURN_TOUCHDOWN_CHANCE = 0.01
 TOUCHBACK_START_YARDS = 25.0
-VOLATILITY_SPREAD_MULTIPLIER = 6.0
 MAX_COACH_POWER_BONUS = 0.20
 MAX_COACH_STAMINA_BONUS = 0.30
 MAX_COACH_YARDAGE_DELTA = 0.50
@@ -105,6 +104,14 @@ MAX_NONSCORING_RETURN_FIELD_POSITION = GOAL_LINE_YARDS - 1.0
 MIN_INCOMPLETE_PROBABILITY = 0.01
 MAX_INCOMPLETE_PROBABILITY = 0.65
 MAX_TURNOVER_PROBABILITY = 0.12
+# Big Play (docs/big-play-balance.md). A lead with the average one plays exactly by
+# ``FAMILY_PROFILES``. The play's lead scales its breakaway chance (9% is half again an
+# average player's 6%). Each point the call's lead has over or under the average moves the
+# rival's chance of a loss or sack, and of a turnover, by this many points.
+BIG_PLAY_LOSS_SHARE = 0.45
+BIG_PLAY_TURNOVER_SHARE = 0.045
+MAX_BREAKAWAY_PROBABILITY = 0.50
+MAX_LOSS_PROBABILITY = 0.50
 
 
 @dataclass(frozen=True)
@@ -114,7 +121,7 @@ class FootballFamilyProfile:
 
     One roll picks the snap's result: a turnover, a loss (a run stuffed or a pass
     sacked, 1 to ``max_loss`` yards), an incomplete pass, or a gain of ``gain`` give or
-    take ``spread`` plus the leads' volatility. A gain breaks away with ``breakaway``,
+    take ``spread``. A gain breaks away with ``breakaway``,
     for a uniform roll in ``breakaway_yards`` if that is longer.
     """
 
@@ -128,29 +135,27 @@ class FootballFamilyProfile:
     incomplete: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
-# ``spread`` is step 23's swing less the 1.2 yards two average leads (0.10 volatility
-# each) add, so average players swing exactly as much as in the prototype.
 # Gains sit within 0.4 yards of step 23's: the real AI goes for it on 4th and short, which
 # the prototype never did, and that favors safe plays, Inside Run most of all.
 FAMILY_PROFILES = MappingProxyType({
     FootballCardFamily.INSIDE_RUN: FootballFamilyProfile(
-        gain=(6.9, 4.0, 1.5), spread=2.3,
+        gain=(6.9, 4.0, 1.5), spread=3.5,
         breakaway=(0.06, 0.035, 0.01), breakaway_yards=(15.0, 42.0),
         turnover=(0.011, 0.016, 0.026), loss=(0.08, 0.10, 0.14), max_loss=3.0,
     ),
     FootballCardFamily.OUTSIDE_RUN: FootballFamilyProfile(
-        gain=(9.4, 6.9, 6.2), spread=6.8,
+        gain=(9.4, 6.9, 6.2), spread=8.0,
         breakaway=(0.06, 0.035, 0.01), breakaway_yards=(18.0, 65.0),
         turnover=(0.013, 0.019, 0.032), loss=(0.105, 0.21, 0.355), max_loss=4.0,
     ),
     FootballCardFamily.SHORT_PASS: FootballFamilyProfile(
-        gain=(8.3, 5.3, 3.8), spread=2.8,
+        gain=(8.3, 5.3, 3.8), spread=4.0,
         breakaway=(0.06, 0.035, 0.01), breakaway_yards=(15.0, 38.0),
         turnover=(0.011, 0.016, 0.026), loss=(0.01, 0.03, 0.06), max_loss=5.0,
         incomplete=(0.15, 0.22, 0.31),
     ),
     FootballCardFamily.DEEP_PASS: FootballFamilyProfile(
-        gain=(12.35, 9.95, 6.35), spread=3.3,
+        gain=(12.35, 9.95, 6.35), spread=4.5,
         breakaway=(0.04, 0.02, 0.01), breakaway_yards=(25.0, 75.0),
         turnover=(0.014, 0.020, 0.034), loss=(0.03, 0.05, 0.09), max_loss=6.0,
         incomplete=(0.28, 0.31, 0.36),
@@ -240,12 +245,12 @@ def coached_player_baseline_stats(
     position: FootballPosition,
     upgrades: tuple[FootballCoachUpgradeEffect, ...],
 ) -> tuple[float, float, float]:
-    """Power, volatility and stamina without play-specific effects or fatigue."""
+    """Power, Big Play, and stamina without play-specific effects or fatigue."""
     player = roster.players[position]
     offense = position in OFFENSIVE_POSITIONS
     power = player.power * coach_power_multiplier(upgrades, offense=offense)
     stamina = effective_player_stamina(player, coach_stamina_bonus(upgrades, offense=offense))
-    return power, player.volatility, stamina
+    return power, player.big_play, stamina
 
 
 def _opponent(side: FootballTeamSide) -> FootballTeamSide:

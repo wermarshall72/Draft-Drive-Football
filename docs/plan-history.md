@@ -343,6 +343,28 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 29, first part (2026-12-24)
+
+Big Play % replaces volatility, and every drafted player trades one stat for another. Rules:
+[plays.md](rules/plays.md#the-numbers), [perks.md](rules/perks.md#drafting), [shop.md](rules/shop.md),
+[defense.md](rules/defense.md). Measurements: [big-play-balance.md](big-play-balance.md). Screenshots
+from a real macOS window in a dark and a light team color: `docs/mockups/balatro/step29/`.
+
+* **The stat:** 6% is average and plays exactly as before: 40 seeded games, 3,768 events, came out
+  identical. Offense: the chance to break a long gain. Defense: more losses and sacks, a few more takeaways.
+* **The draft:** three choices that each lean another way, random whatever the perk or position, worth
+  the same in all. Green and red arrows mark the strong and weak stats. Transfers trade the same way.
+* **Changed after measuring:** a defender's Big Play was cut to under half its first strength (4% won
+  60%); offensive Big Play upgrades give about 1.5 times a defender's; stamina trades at a better rate;
+  RED ZONE went from +15 / −2 points to +20 / −1.
+* **What touched volatility:** player stats, both leads' part of the gain's variation, the upgrades,
+  Transfers, RED ZONE cards, and the rivals' shopping. No perk, head coach, or assistant coach did.
+* **Rivals** value all three stats at the measured rates. Fixed on the way: their draft would never have
+  taken an Iron Man, by counting his stamina as nothing.
+* **Saves:** format 22; format 20 and 21 runs carry on, each player's Big Play worked out from their volatility.
+* **Checked:** 24 seeded seasons with a strong team (8 on each difficulty; 16 titles), saved and reloaded 426
+  times, 387 of them during a game, matched uninterrupted ones exactly.
+
 ## Plan step 28 (2026-12-24)
 
 Twelve more head coaches (16 in all), three offered a side each run, and the rival's coaches on screen.

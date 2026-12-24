@@ -26,7 +26,7 @@ PLAY_SENTENCES: dict[str, str | None] = {
     "scheme:deep_pass": "Stops the rival's Deep Passes and slows Short Passes.",
     "effect:later_downs": AS_DESCRIBED,
     "effect:two_minute": AS_DESCRIBED,
-    "effect:red_zone": "Steadier results near the rival's goal line, wilder ones everywhere else.",
+    "effect:red_zone": AS_DESCRIBED,
     "effect:comeback": AS_DESCRIBED,
     "effect:grows": "Gains 1 more yard each time you call it, until it gains nothing.",
     "effect:strong_early": AS_DESCRIBED,
@@ -88,8 +88,8 @@ UPGRADE_SENTENCES: dict[str, str | None] = {
     "upgrade:power:permanent": "One player gets more power for the rest of the run.",
     "upgrade:stamina:temporary": "One player keeps more power when tired in your next game.",
     "upgrade:stamina:permanent": "One player keeps more power when tired for the rest of the run.",
-    "upgrade:volatility:temporary": "One player's results are steadier in your next game.",
-    "upgrade:volatility:permanent": "One player's results are steadier for the rest of the run.",
+    "upgrade:big_play:temporary": "One player makes big plays more often in your next game.",
+    "upgrade:big_play:permanent": "One player makes big plays more often for the rest of the run.",
     "sponsor": "One of your players brings +1 AP to every later shop.",
 }
 

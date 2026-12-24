@@ -56,6 +56,7 @@ from src.engine.football_card_upgrades import active_call_copy
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_standardized_play_estimate,
+    open_big_play_chance,
 )
 from src.ui.football_card_boxes import CardBox, card_boxes, coach_lines, perk_lines
 from src.ui.football_card_faces import (
@@ -126,9 +127,10 @@ def preview_is_live(match: FootballMatchState) -> bool:
 
 def tooltip_lines(
     match: FootballMatchState, estimate, seconds: int | None, energy_line: str | None = None,
+    big_play: float | None = None,
 ) -> tuple[str, ...]:
-    """One short line each: expected yards, miss or fumble chance, clock, then the
-    lead's energy when they have lost any, then the secret call.
+    """One short line each: expected yards, miss or fumble chance, the chance
+    of a big play if the rival leaves the card open (not on a try), clock, then the lead's energy when they have lost any, then the secret call.
 
     ``estimate`` is the blind estimate: it never says whether the rival's call
     stops the card.
@@ -144,7 +146,10 @@ def tooltip_lines(
         clock = "No clock in overtime"
     else:
         clock = "No clock on a 2-pt try"
-    lines = (f"~{whole_yards(estimate.expected_yards)} yds expected", risk, clock)
+    lines = (f"~{whole_yards(estimate.expected_yards)} yds expected", risk)
+    if big_play is not None:
+        lines += (f"{_percent(big_play)} big play if open",)
+    lines += (clock,)
     if energy_line:
         lines += (energy_line,)
     return lines + (SECRET_DEFENSE_LINE,)
@@ -608,6 +613,8 @@ class HandView:
                 tooltip=tooltip_lines(
                     match, estimate, seconds,
                     tooltip_energy_line(match, definition.lead),
+                    None if conversion else open_big_play_chance(
+                        match, definition.action, FootballTeamSide.TEAM_A, offense_copy=copy),
                 ),
                 # A blind estimate holds only the offense's own.
                 perks_on=frozenset(activation.kind for activation in estimate.player_perks),
@@ -703,6 +710,7 @@ class HandView:
         live_play = offense and preview.live and match.conversion_team is None
         boxes = card_boxes(definition, card_variants(tag, card.upgrades, live=True),
                           rarity=card_rarity(card.card_id), estimate=preview.tooltip if offense else (),
+                          lead=match.team_a.players[definition.lead],
                           perks=perk_lines(match.team_a.players[definition.lead],
                                            preview.perks_on if live_play else None),
                           coach=coach_lines(definition, match.team_a,

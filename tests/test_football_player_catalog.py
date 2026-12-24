@@ -10,16 +10,14 @@ from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, 
 from src.engine.football_player_catalog import (
     DEFENSE_PERKS,
     DEFENSIVE_POSITIONS,
-    DRAFT_BASE_STATS,
     OFFENSE_PERKS,
     PLAYER_PERKS,
-    STAT_SPREAD,
     draft_offer,
     perks_for_position,
 )
 from src.engine.football_roster import FootballPlayer
 
-STATS = dict(power=50.0, volatility=0.1, stamina=0.5)
+STATS = dict(power=50.0, big_play=0.06, stamina=0.5)
 
 
 def test_ten_perks_a_side_shared_by_every_position() -> None:
@@ -32,9 +30,9 @@ def test_ten_perks_a_side_shared_by_every_position() -> None:
 
 
 @pytest.mark.parametrize("position", list(FootballPosition))
-def test_offers_have_three_different_perks_at_even_odds_and_one_base(position) -> None:
+def test_offers_have_three_different_perks_at_even_odds(position) -> None:
     rng, trials = random.Random(12), 2000
-    perks, spreads = Counter(), [set(), set(), set()]
+    perks = Counter()
     for _ in range(trials):
         offer = draft_offer(position, rng)
         kinds = [kind for player in offer for kind in player.perks]
@@ -42,13 +40,8 @@ def test_offers_have_three_different_perks_at_even_odds_and_one_base(position) -
         perks.update(kinds)
         for player in offer:
             assert player.transfer is None and player.name == catalog.player_name(position, player.perks)
-            stats = (player.power, round(player.volatility * 100), round(player.stamina * 100))
-            for seen, value, base in zip(spreads, stats, DRAFT_BASE_STATS):
-                seen.add(value - base)
     assert set(perks) == {perk.kind for perk in perks_for_position(position)}
     assert all(count / trials == pytest.approx(0.3, abs=0.045) for count in perks.values())
-    # Every position and perk rolls around the same base, over the whole spread.
-    assert spreads == [set(range(-spread, spread + 1)) for spread in STAT_SPREAD]
 
 
 def test_an_offer_leaves_out_drafted_perks() -> None:

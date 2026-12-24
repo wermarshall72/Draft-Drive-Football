@@ -44,8 +44,10 @@ Always blind: nothing reads the human's defense call.
 ## Drafting
 
 By the human's rules ([perks.md](perks.md#drafting)): three choices with different perks, never a
-perk it already has. It picks one of the three evenly at every difficulty; building toward a plan
-is step 32. Its two head coaches are random too, one a side from all eight
+perk it already has. At every difficulty it takes one of the three at random, weighted toward the
+better player (`draft_value`): the three stats at the side's own trade rate. Choices are worth about
+the same on purpose, so its picks stay varied. An Iron Man never tires, so more or less stamina than
+average counts for nothing. Building toward a plan is step 32. Its two head coaches are random too, one a side from all eight
 ([shop.md](shop.md#head-coaches)). Drafts and rosters stay deterministic from their seeds.
 
 ## Building a rival (save format 9)
@@ -126,6 +128,9 @@ prices, slots, five-coach limit, and selling.
   card's own bars are valued for its 4 offensive players with `restored_drive_power` at a
   tired moment (the average drive's midpoint plus `ENERGY_CARD_EXTRA_LOST` bars per own
   bar, the AI's play rule).
+* **Big Play** upgrades are valued in power at the side's trade rate (`stat_trade`: 1.5% on offense, 1% on
+  defense), like the draft. Hard counts its own lead's Big Play in every play it weighs, through the
+  blind estimate; the human's defenders count as average.
 * A Transfer is worth its better stats plus `PERK_POWER` (5 power, about a yard a snap) for each
   perk more than the current player has. All 20 perks count the same (plan step 32 changes that).
 * **Moneybags and Bounty Hunter for a rival** (plan step 25): `FootballRivalTeam.unspent_ap`, the AP

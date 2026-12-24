@@ -23,13 +23,15 @@ from src.engine.football_enums import (
     FootballTransferTier,
 )
 from src.engine.football_player_catalog import (
+    OFFENSIVE_POSITIONS,
     TRANSFER_BASE_STATS,
     TRANSFER_PERKS,
     is_transfer_roll,
 )
-from src.engine.football_roster import FootballPlayer, FootballRoster
+from src.engine.football_roster import MAX_BIG_PLAY, FootballPlayer, FootballRoster
 from src.engine.football_card_upgrades import CARD_UPGRADE_NAMES, CARD_UPGRADE_POWER
 from src.engine.football_shop_models import (
+    UPGRADE_STAT_NAMES,
     BYE_WEEK_COST,
     CARD_REMOVAL_COST,
     CARD_UPGRADE_COSTS,
@@ -196,6 +198,13 @@ def _playbook_card_rarities() -> Mapping[str, FootballShopRarity]:
 PLAYBOOK_CARD_RARITIES = _playbook_card_rarities()
 
 
+# What a permanent Big Play upgrade adds, Common to Very Rare; a next-game one adds twice
+# that. On offense a point of Big Play is worth about two thirds of a point of power, so the
+# same price buys more of it (docs/big-play-balance.md).
+OFFENSE_BIG_PLAY_UPGRADES = (0.02, 0.03, 0.05, 0.06)
+DEFENSE_BIG_PLAY_UPGRADES = (0.01, 0.02, 0.03, 0.04)
+
+
 def _player_upgrade_catalog() -> tuple[FootballShopCard, ...]:
     cards: list[FootballShopCard] = []
     position_names = {
@@ -213,10 +222,12 @@ def _player_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             for rank, rarity in enumerate(FootballShopRarity, start=1):
                 for duration in FootballUpgradeDuration:
                     factor = 2 if duration is FootballUpgradeDuration.TEMPORARY else 1
-                    amount = rank * factor * {
-                        FootballUpgradeStat.POWER: 1,
-                        FootballUpgradeStat.STAMINA: 0.05,
-                        FootballUpgradeStat.VOLATILITY: 0.01,
+                    amount = factor * {
+                        FootballUpgradeStat.POWER: rank,
+                        FootballUpgradeStat.STAMINA: 0.05 * rank,
+                        FootballUpgradeStat.BIG_PLAY: (
+                            OFFENSE_BIG_PLAY_UPGRADES if position in OFFENSIVE_POSITIONS
+                            else DEFENSE_BIG_PLAY_UPGRADES)[rank - 1],
                     }[stat]
                     amount = round(amount, 4)
                     rarity_name = rarity.value.replace("_", " ").title()
@@ -229,11 +240,11 @@ def _player_upgrade_catalog() -> tuple[FootballShopCard, ...]:
                     bound = {
                         FootballUpgradeStat.POWER: "",
                         FootballUpgradeStat.STAMINA: " Stamina is capped at 100%.",
-                        FootballUpgradeStat.VOLATILITY: " Volatility cannot drop below 0%.",
+                        FootballUpgradeStat.BIG_PLAY: f" Big Play is capped at {MAX_BIG_PLAY:.0%}.",
                     }[stat]
                     upgrade = FootballUpgrade(
                         upgrade_id=f"{position.value.lower()}_{stat.value}_{rarity.value}_{duration.value}",
-                        name=f"{duration_name} {rarity_name} {position_name} {stat.value.title()} Upgrade",
+                        name=f"{duration_name} {rarity_name} {position_name} {UPGRADE_STAT_NAMES[stat]} Upgrade",
                         description=f"{position_name}: {effect} {lifetime}.{bound} {cost} AP.",
                         position=position,
                         stat=stat,
@@ -261,7 +272,7 @@ _TRANSFER_POSITION_NAMES = {
 def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
     position, tier = transfer.position, transfer.tier
     tier_name = "Rare" if tier is FootballTransferTier.RARE else "Very Rare"
-    power, volatility, stamina = TRANSFER_BASE_STATS[tier]
+    power, big_play, stamina = TRANSFER_BASE_STATS[tier]
     position_name = _TRANSFER_POSITION_NAMES[position]
     perks = "one random perk" if TRANSFER_PERKS[tier] == 1 else "two different random perks"
     return FootballShopCard(
@@ -269,7 +280,8 @@ def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
         name=f"{tier_name} {position_name} Transfer",
         description=(
             f"A new {position_name} with {perks} joins for the rest of the run (about "
-            f"{power} Power, {volatility}% Volatility, {stamina}% Stamina). The current "
+            f"{power} Power, {big_play}% Big Play, {stamina}% Stamina, higher in one and lower "
+            f"in another). The current "
             f"{position_name} leaves with every upgrade bought for that player. One Transfer "
             f"per position. {transfer.cost} AP."
         ),

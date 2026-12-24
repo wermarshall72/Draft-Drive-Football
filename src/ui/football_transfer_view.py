@@ -138,18 +138,17 @@ def draw_transfer_ribbon(surface: pygame.Surface, tile: pygame.Rect,
     return rect
 
 
-def stat_arrow(before: float, after: float, lower_is_better: bool = False) -> pygame.Color:
-    better = after < before if lower_is_better else after > before
-    worse = after > before if lower_is_better else after < before
-    return pygame.Color(TRANSFER_STAT_ARROW) if better else MATCH_DANGER if worse else MATCH_MUTED
+def stat_arrow(before: float, after: float) -> pygame.Color:
+    return (pygame.Color(TRANSFER_STAT_ARROW) if after > before
+            else MATCH_DANGER if after < before else MATCH_MUTED)
 
 
 def stat_rows(current: FootballPlayer, incoming: FootballPlayer) -> tuple[tuple[str, str, pygame.Color], ...]:
-    """(label, 'before -> after', color) for power, volatility, and stamina."""
+    """(label, 'before -> after', color) for power, Big Play, and stamina."""
     return (
         ("Power", f"{format_power(current.power)} -> {format_power(incoming.power)}", stat_arrow(current.power, incoming.power)),
-        ("Volatility", f"{current.volatility * 100:.0f}% -> {incoming.volatility * 100:.0f}%",
-         stat_arrow(current.volatility, incoming.volatility, lower_is_better=True)),
+        ("Big Play", f"{current.big_play * 100:.0f}% -> {incoming.big_play * 100:.0f}%",
+         stat_arrow(current.big_play, incoming.big_play)),
         ("Stamina", f"{current.stamina * 100:.0f}% -> {incoming.stamina * 100:.0f}%",
          stat_arrow(current.stamina, incoming.stamina)),
     )

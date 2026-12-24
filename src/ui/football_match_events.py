@@ -90,6 +90,9 @@ class Outcome:
     play: str = ""
     notes: tuple[str, ...] = ()
     team_first: bool = False  # the notes tell what the other team did
+    big_play: bool = False  # the human's own play broke for a long gain
+    # The human's defender whose Big Play wrecked the rival's play. A rival's is never told.
+    wrecker: FootballPosition | None = None
 
 
 def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
@@ -376,8 +379,15 @@ def _base_outcome(
         return toss_outcome(event, team_a, team_b)
     if isinstance(action, OffensivePlayAction):
         side = offense_side(event, previous)
-        return replace(_offensive_outcome(event, previous, team_a, team_b),
-                       play=_play_name(action), team=team_name(side, team_a, team_b).upper())
+        result = event.play_result
+        mine = side is HUMAN_SIDE
+        told = _offensive_outcome(event, previous, team_a, team_b)
+        return replace(told, play=_play_name(action), team=team_name(side, team_a, team_b).upper(),
+                       big_play=mine and result.breakaway,
+                       # The human's own is on the plate, so the box doesn't repeat it.
+                       notes=tuple(note for note in told.notes if not mine or note != BIG_PLAY_NOTE),
+                       wrecker=DEFENSIVE_SCHEME_CATALOG[result.defensive_scheme.value].lead
+                       if not mine and result.wrecked and result.defensive_scheme is not None else None)
     if isinstance(action, DefensiveSchemeAction):
         scheme = DEFENSIVE_SCHEME_CATALOG[action.value]
         defense_side = opponent(event.possession)
@@ -549,6 +559,9 @@ def _blocked_outcome(
     )
 
 
+BIG_PLAY_NOTE = "BIG PLAY!"
+
+
 def _offensive_outcome(
     event: FootballMatchEvent,
     previous: FootballMatchEvent | None,
@@ -584,13 +597,13 @@ def _offensive_outcome(
         return Outcome(headline, detail, kind, OutcomeEmphasis.TURNOVER, plate=f"{name}!",
                        notes=(f"RETURNED {returned}",) if returned else ())
     if event.points_scored and event.scoring_team is side:
-        headline = "BREAKAWAY TOUCHDOWN!" if result.breakaway else "TOUCHDOWN!"
+        headline = "BIG PLAY TOUCHDOWN!" if result.breakaway else "TOUCHDOWN!"
         # A touchdown reached the goal line: at least the distance it needed.
         to_go = previous.yards_to_go if previous is not None else None
         scored = format_yards(result.yards_gained, to_go=to_go, reached=True)
         return Outcome(headline, f"{detail} · {scored}", kind, OutcomeEmphasis.SCORE,
                        plate="TOUCHDOWN", touchdown=True,
-                       notes=(("BREAKAWAY!",) if result.breakaway else ()) + (scored,))
+                       notes=((BIG_PLAY_NOTE,) if result.breakaway else ()) + (scored,))
     if event.points_scored:
         lost = format_yards(result.yards_gained)
         return Outcome("SAFETY", f"{detail} · {lost}", kind, OutcomeEmphasis.TURNOVER,
@@ -613,7 +626,7 @@ def _offensive_outcome(
     gained = yards
     notes: tuple[str, ...] = ()
     if result.breakaway:
-        yards, notes = f"BREAKAWAY! {yards}", ("BREAKAWAY!",)
+        yards, notes = f"{BIG_PLAY_NOTE} {yards}", (BIG_PLAY_NOTE,)
     if result.turnover_on_downs:
         return Outcome(f"{yards} · TURNOVER ON DOWNS", detail, kind, OutcomeEmphasis.TURNOVER,
                        plate="TURNOVER ON DOWNS", notes=(*notes, gained))

@@ -40,8 +40,9 @@ TWO_MINUTE_WINDOW_SECONDS = 120
 TWO_MINUTE_CLOCK_SCALE = 0.5
 # Red zone: inside the rival's 20 (20 yards or fewer to the goal line).
 RED_ZONE_YARDS = 20.0
-RED_ZONE_VOLATILITY = 0.5
-OUTSIDE_RED_ZONE_VOLATILITY = 1.25
+# ... the lead has this much more Big Play there, and this much less elsewhere.
+RED_ZONE_BIG_PLAY = 0.20
+OUTSIDE_RED_ZONE_BIG_PLAY = -0.01
 # Comeback: +1 power per point the offense trails by, no cap.
 COMEBACK_POWER_PER_POINT = 1.0
 # Defense: +3 power to the lead on the rival's first 3 snaps of the drive /
@@ -102,7 +103,7 @@ class FootballCardEffectReading:
     active: bool
     power: float = 0.0  # added to the card's lead, before energy
     yards: float = 0.0  # added to the play's yards (Grows +, Punishes repeats -)
-    volatility_scale: float = 1.0  # multiplies the offense lead's volatility
+    big_play: float = 0.0  # added to the offense lead's Big Play
     clock_scale: float = 1.0  # multiplies the play's clock (rounded up)
 
 
@@ -202,10 +203,12 @@ def effect_reading(
             return FootballCardEffectReading(True, clock_scale=TWO_MINUTE_CLOCK_SCALE)
         return NO_READING
     if effect is FootballCardEffect.RED_ZONE:
+        if situation.is_conversion:
+            return NO_READING  # a try ignores Big Play
         inside = GOAL_LINE_YARDS - situation.field_position <= RED_ZONE_YARDS
         return FootballCardEffectReading(
             inside,
-            volatility_scale=RED_ZONE_VOLATILITY if inside else OUTSIDE_RED_ZONE_VOLATILITY,
+            big_play=RED_ZONE_BIG_PLAY if inside else OUTSIDE_RED_ZONE_BIG_PLAY,
         )
     if effect is FootballCardEffect.COMEBACK:
         if situation.margin < 0:

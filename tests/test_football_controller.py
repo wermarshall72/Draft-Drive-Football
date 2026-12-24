@@ -117,7 +117,7 @@ def test_draft_stats_and_appearance_survive_upgrades_and_later_shops(monkeypatch
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
         candidate = controller.state.team_builder.current_offer[0]
         candidate = replace(candidate, player=replace(
-            candidate.player, power=40 + index, volatility=0.05 + index * 0.01,
+            candidate.player, power=40 + index, big_play=0.05 + index * 0.01,
             stamina=0.3 + index * 0.02,
         ))
         controller._builder._current_offer = (

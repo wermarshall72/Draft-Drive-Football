@@ -25,7 +25,7 @@ from src.engine.football_enums import (
     FootballTransferTier,
 )
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
-from src.engine.football_roster import FootballPlayer, FootballRoster
+from src.engine.football_roster import MAX_BIG_PLAY, FootballPlayer, FootballRoster
 from src.engine.football_rules import coached_player_baseline_stats
 
 ACTION_POINT_BUDGET = 12  # new AP each shop; what the last shop left is added to it
@@ -166,7 +166,13 @@ def rarity_unlocking_at(game_number: int) -> FootballShopRarity | None:
 class FootballUpgradeStat(str, Enum):
     POWER = "power"
     STAMINA = "stamina"
-    VOLATILITY = "volatility"
+    BIG_PLAY = "big_play"
+
+
+UPGRADE_STAT_NAMES: Mapping[FootballUpgradeStat, str] = MappingProxyType({
+    FootballUpgradeStat.POWER: "Power", FootballUpgradeStat.STAMINA: "Stamina",
+    FootballUpgradeStat.BIG_PLAY: "Big Play",
+})
 
 
 class FootballUpgradeDuration(str, Enum):
@@ -395,7 +401,7 @@ class FootballShopState:
     sponsors: tuple[FootballPosition, ...] = ()
     bye_week: FootballByeWeek | None = None
     pending_player_upgrades: tuple[FootballUpgrade, ...] = ()
-    # Each visible Transfer offer's rolled stats (power, volatility %, stamina %).
+    # Each visible Transfer offer's rolled player.
     transfer_offers: Mapping[str, FootballPlayer] = field(
         default_factory=lambda: MappingProxyType({})
     )
@@ -437,7 +443,7 @@ class FootballShopState:
     def coached_player_stat(
         self, roster: FootballRoster, position: FootballPosition, stat: FootballUpgradeStat
     ) -> float:
-        index = {FootballUpgradeStat.POWER: 0, FootballUpgradeStat.VOLATILITY: 1,
+        index = {FootballUpgradeStat.POWER: 0, FootballUpgradeStat.BIG_PLAY: 1,
                  FootballUpgradeStat.STAMINA: 2}[stat]
         return self.coached_player_stats(roster, position)[index]
 
@@ -521,7 +527,7 @@ def player_upgrade_effect_text(stat: FootballUpgradeStat, amount: float) -> str:
         return f"+{amount:g} Power"
     if stat is FootballUpgradeStat.STAMINA:
         return f"+{amount * 100:g} percentage points Stamina"
-    return f"-{amount * 100:g} percentage points Volatility"
+    return f"+{amount * 100:g} percentage points Big Play"
 
 
 def player_upgrade_stat_value(player: FootballPlayer, stat: FootballUpgradeStat) -> float:
@@ -529,7 +535,7 @@ def player_upgrade_stat_value(player: FootballPlayer, stat: FootballUpgradeStat)
         return player.power
     if stat is FootballUpgradeStat.STAMINA:
         return player.stamina
-    return player.volatility
+    return player.big_play
 
 
 def apply_player_upgrade(roster: FootballRoster, upgrade: FootballUpgrade) -> FootballRoster:
@@ -539,7 +545,7 @@ def apply_player_upgrade(roster: FootballRoster, upgrade: FootballUpgrade) -> Fo
     elif upgrade.stat is FootballUpgradeStat.STAMINA:
         updated_player = replace(player, stamina=min(1.0, player.stamina + upgrade.amount))
     else:
-        updated_player = replace(player, volatility=max(0.0, player.volatility - upgrade.amount))
+        updated_player = replace(player, big_play=min(MAX_BIG_PLAY, player.big_play + upgrade.amount))
     players = dict(roster.players)
     players[upgrade.position] = updated_player
     return replace(roster, players=players)

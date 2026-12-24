@@ -162,7 +162,7 @@ def test_unaffordable_price_buttons_are_gray_and_the_card_stays_whole(tmp_path: 
              if isinstance(button, ShopCardButton) and button.card_id is not None}
     affordable = cards[_player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA,
                                     FootballShopRarity.UNCOMMON, FootballUpgradeDuration.TEMPORARY).card_id]
-    expensive = cards[_player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
+    expensive = cards[_player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
                                    FootballShopRarity.RARE).card_id]
     coach = cards["vertical_threat"]
     assert affordable.purchasable and _face_color(surface, affordable) == BUTTON_ROLES["spend"][:3]

@@ -14,7 +14,7 @@ from src.engine.football_decks import (
     FootballCardCopy,
 )
 from src.engine.football_enums import FootballCardEffect, FootballCardFamily, FootballPosition
-from src.engine.football_player_catalog import PLAYER_PERKS
+from src.engine.football_player_catalog import DEFENSIVE_POSITIONS, PLAYER_PERKS
 from src.engine.football_rules import FAMILY_PROFILES
 from src.engine.football_shop_catalog import (
     BYE_WEEK_CARD,
@@ -142,7 +142,8 @@ def test_prices_rarities_and_weeks_come_from_the_catalog() -> None:
         item = next(item for item in ITEMS.values() if card.card_id in item.covers)
         row = next(row for row in item.rarity_rows if row.rarity is card.rarity)
         amount = card.upgrade.amount * (1 if card.upgrade.stat is FootballUpgradeStat.POWER else 100)
-        assert re.sub(r"\D", "", row.amount) == str(round(abs(amount))), card.card_id
+        shown = (row.defense if card.upgrade.position in DEFENSIVE_POSITIONS else None) or row.amount
+        assert re.sub(r"\D", "", shown) == str(round(abs(amount))), card.card_id
         assert item.cost == card.cost
     head = ITEMS["head:run_heavy"]
     assert (head.rarity, head.cost, head.week) == (None, None, None)

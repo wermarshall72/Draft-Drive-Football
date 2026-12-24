@@ -400,7 +400,7 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
     for perk in PLAYER_PERKS.values():
         position = FootballPosition.QB if perk.offense else FootballPosition.SAFETIES
         player = replace(base, position=position, perks=(perk.kind,), name=player_name(position, (perk.kind,)),
-                         power=63.25, volatility=0.125, stamina=0.735)
+                         power=63.25, big_play=0.125, stamina=0.735)
         candidate = FootballPlayerCandidate(player)
         screen.state = replace(state, team_builder=replace(
             state.team_builder, current_offer=(candidate, candidate, candidate)))
@@ -426,7 +426,7 @@ def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_part
     assert state is not None
     offers = state.team_builder.current_offer
     changed = tuple(replace(candidate, player=replace(
-        candidate.player, power=61.25 + index, volatility=0.125 + index / 100,
+        candidate.player, power=61.25 + index, big_play=0.125 + index / 100,
         stamina=0.735 + index / 100)) for index, candidate in enumerate(offers))
     screen.state = replace(state, team_builder=replace(state.team_builder, current_offer=changed))
     records = _draft_texts(desktop)
@@ -437,9 +437,9 @@ def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_part
         assert not any("partner" in text.lower() or ("+10%" in text and "COACH" not in text) for text in texts)
         assert candidate.player.name.upper() in texts
         assert format_power(candidate.player.power) in texts
-        assert football_player_draft_module._draft_percentage(candidate.player.volatility) in texts
+        assert football_player_draft_module._draft_percentage(candidate.player.big_play) in texts
         assert football_player_draft_module._draft_percentage(candidate.player.stamina) in texts
-        labels = [drawn for text, drawn in card_text if text in ("POWER", "VOLATILITY", "STAMINA")]
+        labels = [drawn for text, drawn in card_text if text in ("POWER", "BIG PLAY", "STAMINA")]
         assert len(labels) == 3
         assert all(not first.colliderect(second) for i, first in enumerate(labels) for second in labels[i + 1:])
 
@@ -838,9 +838,9 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     state = replace(after, shop=replace(after.shop, owned_coach_upgrades=effects))
     for position in PLAYER_DRAFT_ORDER:
         player = state.shop.roster.players[position]
-        power, volatility, stamina = football_depth_module.modified_player_stats(state, position)
+        power, big_play, stamina = football_depth_module.modified_player_stats(state, position)
         assert power == pytest.approx(player.power * 1.05)
-        assert volatility == pytest.approx(player.volatility)
+        assert big_play == pytest.approx(player.big_play)
         assert stamina == pytest.approx(min(1, player.stamina + 0.1))
     nonstat = tuple(card for card in effects if card.coach_upgrade_effect.kind in (
         FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
@@ -857,9 +857,9 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
         capped_cards.append(replace(card, coach_upgrade_effect=replace(card.coach_upgrade_effect, magnitude=0.9)))
     capped = replace(state, shop=replace(state.shop, owned_coach_upgrades=tuple(capped_cards)))
     qb = capped.shop.roster.players[FootballPosition.QB]
-    power, volatility, stamina = football_depth_module.modified_player_stats(capped, FootballPosition.QB)
+    power, big_play, stamina = football_depth_module.modified_player_stats(capped, FootballPosition.QB)
     assert power == pytest.approx(qb.power * 1.2)
-    assert volatility == pytest.approx(qb.volatility)
+    assert big_play == pytest.approx(qb.big_play)
     assert stamina == pytest.approx(min(1, qb.stamina + 0.3))
     assert controller.state == after
 
@@ -1805,6 +1805,7 @@ def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
         screen.buttons[0].action()
     if playback.blocking():
         playback.skip()  # the released last play's one-second animation
+    _skip_match_playback(desktop)  # and a 2:00 warning, if that play crossed it
     desktop.router.draw(_surface())
     assert any(
         button.label in {"OPEN NEXT WEEK SHOP", "RETURN TO MAIN MENU"}

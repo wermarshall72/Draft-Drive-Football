@@ -14,7 +14,7 @@ from src.engine.football_team_builder import (
     FootballTeamBuilder,
 )
 from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES, FootballCoachOffer
-from src.engine.football_player_catalog import DRAFT_BASE_STATS
+from src.engine.football_player_catalog import stat_leans
 from tests.football_run_driver import hire
 
 
@@ -49,10 +49,7 @@ def test_draft_order_offers_three_valid_distinct_players_per_position() -> None:
         assert all(candidate.position is position for candidate in offer)
         assert len({candidate.player.perks for candidate in offer}) == 3
         for candidate in offer:
-            player, (power, volatility, stamina) = candidate.player, DRAFT_BASE_STATS
-            assert abs(player.power - power) <= 2
-            assert abs(round(player.volatility * 100) - volatility) <= 1
-            assert abs(round(player.stamina * 100) - stamina) <= 3
+            assert 1 in stat_leans(candidate.player) and -1 in stat_leans(candidate.player)
         drafted = builder.choose_player(position, offer[0])
         assert drafted is offer[0].player  # the card's rolled stats are what is drafted
 
