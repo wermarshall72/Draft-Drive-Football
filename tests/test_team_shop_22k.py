@@ -111,69 +111,69 @@ def _estimate(state, play, side=A):
 
 def test_balanced_attack_pays_only_when_the_kind_of_play_switches() -> None:
     sim = simulator(team_a_coach_upgrades=_fx("balanced_attack"))
-    assert _coach_yards(sim, "rb_run") == _coach_yards(sim, "deep_pass") == 0  # a drive's first play
-    snap(sim, "rb_run", yards=3)
-    assert _coach_yards(sim, "toss_run") == 0
-    assert _coach_yards(sim, "screen_pass") == 2
-    snap(sim, "screen_pass", yards=3)
-    assert _coach_yards(sim, "deep_pass") == 0
-    assert _coach_yards(sim, "rb_run") == 2
+    assert _coach_yards(sim, "inside_run_rb") == _coach_yards(sim, "deep_pass_qb") == 0  # a drive's first play
+    snap(sim, "inside_run_rb", yards=3)
+    assert _coach_yards(sim, "outside_run_qb") == 0
+    assert _coach_yards(sim, "short_pass_wr") == 2
+    snap(sim, "short_pass_wr", yards=3)
+    assert _coach_yards(sim, "deep_pass_qb") == 0
+    assert _coach_yards(sim, "inside_run_rb") == 2
 
 
 def test_keep_the_chains_adds_a_yard_per_first_down_up_to_three() -> None:
     sim = simulator(team_a_coach_upgrades=_fx("keep_the_chains"), offense_field_position=10.0)
-    seen = [_coach_yards(sim, "rb_run")]
-    for play in ("rb_run", "deep_pass", "toss_run", "screen_pass"):
+    seen = [_coach_yards(sim, "inside_run_rb")]
+    for play in ("inside_run_rb", "deep_pass_qb", "outside_run_qb", "short_pass_wr"):
         snap(sim, play, yards=12)
-        seen.append(_coach_yards(sim, "rb_run"))
+        seen.append(_coach_yards(sim, "inside_run_rb"))
     assert seen == [0, 1, 2, 3, 3]
     assert drive_first_downs(sim.state, A) == 4
-    snap(sim, "rb_run", yards=1)  # no first down: nothing more, nothing lost
-    assert _coach_yards(sim, "rb_run") == 3
+    snap(sim, "inside_run_rb", yards=1)  # no first down: nothing more, nothing lost
+    assert _coach_yards(sim, "inside_run_rb") == 3
 
 
 @pytest.mark.parametrize("coach", ("balanced_attack", "keep_the_chains"))
 def test_the_drive_coaches_start_over_on_the_next_drive(coach) -> None:
     sim = simulator(team_a_coach_upgrades=_fx(coach), offense_field_position=10.0)
-    snap(sim, "rb_run", yards=12)
-    assert _coach_yards(sim, "deep_pass") > 0
-    snap(sim, "rb_run", yards=80)  # a touchdown ends the drive
+    snap(sim, "inside_run_rb", yards=12)
+    assert _coach_yards(sim, "deep_pass_qb") > 0
+    snap(sim, "inside_run_rb", yards=80)  # a touchdown ends the drive
     assert sim.state.awaited_action is FootballAwaitedAction.CONVERSION
     sim.resolve_conversion(FootballConversionAction.EXTRA_POINT)
     # The rival's drive ends in a score, then A has the ball again.
     sim.state = replace(sim.state, team_b_coach_upgrades=_fx(coach))
     if sim.state.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:
-        sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+        sim.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     assert sim.state.possession is B
-    assert _coach_yards(sim, "deep_pass") == _coach_yards(sim, "rb_run") == 0
+    assert _coach_yards(sim, "deep_pass_qb") == _coach_yards(sim, "inside_run_rb") == 0
 
 
 def test_overturned_snaps_and_tries_do_not_count() -> None:
     sim = simulator(team_a_coach_upgrades=_fx("balanced_attack", "keep_the_chains"),
                     offense_field_position=50.0)
-    snap(sim, "rb_run", yards=12)
-    snap(sim, "deep_pass", yards=12)
-    assert (_coach_yards(sim, "rb_run"), _coach_yards(sim, "deep_pass")) == (4, 2)
+    snap(sim, "inside_run_rb", yards=12)
+    snap(sim, "deep_pass_qb", yards=12)
+    assert (_coach_yards(sim, "inside_run_rb"), _coach_yards(sim, "deep_pass_qb")) == (4, 2)
     with_hand(sim, A, ["challenge"])
     copy_id = next(c.copy_id for c in sim.state.team_a_offense_deck.hand if c.card_id == "challenge")
     sim.resolve_bonus_card(copy_id)  # overturns the deep pass: the run is the last play again
     assert sim.state.match_events[-1].reverses_event_sequences
-    assert (_coach_yards(sim, "rb_run"), _coach_yards(sim, "deep_pass")) == (1, 3)
-    snap(sim, "rb_run", yards=60)  # a touchdown, then a two-point pass
+    assert (_coach_yards(sim, "inside_run_rb"), _coach_yards(sim, "deep_pass_qb")) == (1, 3)
+    snap(sim, "inside_run_rb", yards=60)  # a touchdown, then a two-point pass
     before = drive_first_downs(sim.state, A)
-    ensure_in_hand(sim, A, "deep_pass")
-    sim.resolve_conversion(FootballConversionAction.TWO_POINT, OffensivePlayAction.DEEP_PASS)
+    ensure_in_hand(sim, A, "deep_pass_qb")
+    sim.resolve_conversion(FootballConversionAction.TWO_POINT, OffensivePlayAction.DEEP_PASS_QB)
     assert drive_first_downs(sim.state, A) <= before
 
 
 @pytest.mark.parametrize(("cards", "on"), ((8, True), (9, False)))
 def test_small_playbook_counts_every_owned_offensive_card(cards, on) -> None:
-    plays = ["rb_run", "deep_pass", "toss_run", "screen_pass", "pa_pass", "read_option"]
+    plays = ["inside_run_rb", "deep_pass_qb", "outside_run_qb", "short_pass_wr", "deep_pass_ol", "outside_run_wr"]
     plays += ["offensive_draw", "breather", "breather"][: cards - 6]  # bonus and energy cards count
     state = match(team_a_offense_deck=deck("a:o", plays, 6), team_a_coach_upgrades=_fx("small_playbook"))
     sim = FootballMatchSimulator(state)
     assert len(sim.state.team_a_offense_deck.owned) == cards
-    assert _coach_yards(sim, "rb_run") == (2 if on else 0)
+    assert _coach_yards(sim, "inside_run_rb") == (2 if on else 0)
 
 
 # -- coaches fixed at the start of a match --------------------------------------------------
@@ -238,7 +238,7 @@ def test_the_match_fixes_the_power_and_saves_it() -> None:
 def test_fixed_power_is_added_before_energy_and_shows_in_the_blind_estimate(side) -> None:
     sim = simulator()
     boosted = replace(sim.state, **{f"{side.value}_coach_power": 5.0})
-    play = OffensivePlayAction.RB_RUN
+    play = OffensivePlayAction.INSIDE_RUN_RB
     plain = calculate_match_play_estimate(sim.state, play, offense_side=A)
     with_power = calculate_match_play_estimate(boosted, play, offense_side=A)
     assert (with_power.matchup.offense > plain.matchup.offense) is (side is A)
@@ -246,7 +246,7 @@ def test_fixed_power_is_added_before_energy_and_shows_in_the_blind_estimate(side
     # A tired player keeps the same share of it as of his own power.
     flat = dict(offense_card_power=5.0) if side is A else dict(defense_card_power=5.0)
     expected = calculate_matchup_power(sim.state.team_a, sim.state.team_b, play,
-                                       DefensiveSchemeAction.RB_RUN, **flat)
+                                       DefensiveSchemeAction.STOP_INSIDE_RUN_DL, **flat)
     assert (with_power.matchup.offense, with_power.matchup.defense) == pytest.approx(
         (expected.offense, expected.defense))
     blind, blind_power = (calculate_blind_play_estimate(state, play, offense_side=A).yards_on_success
@@ -260,7 +260,7 @@ def test_fixed_power_is_added_before_energy_and_shows_in_the_blind_estimate(side
 ))
 def test_the_estimate_is_what_a_play_gains(coaches) -> None:
     sim = simulator(team_a_coach_upgrades=_fx(*coaches), offense_field_position=10.0)
-    for play in ("rb_run", "deep_pass", "toss_run", "deep_pass"):
+    for play in ("inside_run_rb", "deep_pass_qb", "outside_run_qb", "deep_pass_qb"):
         expected = _estimate(sim.state, play).yards_on_success
         blind = calculate_blind_play_estimate(sim.state, OffensivePlayAction(play), offense_side=A)
         # The blind estimate holds the same coach yards whatever the rival called.
@@ -331,7 +331,7 @@ def test_a_coach_bought_and_sold_the_same_day_leaves_an_empty_slot() -> None:
 def test_no_sale_while_a_card_pick_waits_or_after_the_shop_closes() -> None:
     shop = _shop("war_chest")
     removal = next(card for card in shop._catalogs[P] if card.is_removal)
-    shop._offensive_deck += _copies("rb_run")
+    shop._offensive_deck += _copies("inside_run_rb")
     _offer(shop, removal, P)
     shop.buy_card(P, 0)
     with pytest.raises(ValueError):
@@ -384,8 +384,8 @@ def test_sponsors_go_to_players_without_one_and_stop_before_the_championship() -
 # -- Payday cards -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize(("offense", "expected"), (
-    (("rb_run",), 0), (("rb_run", "toss_run"), 1), (("rb_run",) * 3, 1), (("rb_run",) * 9, 4),
-    (("rb_run", "read_option", "deep_pass", "offensive_draw", "breather"), 1),  # only runs count
+    (("inside_run_rb",), 0), (("inside_run_rb", "outside_run_qb"), 1), (("inside_run_rb",) * 3, 1), (("inside_run_rb",) * 9, 4),
+    (("inside_run_rb", "outside_run_wr", "deep_pass_qb", "offensive_draw", "breather"), 1),  # only runs count
 ))
 def test_run_payday_pays_an_ap_per_two_runs(offense, expected) -> None:
     assert payday_payout(FootballPayday.RUN, _copies(*offense), ()) == expected
@@ -406,7 +406,7 @@ def test_each_payday_counts_its_own_kind_and_special_versions() -> None:
 
 def test_a_payday_needs_its_full_price_pays_at_once_and_never_joins_the_deck() -> None:
     shop = _shop(ap=1)
-    shop._offensive_deck = _copies(*["rb_run"] * 8, "deep_pass", prefix="human")
+    shop._offensive_deck = _copies(*["inside_run_rb"] * 8, "deep_pass_qb", prefix="human")
     card = _offer(shop, PAYDAYS[FootballPayday.RUN], P)
     assert (card.cost, card.rarity.value) == (2, "uncommon")
     assert shop.state.payday_payout(card) == 4
@@ -492,7 +492,7 @@ def test_rivals_never_want_a_win_streak_or_a_bye_week(difficulty) -> None:
     # A Payday card is worth buying only when it pays more than its 2 AP.
     run_payday = PAYDAYS[FootballPayday.RUN]
     assert values.card_value(run_payday) is None
-    values.shop._offensive_deck = _copies(*["rb_run"] * 6)
+    values.shop._offensive_deck = _copies(*["inside_run_rb"] * 6)
     assert values.card_value(run_payday) > 0
 
 

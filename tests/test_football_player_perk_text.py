@@ -22,7 +22,10 @@ from src.ui.football_player_perks import (
 )
 from src.engine.football import FootballPerkActivation
 
-SPECIALISTS = [item for item in PLAYER_TYPES if item.perk is not None]
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
+SPECIALISTS = [item for item in PLAYER_TYPES if item.own_perk is not None]
 
 
 @pytest.mark.parametrize("player_type", SPECIALISTS, ids=lambda item: item.type_id)

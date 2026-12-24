@@ -57,7 +57,7 @@ plus `--shuffle=reverse`, `--shuffle=777`, and `--shuffle=4242` in parallel and
 * Full suite (parallel, all cores): `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest`
 * Quick group: `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -m "not slow"`
 * One file or one test (runs in-process, no worker start-up):
-  `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest tests/test_setups.py`
+  `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest tests/test_four_plays.py`
 * One core, for debugging: add `-n0` (`-p no:xdist` fails because the default
   options pass `-n`). Force workers for a single file with `-n 8`.
 * Unmarked slow tests: `SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -n0 -m "not slow" --find-slow`

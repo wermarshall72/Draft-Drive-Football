@@ -9,7 +9,7 @@ import pytest
 from src.engine.football_card_upgrades import FootballCardUpgrade
 from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES
 from src.engine.football_decks import (
-    DEFENSIVE_SCHEME_CATALOG,
+    FOOTBALL_NAMES,
     OFFENSIVE_PLAY_CATALOG,
     FootballCardCopy,
 )
@@ -64,6 +64,7 @@ def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
     obtainable += [player.type_id for player in PLAYER_TYPES if player.specialist]
     obtainable += [f"head:{coach.coach_id}" for coach in (*OFFENSIVE_COACHES, *DEFENSIVE_COACHES)]
     covered = [name for item in all_items() for name in item.covers]
+    obtainable = [card_id for card_id in obtainable if card_id != "small_playbook"]  # paused
     assert len(covered) == len(set(covered))
     assert set(covered) == set(obtainable)
     assert len(ITEMS) == len(all_items())
@@ -71,7 +72,7 @@ def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
 
 def test_the_tabs_hold_what_the_plan_says() -> None:
     assert {tab: len(tab_items(tab)) for tab in (PLAYS, BONUS, PLAYERS, COACHES, UPGRADES)} == {
-        PLAYS: 6 + 6 + 11, BONUS: 17, PLAYERS: 56, COACHES: 10 + 21, UPGRADES: 7}
+        PLAYS: 4 + 4 + 11, BONUS: 17, PLAYERS: 56, COACHES: 10 + 20, UPGRADES: 7}
     assert sum(item.group == SPECIAL_GROUP for item in tab_items(PLAYS)) == len(FootballCardEffect)
     assert sum(item.group == HEAD_GROUP for item in tab_items(COACHES)) == 10
     for position in dict.fromkeys(item.group for item in tab_items(PLAYERS)):
@@ -80,7 +81,7 @@ def test_the_tabs_hold_what_the_plan_says() -> None:
 
 
 def test_every_item_has_a_plain_sentence_and_none_is_left_over() -> None:
-    assert set(SENTENCES) == set(ITEMS)
+    assert set(SENTENCES) == {*ITEMS, "small_playbook"}  # Small Playbook is paused
     for item in ITEMS.values():
         assert item.sentence and item.sentence.endswith(".")
         assert len(item.sentence.split()) <= 16, item.key
@@ -89,8 +90,12 @@ def test_every_item_has_a_plain_sentence_and_none_is_left_over() -> None:
         assert not re.search(r"\bcounter|\bscheme", SENTENCES[item.key] or "", re.IGNORECASE)
 
 
+@pytest.mark.usefixtures("player_perks_on", "coach_perks_on")
 def test_every_number_in_a_sentence_is_in_the_games_rules() -> None:
-    for item in ITEMS.values():
+    tab_items.cache_clear()  # it was built with the perks paused
+    items = all_items()
+    tab_items.cache_clear()
+    for item in items:
         sentence = SENTENCES[item.key]
         if sentence is None:
             continue
@@ -102,26 +107,29 @@ def test_every_number_in_a_sentence_is_in_the_games_rules() -> None:
 
 
 def test_the_play_sentences_match_the_play_rules() -> None:
-    def ranked(families, value) -> list:
-        return sorted(families, key=lambda family: value(FAMILY_PROFILES[family]))
+    F = FootballCardFamily
+    rules = FAMILY_PROFILES
 
-    runs = (FootballCardFamily.TOSS_RUN, FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN)
-    passes = (FootballCardFamily.SCREEN_PASS, FootballCardFamily.PA_PASS, FootballCardFamily.DEEP_PASS)
-    # "The safest run: it loses yards and fumbles least often."
-    assert ranked(runs, lambda rules: rules.loss_chance)[0] is FootballCardFamily.INSIDE_RUN
-    assert ranked(runs, lambda rules: rules.fumble)[0] is FootballCardFamily.INSIDE_RUN
-    # "Gains the most of the three runs, but loses the most when stopped."
-    plain = {card.family: card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is None}
-    assert max(runs, key=lambda family: plain[family].base_yards) is FootballCardFamily.OPTION
-    assert ranked(runs, lambda rules: rules.stopped_yards)[-1] is FootballCardFamily.OPTION
-    # Screen, then Play-Action, then Deep: riskier each time, with more long gains.
-    for value in ("incomplete", "interception", "breakaway_chance"):
-        assert ranked(passes, lambda rules: getattr(rules, value)) == list(passes)
-    assert max(plain.values(), key=lambda card: card.base_yards).family is FootballCardFamily.DEEP_PASS
+    def average(triple) -> float:
+        return sum(triple) / len(triple)
+
+    # "The safe run: small, steady gains that rarely lose yards." / "bigger gains, but it
+    # loses yards more often."
+    inside, outside = rules[F.INSIDE_RUN], rules[F.OUTSIDE_RUN]
+    assert inside.spread < outside.spread and average(inside.gain) < average(outside.gain)
+    assert average(inside.loss) < average(outside.loss)
+    # "caught often, for medium gains" / "your biggest gains and the most incompletions"
+    short, deep = rules[F.SHORT_PASS], rules[F.DEEP_PASS]
+    assert average(short.incomplete) < average(deep.incomplete) == max(
+        average(profile.incomplete) for profile in rules.values())
+    assert average(deep.gain) == max(average(profile.gain) for profile in rules.values())
+    assert average(inside.gain) < average(short.gain) < average(deep.gain)
 
 
 def test_prices_rarities_and_weeks_come_from_the_catalog() -> None:
     for card in (*_play_scheme_catalog(), *COACH_UPGRADE_CATALOG, BYE_WEEK_CARD):
+        if card.card_id == "small_playbook":
+            continue  # paused
         item = next(item for item in ITEMS.values() if card.card_id in item.covers)
         assert (item.rarity, item.cost) == (card.rarity, card.cost)
         assert item.week == (1 if card.is_removal else RARITY_UNLOCK_WEEKS[card.rarity])
@@ -140,12 +148,15 @@ def test_prices_rarities_and_weeks_come_from_the_catalog() -> None:
 
 
 def test_a_play_and_its_defense_call_name_each_other() -> None:
-    for play in OFFENSIVE_PLAY_CATALOG.values():
-        if play.effect is None:
-            call = next(card for card in DEFENSIVE_SCHEME_CATALOG.values()
-                        if card.effect is None and card.family is play.family)
-            assert f"Stopped by {call.name}." in ITEMS[f"play:{play.card_id}"].facts
-            assert f"Stops {play.name}." in ITEMS[f"scheme:{call.card_id}"].facts
+    partner = {"Inside Run": "Outside Run", "Outside Run": "Inside Run",
+               "Short Pass": "Deep Pass", "Deep Pass": "Short Pass"}
+    for family in FootballCardFamily:
+        other = partner[family.label]
+        play, call = ITEMS[f"play:{family.value}"], ITEMS[f"scheme:{family.value}"]
+        assert f"Stopped by Stop {family.label}, slowed by Stop {other}." in play.facts
+        assert f"Stops {family.label}, slows {other}." in call.facts
+        # Football names appear here and in the hover box only.
+        assert all(name in play.facts[0] for name in FOOTBALL_NAMES[family])
 
 
 # -- ownership ----------------------------------------------------------------------------
@@ -185,20 +196,20 @@ def test_marks_count_copies_versions_and_upgrades(shop_state) -> None:
     special = next(card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is FootballCardEffect.GROWS)
     others = [card for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is FootballCardEffect.GROWS][1]
     deck = (
-        FootballCardCopy("human:1", "toss_run"),
-        FootballCardCopy("human:2", "toss_run", (FootballCardUpgrade.POWER,)),
+        FootballCardCopy("human:1", "outside_run_qb"),
+        FootballCardCopy("human:2", "outside_run_qb", (FootballCardUpgrade.POWER,)),
         FootballCardCopy("human:3", special.card_id),
         FootballCardCopy("human:4", others.card_id),
         FootballCardCopy("human:5", "challenge"),
     )
     marks = owned_marks(_with_shop(shop_state, offensive_deck=deck, defensive_deck=()))
-    assert marks["play:toss_run"] == Owned("IN YOUR PLAYBOOK: 2", "2")
+    assert marks["play:outside_run"] == Owned("IN YOUR PLAYBOOK: 2", "2")
     assert marks["effect:grows"] == Owned("IN YOUR PLAYBOOK: 2", "2")
     assert marks["bonus:challenge"].mark == "1"
     power = next(card.card_id for card in _play_scheme_catalog()
                  if card.card_upgrade is FootballCardUpgrade.POWER)
     assert marks[power] == Owned("UPGRADED CARDS IN YOUR PLAYBOOK: 1", "1")
-    assert "play:rb_run" not in marks and "no-tire-upgrade" not in marks
+    assert "play:inside_run" not in marks and "no-tire-upgrade" not in marks
 
 
 def test_marks_for_coaches_sponsors_upgrades_and_the_bye_week(shop_state) -> None:

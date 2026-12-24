@@ -315,6 +315,52 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 24A (2026-12-23)
+
+The redesign's four plays are in the game (rules only; the finished card look is 24C). Rules:
+[plays.md](rules/plays.md) and [defense.md](rules/defense.md). Screenshots:
+`docs/mockups/balatro/step24a/`.
+
+* **Plays and calls:** 16 play cards (Inside Run, Outside Run, Short Pass, Deep Pass × QB, RB, WR,
+  O-line) and 16 call cards, 8-card starting decks, readable ids, only the lead counts, one roll
+  a snap, and three results (big stop STOPPED, small stop SLOWED, open). Setups and the repeat
+  penalty are gone. The effects work on any play or call with any lead.
+* **Fair in the real engine** after three small number changes, all within 0.4 yards of step 23:
+  [four-play-fairness.md](four-play-fairness.md#in-the-real-game-plan-step-24a).
+* **Rivals** call a defense by a weighted random draw (25 / 50 / 75% toward recent plays) and never
+  take the best guess every time. Their shop spending values were scaled by 0.6, because one
+  lead's upgrade is worth about 0.6 of what a pair's was; without it Hard hoarded AP.
+* **Paused** by `football_pauses.py`: player perks (step 25), head coach perks (step 26, with +10%
+  and no penalties meanwhile), and Small Playbook (always on with 8-card decks). Multiple Looks
+  now tops out at +4, since there are four plays.
+* **Shop:** one item per play and version, the lead picked after. Play and call items weigh 1.5, so
+  each group keeps its share (20,000 draws a cell; exactly equal by calculation):
+
+  | PLAYBOOK offers | Week 1 | Week 3 | Week 5 | Week 13 |
+  |---|---|---|---|---|
+  | Plain plays and calls, before → after | 92.3 → 92.3% | 23.9 → 24.5% | 14.6 → 14.4% | 13.1 → 12.8% |
+  | Special plays and calls | 0 → 0% | 60.1 → 59.5% | 72.1 → 72.1% | 69.6 → 70.1% |
+  | Bonus cards | 0 → 0% | 6.2 → 6.3% | 5.9 → 6.2% | 9.7 → 9.5% |
+  | Services | 7.7 → 7.7% | 1.8 → 1.8% | 2.6 → 2.5% | 3.2 → 3.4% |
+  | Payday cards | 0 → 0% | 8.1 → 7.9% | 4.9 → 4.7% | 4.3 → 4.2% |
+
+* **Saves:** format 17. Older runs are moved aside, never converted, and explained once. The old
+  migration steps and their 12 test saves were removed.
+* **Season win rates** of the two stand-in players, 200 runs a difficulty, not retuned (step 33):
+
+  | Player's win rate, before → after | Easy | Standard | Hard |
+  |---|---|---|---|
+  | Standard stand-in, all 13 weeks | 74.5 → 54.9% | 59.8 → 50.9% | 38.7 → 43.0% |
+  | Standard stand-in, weeks 1-3 | 65.0 → 52.2% | 56.3 → 51.5% | 45.2 → 51.0% |
+  | Standard stand-in, weeks 11-13 | 84.3 → 62.7% | 60.7 → 50.0% | 30.8 → 34.0% |
+  | Greedy stand-in, all 13 weeks | 72.9 → 53.6% | 59.9 → 52.3% | 41.2 → 41.2% |
+
+  **Easy is no longer clearly easier than Standard** (about 54% against 51%), so step 33 must
+  retune it. One-play decks win only 31-38% against Hard, partly from its mid-drive change
+  ([details](four-play-fairness.md#against-rivals-that-learn)).
+
+* Fixed on the way: opening a deck pile kept the focus and highlight of a hand card.
+
 ## Plan step 23 (2026-12-23)
 
 A simulation outside the game (`scripts/prototype_four_plays.py`) of the redesign's four plays,

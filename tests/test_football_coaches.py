@@ -3,8 +3,10 @@ from dataclasses import replace
 
 import pytest
 
+from src.engine.football_rules import FAMILY_PROFILES
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_enums import (
+    FootballCardFamily,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballConversionAction,
@@ -35,6 +37,9 @@ from src.engine.football_coaches import (
 )
 from src.engine.football_estimates import calculate_match_play_estimate, calculate_play_estimate
 from src.engine.football_simulator import FootballMatchSimulator
+
+# Head coach perks are paused in the game until step 26; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("coach_perks_on")
 
 
 class FixedRNG(random.Random):
@@ -82,7 +87,7 @@ def _simulator(
     down: int = 1,
     yards_to_go: float = 10.0,
     field_position: float = 25.0,
-    scheme: DefensiveSchemeAction = DefensiveSchemeAction.DEEP_PASS,
+    scheme: DefensiveSchemeAction = DefensiveSchemeAction.STOP_DEEP_PASS_S,
     rolls: tuple[float, ...] = (0.99,),
     uniforms: tuple[float, ...] = (),
     power: float = 10.0,
@@ -162,7 +167,7 @@ def test_catalog_is_complete_side_scoped_and_has_all_six_actions() -> None:
 
 def test_specialists_distribute_position_modifiers_and_balanced_profiles_are_uniform() -> None:
     for coach in (*OFFENSIVE_COACHES[:4], *DEFENSIVE_COACHES[:4]):
-        assert sorted(coach.position_modifiers.values()) == [-0.1, 0.0, 0.1, 0.2]
+        assert sorted(coach.position_modifiers.values()) == [0.0, 0.0, 0.1, 0.1]
         assert coach.perk is not None
     for coach in (OFFENSIVE_COACHES[-1], DEFENSIVE_COACHES[-1]):
         assert set(coach.position_modifiers.values()) == {0.05}
@@ -170,70 +175,26 @@ def test_specialists_distribute_position_modifiers_and_balanced_profiles_are_uni
 
 
 def test_approved_specialist_position_mappings_are_exact_and_evenly_distributed() -> None:
-    expected_offense = {
-        "ground_and_pound": {
-            FootballPosition.O_LINE: 0.2,
-            FootballPosition.RB: 0.1,
-            FootballPosition.WR: -0.1,
-            FootballPosition.QB: 0.0,
-        },
-        "option_spread": {
-            FootballPosition.RB: 0.2,
-            FootballPosition.WR: 0.1,
-            FootballPosition.QB: -0.1,
-            FootballPosition.O_LINE: 0.0,
-        },
-        "air_raid": {
-            FootballPosition.WR: 0.2,
-            FootballPosition.QB: 0.1,
-            FootballPosition.O_LINE: -0.1,
-            FootballPosition.RB: 0.0,
-        },
-        "pro_style": {
-            FootballPosition.QB: 0.2,
-            FootballPosition.O_LINE: 0.1,
-            FootballPosition.RB: -0.1,
-            FootballPosition.WR: 0.0,
-        },
+    P = FootballPosition
+    favored = {
+        "ground_and_pound": {P.O_LINE, P.RB},
+        "option_spread": {P.RB, P.WR},
+        "air_raid": {P.WR, P.QB},
+        "pro_style": {P.QB, P.O_LINE},
+        "run_stop": {P.D_LINE, P.LINEBACKERS},
+        "pressure_blitz": {P.LINEBACKERS, P.CORNERBACKS},
+        "coverage": {P.CORNERBACKS, P.SAFETIES},
+        "ball_hawk": {P.SAFETIES, P.D_LINE},
     }
-    expected_defense = {
-        "run_stop": {
-            FootballPosition.D_LINE: 0.2,
-            FootballPosition.LINEBACKERS: 0.1,
-            FootballPosition.CORNERBACKS: -0.1,
-            FootballPosition.SAFETIES: 0.0,
-        },
-        "pressure_blitz": {
-            FootballPosition.LINEBACKERS: 0.2,
-            FootballPosition.CORNERBACKS: 0.1,
-            FootballPosition.SAFETIES: -0.1,
-            FootballPosition.D_LINE: 0.0,
-        },
-        "coverage": {
-            FootballPosition.CORNERBACKS: 0.2,
-            FootballPosition.SAFETIES: 0.1,
-            FootballPosition.D_LINE: -0.1,
-            FootballPosition.LINEBACKERS: 0.0,
-        },
-        "ball_hawk": {
-            FootballPosition.SAFETIES: 0.2,
-            FootballPosition.D_LINE: 0.1,
-            FootballPosition.LINEBACKERS: -0.1,
-            FootballPosition.CORNERBACKS: 0.0,
-        },
-    }
-    for coach_id, expected in expected_offense.items():
-        assert COACHES_BY_ID[coach_id].position_modifiers == expected
-    for coach_id, expected in expected_defense.items():
-        assert COACHES_BY_ID[coach_id].position_modifiers == expected
+    for coach_id, two in favored.items():
+        modifiers = COACHES_BY_ID[coach_id].position_modifiers
+        assert modifiers == {position: 0.1 if position in two else 0.0 for position in modifiers}
     for positions, coaches in (
         (OFFENSIVE_POSITIONS, OFFENSIVE_COACHES[:-1]),
         (DEFENSIVE_POSITIONS, DEFENSIVE_COACHES[:-1]),
     ):
         for position in positions:
-            assert sorted(
-                coach.position_modifiers[position] for coach in coaches
-            ) == [-0.1, 0.0, 0.1, 0.2]
+            assert sorted(coach.position_modifiers[position] for coach in coaches) == [0.0, 0.0, 0.1, 0.1]
 
 
 def test_seeded_builder_generates_distinct_reproducible_pair_offers() -> None:
@@ -253,7 +214,7 @@ def test_seeded_builder_generates_distinct_reproducible_pair_offers() -> None:
 def test_modifier_calculation_is_additive_and_never_mutates_base_players() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         power=50.0,
     )
     base_power = {
@@ -261,12 +222,12 @@ def test_modifier_calculation_is_additive_and_never_mutates_base_players() -> No
         for position, player in simulator.state.team_a.players.items()
     }
 
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    result_state = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     result = result_state.match_events[-1].play_result
 
     assert result is not None
-    assert result.offense_power == pytest.approx(115.0)
-    assert result.defense_power == pytest.approx(100.0)
+    assert result.offense_power == pytest.approx(55.0)
+    assert result.defense_power == pytest.approx(50.0)
     assert {
         position: player.power
         for position, player in result_state.team_a.players.items()
@@ -276,44 +237,43 @@ def test_modifier_calculation_is_additive_and_never_mutates_base_players() -> No
 def test_selected_defensive_scheme_uses_its_positions_even_on_play_mismatch() -> None:
     simulator = _simulator(
         defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
 
-    result = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    result = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     play_result = result.match_events[-1].play_result
 
     assert play_result is not None
-    assert play_result.defense_power == pytest.approx(23.0)
+    assert play_result.defense_power == pytest.approx(11.0)
 
 
-def test_matched_scheme_effect_is_applied_once_after_position_bonuses() -> None:
+def test_a_stopped_play_keeps_both_leads_power() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
 
-    result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     play_result = result.match_events[-1].play_result
 
     assert play_result is not None
-    assert play_result.offense_power == pytest.approx(23.0 * 0.96)
-    assert play_result.defense_power == pytest.approx(20.0 * 1.12)
+    assert play_result.offense_power == pytest.approx(11.0)
+    assert play_result.defense_power == pytest.approx(10.0)
 
 
 def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
     )
-    first = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
-    second = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    first = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
+    second = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
 
     first_result = first.match_events[-1].play_result
     second_result = second.match_events[-1].play_result
     assert first_result is not None and second_result is not None
-    # +3 Ground and Pound on the first run; the second also repeats it (-1.5), and
-    # its O-line and RB are a touch tired from the first (a few hundredths).
-    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(4.5, abs=0.05)
+    # +3 Ground and Pound on the first run; the second one's RB is a touch tired.
+    assert first_result.yards_gained - second_result.yards_gained == pytest.approx(3.0, abs=0.05)
     assert first_result.perk_effects
     assert not second_result.perk_effects
 
@@ -326,8 +286,8 @@ def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive(
         current_drive_defensive_scheme=None,
     )
     simulator.state = next_drive
-    simulator.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
-    refreshed = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_DEEP_PASS_S)
+    refreshed = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert refreshed.match_events[-1].play_result is not None
     assert refreshed.match_events[-1].play_result.perk_effects
 
@@ -335,11 +295,11 @@ def test_ground_and_pound_first_run_bonus_applies_once_and_refreshes_next_drive(
 def test_ground_and_pound_spends_first_run_attempt_on_turnover() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         rolls=(0.0,),
     )
 
-    turnover = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    turnover = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     result = turnover.match_events[-1].play_result
 
     assert result is not None and result.turnover
@@ -349,10 +309,10 @@ def test_ground_and_pound_spends_first_run_attempt_on_turnover() -> None:
 def test_ground_and_pound_triggers_only_on_first_rb_run_family_attempt() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
     )
-    first = simulator.resolve_offensive_play(OffensivePlayAction.TOSS_RUN)
-    result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    first = simulator.resolve_offensive_play(OffensivePlayAction.OUTSIDE_RUN_QB)
+    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert first.match_events[-1].play_result is not None
     assert any(
         "Ground and Pound" in item
@@ -363,9 +323,9 @@ def test_ground_and_pound_triggers_only_on_first_rb_run_family_attempt() -> None
 
     other_run = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
     )
-    result = other_run.resolve_offensive_play(OffensivePlayAction.TOSS_RUN)
+    result = other_run.resolve_offensive_play(OffensivePlayAction.OUTSIDE_RUN_QB)
     assert result.match_events[-1].play_result is not None
     assert any(
         "Ground and Pound" in item
@@ -383,15 +343,15 @@ def test_match_estimate_matches_ground_and_pound_first_use_and_spent_state(
     simulator = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
         possession=possession,
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         uniforms=(0.0, 0.0),
     )
     estimate = calculate_match_play_estimate(
         simulator.state,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
     )
     assert FootballCoachPerkKind.FIRST_RUN_YARDS in estimate.active_perks
-    first = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    first = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     first_result = first.match_events[-1].play_result
     assert first_result is not None
     assert first_result.yards_gained == pytest.approx(estimate.yards_on_success)
@@ -399,10 +359,10 @@ def test_match_estimate_matches_ground_and_pound_first_use_and_spent_state(
 
     next_estimate = calculate_match_play_estimate(
         simulator.state,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
     )
     assert FootballCoachPerkKind.FIRST_RUN_YARDS not in next_estimate.active_perks
-    second = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    second = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     second_result = second.match_events[-1].play_result
     assert second_result is not None
     assert second_result.yards_gained == pytest.approx(
@@ -421,18 +381,19 @@ def test_match_estimate_and_resolution_include_defensive_run_stop(
     simulator = _simulator(
         defense_assignment=_assignment("balanced_offense", "run_stop"),
         possession=possession,
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         uniforms=(0.0,),
     )
     estimate = calculate_match_play_estimate(
         simulator.state,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
     )
+    assert estimate.yards_on_success < 0  # so far down that the snap floors it at no gain
     assert FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION in estimate.active_perks
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    result_state = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     result = result_state.match_events[-1].play_result
     assert result is not None
-    assert result.yards_gained == pytest.approx(estimate.yards_on_success)
+    assert result.yards_gained == 0.0
     assert any("Run Stop" in item for item in result.perk_effects)
 
 
@@ -455,24 +416,22 @@ def test_contextual_pass_estimate_matches_defensive_completion_and_turnover(
     simulator = _simulator(
         defense_assignment=_assignment("balanced_offense", defense_id),
         possession=possession,
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
     )
     state = simulator.state
     estimate = calculate_match_play_estimate(
         state,
-        OffensivePlayAction.DEEP_PASS,
+        OffensivePlayAction.DEEP_PASS_QB,
     )
     assert perk_kind in estimate.active_perks
 
     if perk_kind is FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS:
-        roll = estimate.incomplete_probability / 2
+        roll = estimate.turnover_probability + estimate.loss_probability + estimate.incomplete_probability / 2
     else:
-        roll = estimate.incomplete_probability + (
-            1.0 - estimate.incomplete_probability
-        ) * estimate.turnover_probability / 2
+        roll = estimate.turnover_probability / 2
 
-    simulator.rng = FixedRNG((0.99, roll), (0.0,))  # no sack on the stopped pass, then the catch roll
-    result_state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    simulator.rng = FixedRNG((roll,), (0.0,))
+    result_state = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     result = result_state.match_events[-1].play_result
     assert result is not None
     assert (
@@ -486,7 +445,7 @@ def test_contextual_pass_estimate_matches_defensive_completion_and_turnover(
 def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks() -> None:
     ground = _simulator(
         offense_assignment=_assignment("ground_and_pound"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         uniforms=(0.0,),
     )
     ground_state = replace(
@@ -500,13 +459,13 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
     ground.rng = FixedRNG((0.99,), (0.0,))
     run_estimate = calculate_match_play_estimate(
         ground.state,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
         is_conversion=True,
     )
     assert FootballCoachPerkKind.FIRST_RUN_YARDS in run_estimate.active_perks
     run_result = ground.resolve_conversion(
         FootballConversionAction.TWO_POINT,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
     )
     run_event = next(
         event
@@ -517,7 +476,7 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
 
     pro_style = _simulator(
         offense_assignment=_assignment("pro_style"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         uniforms=(0.0,),
     )
     pro_state = replace(
@@ -531,7 +490,7 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
     pro_style.rng = FixedRNG((0.99,), (0.0,))
     pass_estimate = calculate_match_play_estimate(
         pro_style.state,
-        OffensivePlayAction.SCREEN_PASS,
+        OffensivePlayAction.SHORT_PASS_WR,
         is_conversion=True,
     )
     assert (
@@ -540,7 +499,7 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
     )
     pass_result = pro_style.resolve_conversion(
         FootballConversionAction.TWO_POINT,
-        OffensivePlayAction.SCREEN_PASS,
+        OffensivePlayAction.SHORT_PASS_WR,
     )
     pass_event = next(
         event
@@ -553,11 +512,11 @@ def test_conversion_estimates_apply_eligible_run_perks_but_not_first_down_perks(
 def test_air_raid_first_completed_pass_skips_incomplete_and_applies_once() -> None:
     simulator = _simulator(
         offense_assignment=_assignment("air_raid"),
-        scheme=DefensiveSchemeAction.RB_RUN,
-        rolls=(0.0, 0.99, 0.99, 0.99),
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
+        rolls=(0.2, 0.99, 0.99, 0.99, 0.99),  # an incompletion, then catches
     )
-    incomplete = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
-    completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    incomplete = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
+    completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
 
     incomplete_result = incomplete.match_events[-1].play_result
     completed_result = completed.match_events[-1].play_result
@@ -566,7 +525,7 @@ def test_air_raid_first_completed_pass_skips_incomplete_and_applies_once() -> No
     assert completed_result is not None and not completed_result.turnover
     assert completed_result.perk_effects
     assert completed_result.yards_gained > 3.0
-    next_completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    next_completed = simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     assert next_completed.match_events[-1].play_result is not None
     assert not next_completed.match_events[-1].play_result.perk_effects
 
@@ -574,11 +533,11 @@ def test_air_raid_first_completed_pass_skips_incomplete_and_applies_once() -> No
 def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
     pro_style = _simulator(
         offense_assignment=_assignment("pro_style"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yards_to_go=1.0,
     )
-    first_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
-    second_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
+    first_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
+    second_pass = pro_style.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
     assert first_pass.match_events[-1].play_result is not None
     assert second_pass.match_events[-1].play_result is not None
     assert first_pass.match_events[-1].play_result.perk_effects
@@ -597,14 +556,14 @@ def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
     assert option_state.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
     assert option_state.match_events[-1].action is FootballFourthDownAction.GO_FOR_IT
     assert not option_state.match_events[-1].perk_effects
-    played = option.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    played = option.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert played.match_events[-1].play_result is not None
     result = played.match_events[-1].play_result
     assert result is not None
     state = option_state
     estimate = calculate_match_play_estimate(
         state,
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
     )
     assert result.yards_gained == pytest.approx(
         estimate.yards_on_success + 10.5
@@ -618,11 +577,11 @@ def test_pro_style_first_down_pass_and_option_spread_fourth_down_perk() -> None:
 @pytest.mark.parametrize(
     ("play", "rolls", "uniforms", "expected_yards", "eligible"),
     [
-        (OffensivePlayAction.RB_RUN, (0.99,), (9.0,), 15.0, True),
-        (OffensivePlayAction.SCREEN_PASS, (0.99,), (7.0,), 15.0, True),
-        (OffensivePlayAction.SCREEN_PASS, (0.0,), (7.0,), 0.0, False),
-        (OffensivePlayAction.DEEP_PASS, (0.99, 0.35), (9.0,), 0.0, False),  # no sack, incomplete
-        (OffensivePlayAction.RB_RUN, (0.0,), (9.0,), 0.0, False),
+        (OffensivePlayAction.INSIDE_RUN_RB, (0.99,), (9.0,), 15.0, True),
+        (OffensivePlayAction.SHORT_PASS_WR, (0.99,), (7.0,), 15.0, True),
+        (OffensivePlayAction.SHORT_PASS_WR, (0.2,), (7.0,), 0.0, False),  # incomplete
+        (OffensivePlayAction.DEEP_PASS_QB, (0.3,), (9.0,), 0.0, False),  # incomplete
+        (OffensivePlayAction.INSIDE_RUN_RB, (0.0,), (9.0,), 0.0, False),
     ],
 )
 def test_option_spread_bonus_only_applies_to_non_turnover_fourth_down_plays(
@@ -636,7 +595,7 @@ def test_option_spread_bonus_only_applies_to_non_turnover_fourth_down_plays(
         offense_assignment=_assignment("option_spread"),
         down=4,
         yards_to_go=15.0,
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         rolls=rolls,
         uniforms=uniforms,
     )
@@ -670,11 +629,11 @@ def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score()
         down=4,
         yards_to_go=1.0,
         field_position=99.0,
-        scheme=DefensiveSchemeAction.RB_RUN,
-        uniforms=(-2.0,),
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
+        uniforms=(0.0,),
     )
     away.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    scored = away.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    scored = away.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert scored.team_b_score == 6
     assert scored.awaited_action is FootballAwaitedAction.CONVERSION
     assert scored.match_events[-1].play_result is not None
@@ -683,67 +642,67 @@ def test_option_spread_fourth_down_bonus_applies_for_either_team_and_can_score()
     no_perk = _simulator(
         down=4,
         yards_to_go=15.0,
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         uniforms=(7.0,),
     )
     no_perk.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
-    failed = no_perk.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    failed = no_perk.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert failed.match_events[-1].play_result is not None
-    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(13.45)  # 6.2 + 0.25 open + 7
+    assert failed.match_events[-1].play_result.yards_gained == pytest.approx(FAMILY_PROFILES[FootballCardFamily.INSIDE_RUN].gain[0] + 7)
     assert failed.match_events[-1].play_result.turnover_on_downs
 
 
 def test_run_stop_pressure_coverage_and_ball_hawk_perks_have_matching_triggers() -> None:
     run_stop = _simulator(
         defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
-    stopped = run_stop.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    stopped = run_stop.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert stopped.match_events[-1].play_result is not None
     assert stopped.match_events[-1].play_result.perk_effects
 
     wrong_play = _simulator(
         defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.RB_RUN,
+        scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
-    not_stopped = wrong_play.resolve_offensive_play(OffensivePlayAction.SCREEN_PASS)
+    not_stopped = wrong_play.resolve_offensive_play(OffensivePlayAction.SHORT_PASS_WR)
     assert not_stopped.match_events[-1].play_result is not None
     assert not not_stopped.match_events[-1].play_result.perk_effects
 
     wrong_scheme = _simulator(
         defense_assignment=_assignment("balanced_offense", "run_stop"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
     )
-    not_matched = wrong_scheme.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    not_matched = wrong_scheme.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert not_matched.match_events[-1].play_result is not None
     assert not not_matched.match_events[-1].play_result.perk_effects
 
     pressure = _simulator(
         defense_assignment=_assignment("balanced_offense", "pressure_blitz"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.99, 0.57),  # no sack, then inside the interception band of a stopped Deep pass
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
+        rolls=(0.05,),  # inside the wider interception band of a stopped Deep pass
     )
-    intercepted = pressure.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    intercepted = pressure.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     assert intercepted.match_events[-1].play_result is not None
     assert intercepted.match_events[-1].play_result.turnover
     assert intercepted.match_events[-1].play_result.perk_effects
 
     coverage = _simulator(
         defense_assignment=_assignment("balanced_offense", "coverage"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.99, 0.36),  # no sack, then incomplete
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
+        rolls=(0.3,),  # incomplete
     )
-    incomplete = coverage.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    incomplete = coverage.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     assert incomplete.match_events[-1].play_result is not None
     assert incomplete.match_events[-1].play_result.incomplete
     assert incomplete.match_events[-1].play_result.perk_effects
 
     ball_hawk = _simulator(
         defense_assignment=_assignment("balanced_offense", "ball_hawk"),
-        scheme=DefensiveSchemeAction.DEEP_PASS,
-        rolls=(0.99, 0.56),  # no sack, then intercepted
+        scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
+        rolls=(0.01,),  # intercepted
     )
-    returned = ball_hawk.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    returned = ball_hawk.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     assert returned.possession is FootballTeamSide.TEAM_B
     assert returned.offense_field_position == pytest.approx(85.0)
     assert returned.match_events[-1].play_result is not None
@@ -784,18 +743,18 @@ def test_ai_generates_a_reproducible_coach_pair_used_by_the_roster() -> None:
     )
     simulator = FootballMatchSimulator(state)
     simulator.rng = FixedRNG()
-    simulator.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     from src.engine.football_perk_context import estimate_perk_inputs
     from src.engine.football_player_catalog import player_contribution_modifier
 
     perks = estimate_perk_inputs(
-        simulator.state, FootballTeamSide.TEAM_B, OffensivePlayAction.RB_RUN, DefensiveSchemeAction.RB_RUN,
+        simulator.state, FootballTeamSide.TEAM_B, OffensivePlayAction.INSIDE_RUN_RB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
-    result = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    result = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     play_result = result.match_events[-1].play_result
     offense_profile = COACHES_BY_ID[offense_id]
     contributors = tuple(
-        first_roster.players[position] for position in (FootballPosition.O_LINE, FootballPosition.RB)
+        first_roster.players[position] for position in (FootballPosition.RB,)
     )
     assert play_result is not None
     # The roster's coach modifiers (plus any flat perk power) set the power.
@@ -805,7 +764,6 @@ def test_ai_generates_a_reproducible_coach_pair_used_by_the_roster() -> None:
             * player_contribution_modifier(offense_profile.position_modifiers[player.position])
             for player in contributors
         )
-        * (0.96 if perks.counter is None else 1.0)
     )
 
 

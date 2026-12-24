@@ -4,7 +4,7 @@ details panel."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -151,7 +151,8 @@ class CollectionArt:
         """A play, defense call, bonus card, service, Payday card, or the Bye Week."""
         subject = item.subject
         if isinstance(subject, (FootballPlayDefinition, FootballSchemeDefinition)):
-            draw_card_face(surface, rect, shop_face(subject), edge=_edge(item), selected=chosen)
+            # Any lead: the tile stands for all four.
+            draw_card_face(surface, rect, replace(shop_face(subject), lead=None), edge=_edge(item), selected=chosen)
             return
         assert isinstance(subject, FootballShopCard)
         if subject.payday is not None or subject.is_bye_week:
@@ -208,12 +209,13 @@ class CollectionArt:
         inner = _frame(surface, rect, _edge(item), chosen)
         text = inner.inflate(-10, 0)
         name, perk = item.name.upper(), item.perk or ""
-        below = _lines_height(name, text.width) + _lines_height(perk, text.width) + 10
+        below = _lines_height(name, text.width) + (_lines_height(perk, text.width) if perk else 0) + 10
         art = pygame.Rect(inner.left + 4, inner.top + 6, inner.width - 8, inner.height - below - 10)
         self._head(surface, art, item.subject.position, index, item.rarity is not None)
         pixel.rect(surface, PANEL_EDGE, (inner.left + 8, art.bottom, inner.width - 16, pixel.DOT))
         top = _centered(surface, name, MATCH_TEXT, text, art.bottom + 6)
-        _centered(surface, perk, MATCH_GOLD, text, top + 1)
+        if perk:
+            _centered(surface, perk, MATCH_GOLD, text, top + 1)
 
     def _upgrade_tile(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem,
                       chosen: bool) -> None:

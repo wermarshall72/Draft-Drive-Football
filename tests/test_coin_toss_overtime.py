@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import random
 import sys
@@ -37,7 +36,6 @@ from src.engine.football_match_flow import (
 )
 from src.engine.football_rules import OVERTIME_PERIOD_SECONDS
 from src.engine.football_simulator import FootballMatchSimulator
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from tests.football_run_driver import new_controller
 from tests.overtime_helpers import settle_toss
 from tests.test_football_simulator import SequenceRNG, _match_state
@@ -88,10 +86,10 @@ def _field_goal(sim, *, made: bool = True) -> None:
 
 
 def _touchdown(sim) -> None:
-    _defend(sim, DefensiveSchemeAction.DEEP_PASS)
+    _defend(sim, DefensiveSchemeAction.STOP_DEEP_PASS_S)
     sim.state = replace(sim.state, offense_field_position=97.0, yards_to_go=3.0)
     sim.rng = SequenceRNG((0.99,), (1.0,))
-    sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
 
 
 def _extra_point(sim, *, good: bool = True) -> None:
@@ -165,7 +163,7 @@ def test_the_second_half_kickoff_follows_the_toss() -> None:
     _defend(sim)
     sim.state = replace(sim.state, game_clock_seconds=1)
     sim.rng = SequenceRNG((0.99,), (0.0,))
-    sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     kickoff = next(e for e in sim.state.match_events if e.action is FootballAutomaticAction.KICKOFF)
     assert kickoff.period == 2
     assert kickoff.possession is A  # the opening receiver (B) kicks to start the 2nd half
@@ -319,10 +317,10 @@ def test_a_defensive_score_ends_the_game_even_on_the_first_drive() -> None:
     assert sim.state.match_events[-1].blocked
     # A safety on the first drive also ends it.
     safety = _ot_sim(A)
-    _defend(safety, DefensiveSchemeAction.RB_RUN)
+    _defend(safety, DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     safety.state = replace(safety.state, offense_field_position=2.0)
-    safety.rng = SequenceRNG((0.99,), (-10.0,))
-    safety.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    safety.rng = SequenceRNG((0.10,), (3.0,))  # stuffed for a loss
+    safety.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert safety.state.status is FootballMatchStatus.COMPLETED
     assert safety.state.final_result.winner is B and safety.state.team_b_score == 2
 
@@ -385,50 +383,6 @@ def test_ai_vs_ai_games_through_overtime_always_finish() -> None:
 # -- saves ------------------------------------------------------------------------------------
 
 
-def _as_version_10(run: dict) -> dict:
-    old = copy.deepcopy(run)
-    old["simulator"].pop("toss_rng")
-    return old
-
-
-def test_version_10_saves_migrate_regulation_unchanged_and_old_overtime_to_a_fresh_one() -> None:
-    assert CURRENT_SCHEMA_VERSION == 16
-    controller = _controller_at_toss(2)
-    controller.call_coin_toss(C.CALL_TAILS)
-    if controller.state.human_decision is FootballHumanDecision.TOSS_CHOICE:
-        controller.choose_toss(C.RECEIVE)
-    run = json.loads(json.dumps(controller.to_save_data()))
-    # Regulation: the toss already happened; only the toss stream is added.
-    old = _as_version_10(run)
-    migrated = migrate_payload({"run": old}, 10)["run"]
-    assert migrated["simulator"]["state"] == run["simulator"]["state"]
-    restored = FootballGameController.from_save_data(migrated)
-    assert restored.state.match.opening_possession is controller.state.match.opening_possession
-    assert restored.state.human_decision is controller.state.human_decision
-    # The old sudden death: period 4 mid-drive, tied, with a Challenge pending.
-    old = _as_version_10(run)
-    state = old["simulator"]["state"]
-    state.update(period=4, game_clock_seconds=130,
-                 possession="team_b", offense_field_position=40.0, down=2, yards_to_go=6.0,
-                 awaited_action="offensive_play", current_drive_defensive_scheme="rb_run")
-    old["challenge_prompt"] = True
-    migrated = migrate_payload({"run": old}, 10)["run"]
-    fresh = migrated["simulator"]["state"]
-    assert (fresh["period"], fresh["awaited_action"], fresh["possession"]) == (3, "coin_toss", "team_a")
-    assert (fresh["team_a_score"], fresh["team_b_score"]) == (
-        state["team_a_score"], state["team_b_score"])
-    assert fresh["offense_field_position"] == 75.0 and fresh["game_clock_seconds"] == 240
-    assert migrated["simulator"]["challenge_snapshot"] is None and not migrated["challenge_prompt"]
-    restored = FootballGameController.from_save_data(migrated)
-    assert restored.state.human_decision is FootballHumanDecision.COIN_TOSS
-    restored.call_coin_toss(C.CALL_HEADS)
-    if restored.state.human_decision is FootballHumanDecision.TOSS_CHOICE:
-        restored.choose_toss(C.OFFENSE_FIRST)
-    match = restored.state.match
-    assert match.period == 3 and match.status is FootballMatchStatus.IN_PROGRESS
-    assert match.offense_field_position == 75.0
-
-
 def test_a_restored_overtime_continues_exactly_like_an_uninterrupted_one() -> None:
     def play(sim, rng):
         ais = (FootballAI(A, FootballAIDifficulty.STANDARD, 1), FootballAI(B, FootballAIDifficulty.EASY, 2))
@@ -445,7 +399,7 @@ def test_a_restored_overtime_continues_exactly_like_an_uninterrupted_one() -> No
                 defender = ais[1] if state.possession is A else ais[0]
                 sim.select_defensive_scheme(defender.choose_action(state))
             elif awaited is FootballAwaitedAction.OFFENSIVE_PLAY:
-                sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+                sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
             elif awaited is FootballAwaitedAction.FOURTH_DOWN_DECISION:
                 sim.resolve_fourth_down(FootballFourthDownAction.FIELD_GOAL)
             else:

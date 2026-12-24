@@ -74,8 +74,13 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 
 ## Odds (plan step 22H)
 
-* In every section, every unlocked, eligible item is equally likely in every slot.
-  `SHOP_ITEM_WEIGHTS` in `football_shop_models.py` is the only dial: one weight per item
+* A play or call is one item per play and version (Inside Run RED ZONE is one item); its lead
+  is then picked evenly from the four on the shop's stream. So 16 leads-and-plays don't crowd
+  out the rest.
+* Every unlocked, eligible item is equally likely in every slot, except that a play or call
+  item weighs 1.5 (`PLAY_CALL_ITEM_WEIGHT`): with four plays where there were six, that keeps
+  every group's share of the offers exactly what it was.
+  `SHOP_ITEM_WEIGHTS` in `football_shop_models.py` is the other dial: one weight per item
   for each rarity, all 1. An item's chance is its weight over the total weight of all
   eligible items in the section, so Very Rare at 0.5 makes each Very Rare item half as
   likely. One seeded draw per slot (`_draw_card` in `football_shop_offers.py`).
@@ -101,18 +106,29 @@ button; Enter, Esc, or a click outside closes it.
   while Continue or a restart into that visit does.
 * Never in other or playoff shops. There is no other reminder of upcoming unlocks.
 
+## Head coaches
+
+The coach pair picked at the start. Each non-balanced coach gives its two favored positions +10%
+power and nothing else (no penalty); balanced coaches give all four positions +5%. Their perks
+are paused until step 26 ([perks.md](perks.md#paused-until-steps-25-and-26)).
+
+## Paused
+
+Small Playbook (`PAUSED_SHOP_COACHES`) is never offered: a run starts with 8 offensive cards, so
+its bonus would always be on. Its code and value stay.
+
 ## Coaches
 
 * A team owns at most 5 (`MAX_OWNED_COACHES`); the two head coaches picked at the start
   don't count. With 5, coach offers still appear but can't be bought: the engine refuses
   and the button says SELL A COACH FIRST.
 * Offered from week 1, by the rarity weeks. Common and Uncommon cost 3 AP, Rare 4, Very
-  Rare 6. 21 in all (`COACH_UPGRADE_CATALOG`):
+  Rare 6. 21 in all, 20 offered (`COACH_UPGRADE_CATALOG`):
 
   | Rarity | Coaches |
   |---|---|
   | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Go-For-It Coach, Special Teams Coach |
-  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook |
+  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook (paused) |
   | Rare | Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense, War Chest, Win Streak |
   | Very Rare | Coach of the Year |
 
@@ -140,7 +156,7 @@ button; Enter, Esc, or a click outside closes it.
 
 * Run, Pass, Run Stop, and Pass Stop Payday: Uncommon, 2 AP. Buying one pays 1 AP at once
   per 2 matching owned cards, rounded down (`payday_payout`): run plays, pass plays, calls
-  that stop a run family, or calls that stop a pass family. Every owned copy counts, special
+  that stop a run, or calls that stop a pass. Every owned copy counts, special
   versions too; bonus and energy cards don't.
 * The full 2 AP must be on hand. The card shows its live payout and may be bought even when
   it pays less than it costs. Each shows up at most once a visit, bought or not. They never
@@ -187,24 +203,23 @@ The situational coaches (`football_coach_effects.py`; first guesses, step 23 tun
   (like a perk's, before energy) for the whole 2nd half and every overtime. Set then;
   it stays on after taking the lead. A tie is not trailing.
 * **Go-For-It Coach** (Common): a 4th-down offensive play (not a punt, field
-  goal, or try) gets +2 yards, and its two players lose no bars that snap
+  goal, or try) gets +2 yards, and its lead loses no bars that snap
   ([energy.md](energy.md)).
 * **Next Man Up / Deep Rotation** (Rare): the offensive / defensive players never
   keep less than 75% of their power from tiredness ([energy.md](energy.md)).
-* **Multiple Looks** (Rare): +1 yard per different family the offense has run
-  this drive, up to +5 ([plays.md](plays.md)).
-* **Identity Offense** (Rare): 6+ owned run plays (Toss Run, Option, Inside Run
-  copies in the offensive playbook) give run plays +2 yards; 6+ owned pass plays
-  (Screen, Play-Action, Deep) give pass plays +2. Every owned copy counts, wherever it
+* **Multiple Looks** (Rare): +1 yard per different play the offense has run
+  this drive, up to +4 (there are four) ([plays.md](plays.md)).
+* **Identity Offense** (Rare): 6+ owned run plays give run plays +2 yards; 6+ owned pass
+  plays give pass plays +2. A new run starts with 4 of each. Every owned copy counts, wherever it
   is; bonus and energy cards don't. Both can be on.
-* **Identity Defense** (Rare): 6+ owned defense calls that stop a run family give
-  rival run plays -2 yards; 6+ that stop a pass family give rival pass plays -2. It
+* **Identity Defense** (Rare): 6+ owned defense calls that stop a run give
+  rival run plays -2 yards; 6+ that stop a pass give rival pass plays -2. It
   works whatever the current call is, so it reveals nothing about it. Both can be on.
 * **Balanced Attack** (Uncommon): a run right after a pass, or a pass right after a run, on
   the same drive gains +2 yards. A drive's first play gets nothing.
 * **Keep the Chains** (Uncommon): each first down earned on this drive gives later plays +1
   yard, up to +3.
-* **Small Playbook** (Uncommon): with 8 or fewer cards in the offensive playbook, plays gain
+* **Small Playbook** (Uncommon, paused): with 8 or fewer cards in the offensive playbook, plays gain
   +2 yards. Every owned copy counts, bonus and energy cards too.
 * **War Chest** (Rare): +1 power for all 8 players per 5 AP left when the match starts, up
   to +5. The AP isn't spent.

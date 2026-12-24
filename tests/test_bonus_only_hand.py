@@ -31,7 +31,7 @@ from src.engine.football_simulator import FootballMatchSimulator
 from perk_helpers import A, B, match
 from test_bonus_card_half_limit import _plays
 
-RUN = OffensivePlayAction.RB_RUN
+RUN = OffensivePlayAction.INSIDE_RUN_RB
 
 
 def _bonus(side: str, card_id: str, index: int = 0) -> FootballCardCopy:
@@ -64,7 +64,7 @@ def _sim(hand_ids, *, side=A, draw_ids=(), plays=True, **overrides) -> FootballM
         **overrides,
     )
     sim = FootballMatchSimulator(state)
-    sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     return sim
 
 

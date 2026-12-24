@@ -18,6 +18,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.ui.football_player_perks import POSITION_SHORT
 from src.profile import ProfileController, TeamProfile, load_profile, save_profile
 from src.engine.football import FootballCardCopy, FootballDeckState
 from src.engine.football_enums import (
@@ -150,7 +151,7 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
     _activate(desktop, "START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     match_texts = _texts(_draw(desktop))
-    assert "STOPS" in match_texts
+    assert any(text.startswith("STOPS ") for text in match_texts)
     # The rival's defense call is secret: the strip never says what it stops.
     assert not any("· STOPS " in text for text in match_texts)
     for texts in (shop_texts, playbook_texts, match_texts):
@@ -159,7 +160,8 @@ def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
 
 def test_shop_scheme_cards_say_stops() -> None:
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
-        assert f"stops {definition.family.label}" in card_boxes(definition)[0].text
+        text = card_boxes(definition)[0].text
+        assert f"Big stop on {definition.family.label}." in text and "Small stop on" in text
 
 
 # -- the card tooltip ---------------------------------------------------------------
@@ -169,7 +171,7 @@ def test_no_stopped_tag_on_offense_cards_and_none_during_replays(tmp_path: Path)
     _start_match(desktop)
     _mark_all_seen(desktop)
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
-    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "deep_pass", "rb_run"))
+    _set_offense(desktop, DefensiveSchemeAction.STOP_DEEP_PASS_S, ("deep_pass_qb", "deep_pass_qb", "inside_run_rb"))
     records = _draw(desktop)
     assert "STOPPED" not in _texts(records)
     _assert_text_fits(records)
@@ -208,11 +210,11 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
-    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "screen_pass"))
+    _set_offense(desktop, DefensiveSchemeAction.STOP_DEEP_PASS_S, ("deep_pass_qb", "inside_run_rb", "short_pass_wr"))
     desktop.router.draw(_surface())
     match = desktop.football_controller.state.match
     hand = desktop.run_screen.match_screen.hand
-    for card_id in ("deep_pass", "rb_run", "screen_pass"):
+    for card_id in ("deep_pass_qb", "inside_run_rb", "short_pass_wr"):
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         estimate = calculate_blind_play_estimate(match, definition.action)
         seconds = adjusted_offensive_play_clock_seconds(
@@ -229,7 +231,8 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
         assert lines[3] == SECRET_DEFENSE_LINE
         hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
         box = hand.hover_boxes(match, hovered)[0]
-        assert [line for line, _tone in box.lines] == [definition.description, *lines]
+        assert [line for line, _tone in box.lines] == [
+            f"{definition.football_name}, led by your {POSITION_SHORT[definition.lead]}", definition.description, *lines]
 
 
 def test_card_tooltip_appears_after_a_short_hover_beside_the_card_in_the_hand(tmp_path: Path) -> None:
@@ -237,7 +240,7 @@ def test_card_tooltip_appears_after_a_short_hover_beside_the_card_in_the_hand(tm
     _start_match(desktop)
     _mark_all_seen(desktop)
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
-    _set_offense(desktop, DefensiveSchemeAction.DEEP_PASS, ("deep_pass", "rb_run", "screen_pass"))
+    _set_offense(desktop, DefensiveSchemeAction.STOP_DEEP_PASS_S, ("deep_pass_qb", "inside_run_rb", "short_pass_wr"))
     now = [10_000]
     screen = desktop.run_screen.match_screen
     screen.clock = lambda: now[0]
@@ -299,13 +302,13 @@ def _scouting_match(card_ids: list[str], name: str = "Hounds"):
 
 
 def test_scouting_line_uses_the_whole_owned_deck() -> None:
-    assert scouting_line(_scouting_match(["deep_pass", "deep_pass", "rb_run"])) == \
+    assert scouting_line(_scouting_match(["deep_pass_qb", "deep_pass_qb", "inside_run_rb"])) == \
         "SCOUTING · HOUNDS LEAN DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "goal_line_plunge", "pa_pass"])) == \
+    assert scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb", "inside_run_rb_red_zone", "short_pass_ol"])) == \
         "SCOUTING · HOUNDS LEAN INSIDE RUN"
-    tie = scouting_line(_scouting_match(["deep_pass", "rb_run"]))
+    tie = scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb"]))
     assert tie == "SCOUTING · HOUNDS LEAN INSIDE RUN OR DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass", "rb_run", "screen_pass"])) == \
+    assert scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb", "short_pass_wr"])) == \
         "SCOUTING · HOUNDS SHOW NO CLEAR LEAN"
     assert scouting_line(_scouting_match([])) is None
     assert scouting_line(SimpleNamespace(team_b_offense_deck=None)) is None
@@ -618,9 +621,10 @@ def test_how_to_play_opens_from_the_menu_fits_and_closes(tmp_path: Path) -> None
     canvas = pygame.Rect((0, 0), LOGICAL_SIZE)
     assert all(canvas.contains(rect) for _text, rect, _ in records)
     joined = " ".join(texts)
-    for phrase in ("stop", "volatility", "Stamina", "perk", "AP"):
+    for phrase in ("stop", "slowed", "volatility", "Stamina", "AP"):
         assert phrase.lower() in joined.lower()
-    assert "partner" not in joined.lower()
+    for gone in ("partner", "perk", "setup", "sets up", "toss run", "play-action", "screen pass"):
+        assert gone not in joined.lower()
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
     assert desktop.router.current_id == "main_menu"
     _activate(desktop, "HOW TO PLAY")

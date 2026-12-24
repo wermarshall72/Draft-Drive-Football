@@ -30,6 +30,9 @@ from tests.test_football_desktop import (
     _start_match, _start_run, _surface,
 )
 
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 
 
@@ -102,15 +105,15 @@ def _texts(records) -> list[str]:
 
 def test_two_perks_on_one_play_show_side_by_side_the_final_say_first(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOVE_THE_STICKS,), (K.HOLD_THE_LINE,))
-    _select(simulator, "pa_pass")  # no D-line, so the rival's Contain cannot cap the Screen
+    _select(simulator, "stop_deep_pass_dl")  # no D-line, so the rival's Contain cannot cap the Screen
     simulator.state = replace(simulator.state, down=3, yards_to_go=10.0)
-    ensure_in_hand(simulator, A, "screen_pass")
-    snap(simulator, "screen_pass", yards=8.5)
+    ensure_in_hand(simulator, A, "short_pass_wr")
+    snap(simulator, "short_pass_wr", yards=8.5)
     records = _show(desktop)
     texts = _texts(records)
     assert {"MOVE THE STICKS", "FIRST DOWN", "HOLD THE LINE", "STOPPED SHORT"} <= set(texts)
     assert "1/2" not in texts  # both fit whole, so neither waits for a turn
-    assert "SCREEN PASS" in texts  # the play leads the box ...
+    assert "SHORT PASS" in texts  # the play leads the box ...
     assert "+9" in texts and "+9 YARDS" not in texts  # ... and its yards are on the field:
     # it stopped just short of the line, so they round toward zero
     badges = [b for b in desktop.run_screen.buttons if b.variant == PERK_BADGE_VARIANT]
@@ -123,10 +126,10 @@ def test_two_perks_on_one_play_show_side_by_side_the_final_say_first(tmp_path: P
 
 def test_play_log_lists_the_perks_on_each_play(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOVE_THE_STICKS,), (K.HOLD_THE_LINE,))
-    _select(simulator, "pa_pass")  # no D-line, so the rival's Contain cannot cap the Screen
+    _select(simulator, "stop_deep_pass_dl")  # no D-line, so the rival's Contain cannot cap the Screen
     simulator.state = replace(simulator.state, down=3, yards_to_go=10.0)
-    ensure_in_hand(simulator, A, "screen_pass")
-    snap(simulator, "screen_pass", yards=8.5)
+    ensure_in_hand(simulator, A, "short_pass_wr")
+    snap(simulator, "short_pass_wr", yards=8.5)
     _show(desktop)
     desktop.run_screen.match_screen.open_play_log()
     with text_audit() as records:
@@ -139,19 +142,19 @@ def test_preview_notes_tray_and_depth_chart_badges_fit(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(
         tmp_path, (K.CHECKDOWN, K.PULL_LEAD, K.PYLON_REACH, K.CLOSER, K.TIP_DRILL), (),
     )
-    _select(simulator, "screen_pass")
-    ensure_in_hand(simulator, A, "deep_pass")
-    snap(simulator, "deep_pass", randoms=(0.0,))
+    _select(simulator, "stop_short_pass_lb")
+    ensure_in_hand(simulator, A, "deep_pass_qb")
+    snap(simulator, "deep_pass_qb", randoms=("incomplete",))
     simulator.state = replace(simulator.state, down=3, yards_to_go=2.0)
-    for card in ("screen_pass", "rb_run"):
+    for card in ("short_pass_rb", "inside_run_ol"):
         ensure_in_hand(simulator, A, card)
     texts = _texts(_show(desktop))
     # Perk notes live in the card tooltip; the card stars the perk's player.
     hand, match = desktop.run_screen.match_screen.hand, controller.state.match
-    run = hand.card_preview(match, "rb_run")
+    run = hand.card_preview(match, "inside_run_ol")
     assert any("+10 OL Pull" in line for line in run.tooltip)  # Inside Run preview
     assert FootballPosition.O_LINE in run.perk_positions
-    screen_card = hand.card_preview(match, "screen_pass")
+    screen_card = hand.card_preview(match, "short_pass_rb")
     assert any("+2 yd" in line for line in screen_card.tooltip)  # Short Pass preview
     assert screen_card.perk_positions
     assert "PERKS" in texts and {"QB", "RB", "WR", "OL", "S"} <= set(texts)  # the tray
@@ -178,10 +181,10 @@ def test_momentum_bonus_shows_on_the_tray_tooltip_popup_and_depth_chart(tmp_path
     desktop, controller, simulator = _scenario(tmp_path, (K.MOMENTUM,), ())
     shop = controller._shop
     shop._roster = _with_perks(shop.roster, K.MOMENTUM)
-    _select(simulator, "pa_pass")
+    _select(simulator, "stop_deep_pass_dl")
     texts = _texts(_show(desktop))
     assert "RB" in texts and "RB +1" not in texts  # no first down yet
-    snap(simulator, "screen_pass", yards=12.0)  # an RB play earns a first down
+    snap(simulator, "short_pass_rb", yards=12.0)  # an RB play earns a first down
     texts = _texts(_show(desktop))
     assert "RB +1" in texts
     item = next(item for item in tray_perks(controller.state.match) if item.perk.kind is K.MOMENTUM)
@@ -224,11 +227,11 @@ def test_read_keys_shows_the_rival_hand_toggles_with_r_and_closes_on_the_scheme(
 
 def test_replay_snapshots_show_each_events_callouts_and_the_final_hands(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, (K.MOTION_JUMP,), (K.EDGE_SET,))
-    _select(simulator, "rb_run")
-    ensure_in_hand(simulator, A, "screen_pass")
-    snap(simulator, "screen_pass", yards=3.0)
-    ensure_in_hand(simulator, A, "rb_run")
-    snap(simulator, "rb_run", randoms=(0.0,))  # a fumble ends the drive
+    _select(simulator, "stop_inside_run_dl")
+    ensure_in_hand(simulator, A, "short_pass_wr")
+    snap(simulator, "short_pass_wr", yards=3.0)
+    ensure_in_hand(simulator, A, "inside_run_rb")
+    snap(simulator, "inside_run_rb", randoms=("turnover",))  # a fumble ends the drive
     match = controller.state.match
     first_play = next(index for index, event in enumerate(match.match_events) if event.play_result)
     snapshot = snapshot_state(match, first_play + 1)

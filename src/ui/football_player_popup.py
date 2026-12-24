@@ -181,16 +181,15 @@ def _paragraph(surface: pygame.Surface, x: int, y: int, width: int, text: str, f
 
 def _right_column(surface: pygame.Surface, width: int, state: FootballGameControllerState,
                   position: FootballPosition, theme_primary: pygame.Color) -> int:
-    """Draw the perk, upgrades, and coach bonus from y=0; returns the height."""
+    """Draw the perk (if any), upgrades, and coach bonus from y=0; returns the height."""
     shop = state.shop
     player = shop.roster.players[position]
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     box = pygame.Rect(0, 0, width, surface.get_height())
-    x, y = 0, _heading(surface, 0, 0, width, "PERK")
+    x, y = 0, -10
     perk = player_type.perk if player_type is not None else None
-    if perk is None:
-        y = _paragraph(surface, x, y, width, "None", plain_font(TEXT_15))
-    else:
+    if perk is not None:
+        y = _heading(surface, 0, 0, width, "PERK")
         tags = [text for text in (limit_label(perk),) if text]
         tag_font = plain_font(TEXT_11)
         tags_width = sum(tag_font.size(tag)[0] + 18 for tag in tags)
@@ -214,7 +213,7 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     y = _heading(surface, x, y + 10, width, "UPGRADES")
     rows = player_back_rows(state, position, False)
     first = rows.index(("head", "UPGRADES")) + 1
-    last = rows.index(("head", "PERK"))
+    last = next((index for index in range(first, len(rows)) if rows[index][0] == "head"), len(rows))
     for row in rows[first:last]:
         if row[0] == "stat":
             _kind, stat, value, label, color = row

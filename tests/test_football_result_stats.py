@@ -13,8 +13,8 @@ from src.ui.football_result_stats import TeamGameStats, match_team_stats
 
 A = FootballTeamSide.TEAM_A
 B = FootballTeamSide.TEAM_B
-RUN = OffensivePlayAction.RB_RUN
-PASS = OffensivePlayAction.SCREEN_PASS
+RUN = OffensivePlayAction.INSIDE_RUN_RB
+PASS = OffensivePlayAction.SHORT_PASS_WR
 
 
 def _event(sequence: int, action, possession, **fields) -> FootballMatchEvent:
@@ -32,19 +32,19 @@ def _snap(sequence: int, play, after_possession, yards: float, **result_fields) 
 
 
 def _scheme(sequence: int, possession) -> FootballMatchEvent:
-    return _event(sequence, DefensiveSchemeAction.RB_RUN, possession)
+    return _event(sequence, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, possession)
 
 
 def test_splits_rushing_and_passing_by_family_for_the_snapping_team() -> None:
     events = (
         _scheme(1, A),
         _snap(2, RUN, A, 6.0),
-        _snap(3, OffensivePlayAction.HURRY_UP_SWEEP, A, -2.0),
+        _snap(3, OffensivePlayAction.OUTSIDE_RUN_QB_TWO_MINUTE, A, -2.0),
         _snap(4, PASS, A, 11.4),
-        _snap(5, OffensivePlayAction.DEEP_PASS, A, 0.0, incomplete=True),
+        _snap(5, OffensivePlayAction.DEEP_PASS_QB, A, 0.0, incomplete=True),
         _event(6, FootballFourthDownAction.PUNT, B),
         _scheme(7, B),
-        _snap(8, OffensivePlayAction.PA_PASS, B, 17.0),
+        _snap(8, OffensivePlayAction.DEEP_PASS_OL, B, 17.0),
     )
     stats = match_team_stats(events)
     assert stats.team_a == TeamGameStats(
@@ -84,7 +84,7 @@ def test_challenge_overturned_snaps_and_conversion_tries_are_excluded() -> None:
         _snap(3, PASS, B, 40.0, turnover=True, possession_changed=True,
               turnover_type=FootballTurnoverType.INTERCEPTION),
         _event(4, FootballBonusCardAction.CHALLENGE, A, reverses_event_sequences=(3,)),
-        _snap(5, OffensivePlayAction.DEEP_PASS, A, 45.0),
+        _snap(5, OffensivePlayAction.DEEP_PASS_QB, A, 45.0),
         _event(6, FootballConversionAction.TWO_POINT, A),
         _snap(7, RUN, A, 2.0, conversion_attempt=True),
     )
@@ -104,9 +104,9 @@ def test_empty_log_is_all_zero() -> None:
 def test_toss_runs_and_options_count_as_rushing() -> None:
     events = (
         _scheme(1, A),
-        _snap(2, OffensivePlayAction.TOSS_RUN, A, 7.0),
-        _snap(3, OffensivePlayAction.READ_OPTION, A, 5.0),
-        _snap(4, OffensivePlayAction.PA_PASS, A, 9.0),
+        _snap(2, OffensivePlayAction.OUTSIDE_RUN_QB, A, 7.0),
+        _snap(3, OffensivePlayAction.OUTSIDE_RUN_WR, A, 5.0),
+        _snap(4, OffensivePlayAction.DEEP_PASS_OL, A, 9.0),
     )
     stats = match_team_stats(events)
     assert stats.team_a.rushing_yards == 12

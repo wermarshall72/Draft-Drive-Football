@@ -3,7 +3,7 @@ retro kit (docs/mockups/retro/coach_select_8bit_mockup.png).
 
 Each pair card shows two coach columns (portrait, the sword OFFENSE or shield DEFENSE
 label, the name in the big pixel font on at most two lines, and the four position rows
-with pips), then a PERKS box per coach and the HIRE PAIR button. The selected pair is
+with pips), then a bonus box per coach and the HIRE PAIR button. The selected pair is
 raised with a yellow frame and the arrow above it. Hovering a coach opens the shared
 inspect panel with its full perk rules; a keyboard-focused pair shows both.
 """
@@ -36,6 +36,7 @@ from src.ui.style import (
     TEXT_40,
     YELLOW,
 )
+from src.engine import football_pauses
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui.coach_art import draw_coach_portrait
@@ -60,16 +61,15 @@ from src.ui.widgets import Button
 TITLE = "CHOOSE YOUR STAFF"
 SUBTITLE = "PICK 1 PAIR FOR THE RUN"
 HIRE_LABEL = "HIRE PAIR"
-PERKS_HEADING = "PERKS"
 SIDEBAR_TITLE = "HOW IT WORKS"
 # (icon, color, heading, text)
 SIDEBAR_POINTS = (
-    ("updown", GREEN, "STAT BOOSTS", "Each coach boosts or cuts positions."),
-    ("star", YELLOW, "COACH PERK", "One special perk per coach."),
+    ("updown", GREEN, "STAT BOOSTS", "Each coach makes two positions stronger."),
+    ("star", YELLOW, "BALANCED", "A smaller boost for all four."),
     ("lock", RED, "LOCKED IN", "Staff can't be swapped this run."),
 )
 LEGEND_TITLE = "LEGEND"
-LEGEND = ((GREEN, MODIFIER_POSITIVE, "= +5%"), (RED, MODIFIER_NEGATIVE, "= −5%"))
+LEGEND = ((GREEN, MODIFIER_POSITIVE, "= +5%"),)
 SIDEBAR_KEYS = (("TAB", "NEXT PAIR"), ("ENTER", "HIRE"), ("← →", "BROWSE"))
 
 # Mockup geometry doubled (1 mockup pixel = 2 game pixels).
@@ -279,7 +279,7 @@ class FootballCoachView:
                                     self._highlighted(("coach", index, coach.side.value)))
         pygame.draw.rect(surface, PANEL_HI, (rect.left + _COLUMN_INSET, rect.top + _DIVIDER,
                                              rect.width - 2 * _COLUMN_INSET, pixel.DOT))
-        blit_text(surface, plain_font(TEXT_18), PERKS_HEADING, YELLOW if active else MATCH_MUTED, rect,
+        blit_text(surface, plain_font(TEXT_18), "PERKS" if football_pauses.HEAD_COACH_PERKS_ON else "BONUS", YELLOW if active else MATCH_MUTED, rect,
                   topleft=(rect.left + _COLUMN_INSET + 2, rect.top + _PERKS_HEAD))
         for perk_row, coach in zip(_perk_rects(rect), (pair.offense, pair.defense)):
             self._draw_perk_row(surface, perk_row, coach,

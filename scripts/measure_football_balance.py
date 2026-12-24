@@ -22,8 +22,8 @@ playtest log (``scripts/summarize_playtest_log.py``) can be set beside them.
 drafts, shops, defends, kicks, and plays bonus cards like the Standard AI):
 ``standard`` (the Standard AI), ``greedy`` (always the biggest YDS LIVE
 number; your own stops are secret, so it remembers none), or ``mixer`` (YDS
-LIVE plus first-down odds, minus the yards it would lose if the rival keyed on
-the family it has been calling most this game). The report adds how often the
+LIVE plus first-down odds, minus the yards it would lose to a rival leaning
+toward its recent plays). The report adds how often the
 proxy's snaps ran into the rival's call.
 """
 
@@ -41,8 +41,13 @@ from src.engine import football_perk_context
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_draft import draft_roster, with_power_bonus
-from src.engine.football_ai_settings import AI_REAL_FIELD_GOAL_CHANCE, FootballAIDifficulty
-from src.engine.football_ai_shop import FootballAIShopPolicy, build_rival, stable_seed
+from src.engine.football_ai_settings import AI_REAL_FIELD_GOAL_CHANCE, HABIT_LEANS, FootballAIDifficulty
+from src.engine.football_ai_shop import (
+    REFERENCE_ROSTER,
+    FootballAIShopPolicy,
+    build_rival,
+    stable_seed,
+)
 from src.engine.football_ai_teams import ai_team, draw_run_ai_teams
 from src.engine.football_coach_effects import match_start_power
 from src.engine.football_coaches import coaches_for_assignment
@@ -53,6 +58,9 @@ from src.engine.football_decks import (
     starting_offensive_deck,
 )
 from src.engine.football_enums import (
+    CALL_KEYS,
+    FALLBACK_PLAY,
+    PLAY_KEYS,
     PASS_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
@@ -63,13 +71,16 @@ from src.engine.football_enums import (
     FootballMatchStatus,
     FootballPlayerPerkKind,
     FootballPosition,
+    FootballStopResult,
     FootballTeamSide,
     FootballTransferTier,
     OffensivePlayAction,
+    family_stop_result,
+    stop_result,
 )
-from src.engine.football_estimates import calculate_blind_play_estimate
+from src.engine.football_estimates import calculate_blind_play_estimate, calculate_play_estimate
 from src.engine.football_fatigue import bonus_card_owners, energy_before_events, is_tired
-from src.engine.football_habits import habit_shares, recent_families
+from src.engine.football_habits import call_weights, recent_families
 from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
@@ -92,7 +103,7 @@ from src.engine.football_roster import (
     FootballRoster,
     FootballSpecialTeams,
 )
-from src.engine.football_rules import REGULATION_PERIOD_SECONDS, _scheme_matches_play
+from src.engine.football_rules import REGULATION_PERIOD_SECONDS
 from src.engine.football_shop import FootballShop
 from src.engine.football_simulator import FootballMatchSimulator
 
@@ -138,7 +149,8 @@ SCENARIOS = (
     Scenario("Ground and Pound + Run Stop + RB/O-line specialists", 50.0, 50.0, coach_and_specialists=True),
 )
 
-PLAYS = tuple(OffensivePlayAction)
+PLAYS = tuple(play for play, key in PLAY_KEYS.items() if key.effect is None)
+PLAIN_CALLS = tuple(call for call, key in CALL_KEYS.items() if key.effect is None)
 
 
 def _roster(
@@ -211,14 +223,10 @@ def _one_play(
     distance: float = 10.0,
 ) -> tuple[float, bool, bool, bool, bool]:
     matching_scheme = next(
-        scheme
-        for scheme in DefensiveSchemeAction
-        if play in DEFENSIVE_SCHEME_CATALOG[scheme.value].counters
+        scheme for scheme in PLAIN_CALLS if stop_result(scheme, play) is FootballStopResult.BIG_STOP
     )
     unmatching_scheme = next(
-        scheme
-        for scheme in DefensiveSchemeAction
-        if play not in DEFENSIVE_SCHEME_CATALOG[scheme.value].counters
+        scheme for scheme in PLAIN_CALLS if stop_result(scheme, play) is FootballStopResult.OPEN
     )
     scenario_index = SCENARIOS.index(scenario)
     scheme = (
@@ -315,7 +323,7 @@ def measure_plays(samples: int, seed: int, workers: int = 1) -> None:
         for scenario_index in range(len(SCENARIOS) - 1)
         for play_index, play in enumerate(PLAYS)
     ]
-    jobs.append((len(SCENARIOS) - 1, OffensivePlayAction.RB_RUN, seed + 3_000_000, samples, 10.0))
+    jobs.append((len(SCENARIOS) - 1, FALLBACK_PLAY, seed + 3_000_000, samples, 10.0))
     jobs += [
         (2, play, seed + 2_000_000 + play_index * 1_000_000 + int(distance * 10_000), samples, distance)
         for play_index, play in enumerate(PLAYS)
@@ -364,7 +372,7 @@ def measure_plays(samples: int, seed: int, workers: int = 1) -> None:
     mean, low, high = _mean_ci(yards)
     useful_low, useful_high = _wilson(useful, samples)
     print(
-        f"{coached.name} | rb_run | {samples} | "
+        f"{coached.name} | {FALLBACK_PLAY.value} | {samples} | "
         f"{mean:.2f} [{low:.2f}, {high:.2f}] | "
         f"{useful / samples:.3f} [{useful_low:.3f}, {useful_high:.3f}] | "
         f"0.000 | n/a | 0.000 | {fumbles / samples:.3f}"
@@ -386,8 +394,8 @@ def legacy_opponent_decks(
     ai: FootballAI, game_number: int, roster: FootballRoster, *, bonus_cards: int = 0,
 ) -> tuple[tuple[FootballCardCopy, ...], tuple[FootballCardCopy, ...]]:
     """The pre-shopping rival decks (retired from matches by AI shopping): the
-    six basics plus difficulty extras (2/3/4, growing every 3 weeks) and
-    ``bonus_cards`` more per deck, chosen from the coach's strongest families."""
+    starting cards plus difficulty extras (2/3/4, growing every 3 weeks) and
+    ``bonus_cards`` more per deck, led by the team's strongest players."""
     rng = random.Random(ai.seed ^ (game_number * 0x9E3779B1))
     extra_count = min(
         {FootballAIDifficulty.EASY: 2, FootballAIDifficulty.STANDARD: 3,
@@ -399,28 +407,18 @@ def legacy_opponent_decks(
     defense_cards = list(starting_defensive_deck(f"ai:{game_number}"))
 
     def weighted_choice(definitions, *, is_offense: bool):
-        by_family: dict = {}
-        for definition in definitions:
-            by_family.setdefault(definition.family, []).append(definition)
-        scored = []
-        for family, family_cards in by_family.items():
-            players = tuple(roster.players[position] for position in family_cards[0].contributors)
-            coach = offense if is_offense else defense
-            strength = sum(
-                player.power * player_contribution_modifier(
-                    coach.position_modifiers[player.position] if coach is not None else 0.0,
-                )
-                for player in players
+        coach = offense if is_offense else defense
+
+        def strength(position) -> float:
+            return roster.players[position].power * player_contribution_modifier(
+                coach.position_modifiers[position] if coach is not None else 0.0,
             )
-            scored.append((strength, family))
-        scored.sort(key=lambda item: item[0], reverse=True)
-        pool_size = (
-            len(scored) if ai.difficulty is FootballAIDifficulty.EASY
-            else min(5, len(scored)) if ai.difficulty is FootballAIDifficulty.STANDARD
-            else min(3, len(scored))
-        )
-        family = rng.choice(scored[:pool_size])[1]
-        return rng.choice(by_family[family])
+
+        leads = sorted({d.lead for d in definitions}, key=lambda p: (-strength(p), p.value))
+        pool_size = {FootballAIDifficulty.EASY: 4, FootballAIDifficulty.STANDARD: 3,
+                     FootballAIDifficulty.HARD: 2}[ai.difficulty]
+        lead = rng.choice(leads[:pool_size])
+        return rng.choice([d for d in definitions if d.lead is lead])
 
     # The pre-shopping decks held only plain cards (no effects).
     plays = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect is None)
@@ -435,14 +433,18 @@ def legacy_opponent_decks(
     return tuple(offense_cards), tuple(defense_cards)
 
 
-# Yards a stopped call costs on average, by family (open minus stopped, single
-# snaps; measured with the strategy prototype's --snaps): the mixer proxy's
-# price for being keyed on.
-STOP_SWING = {
-    FootballCardFamily.TOSS_RUN: 6.0, FootballCardFamily.OPTION: 8.0,
-    FootballCardFamily.INSIDE_RUN: 4.5, FootballCardFamily.SCREEN_PASS: 6.0,
-    FootballCardFamily.PA_PASS: 5.5, FootballCardFamily.DEEP_PASS: 6.5,
-}
+def _stop_yards() -> dict:
+    """Average yards of each play against each stop result, between average leads."""
+    table = {}
+    for play in PLAYS:
+        for call in PLAIN_CALLS:
+            table.setdefault((PLAY_KEYS[play].family, stop_result(call, play)), (
+                calculate_play_estimate(REFERENCE_ROSTER, REFERENCE_ROSTER, play, call).expected_yards
+            ))
+    return table
+
+
+STOP_YARDS = _stop_yards()
 MIXER_FIRST_DOWN_WEIGHT = 4.0  # yards a sure first down is worth to the mixer
 PROXIES = ("standard", "greedy", "mixer")
 
@@ -454,14 +456,23 @@ def _proxy_play(proxy: str, state: FootballMatchState, plays) -> OffensivePlayAc
 
     if proxy == "greedy":
         return max(plays, key=lambda play: blind(play).expected_yards)
-    shares = habit_shares(recent_families(state.match_events, FootballTeamSide.TEAM_A))
+    likes = call_weights(
+        recent_families(state.match_events, FootballTeamSide.TEAM_A),
+        HABIT_LEANS[FootballAIDifficulty.STANDARD],
+    )
 
     def score(play):
         estimate = blind(play)
         family = OFFENSIVE_PLAY_CATALOG[play.value].family
         return (estimate.expected_yards
                 + MIXER_FIRST_DOWN_WEIGHT * estimate.first_down_probability(state.yards_to_go)
-                - shares[family] * STOP_SWING[family])
+                - sum(
+                    likes[stopped] * (
+                        STOP_YARDS[family, FootballStopResult.OPEN]
+                        - STOP_YARDS[family, family_stop_result(stopped, family)]
+                    )
+                    for stopped in FootballCardFamily
+                ))
 
     return max(plays, key=score)
 
@@ -498,7 +509,7 @@ def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> Footba
         if (actor == 0 and proxy != "standard"
                 and current.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
                 and not ais[0].wants_early_field_goal(current)):
-            plays = ais[0]._hand_plays(current) or (OffensivePlayAction.RB_RUN,)
+            plays = ais[0]._hand_plays(current) or (FALLBACK_PLAY,)
             action = _proxy_play(proxy, current, plays)
         else:
             action = ais[actor].choose_action(current)
@@ -687,17 +698,17 @@ def missed_last_chance(state: FootballMatchState) -> FootballTeamSide | None:
     return None
 
 
-def _stopped_snaps(state: FootballMatchState) -> tuple[int, int]:
-    """The proxy's (snaps the rival's call stopped, snaps), two-point tries excluded."""
-    stopped = snaps = 0
-    for event in state.match_events:
-        result = event.play_result
-        if (event.possession is not FootballTeamSide.TEAM_A or result is None
-                or not isinstance(event.action, OffensivePlayAction) or result.conversion_attempt):
-            continue
-        snaps += 1
-        stopped += _scheme_matches_play(result.defensive_scheme, result.offensive_play)
-    return stopped, snaps
+def _stopped_snaps(state: FootballMatchState) -> tuple[int, int, int]:
+    """The proxy's (snaps with a big stop, with a small stop, snaps), tries excluded."""
+    results = Counter(
+        stop_result(event.play_result.defensive_scheme, event.play_result.offensive_play)
+        for event in state.match_events
+        if event.possession is FootballTeamSide.TEAM_A and event.play_result is not None
+        and isinstance(event.action, OffensivePlayAction)
+        and not event.play_result.conversion_attempt
+    )
+    return (results[FootballStopResult.BIG_STOP], results[FootballStopResult.SMALL_STOP],
+            results.total())
 
 
 ENERGY_BONUS_ACTIONS_ORDER = (
@@ -718,7 +729,7 @@ def _bonus_plays(state: FootballMatchState) -> dict:
 
 
 def _tired_snaps(state: FootballMatchState) -> dict:
-    """Per side: (snaps whose played card had a TIRED contributor, snaps), energy as
+    """Per side: (snaps whose played card had a TIRED lead, snaps), energy as
     it was at each snap (strategy step 4)."""
     history = energy_before_events(state)
     counts = {side: [0, 0] for side in FootballTeamSide}
@@ -731,9 +742,9 @@ def _tired_snaps(state: FootballMatchState) -> dict:
         if (not isinstance(event.action, OffensivePlayAction) or result is None
                 or result.conversion_attempt or offense is None):
             continue
-        positions = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].contributors
+        lead = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].lead
         counts[offense][1] += 1
-        counts[offense][0] += any(is_tired(history[index][(offense, p)]) for p in positions)
+        counts[offense][0] += is_tired(history[index][(offense, lead)])
     return counts
 
 
@@ -766,13 +777,12 @@ def measure_season(runs: int, seed: int, rivals: str, workers: int, proxy: str =
         rows = by_difficulty[difficulty]
         print(f"{difficulty.value} | " + "; ".join(
             str(sum(r["missed"] is side for r in rows)) for side in FootballTeamSide))
-    print("\nproxy snaps that ran into the rival's call")
+    print("\nproxy snaps that met a big stop | a small stop")
     for difficulty in FootballAIDifficulty:
         rows = by_difficulty[difficulty]
-        stopped = sum(r["stopped"][0] for r in rows)
-        snaps = sum(r["stopped"][1] for r in rows)
-        print(f"{difficulty.value} | {stopped / max(1, snaps):.1%}")
-    print("\nplayed cards with a TIRED contributor (energy at the snap): proxy; rival")
+        big, small, snaps = (sum(r["stopped"][i] for r in rows) for i in range(3))
+        print(f"{difficulty.value} | {big / max(1, snaps):.1%} | {small / max(1, snaps):.1%}")
+    print("\nplayed cards with a TIRED lead (energy at the snap): proxy; rival")
     for difficulty in FootballAIDifficulty:
         rows = by_difficulty[difficulty]
         shares = []

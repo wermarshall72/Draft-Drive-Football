@@ -22,11 +22,8 @@ from types import MappingProxyType
 from src.engine.football import FootballCardCopy
 from src.engine.football_card_upgrades import copy_upgrade_power, upgradable
 from src.engine.football_enums import (
-    FOOTBALL_PLAY_MATCHUPS,
-    FOOTBALL_SCHEME_MATCHUPS,
     FootballBonusCardAction,
     FootballCardEffect,
-    FootballCardFamily,
     FootballCardUpgrade,
     FootballCoachUpgradeEffect,
     FootballCoachUpgradeKind,
@@ -35,6 +32,10 @@ from src.engine.football_enums import (
     FootballTransferTier,
     PASS_FAMILIES,
     RUN_FAMILIES,
+    DefensiveSchemeAction,
+    OffensivePlayAction,
+    plain_call,
+    plain_play,
 )
 from src.engine.football_roster import FootballRoster
 from src.engine.football_coach_effects import match_start_power, start_power
@@ -55,7 +56,7 @@ from src.engine.football_ai_settings import (
     expected_call_effect_power,
     expected_first_down_count,
     expected_stays_up_count,
-    tires_drive_bars,
+    tires_extra_bars_lost,
 )
 from src.engine.football_card_effects import (
     COMEBACK_POWER_PER_POINT,
@@ -106,8 +107,9 @@ from src.engine.football_fatigue import (
     AVERAGE_DRIVE_SNAPS,
     FULL_BARS,
     MIN_BARS,
-    average_drive_bars,
+    average_call_power,
     average_drive_power,
+    drive_bar_odds,
     restored_drive_power,
 )
 from src.engine.football_estimates import calculate_play_estimate
@@ -135,7 +137,7 @@ RIVAL_BUILDER_VERSION = 1
 # -- the value model (docs/ai-shopping-proposal.md §2) ------------------------
 SNAPS_PER_GAME = 42  # offensive snaps per team per game
 TURNOVER_YARDS = 25.0
-DEFENSE_WEIGHT = 0.6  # a call lasts a drive and stops only one family
+DEFENSE_WEIGHT = 0.6  # a call lasts a drive and stops only one type of play
 OFFENSE_HAND = 3
 DEFENSE_HAND = 2
 # Hard values stamina by how much power it protects over an average drive
@@ -186,7 +188,7 @@ HALFTIME_TRAIL_CHANCE = 0.40
 SECOND_HALF_SHARE = 0.5
 # Go-For-It Coach: 4th-down plays a team runs a game (the free bars are not valued).
 FOURTH_DOWN_PLAYS_PER_GAME = 1.5
-# Next Man Up / Deep Rotation: a long drive in the every-other-snap energy model
+# Next Man Up / Deep Rotation: a long drive in the average-drive energy model
 # (``average_drive_power``), since the floor only helps players several bars down.
 FLOOR_DRIVE_SNAPS = 10
 # Identity Defense: the rival's runs' (and passes') share of its plays, unknown here.
@@ -225,9 +227,9 @@ OPPONENT_DISCARD_VALUE = 0.5
 # An energy card's own bars (for the team that plays it) are valued by
 # ``energy_play_value`` from the energy model: the power the four offensive
 # players keep over the rest of an average drive
-# (``football_fatigue.restored_drive_power``). A bonus card is played at an
-# arbitrary point of a drive, when each player is as far down as the average
-# drive's midpoint (``average_drive_bars``); the AI holds an energy card until its
+# (``football_fatigue.restored_drive_power``). A bonus card is played around the
+# middle of a drive, each player as far down as the energy model's odds there
+# (``drive_bar_odds``: one lead may be two bars down, the rest fresh); the AI holds an energy card until its
 # offense is tired (its play rule in ``FootballAI.choose_bonus_card``), modeled
 # as each player ENERGY_CARD_EXTRA_LOST bars further down per bar of the card's
 # own. Its defenders' extra bars are not valued: bonus cards are played at
@@ -252,10 +254,10 @@ DISCARD_BONUS_ACTIONS = frozenset((
 ))
 # Value per later shop of one more offer slot (section, slot number).
 UNLOCK_VALUE_PER_SHOP = {
-    (FootballShopSection.TEAM, 5): 10.0,
-    (FootballShopSection.TEAM, 6): 8.0,
-    (FootballShopSection.PLAYBOOK, 5): 3.0,
-    (FootballShopSection.PLAYBOOK, 6): 2.0,
+    (FootballShopSection.TEAM, 5): 6.0,
+    (FootballShopSection.TEAM, 6): 5.0,
+    (FootballShopSection.PLAYBOOK, 5): 1.8,
+    (FootballShopSection.PLAYBOOK, 6): 1.2,
 }
 UNLOCK_SHOP_CAP = 6
 # AP a Next Day must leave to spend on its new offers, after its (rising) price.
@@ -268,9 +270,10 @@ NEXT_DAY_AP_LEFT = 3
 # off as fewer shops remain. With War Chest its saved AP is also worth power in every
 # match, up to WAR_CHEST_FULL_AP (``_TeamValues.war_chest_ap_value``).
 # Tuned head to head against a Hard that only carries leftovers
-# (docs/plan-history.md, step 22I).
+# (docs/plan-history.md, step 22I). Step 24A scaled this, ``BUY_THRESHOLD``, and
+# ``UNLOCK_VALUE_PER_SHOP`` by about 0.6: with one lead per card, an AP buys that much less.
 HARD_SAVE_VALUE = MappingProxyType({
-    **{week: 10.0 for week in range(3, 10)}, 10: 8.0, 11: 6.0,
+    **{week: 6.0 for week in range(3, 10)}, 10: 5.0, 11: 3.7,
 })
 HARD_SAVE_LIMIT = 12
 WAR_CHEST_FULL_AP = int(MAX_WAR_CHEST_POWER) * WAR_CHEST_AP_STEP
@@ -279,7 +282,7 @@ WAR_CHEST_FULL_AP = int(MAX_WAR_CHEST_POWER) * WAR_CHEST_AP_STEP
 LAST_RIVAL_SHOP_WEEK = FINAL_GAME_NUMBER - 1
 
 _D = FootballAIDifficulty
-BUY_THRESHOLD = {_D.EASY: 0.0, _D.STANDARD: 4.0, _D.HARD: 3.0}  # value per AP
+BUY_THRESHOLD = {_D.EASY: 0.0, _D.STANDARD: 2.4, _D.HARD: 1.8}  # value per AP
 HORIZON_CAP = {_D.EASY: 3, _D.STANDARD: 5, _D.HARD: 8}
 NEXT_DAYS_PER_VISIT = {_D.EASY: 0, _D.STANDARD: 1, _D.HARD: 2}
 EASY_RANDOM_PICK_CHANCE = 0.40
@@ -294,18 +297,16 @@ _ESTIMATE_COACH_KINDS = frozenset((
     _K.DEFENSE_STAMINA_BOOST, _K.OFFENSE_POWER_FLOOR, _K.DEFENSE_POWER_FLOOR,
     _K.OFFENSIVE_FAMILY_YARDAGE_DELTA, _K.INTERCEPTION_RISK_REDUCTION,
 ))
-_FAMILIES = tuple(FootballCardFamily)
-# Each family's plain card, first in its catalog.
-_REPRESENTATIVE_PLAY = {}
-for _definition in OFFENSIVE_PLAY_CATALOG.values():
-    _REPRESENTATIVE_PLAY.setdefault(_definition.family, _definition.action)
-_REPRESENTATIVE_SCHEME = {}
-for _definition in DEFENSIVE_SCHEME_CATALOG.values():
-    _REPRESENTATIVE_SCHEME.setdefault(_definition.family, _definition.action)
-_REPRESENTATIVE_CLOCK = {
-    family: OFFENSIVE_PLAY_CATALOG[action.value].clock_seconds
-    for family, action in _REPRESENTATIVE_PLAY.items()
-}
+# One card for each play and each call, every one with a different lead: what a team's
+# own cards are valued against.
+REFERENCE_PLAYS = (
+    OffensivePlayAction.INSIDE_RUN_RB, OffensivePlayAction.OUTSIDE_RUN_WR,
+    OffensivePlayAction.SHORT_PASS_OL, OffensivePlayAction.DEEP_PASS_QB,
+)
+REFERENCE_CALLS = (
+    DefensiveSchemeAction.STOP_INSIDE_RUN_DL, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB,
+    DefensiveSchemeAction.STOP_SHORT_PASS_LB, DefensiveSchemeAction.STOP_DEEP_PASS_S,
+)
 REFERENCE_SEED = 424242
 # A fixed Standard draft every rival scores its cards against.
 REFERENCE_ROSTER = draft_roster(random.Random(REFERENCE_SEED), "Reference")
@@ -445,10 +446,7 @@ def _build_steps(
 
 
 def _snap_value(estimate) -> float:
-    turnover = estimate.turnover_probability * (
-        1.0 - estimate.incomplete_probability if estimate.family in PASS_FAMILIES else 1.0
-    )
-    return estimate.expected_yards - TURNOVER_YARDS * turnover
+    return estimate.expected_yards - TURNOVER_YARDS * estimate.turnover_probability
 
 
 def bonus_plays_per_game(copies: int, deck_size: int) -> float:
@@ -485,68 +483,71 @@ class _OnDemand(dict):
         return value
 
 
-# ``_family_values`` results by the repr of (roster, coach upgrades): a rival's
+@dataclass(frozen=True)
+class _CardValues:
+    """Yards per snap of a team's plain cards against the reference team (averaged over
+    the other side's four plays or calls), and the extra yards each card effect adds
+    (plan step 22D; keys are (plain card, effect)). All worked out when first read."""
+
+    plays: _OnDemand
+    calls: _OnDemand
+    play_effects: _OnDemand
+    call_effects: _OnDemand
+
+
+# ``_card_values`` results by the repr of (roster, coach upgrades): a rival's
 # roster is often unchanged between shop days, and each week's rebuild replays the
 # same earlier shops. The values depend on nothing else.
-_FAMILY_VALUES: dict[str, tuple[dict, dict, dict, dict]] = {}
-_FAMILY_VALUES_SIZE = 512
+_CARD_VALUES: dict[str, _CardValues] = {}
+_CARD_VALUES_SIZE = 512
 
 
-def _family_values(
+def _card_values(
     roster: FootballRoster, upgrades: tuple[FootballCoachUpgradeEffect, ...],
-) -> tuple[dict, dict, dict, dict]:
-    """Each family's offensive play value and defense-call value for ``roster``
-    (yards per snap against the reference team, averaged over the other side's
-    six families), then each card effect's extra yards per snap in that family
-    (plan step 22D; ``_effect_yards``) for plays and for calls. An effect is only
-    worked out when read: a shop reads a few, and each costs 6 or 12 estimates."""
+) -> _CardValues:
     key = repr((roster, upgrades))
-    cached = _FAMILY_VALUES.get(key)
+    cached = _CARD_VALUES.get(key)
     if cached is not None:
         return cached
 
-    def offense_yards(family, **effect) -> float:
+    def offense_yards(play, **effect) -> float:
         return sum(
             _snap_value(calculate_play_estimate(
-                roster, REFERENCE_ROSTER, _REPRESENTATIVE_PLAY[family],
-                _REPRESENTATIVE_SCHEME[other], offense_coach_upgrades=upgrades, **effect,
+                roster, REFERENCE_ROSTER, play, call, offense_coach_upgrades=upgrades, **effect,
             ))
-            for other in _FAMILIES
-        ) / len(_FAMILIES)
+            for call in REFERENCE_CALLS
+        ) / len(REFERENCE_CALLS)
 
-    def defense_yards(family, **effect) -> float:
+    def defense_yards(call, **effect) -> float:
         return -sum(
             _snap_value(calculate_play_estimate(
-                REFERENCE_ROSTER, roster, _REPRESENTATIVE_PLAY[other],
-                _REPRESENTATIVE_SCHEME[family], defense_coach_upgrades=upgrades, **effect,
+                REFERENCE_ROSTER, roster, play, call, defense_coach_upgrades=upgrades, **effect,
             ))
-            for other in _FAMILIES
-        ) / len(_FAMILIES)
+            for play in REFERENCE_PLAYS
+        ) / len(REFERENCE_PLAYS)
 
-    offense = {family: offense_yards(family) for family in _FAMILIES}
-    scheme_value = {family: defense_yards(family) for family in _FAMILIES}
+    plays, calls = _OnDemand(offense_yards), _OnDemand(defense_yards)
 
-    def play_effects_of(family) -> _OnDemand:
-        def gain(**effect) -> float:
-            return offense_yards(family, **effect) - offense[family]
+    def play_effect(key) -> float:
+        play, effect = key
+        return _play_effect_yards(
+            lambda **change: offense_yards(play, **change) - plays[play],
+            OFFENSIVE_PLAY_CATALOG[play.value].clock_seconds, effect,
+        )
 
-        return _OnDemand(lambda effect: _play_effect_yards(gain, family, effect))
+    def call_effect(key) -> float:
+        call, effect = key
+        return _scheme_effect_yards(
+            lambda **change: defense_yards(call, **change) - calls[call], effect,
+        )
 
-    def scheme_effects_of(family) -> _OnDemand:
-        def gain(**effect) -> float:
-            return defense_yards(family, **effect) - scheme_value[family]
-
-        return _OnDemand(lambda effect: _scheme_effect_yards(gain, effect))
-
-    play_effects = {family: play_effects_of(family) for family in _FAMILIES}
-    scheme_effects = {family: scheme_effects_of(family) for family in _FAMILIES}
-    if len(_FAMILY_VALUES) >= _FAMILY_VALUES_SIZE:
-        del _FAMILY_VALUES[next(iter(_FAMILY_VALUES))]
-    _FAMILY_VALUES[key] = (offense, scheme_value, play_effects, scheme_effects)
-    return _FAMILY_VALUES[key]
+    if len(_CARD_VALUES) >= _CARD_VALUES_SIZE:
+        del _CARD_VALUES[next(iter(_CARD_VALUES))]
+    _CARD_VALUES[key] = _CardValues(plays, calls, _OnDemand(play_effect), _OnDemand(call_effect))
+    return _CARD_VALUES[key]
 
 
-def _play_effect_yards(gain, family: FootballCardFamily, effect: FootballCardEffect) -> float:
+def _play_effect_yards(gain, clock: int, effect: FootballCardEffect) -> float:
     """A play effect's expected extra yards per snap of its card, from ``gain``
     (yards per snap with the effect's power or volatility, minus without): the
     share of snaps in its situation times its gain there, plus the rest of the
@@ -566,7 +567,6 @@ def _play_effect_yards(gain, family: FootballCardFamily, effect: FootballCardEff
     if effect is E.COMEBACK:
         return AI_BEHIND_SHARE * gain(offense_card_power=AI_BEHIND_MARGIN * COMEBACK_POWER_PER_POINT)
     if effect is E.TWO_MINUTE:
-        clock = _REPRESENTATIVE_CLOCK[family]
         return (AI_TWO_MINUTE_SHARE * clock * (1.0 - TWO_MINUTE_CLOCK_SCALE)
                 * AI_CLOCK_SECOND_YARDS)
     if effect is E.GROWS:
@@ -577,7 +577,7 @@ def _play_effect_yards(gain, family: FootballCardFamily, effect: FootballCardEff
 
 def _scheme_effect_yards(gain, effect: FootballCardEffect) -> float:
     """A defense-call effect's expected yards saved per rival snap: its power
-    for both players (``gain``) times the snaps it helps on average
+    for the lead (``gain``) times the snaps it helps on average
     (``expected_call_effect_power`` / the effect's power)."""
     E = FootballCardEffect
     if effect is E.THIRD_DOWN:
@@ -602,20 +602,17 @@ def _scheme_effect_yards(gain, effect: FootballCardEffect) -> float:
 
 
 def _upgrade_yards(card: FootballCardCopy, *, offensive: bool) -> float:
-    """A copy's card upgrades in yards per snap it is played or in force: both of
-    its players' extra power (a No-Tire copy's saved bars counted as power)."""
+    """A copy's card upgrades in yards per snap it is played or in force: its lead's
+    extra power (a No-Tire copy's saved bars counted as power)."""
     power = copy_upgrade_power(card, offensive=offensive)
-    return 2 * POWER_YARDAGE_MULTIPLIER * power if power else 0.0
+    return POWER_YARDAGE_MULTIPLIER * power
 
 
 def _tires_yards(gain) -> float:
-    """A Tires call's expected yards saved per rival snap: what the rival's typical
-    contributor loses to the bars it drains, on average over the snaps they play in
-    a drive (``tires_drive_bars``). Power kept is linear in bars above the last bar,
-    so that is the gain of a fresh player missing the average extra drain."""
-    bars = tires_drive_bars()
-    extra = sum(normal - drained for normal, drained in bars) / len(bars)
-    return gain(offense_energy={position: FULL_BARS - extra for position in FootballPosition})
+    """A Tires call's expected yards saved per rival snap: what the rival's typical lead
+    loses to the extra bars it drains (``tires_extra_bars_lost``). Power kept is linear
+    in bars above the last bar, so that is a fresh lead missing that many."""
+    return gain(offense_energy=dict.fromkeys(FootballPosition, FULL_BARS - tires_extra_bars_lost()))
 
 
 class _TeamValues:
@@ -634,22 +631,24 @@ class _TeamValues:
     # each shop day and after a Transfer or coach upgrade (lazy re-scoring).
     def rescore(self) -> None:
         self.roster = self.shop.match_roster()
-        offense, scheme_value, play_effects, scheme_effects = _family_values(
+        values = _card_values(
             self.roster,
             tuple(e for e in self.coach_effects() if e.kind in _ESTIMATE_COACH_KINDS),
         )
 
-        # Per card: its family's plain card plus its effect's extra (plan steps 22D, 22H).
+        # Per card: its plain card plus its effect's extra (plan steps 22D, 22H).
         def play_value(card_id: str) -> float:
             definition = OFFENSIVE_PLAY_CATALOG[card_id]
-            return offense[definition.family] + (
-                play_effects[definition.family][definition.effect] if definition.effect else 0.0
+            plain = plain_play(definition.action)
+            return values.plays[plain] + (
+                values.play_effects[plain, definition.effect] if definition.effect else 0.0
             )
 
         def call_value(card_id: str) -> float:
             definition = DEFENSIVE_SCHEME_CATALOG[card_id]
-            return scheme_value[definition.family] + (
-                scheme_effects[definition.family][definition.effect] if definition.effect else 0.0
+            plain = plain_call(definition.action)
+            return values.calls[plain] + (
+                values.call_effects[plain, definition.effect] if definition.effect else 0.0
             )
 
         self.play_value = _OnDemand(play_value)
@@ -692,10 +691,36 @@ class _TeamValues:
         return coach_power_floor(self.coach_effects(), offense=offense)
 
     # -- decks ------------------------------------------------------------------
-    def offense_values(self, deck: tuple[FootballCardCopy, ...] | None = None) -> list[float]:
+    def stamina_of(self, position: FootballPosition) -> float:
+        offense = position in OFFENSIVE_POSITIONS
+        return effective_player_stamina(
+            self.roster.players[position], coach_stamina_bonus(self.coach_effects(), offense=offense),
+        )
+
+    def tired_yards(self, position: FootballPosition, share: float) -> float:
+        """Yards a snap led by an offensive player who leads ``share`` of the deck loses
+        to tiredness: a deck that leans on one player wears them out."""
+        kept = average_drive_power(
+            self.stamina_of(position), floor=self.power_floor(True), share=round(share, 3),
+        )
+        return self.roster.players[position].power * (1.0 - kept) * POWER_YARDAGE_MULTIPLIER
+
+    def offense_values(
+        self, deck: tuple[FootballCardCopy, ...] | None = None, extra: str | None = None,
+    ) -> list[float]:
+        """Every play card's value in ``deck`` (default: the owned one) plus an offered
+        ``extra`` card id."""
         deck = self.shop.offensive_deck if deck is None else deck
-        return [self.play_value[c.card_id] + _upgrade_yards(c, offensive=True) for c in deck
-                if c.card_id in OFFENSIVE_PLAY_CATALOG]
+        cards = [(c.card_id, _upgrade_yards(c, offensive=True)) for c in deck
+                 if c.card_id in OFFENSIVE_PLAY_CATALOG]
+        if extra is not None:
+            cards.append((extra, 0.0))
+        leads = Counter(OFFENSIVE_PLAY_CATALOG[card_id].lead for card_id, _ in cards)
+        tired = {lead: self.tired_yards(lead, count / len(cards)) for lead, count in leads.items()}
+        return [
+            self.play_value[card_id] + upgrade - tired[OFFENSIVE_PLAY_CATALOG[card_id].lead]
+            for card_id, upgrade in cards
+        ]
 
     def defense_values(self, deck: tuple[FootballCardCopy, ...] | None = None) -> list[float]:
         deck = self.shop.defensive_deck if deck is None else deck
@@ -712,11 +737,10 @@ class _TeamValues:
 
     # -- positions --------------------------------------------------------------
     def usage(self) -> Counter:
-        """Per position: share of own deck families it plays in x its modifiers."""
+        """Per position: the share of its deck it leads x its modifiers."""
         if self._usage is not None:
             return self._usage
-        roster = self.roster
-        offense_coach, defense_coach = coaches_for_assignment(roster.coach_assignment)
+        offense_coach, defense_coach = coaches_for_assignment(self.roster.coach_assignment)
         upgrades = self.coach_effects()
         weights: Counter = Counter()
         for offense, definitions in (
@@ -728,16 +752,11 @@ class _TeamValues:
             multiplier = coach_power_multiplier(upgrades, offense=offense) * (
                 1.0 if offense else DEFENSE_WEIGHT
             )
-            counts = Counter(definition.family for definition in definitions)
-            total = sum(counts.values()) or 1
-            for family, count in counts.items():
-                matchups = FOOTBALL_PLAY_MATCHUPS if offense else FOOTBALL_SCHEME_MATCHUPS
-                players = tuple(roster.players[position] for position in matchups[family][0])
-                for player in players:
-                    modifier = player_contribution_modifier(
-                        coach.position_modifiers[player.position] if coach is not None else 0.0,
-                    )
-                    weights[player.position] += count / total * modifier * multiplier
+            for lead, count in Counter(definition.lead for definition in definitions).items():
+                modifier = player_contribution_modifier(
+                    coach.position_modifiers[lead] if coach is not None else 0.0,
+                )
+                weights[lead] += count / len(definitions) * modifier * multiplier
         self._usage = weights
         return weights
 
@@ -753,22 +772,18 @@ class _TeamValues:
         """Power one full point of stamina is worth to this player (Hard's weight).
 
         From the energy model: the average power the player keeps over a typical
-        drive (``average_drive_power``) at their effective stamina and
+        drive (``average_drive_power``, ``average_call_power``) at their effective stamina and
         ``STAMINA_VALUE_STEP`` more, scaled to a full point of stamina.
         """
-        player = self.roster.players[position]
-        stamina = effective_player_stamina(
-            player,
-            coach_stamina_bonus(self.coach_effects(), offense=position in OFFENSIVE_POSITIONS),
-        )
+        stamina = self.stamina_of(position)
         higher = min(1.0, stamina + STAMINA_VALUE_STEP)
         if higher <= stamina:
             return 0.0
-        floor = self.power_floor(position in OFFENSIVE_POSITIONS)
-        gain = (
-            average_drive_power(higher, floor=floor) - average_drive_power(stamina, floor=floor)
-        )
-        return player.power * gain / (higher - stamina)
+        offense = position in OFFENSIVE_POSITIONS
+        model = average_drive_power if offense else average_call_power
+        floor = self.power_floor(offense)
+        gain = model(higher, floor=floor) - model(stamina, floor=floor)
+        return self.roster.players[position].power * gain / (higher - stamina)
 
     def yards_per_game(self, position: FootballPosition, power_equivalent: float) -> float:
         return (
@@ -816,7 +831,7 @@ class _TeamValues:
         if card.football_card is not None:
             base = self.deck_value()
             if isinstance(card.football_card, FootballPlayDefinition):
-                offense = self.offense_values() + [self.play_value[card.football_card.card_id]]
+                offense = self.offense_values(extra=card.football_card.card_id)
                 return (
                     self.deck_value(offense=offense) - base
                     + self.small_playbook_change(size, size + 1)
@@ -856,7 +871,8 @@ class _TeamValues:
             stamina_pct / 100 - current.stamina, current.volatility - volatility_pct / 100,
         )
         if transfer.tier is FootballTransferTier.VERY_RARE:
-            equivalent += VERY_RARE_PERK_POWER
+            if player_type_for_id(transfer.type_id).perk is not None:
+                equivalent += VERY_RARE_PERK_POWER
         else:
             equivalent += perk_power(transfer.type_id) - perk_power(current.player_type_id)
         # A Late Bloomer grows +1 after each game: over the horizon a new one
@@ -882,12 +898,10 @@ class _TeamValues:
         gained at the snaps they play (``restored_drive_power``) times their share
         of snaps (usage)."""
         usage = self.usage()
-        effects = self.coach_effects()
         total = 0.0
         for position in OFFENSIVE_POSITIONS:
             player = self.roster.players[position]
-            stamina = effective_player_stamina(player, coach_stamina_bonus(effects, offense=True))
-            gained = restored_drive_power(stamina, bars_lost, bars, floor=self.power_floor(True))
+            gained = restored_drive_power(self.stamina_of(position), bars_lost, bars, floor=self.power_floor(True))
             total += (
                 player.power * gained * POWER_YARDAGE_MULTIPLIER * usage[position]
                 * ENERGY_REMAINING_SNAPS
@@ -918,14 +932,16 @@ class _TeamValues:
         offense_draw = 3 * extra_offense / (1 + owned_with(OFFENSIVE_DRAW_BONUS_ACTIONS))
         defense_draw = 6 * extra_defense / (1 + owned_with(DEFENSIVE_DRAW_BONUS_ACTIONS))
         discard = OPPONENT_DISCARD_VALUE / (1 + owned_with(DISCARD_BONUS_ACTIONS))
-        mid_lost = FULL_BARS - average_drive_bars(ENERGY_MID_DRIVE_SNAP)
         own = BONUS_CARD_CATALOG[action.value].offense_bars
         if own:
-            lost = min(FULL_BARS - MIN_BARS, mid_lost + ENERGY_CARD_EXTRA_LOST * own)
-            value = (
-                self.energy_play_value(lost, BONUS_CARD_TEAM_BARS + own)
-                - self.energy_play_value(lost, BONUS_CARD_TEAM_BARS)
-            ) / (1 + owned_with(ENERGY_BONUS_ACTIONS))
+            value = 0.0
+            for bars, chance in drive_bar_odds()[ENERGY_MID_DRIVE_SNAP]:
+                lost = min(FULL_BARS - MIN_BARS, FULL_BARS - bars + ENERGY_CARD_EXTRA_LOST * own)
+                value += chance * (
+                    self.energy_play_value(lost, BONUS_CARD_TEAM_BARS + own)
+                    - self.energy_play_value(lost, BONUS_CARD_TEAM_BARS)
+                )
+            value /= 1 + owned_with(ENERGY_BONUS_ACTIONS)
         else:
             value = {
                 FootballBonusCardAction.OFFENSIVE_DRAW: offense_draw,
@@ -963,7 +979,7 @@ class _TeamValues:
     def best_removal(self) -> tuple[str, float] | None:
         """(copy id, value gain per game) of the best play or call copy to remove.
 
-        Never a bonus card, never a family's last card, never below the deck minimum.
+        Never a bonus card, never the last card of a play, never below the deck minimum.
         """
         best: tuple[str, float] | None = None
         base = self.deck_value()
@@ -1046,7 +1062,7 @@ class _TeamValues:
             share = sum(p.family is effect.family for p in plays) / max(1, len(plays))
             return SNAPS_PER_GAME * share * 1.5 * effect.magnitude * 7.0
         if kind is _K.INTERCEPTION_RISK_REDUCTION:
-            return SNAPS_PER_GAME * 0.5 * 0.03 * effect.magnitude * TURNOVER_YARDS
+            return SNAPS_PER_GAME * 0.5 * 0.02 * effect.magnitude * TURNOVER_YARDS
         if kind is _K.SPECIAL_TEAMS:
             returns = (KICKOFFS_RECEIVED_PER_GAME * (1.0 - KICKOFF_TOUCHBACK_CHANCE)
                        + PUNTS_RECEIVED_PER_GAME * PUNT_RETURN_CHANCE)
@@ -1077,9 +1093,7 @@ class _TeamValues:
             for p in FootballPosition:
                 if (p in OFFENSIVE_POSITIONS) is not offense:
                     continue
-                stamina = effective_player_stamina(
-                    roster.players[p], coach_stamina_bonus(self.coach_effects(), offense=offense),
-                )
+                stamina = self.stamina_of(p)
                 kept = (
                     average_drive_power(stamina, FLOOR_DRIVE_SNAPS, floor)
                     - average_drive_power(stamina, FLOOR_DRIVE_SNAPS, current)

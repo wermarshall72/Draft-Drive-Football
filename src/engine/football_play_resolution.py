@@ -40,8 +40,8 @@ from src.engine.football_match_flow import (
     _redeals_hands,
 )
 from src.engine.football_perk_context import perk_history, team_perks
+from src.engine.football_snap_roll import SnapKind, SnapRoll, roll_loss, roll_snap
 from src.engine.football_rules import (
-    _PASS_PLAYS,
     FAMILY_PROFILES,
     FIRST_DOWN_YARDS,
     GOAL_LINE_YARDS,
@@ -144,8 +144,8 @@ class PlayResolutionMixin:
         play_definition = OFFENSIVE_PLAY_CATALOG[play.value]
         family = play_definition.family
         defense_family = DEFENSIVE_SCHEME_FAMILIES[scheme]
-        offense_slots = play_definition.contributors
-        defense_slots = DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
+        offense_slots = (play_definition.lead,)
+        defense_slots = (DEFENSIVE_SCHEME_CATALOG[scheme.value].lead,)
         estimate = calculate_match_play_estimate(pre, play, scheme=scheme, offense_copy=selected_card)
         activations: list[FootballPerkActivation] = list(estimate.player_perks)
 
@@ -167,137 +167,68 @@ class PlayResolutionMixin:
         no_gain = False  # Short Memory erased a fumble: a no-gain run
         grab = False  # Spectacular Grab caught an incompletion
         wrecking = False  # Wrecking Ball forced a tackle for loss
-        # Steps 1-2: the estimate already holds every input perk; roll with the match RNG.
-        yards = estimate.yards_on_success + self.rng.uniform(
-            -estimate.yardage_spread,
-            estimate.yardage_spread,
-        )
-        turnover = False
-        incomplete = False
-        sack = False
-        turnover_type: FootballTurnoverType | None = None
-        if family in PASS_FAMILIES:
-            interception_threshold = (
-                estimate.incomplete_probability
-                + (1.0 - estimate.incomplete_probability)
-                * estimate.turnover_probability
-            )
-
-            def roll_catch() -> str:
-                roll = self.rng.random()
-                if roll < estimate.incomplete_probability:
-                    return "incomplete"
-                if roll < interception_threshold:
-                    return "interception"
-                return "catch"
-
-            # Step 2b: a stopped pass may be sacked before the throw (no catch roll,
-            # no completion reroll or swaps; docs/strategy-proposal.md §4).
-            if estimate.sack_probability and self.rng.random() < estimate.sack_probability:
-                catch = "stop_sack"
-            else:
-                catch = roll_catch()
-            # Step 3: completion reroll.
-            if (
-                catch not in ("catch", "stop_sack")
-                and family is FootballCardFamily.DEEP_PASS
-                and unused(offense_perks, K.CONTESTED_CATCH, offensive_side, "game")
-            ):
-                catch = roll_catch()
-                fire(K.CONTESTED_CATCH, offensive_side, 1.0 if catch == "catch" else 0.0)
-            # Step 4: result swaps, offense first, then the defense; at most one swap.
-            swapped = False
-            if (
-                catch == "interception"
-                and unused(offense_perks, K.PASS_PRO, offensive_side, "game")
-            ):
-                catch, swapped = "incomplete", True
-                fire(K.PASS_PRO, offensive_side)
-            if (
-                not swapped and catch == "interception" and qb_play
-                and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game")
-            ):
-                catch, swapped = "incomplete", True
+        # Step 1: one roll on the match RNG decides the snap (``roll_snap``); the estimate
+        # already holds every input perk.
+        snap = roll_snap(self.rng, estimate)
+        is_pass = family in PASS_FAMILIES
+        # Step 2: a completion reroll.
+        if (
+            is_pass and snap.kind in (SnapKind.TURNOVER, SnapKind.INCOMPLETE)
+            and family is FootballCardFamily.DEEP_PASS
+            and unused(offense_perks, K.CONTESTED_CATCH, offensive_side, "game")
+        ):
+            snap = roll_snap(self.rng, estimate)
+            fire(K.CONTESTED_CATCH, offensive_side, 1.0 if snap.kind is SnapKind.GAIN else 0.0)
+        # Step 3: result swaps, offense first, then the defense; at most one swap.
+        stunt = unused(defense_perks, K.STUNT_SACK, defensive_side, "drive")
+        if is_pass and snap.kind is SnapKind.TURNOVER:
+            for kind, applies in ((K.PASS_PRO, True), (K.SHORT_MEMORY, qb_play)):
+                if applies and unused(offense_perks, kind, offensive_side, "game"):
+                    snap = SnapRoll(SnapKind.INCOMPLETE, 0.0)
+                    fire(kind, offensive_side)
+                    break
+        elif snap.kind is SnapKind.TURNOVER:
+            if qb_play and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game"):
+                no_gain = True  # the lost fumble becomes a no-gain run
+                snap = SnapRoll(SnapKind.GAIN, 0.0)
                 fire(K.SHORT_MEMORY, offensive_side)
+        elif snap.kind is SnapKind.INCOMPLETE:
             if (
-                not swapped and catch == "incomplete" and pre.down >= 3 and not goal_to_go
-                and FootballPosition.WR in offense_slots
+                pre.down >= 3 and not goal_to_go and FootballPosition.WR in offense_slots
                 and unused(offense_perks, K.SPECTACULAR_GRAB, offensive_side, "game")
             ):
-                catch, swapped, grab = "catch", True, True
+                snap, grab = SnapRoll(SnapKind.GAIN, max(0.0, estimate.yards_on_success)), True
                 fire(K.SPECTACULAR_GRAB, offensive_side)
-            if (
-                not swapped
-                and catch == "incomplete"
-                and pre.down >= 3
-                and FootballPosition.SAFETIES in defense_slots
+            elif (
+                pre.down >= 3 and FootballPosition.SAFETIES in defense_slots
                 and unused(defense_perks, K.TIP_DRILL, defensive_side, "game")
             ):
-                catch, swapped = "interception", True
+                snap = SnapRoll(SnapKind.TURNOVER, 0.0)
                 fire(K.TIP_DRILL, defensive_side)
-            stunt = unused(defense_perks, K.STUNT_SACK, defensive_side, "drive")
-            if (
-                not swapped
-                and catch == "incomplete"
-                and stunt is not None
-                and FootballPosition.D_LINE in defense_slots
-            ):
-                catch, swapped = "sack", True
+            elif stunt is not None and FootballPosition.D_LINE in defense_slots:
+                snap = SnapRoll(SnapKind.LOSS, -stunt.value("yards"))
                 fire(K.STUNT_SACK, defensive_side, stunt.value("yards"))
-            if catch == "incomplete":
-                incomplete = True
-                yards = 0.0
-            elif catch == "interception":
-                turnover = True
-                turnover_type = FootballTurnoverType.INTERCEPTION
-                yards = 0.0
-            elif catch == "sack":
-                sack = True
-                yards = -stunt.value("yards")
-            elif catch == "stop_sack":
-                sack = True
-                yards = -self.rng.uniform(1.0, FAMILY_PROFILES[family].max_sack)
-        elif self.rng.random() < estimate.turnover_probability:
-            if qb_play and unused(offense_perks, K.SHORT_MEMORY, offensive_side, "game"):
-                # Step 4 (offense swap): the lost fumble becomes a no-gain run.
-                no_gain = True
-                yards = 0.0
-                fire(K.SHORT_MEMORY, offensive_side)
-            else:
-                turnover = True
-                turnover_type = FootballTurnoverType.FUMBLE
-                yards = min(yards, 0.0)
-
-        completed = (
-            family in PASS_FAMILIES
-            and not incomplete and not turnover and not sack
+        yards, breakaway = snap.yards, snap.breakaway
+        turnover = snap.kind is SnapKind.TURNOVER
+        incomplete = snap.kind is SnapKind.INCOMPLETE
+        sack = is_pass and snap.kind is SnapKind.LOSS
+        turnover_type = None if not turnover else (
+            FootballTurnoverType.INTERCEPTION if is_pass else FootballTurnoverType.FUMBLE
         )
-        clean_run = family in RUN_FAMILIES and not turnover and not no_gain
-        # Step 4b: the big-play roll on a clean run or catch (one match-RNG draw):
-        # a tackle for loss (runs), else a breakaway, else the normal gain stands.
-        breakaway = False
-        if completed or clean_run:
-            profile = FAMILY_PROFILES[family]
-            loss_chance, breakaway_chance = estimate.big_play_chances()
-            big_play_roll = self.rng.random()
-            if big_play_roll < loss_chance:
-                yards = min(yards, -self.rng.uniform(1.0, profile.max_loss))
-            elif big_play_roll < loss_chance + breakaway_chance:
-                yards = max(yards, self.rng.uniform(*profile.breakaway_yards))
-                breakaway = True
+        completed = is_pass and snap.kind is SnapKind.GAIN
+        clean_run = not is_pass and not turnover and not no_gain
         # Step 4c: Wrecking Ball (defense) wins over Second Gear (offense) on one play.
         if (
             clean_run and pre.down >= 3
             and unused(defense_perks, K.WRECKING_BALL, defensive_side, "game")
         ):
             before = yards
-            yards = min(yards, -self.rng.uniform(1.0, FAMILY_PROFILES[family].max_loss))
+            yards = min(yards, roll_loss(self.rng, estimate))
             breakaway, wrecking = False, True
             fire(K.WRECKING_BALL, defensive_side, before - yards)
         perk = unused(offense_perks, K.SECOND_GEAR, offensive_side, "game")
         if (
             clean_run and not wrecking and not breakaway and perk is not None
-            and family in (FootballCardFamily.TOSS_RUN, FootballCardFamily.INSIDE_RUN)
             and yards >= perk.value("yards")
         ):
             before = yards
@@ -313,7 +244,7 @@ class PlayResolutionMixin:
         # Step 5: yards. Big gain, then the run floor, then defensive caps (which win).
         perk = unused(offense_perks, K.ORBIT_BREAKAWAY, offensive_side, "half")
         if (
-            completed and family is FootballCardFamily.SCREEN_PASS and perk is not None
+            completed and family is FootballCardFamily.SHORT_PASS and perk is not None
             and not breakaway
         ):
             if self.rng.random() < perk.value("chance"):
@@ -328,7 +259,7 @@ class PlayResolutionMixin:
             fire(K.FALL_FORWARD, offensive_side, yards)
         perk = perk_of(defense_perks, K.CONTAIN)
         if (
-            completed and family is FootballCardFamily.SCREEN_PASS and perk is not None
+            completed and family is FootballCardFamily.SHORT_PASS and perk is not None
             and FootballPosition.D_LINE in defense_slots and yards > perk.value("cap")
         ):
             yards = perk.value("cap")
@@ -363,7 +294,7 @@ class PlayResolutionMixin:
             perk = unused(offense_perks, K.MOVE_THE_STICKS, offensive_side, "half")
             pylon = unused(offense_perks, K.PYLON_REACH, offensive_side, "game")
             if (
-                perk is not None and family is FootballCardFamily.SCREEN_PASS
+                perk is not None and family is FootballCardFamily.SHORT_PASS
                 and not goal_to_go and yards < line_to_gain
                 and line_to_gain - yards <= perk.value("yards")
             ):
@@ -383,8 +314,7 @@ class PlayResolutionMixin:
             not offense_spotted and perk is not None and not wrecking
             and pre.down >= 3 and pre.yards_to_go <= perk.value("distance")
             and (
-                (clean_run and family in (FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN))
-                or (completed and family is FootballCardFamily.PA_PASS)
+                clean_run or (completed and family is FootballCardFamily.SHORT_PASS)
             )
             and yards < line_to_gain
         ):
@@ -491,7 +421,7 @@ class PlayResolutionMixin:
         elif turnover:
             return_yards = (
                 estimate.interception_return_yards
-                if play in _PASS_PLAYS
+                if is_pass
                 else 0.0
             )
             if return_yards:
@@ -582,7 +512,7 @@ class PlayResolutionMixin:
         perk = unused(offense_perks, K.OUTLET_REPEAT, offensive_side, "drive")
         if (
             perk is not None and selected_card is not None
-            and family is FootballCardFamily.SCREEN_PASS and (first_down or touchdown)
+            and family is FootballCardFamily.SHORT_PASS and (first_down or touchdown)
         ):
             fire(K.OUTLET_REPEAT, offensive_side)
         else:
@@ -596,17 +526,17 @@ class PlayResolutionMixin:
                     fire(K.OPTION_LEDGER, offensive_side, drawn)
         perk = unused(offense_perks, K.RELEASE_READ, offensive_side, "drive")
         if (
-            perk is not None and completed and family is FootballCardFamily.PA_PASS
+            perk is not None and completed and family is FootballCardFamily.DEEP_PASS
             and yards >= perk.value("yards")
         ):
             if self._churn_random_card(defensive_side, offensive=False):
                 fire(K.RELEASE_READ, offensive_side)
         perk = unused(offense_perks, K.TEMPO_READ, offensive_side, "drive")
-        if perk is not None and first_down and family is FootballCardFamily.OPTION:
+        if perk is not None and first_down and family is FootballCardFamily.OUTSIDE_RUN:
             drawn = self._draw_cards(offensive_side, offensive=True, count=int(perk.value("cards")))
             if drawn:
                 fire(K.TEMPO_READ, offensive_side, drawn)
-        if completed and family is FootballCardFamily.PA_PASS and unused(
+        if completed and family is FootballCardFamily.DEEP_PASS and unused(
             offense_perks, K.SCREEN_WALL, offensive_side, "drive"
         ):
             fire(K.SCREEN_WALL, offensive_side)
@@ -618,7 +548,7 @@ class PlayResolutionMixin:
             if self._churn_random_card(offensive_side, offensive=True):
                 fire(K.COLLAPSE, defensive_side)
         if (
-            incomplete and family is FootballCardFamily.SCREEN_PASS
+            incomplete and family is FootballCardFamily.SHORT_PASS
             and FootballPosition.CORNERBACKS in defense_slots
             and unused(defense_perks, K.BRACKET, defensive_side, "game")
         ):

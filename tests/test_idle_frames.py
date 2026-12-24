@@ -162,7 +162,10 @@ def test_a_match_popup_opened_by_mouse_shows_its_focus_ring(
     assert desktop.run_screen.match_screen.popup.open
     assert [b.label for b in desktop.run_screen.buttons if b.focused] == ["CLOSE [ESC]"]
     opened = max(script)
-    assert loop.frames[opened] != loop.frames[opened + 1]  # the settle frame adds the ring
+    if clicks == ("OFFENSE DRAW",):
+        assert loop.frames[opened] == loop.last  # a pile opens on CLOSE, with its ring
+    else:
+        assert loop.frames[opened] != loop.frames[opened + 1]  # the settle frame adds the ring
     assert loop.last == loop.fresh
     assert loop.drew_none(opened + 2, 160)
 

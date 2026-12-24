@@ -41,7 +41,7 @@ often.
 * The kick ends the drive: the normal end-of-drive hand reset, and no card is played.
 * Its event records `kick_down` (save format 6); the strip and Play Log say "PUNT ON
   2ND DOWN" / "ON 3RD DOWN".
-* Fourth-down-only perks such as Option / Spread do not apply, and it reveals nothing
+* Fourth-down-only perks such as Option / Spread (paused) do not apply, and it reveals nothing
   about the rival's call.
 
 ## AI kicking (every difficulty, no random draws)

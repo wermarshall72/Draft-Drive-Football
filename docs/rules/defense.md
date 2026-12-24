@@ -1,7 +1,18 @@
 # Defense: calls, secrecy, rival habits
 
 Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
-`football_ai_defense.py`, `football_simulator.py` (`reset_defense`). Spec for habits: [strategy-proposal.md](../strategy-proposal.md) §2.
+`football_ai_defense.py`, `football_simulator.py` (`reset_defense`).
+
+## Calls (plan step 24A)
+
+* Four calls: Stop Inside Run, Stop Outside Run, Stop Short Pass, Stop Deep Pass. Each has one
+  lead: D-line, linebackers, cornerbacks, or safeties (16 plain calls, ids like
+  `stop_deep_pass_s`). Only the lead's power, volatility, upgrades, and energy count, against
+  the play's lead.
+* The exact play is a big stop, the other play of the same type a small stop, and the other
+  type is open ([plays.md](plays.md)).
+* The starting defense: Stop Inside Run (D-line, linebackers), Stop Outside Run (cornerbacks,
+  safeties), Stop Short Pass (linebackers, cornerbacks), Stop Deep Pass (D-line, safeties).
 
 ## Calling a defense
 
@@ -12,8 +23,8 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
   removed in plan step 22G; matches saved before it keep their old swap events.)
 * One card exception (plan step 22E): while the rival's Tires call is in
   force, the human's own energy bars show its real extra drain (and YDS LIVE uses those
-  bars, like any lost energy). Nothing else hints at it, and since there is one Tires
-  call per family, it never reveals which play the call stops
+  bars, like any lost energy). Nothing else hints at it, and since a Tires
+  call can stop any play, it never reveals which one
   ([energy.md](energy.md)).
 
 ## The call is secret from the offense
@@ -40,8 +51,9 @@ hand, the Play Log, or in replays.
   Help), the human's Screen Wall standing effect, and the coach perks Coverage,
   Pressure / Blitz, and Run Stop. `scheme_keyed_defense` classifies them. The
   human's own defensive perks show.
-* Whether the AI's call stopped the human's play stays secret: a sack shows only as
-  a loss, never "SACKED" or "STOPPED".
+* Whether the AI's call gave a big stop, a small stop, or nothing stays secret: a sack shows
+  only as a loss, never "SACKED", "STOPPED", or "SLOWED". Neither words, colors, timing, energy, the
+  Play Log, nor replays differ.
 * The human's snaps and two-point tries get no WHY reason, and the game never judges
   a matchup for the player (no "outmatched" text).
 
@@ -50,8 +62,8 @@ The human does see:
 * their own call, its "STOPS X" label, every stop the AI runs into, and the scouting
   line (the rival's most-owned offensive family from its whole deck, never its
   hand);
-* for a rival snap their own call stopped, the WHY reason "RAN INTO YOUR CALL" at
-  the end of the strip detail and Play Log line (`why_line` in
+* for a rival snap, what their own call did: STOPPED for a big stop, SLOWED for a small
+  one, nothing when it was open (`STOP_WORDS`), at the end of the strip detail and Play Log line (`why_line` in
   `football_match_events.py`);
 * with Read Keys (L4), the deliberate exception, the rival's offensive hand;
 * their own bars, which show a rival Tires call's extra drain (the one card
@@ -59,22 +71,19 @@ The human does see:
 
 ## Special calls (plan step 22D)
 
-The six plain calls: Edge Force (stops Toss Run), QB Spy (Option), Run Fit (Inside Run),
-Screen Read (Screen), Play-Action Read (Play-Action), Deep Coverage (Deep). A special
-call has its plain call's name, contributors, stops, and energy cost, plus one effect
-shown as a variant symbol. Two Uncommon ones per family (`football_card_effects.py`):
+A special call has its plain call's name, lead, stops, and energy cost, plus one effect shown
+as a variant symbol. Any call with any lead can have each one. Two are Uncommon
+(`football_card_effects.py`):
 
 | Effect | Variant | Rule |
 |---|---|---|
-| Strong early | 1ST 3 SNAPS | Both players +3 power on the rival's first three snaps of the drive |
-| 3rd down | 3RD & 4TH DOWN | Both players +3 power on 3rd and 4th down |
+| Strong early | 1ST 3 SNAPS | The lead has +3 power on the rival's first three snaps of the drive |
+| 3rd down | 3RD & 4TH DOWN | The lead has +3 power on 3rd and 4th down |
 
 * Tries are not snaps: neither effect applies on a two-point try. The snap count is
   the offense's non-reversed snaps of the drive (`perk_history`), so Hard's mid-drive
-  change keeps counting. A stopped play's defense multiplier
-  (×1.12) applies after the +3.
-* Applied only with the real call: resolution, and the defense's own reasoning (Hard's
-  matchup score). The blind estimate leaves it out, so YDS LIVE and every AI
+  change keeps counting.
+* Applied only with the real call, at resolution. The blind estimate leaves it out, so YDS LIVE and every AI
   offensive choice are unchanged by it.
 * Secret: the effect adds no perk activation, so no callout, strip text, Play Log
   line, replay, or tooltip hint shows it; the human never learns whether a rival
@@ -83,45 +92,48 @@ shown as a variant symbol. Two Uncommon ones per family (`football_card_effects.
 
 ## More special calls (plan step 22E)
 
-Four more per family stopped. Counts are the
+Four more, for any call. Counts are the
 rival offense's non-reversed snaps of the drive (`perk_history`, so Hard's change keeps
 counting), rebuilt from events; nothing is saved. Tries count for
 nothing: they add no count, reset nothing, and get no bonus.
 
 | Effect | Rarity | Variant | Rule |
 |---|---|---|---|
-| Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same family as their previous snap this drive; every repeat in a row (2nd, 3rd, 4th...) gets −4 |
-| Stays up | Rare | STAYS UP +N | Both players +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 |
-| Stronger when they convert | Rare | 1ST DOWNS +N | Both players +1 power per rival first down this drive, no cap |
-| Tires the rival | Very Rare | TIRES | While it is the call in force, the rival's two contributors lose 1½ bars a snap instead of 1, never below 1 bar |
+| Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same play as their previous snap this drive, whoever led it; every repeat in a row (2nd, 3rd, 4th...) gets −4 |
+| Stays up | Rare | STAYS UP +N | The lead has +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 |
+| Stronger when they convert | Rare | 1ST DOWNS +N | The lead has +1 power per rival first down this drive, no cap |
+| Tires the rival | Very Rare | TIRES | While it is the call in force, the lead of the rival's play loses 1½ bars a snap instead of 1, never below 1 bar |
 
 * A first down is a snap that reaches the line to gain without a turnover or touchdown
   (`FootballSnapRecord.first_down`).
-* Applied only with the real call, like 22D's (resolution and the defense's own
-  reasoning); the blind estimate leaves them out. Their effects add no perk activation,
+* Applied only with the real call, like 22D's; the blind estimate leaves them out. Their effects add no perk activation,
   so no callout, strip text, Play Log line, replay, or tooltip hint shows them, and all
   four are in `SCHEME_KEYED_CARD_EFFECTS`. The one exception is the Tires drain on the
   human's own bars (above).
 
-## The rival learns the human's habits (save format 10)
+## The rival learns the human's habits
 
-Every AI defense picks its drive-start call from its hand by blending two things:
-the down-and-distance guess (`_situation_score`) and the offense's last 6 snaps this
-game (`football_habits.py`: `recent_families`, smoothed `habit_shares`,
-`blend_guess`). Two-point tries, kicks, and bonus cards do not count. It is rebuilt
-from events; nothing is saved.
+Every AI defense picks its call at random from its hand, one weighted draw on its own stream
+(`call_weights`, `recent_families` in `football_habits.py`):
 
-* `HABIT_WEIGHTS`: Easy 0.25, Standard 0.60, Hard 0.90.
-* Easy picks at random, weighted by its guess + 0.15. Standard takes the highest
-  guess. Hard keeps its matchup score (`_hard_defensive_scheme_score`) with the
-  down-and-distance term replaced by the guess, scaled to the same size.
-* Read Keys limits the guess to the families in the revealed hand.
+* Part of the weight leans toward the offense's last 6 snaps this game (`HABIT_LEANS`: 25% on
+  Easy, 50% on Standard, 75% on Hard). A call is worth how often it would have been a big stop,
+  plus half of how often a small stop. The rest of the weight is even.
+* So every call in the hand always has a real chance. **No difficulty ever just takes its best
+  guess**: that would sink run-heavy, pass-heavy, and one-play decks
+  ([four-play-fairness.md](../four-play-fairness.md)).
+* Nothing else matters to the choice: not the down, leads, energy, or a call's special effect.
+  Tries, kicks, and bonus cards do not count as snaps. It is rebuilt from events; nothing is
+  saved.
+* With Read Keys (paused) the plays in the revealed hand replace the last 6 snaps.
 
 Only a Hard AI may change its call mid-drive, once per drive, right after an
 offensive snap that leaves the human on a new first down (`defense_reset_allowed`,
 `FootballAI.choose_defense_reset`, `FootballMatchSimulator.reset_defense`, called by
 the controller before the human's next choice).
 
+* One draw with the same weights among the call in force and the hand; if the call in force
+  comes up, nothing changes.
 * The chosen hand card and the call in force (which must be in the discard pile)
   swap places, so no count changes and nothing draws.
 * It is recorded only as `defense_reset` (card id, copy id) on that snap's event,

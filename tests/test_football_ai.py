@@ -2,6 +2,7 @@ import random
 
 import pytest
 
+from tests.test_football_simulator import SequenceRNG
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_enums import (
     DefensiveSchemeAction,
@@ -18,7 +19,6 @@ from src.engine.football_roster import (
     FootballRoster,
     FootballSpecialTeams,
 )
-from src.engine import football_ai_defense
 from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
@@ -101,7 +101,7 @@ def _state(**overrides: object) -> FootballMatchState:
         FootballAwaitedAction.FOURTH_DOWN_DECISION,
     ):
         values.setdefault(
-            "current_drive_defensive_scheme", DefensiveSchemeAction.DEEP_PASS
+            "current_drive_defensive_scheme", DefensiveSchemeAction.STOP_DEEP_PASS_S
         )
     return FootballMatchState(**values)  # type: ignore[arg-type]
 
@@ -283,6 +283,7 @@ def test_ai_choices_do_not_mutate_match_state_events_or_simulator_rng() -> None:
     assert simulator.rng.getstate() == before_rng
 
 
+@pytest.mark.slow
 def test_easy_decision_stream_replays_from_the_same_ai_seed() -> None:
     state = _state(
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
@@ -332,9 +333,9 @@ def test_easy_fourth_down_choices_exclude_out_of_range_field_goals() -> None:
 
 def test_ai_go_for_it_then_selects_a_legal_card_from_its_own_hand() -> None:
     ai = _ai(FootballAIDifficulty.STANDARD, side=FootballTeamSide.TEAM_B)
-    ai_card = FootballCardCopy("ai:fourth:toss", OffensivePlayAction.TOSS_RUN.value)
+    ai_card = FootballCardCopy("ai:fourth:toss", OffensivePlayAction.OUTSIDE_RUN_QB.value)
     hidden_card = FootballCardCopy(
-        "human:hidden:deep", OffensivePlayAction.DEEP_PASS.value
+        "human:hidden:deep", OffensivePlayAction.DEEP_PASS_QB.value
     )
     state = _state(
         possession=FootballTeamSide.TEAM_B,
@@ -342,22 +343,22 @@ def test_ai_go_for_it_then_selects_a_legal_card_from_its_own_hand() -> None:
         yards_to_go=1.0,
         offense_field_position=75.0,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_offense_deck=FootballDeckState(
             (hidden_card,), hand=(hidden_card,)
         ),
         team_b_offense_deck=FootballDeckState((ai_card,), hand=(ai_card,)),
     )
     simulator = FootballMatchSimulator(state)
-    simulator.rng = random.Random(1)  # a clean conversion (no fumble or tackle for loss)
+    simulator.rng = SequenceRNG((0.99, 0.99), (0.0,))  # a clean conversion
     assert ai.choose_action(state) is FootballFourthDownAction.GO_FOR_IT
 
     pending = simulator.resolve_fourth_down(FootballFourthDownAction.GO_FOR_IT)
     assert pending.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
     selected = ai.choose_action(pending)
-    assert selected is OffensivePlayAction.TOSS_RUN
+    assert selected is OffensivePlayAction.OUTSIDE_RUN_QB
     resolved = simulator.resolve_offensive_play(selected)
-    assert resolved.match_events[-1].action is OffensivePlayAction.TOSS_RUN
+    assert resolved.match_events[-1].action is OffensivePlayAction.OUTSIDE_RUN_QB
     assert resolved.match_events[-1].possession is FootballTeamSide.TEAM_B
 
 
@@ -389,7 +390,7 @@ def test_hard_offense_uses_the_simulator_matchup_strengths() -> None:
         possession=FootballTeamSide.TEAM_A,
         down=3,
         yards_to_go=8.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
 
     selected = _ai(FootballAIDifficulty.HARD).choose_action(state)
@@ -398,8 +399,8 @@ def test_hard_offense_uses_the_simulator_matchup_strengths() -> None:
 
 def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
     ai = _ai(FootballAIDifficulty.HARD)
-    screen = FootballCardCopy("ai:tempo:screen", OffensivePlayAction.SCREEN_PASS.value)
-    fake = FootballCardCopy("ai:tempo:fake", OffensivePlayAction.PA_PASS.value)
+    screen = FootballCardCopy("ai:tempo:screen", OffensivePlayAction.SHORT_PASS_WR.value)
+    fake = FootballCardCopy("ai:tempo:fake", OffensivePlayAction.DEEP_PASS_OL.value)
     deck = FootballDeckState(
         owned=(screen, fake),
         hand=(screen, fake),
@@ -407,7 +408,7 @@ def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
     base = _state(
         possession=FootballTeamSide.TEAM_A,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_offense_deck=deck,
         game_clock_seconds=900,
         period=1,
@@ -417,7 +418,7 @@ def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
     late_lead = _state(
         possession=FootballTeamSide.TEAM_A,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_offense_deck=deck,
         game_clock_seconds=100,
         period=2,
@@ -425,17 +426,17 @@ def test_hard_ai_scores_exact_hand_variants_and_uses_clock_tempo() -> None:
         team_b_score=0,
     )
 
-    screen_score = ai._hard_play_score(base, OffensivePlayAction.SCREEN_PASS)
-    fake_score = ai._hard_play_score(base, OffensivePlayAction.PA_PASS)
+    screen_score = ai._hard_play_score(base, OffensivePlayAction.SHORT_PASS_WR)
+    fake_score = ai._hard_play_score(base, OffensivePlayAction.DEEP_PASS_OL)
     assert screen_score != fake_score
     selected = ai.choose_action(late_lead)
-    assert selected in (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS)
+    assert selected in (OffensivePlayAction.SHORT_PASS_WR, OffensivePlayAction.DEEP_PASS_OL)
     expected = max(
-        (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS),
+        (OffensivePlayAction.SHORT_PASS_WR, OffensivePlayAction.DEEP_PASS_OL),
         key=lambda play: ai._hard_play_score(late_lead, play),
     )
     assert selected is expected
-    for play in (OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS):
+    for play in (OffensivePlayAction.SHORT_PASS_WR, OffensivePlayAction.DEEP_PASS_OL):
         tempo_delta = (
             ai._hard_play_score(late_lead, play)
             - ai._hard_play_score(base, play)
@@ -465,10 +466,10 @@ def test_hard_offense_ignores_the_secret_scheme_and_selects_only_legal_hand_card
             FootballPosition.SAFETIES: 50.0,
         },
     )
-    rb_card = FootballCardCopy("ai:legal:run", OffensivePlayAction.RB_RUN.value)
-    pass_card = FootballCardCopy("ai:legal:pass", OffensivePlayAction.DEEP_PASS.value)
+    rb_card = FootballCardCopy("ai:legal:run", OffensivePlayAction.INSIDE_RUN_RB.value)
+    pass_card = FootballCardCopy("ai:legal:pass", OffensivePlayAction.DEEP_PASS_QB.value)
     hidden_card = FootballCardCopy(
-        "human:hidden", OffensivePlayAction.SCREEN_PASS.value
+        "human:hidden", OffensivePlayAction.SHORT_PASS_WR.value
     )
     run_scheme_state = _state(
         team_a=offense,
@@ -477,7 +478,7 @@ def test_hard_offense_ignores_the_secret_scheme_and_selects_only_legal_hand_card
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         down=3,
         yards_to_go=8.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_offense_deck=FootballDeckState(
             (rb_card, pass_card), hand=(rb_card, pass_card)
         ),
@@ -490,105 +491,20 @@ def test_hard_offense_ignores_the_secret_scheme_and_selects_only_legal_hand_card
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         down=3,
         yards_to_go=8.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         team_a_offense_deck=FootballDeckState(
             (rb_card, pass_card), hand=(rb_card, pass_card)
         ),
         team_b_offense_deck=FootballDeckState((hidden_card,), hand=(hidden_card,)),
     )
 
-    run_scheme_score = ai._hard_play_score(run_scheme_state, OffensivePlayAction.RB_RUN)
-    pass_scheme_score = ai._hard_play_score(pass_scheme_state, OffensivePlayAction.RB_RUN)
+    run_scheme_score = ai._hard_play_score(run_scheme_state, OffensivePlayAction.INSIDE_RUN_RB)
+    pass_scheme_score = ai._hard_play_score(pass_scheme_state, OffensivePlayAction.INSIDE_RUN_RB)
     # The rival's defense call is secret: the AI's offense scores against its deck.
     assert pass_scheme_score == run_scheme_score
     chosen = ai.choose_action(pass_scheme_state)
-    assert chosen in (OffensivePlayAction.RB_RUN, OffensivePlayAction.DEEP_PASS)
-    assert chosen is not OffensivePlayAction.SCREEN_PASS
-
-
-def test_hard_defensive_score_prefers_schemes_with_stronger_contributors(
-    monkeypatch,
-) -> None:
-    ai = _ai(FootballAIDifficulty.HARD, side=FootballTeamSide.TEAM_B)
-    state = _state(
-        possession=FootballTeamSide.TEAM_A,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-        down=1,
-        yards_to_go=5.0,
-    )
-    offense = _roster("Offense", default_power=10.0)
-    defense = _roster(
-        "Defense",
-        powers={
-            FootballPosition.D_LINE: 100.0,
-            FootballPosition.LINEBACKERS: 100.0,
-            FootballPosition.CORNERBACKS: 1.0,
-            FootballPosition.SAFETIES: 1.0,
-        },
-    )
-    monkeypatch.setattr(
-        ai, "_likely_offensive_play_score", lambda _state, _scheme: 1.0
-    )
-    strong_defense = ai._hard_defensive_scheme_score(
-        state,
-        DefensiveSchemeAction.RB_RUN,
-        offense,
-        defense,
-    )
-    weak_defense = ai._hard_defensive_scheme_score(
-        state,
-        DefensiveSchemeAction.DEEP_PASS,
-        offense,
-        defense,
-    )
-
-    assert strong_defense > weak_defense
-
-
-def test_hard_defense_breaks_tied_variant_scores_deterministically(
-    monkeypatch,
-) -> None:
-    ai = _ai(FootballAIDifficulty.HARD, side=FootballTeamSide.TEAM_B)
-    state = _state(
-        possession=FootballTeamSide.TEAM_A,
-        awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
-        down=1,
-        yards_to_go=5.0,
-    )
-    offense = _roster("Offense")
-    defense = _roster("Defense")
-    selected_plays: list[OffensivePlayAction] = []
-    calculate_estimate = football_ai_defense.calculate_match_play_estimate
-
-    def record_estimate(state, play, **kwargs):
-        selected_plays.append(play)
-        return calculate_estimate(state, play, **kwargs)
-
-    monkeypatch.setattr(
-        ai,
-        "_situational_play_score",
-        lambda _state, _play: 1.0,
-    )
-    monkeypatch.setattr(
-        football_ai_defense,
-        "calculate_match_play_estimate",
-        record_estimate,
-    )
-
-    ai._hard_defensive_scheme_score(
-        state,
-        DefensiveSchemeAction.DEEP_PASS,
-        offense,
-        defense,
-    )
-
-    # The likely play is a Common card (the step 22D cards' effects are left out).
-    expected_play = max(
-        (action for action in DEFENSIVE_SCHEME_CATALOG["deep_pass"].counters
-         if OFFENSIVE_PLAY_CATALOG[action.value].effect is None),
-        key=lambda action: action.value,
-    )
-    assert selected_plays == [expected_play]
+    assert chosen in (OffensivePlayAction.INSIDE_RUN_RB, OffensivePlayAction.DEEP_PASS_QB)
+    assert chosen is not OffensivePlayAction.SHORT_PASS_WR
 
 
 def test_ai_rejects_invalid_constructor_values() -> None:
@@ -616,10 +532,10 @@ def test_easy_ai_random_stream_is_independent_from_match_simulator_stream() -> N
 
 def test_ai_uses_only_its_hand_or_basic_fallback() -> None:
     ai = _ai(FootballAIDifficulty.STANDARD, side=FootballTeamSide.TEAM_B)
-    team_b_play = FootballCardCopy("ai:hand:play", OffensivePlayAction.TOSS_RUN.value)
-    team_a_play = FootballCardCopy("human:hidden:play", OffensivePlayAction.DEEP_PASS.value)
+    team_b_play = FootballCardCopy("ai:hand:play", OffensivePlayAction.OUTSIDE_RUN_QB.value)
+    team_a_play = FootballCardCopy("human:hidden:play", OffensivePlayAction.DEEP_PASS_QB.value)
     team_b_scheme = FootballCardCopy(
-        "ai:hand:scheme", DefensiveSchemeAction.DEEP_PASS.value
+        "ai:hand:scheme", DefensiveSchemeAction.STOP_DEEP_PASS_S.value
     )
     state = _state(
         possession=FootballTeamSide.TEAM_B,
@@ -629,21 +545,21 @@ def test_ai_uses_only_its_hand_or_basic_fallback() -> None:
         team_b_defense_deck=FootballDeckState((team_b_scheme,), hand=(team_b_scheme,)),
     )
 
-    assert ai.choose_action(state) is OffensivePlayAction.TOSS_RUN
+    assert ai.choose_action(state) is OffensivePlayAction.OUTSIDE_RUN_QB
     empty_hand = FootballDeckState((team_b_play,), draw_pile=(team_b_play,))
     fallback_state = _state(
         possession=FootballTeamSide.TEAM_B,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         team_b_offense_deck=empty_hand,
     )
-    assert ai.choose_action(fallback_state) is OffensivePlayAction.RB_RUN
+    assert ai.choose_action(fallback_state) is OffensivePlayAction.INSIDE_RUN_RB
 
 
 @pytest.mark.parametrize("difficulty", tuple(FootballAIDifficulty))
 def test_ai_two_point_card_choice_is_from_its_current_hand(
     difficulty: FootballAIDifficulty,
 ) -> None:
-    legal = FootballCardCopy("conversion:legal", OffensivePlayAction.SCREEN_PASS.value)
+    legal = FootballCardCopy("conversion:legal", OffensivePlayAction.SHORT_PASS_WR.value)
     deck = FootballDeckState((legal,), hand=(legal,))
     state = _state(
         possession=FootballTeamSide.TEAM_B,
@@ -652,7 +568,7 @@ def test_ai_two_point_card_choice_is_from_its_current_hand(
         down=1,
         yards_to_go=2.0,
         offense_field_position=98.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_b_offense_deck=deck,
     )
     ai = FootballAI(FootballTeamSide.TEAM_B, difficulty, 14)
@@ -665,7 +581,7 @@ def test_ai_two_point_card_choice_is_from_its_current_hand(
         down=1,
         yards_to_go=2.0,
         offense_field_position=98.0,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_b_offense_deck=FootballDeckState((legal,)),
     )
     assert ai.choose_conversion_card(empty_state) is None

@@ -1,5 +1,5 @@
 """Football enums and lookup tables: positions, sides, awaited actions, perk kinds, card families,
-coach-upgrade effects, plays, schemes, and their matchups."""
+coach-upgrade effects, plays, defense calls, and what a call does to a play."""
 
 from dataclasses import dataclass
 from enum import Enum
@@ -170,8 +170,8 @@ class FootballCardUpgrade(str, Enum):
     """A permanent upgrade bought for one owned play or defense-call copy (plan
     step 22G). A copy can hold each once, in this order."""
 
-    POWER = "power"  # both of the card's players +3 power when it is played / in force
-    NO_TIRE = "no_tire"  # its players lose no bars when it is played / in force
+    POWER = "power"  # the card's lead +3 power when it is played / in force
+    NO_TIRE = "no_tire"  # its lead loses no bars when it is played / in force
 
 
 class FootballTransferTier(str, Enum):
@@ -187,35 +187,43 @@ class FootballTurnoverType(str, Enum):
 
 
 class FootballCardFamily(str, Enum):
-    TOSS_RUN = "toss_run"
-    OPTION = "option"
+    """The four plays. A play card runs one; a defense call stops one."""
+
     INSIDE_RUN = "inside_run"
-    SCREEN_PASS = "screen_pass"
-    PA_PASS = "pa_pass"
+    OUTSIDE_RUN = "outside_run"
+    SHORT_PASS = "short_pass"
     DEEP_PASS = "deep_pass"
 
     @property
     def label(self) -> str:
-        return {
-            FootballCardFamily.TOSS_RUN: "Toss Run",
-            FootballCardFamily.OPTION: "Option",
-            FootballCardFamily.INSIDE_RUN: "Inside Run",
-            FootballCardFamily.SCREEN_PASS: "Screen Pass",
-            FootballCardFamily.PA_PASS: "Play-Action Pass",
-            FootballCardFamily.DEEP_PASS: "Deep Pass",
-        }[self]
+        return self.value.replace("_", " ").title()
 
     @property
     def is_run(self) -> bool:
         return self in RUN_FAMILIES
 
 
-RUN_FAMILIES = frozenset((
-    FootballCardFamily.TOSS_RUN, FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN,
-))
-PASS_FAMILIES = frozenset(
-    family for family in FootballCardFamily if family not in RUN_FAMILIES
-)
+RUN_FAMILIES = frozenset((FootballCardFamily.INSIDE_RUN, FootballCardFamily.OUTSIDE_RUN))
+PASS_FAMILIES = frozenset((FootballCardFamily.SHORT_PASS, FootballCardFamily.DEEP_PASS))
+# The safe play of each type; the other one gains more on average but misses more often.
+SAFE_FAMILIES = frozenset((FootballCardFamily.INSIDE_RUN, FootballCardFamily.SHORT_PASS))
+
+
+class FootballStopResult(str, Enum):
+    """What the defense's call does to a play: the exact play is a big stop, the other
+    play of the same type (run or pass) a small stop, and the wrong type leaves it open."""
+
+    OPEN = "open"
+    SMALL_STOP = "small_stop"
+    BIG_STOP = "big_stop"
+
+    @property
+    def level(self) -> int:
+        """0 open, 1 small stop, 2 big stop: the column of a play's profile numbers."""
+        return _STOP_LEVELS[self]
+
+
+_STOP_LEVELS = {result: level for level, result in enumerate(FootballStopResult)}
 
 
 class FootballCoachUpgradeKind(str, Enum):
@@ -298,98 +306,6 @@ class FootballCoachUpgradeEffect:
         return lookup(effects, data, "coach upgrade")
 
 
-class OffensivePlayAction(str, Enum):
-    TOSS_RUN = "toss_run"
-    READ_OPTION = "read_option"
-    RB_RUN = "rb_run"
-    SCREEN_PASS = "screen_pass"
-    PA_PASS = "pa_pass"
-    DEEP_PASS = "deep_pass"
-    # The special versions (plan steps 22D-E): each is its family's plain play above
-    # with one built-in ``FootballCardEffect``, and shares its name (step 22H).
-    THIRD_DOWN_TOSS = "third_down_toss"
-    HURRY_UP_SWEEP = "hurry_up_sweep"
-    GOAL_LINE_PITCH = "goal_line_pitch"
-    COMEBACK_SWEEP = "comeback_sweep"
-    SHORT_YARDAGE_KEEPER = "short_yardage_keeper"
-    HURRY_UP_OPTION = "hurry_up_option"
-    GOAL_LINE_OPTION = "goal_line_option"
-    RALLY_OPTION = "rally_option"
-    FOURTH_DOWN_DIVE = "fourth_down_dive"
-    HURRY_UP_DRAW = "hurry_up_draw"
-    GOAL_LINE_PLUNGE = "goal_line_plunge"
-    RALLY_RUN = "rally_run"
-    THIRD_DOWN_SCREEN = "third_down_screen"
-    HURRY_UP_SCREEN = "hurry_up_screen"
-    RED_ZONE_SCREEN = "red_zone_screen"
-    COMEBACK_SCREEN = "comeback_screen"
-    THIRD_DOWN_PLAY_ACTION = "third_down_play_action"
-    HURRY_UP_BOOT = "hurry_up_boot"
-    RED_ZONE_PLAY_ACTION = "red_zone_play_action"
-    COMEBACK_PLAY_ACTION = "comeback_play_action"
-    THIRD_AND_LONG_SHOT = "third_and_long_shot"
-    TWO_MINUTE_BOMB = "two_minute_bomb"
-    FADE_ROUTE = "fade_route"
-    HAIL_MARY = "hail_mary"
-    # Plan step 22E: Rare grows-each-time-you-run-it plays, one per family.
-    STAPLE_TOSS = "staple_toss"
-    STAPLE_OPTION = "staple_option"
-    STAPLE_DIVE = "staple_dive"
-    STAPLE_SCREEN = "staple_screen"
-    STAPLE_PLAY_FAKE = "staple_play_fake"
-    STAPLE_SHOT = "staple_shot"
-
-
-class DefensiveSchemeAction(str, Enum):
-    RB_RUN = "rb_run"
-    SCREEN_PASS = "screen_pass"
-    PA_PASS = "pa_pass"
-    SHORT_PASS = "short_pass"
-    MEDIUM_PASS = "medium_pass"
-    DEEP_PASS = "deep_pass"
-    # The special versions of the six calls above (plan steps 22D-E), sharing their
-    # names. 22D's two cycles (both Uncommon), one per family stopped.
-    OPENING_EDGE = "opening_edge"
-    THIRD_DOWN_EDGE = "third_down_edge"
-    OPENING_SPY = "opening_spy"
-    THIRD_DOWN_SPY = "third_down_spy"
-    OPENING_FRONT = "opening_front"
-    SHORT_YARDAGE_FRONT = "short_yardage_front"
-    OPENING_SCREEN_JUMP = "opening_screen_jump"
-    THIRD_DOWN_SCREEN_JUMP = "third_down_screen_jump"
-    OPENING_ROBBER = "opening_robber"
-    THIRD_DOWN_ROBBER = "third_down_robber"
-    OPENING_SHELL = "opening_shell"
-    THIRD_AND_LONG_SHELL = "third_and_long_shell"
-    # Plan step 22E call cycles, one per family stopped: punishes repeats
-    # (Uncommon), stays up and stronger when they convert (Rare), tires the rival
-    # (Very Rare).
-    SCOUTED_EDGE = "scouted_edge"
-    SCOUTED_SPY = "scouted_spy"
-    SCOUTED_FRONT = "scouted_front"
-    SCOUTED_SCREEN = "scouted_screen"
-    SCOUTED_ROBBER = "scouted_robber"
-    SCOUTED_SHELL = "scouted_shell"
-    IRON_EDGE = "iron_edge"
-    IRON_SPY = "iron_spy"
-    IRON_FRONT = "iron_front"
-    IRON_SCREEN = "iron_screen"
-    IRON_ROBBER = "iron_robber"
-    IRON_SHELL = "iron_shell"
-    GRUDGE_EDGE = "grudge_edge"
-    GRUDGE_SPY = "grudge_spy"
-    GRUDGE_FRONT = "grudge_front"
-    GRUDGE_SCREEN = "grudge_screen"
-    GRUDGE_ROBBER = "grudge_robber"
-    GRUDGE_SHELL = "grudge_shell"
-    GRIND_EDGE = "grind_edge"
-    GRIND_SPY = "grind_spy"
-    GRIND_FRONT = "grind_front"
-    GRIND_SCREEN = "grind_screen"
-    GRIND_ROBBER = "grind_robber"
-    GRIND_SHELL = "grind_shell"
-
-
 class FootballCardEffect(str, Enum):
     """A play's or defense call's situational effect (plan step 22D). Plain cards
     have none. Rules: ``football_card_effects``; docs/rules/plays.md and defense.md."""
@@ -419,6 +335,84 @@ class FootballCardEffect(str, Enum):
         )
 
 
+OFFENSIVE_LEADS = (
+    FootballPosition.QB, FootballPosition.RB, FootballPosition.WR, FootballPosition.O_LINE,
+)
+DEFENSIVE_LEADS = (
+    FootballPosition.D_LINE, FootballPosition.LINEBACKERS,
+    FootballPosition.CORNERBACKS, FootballPosition.SAFETIES,
+)
+# A lead's name inside a card id. Saves store card ids: never change these.
+_LEAD_IDS = MappingProxyType({
+    FootballPosition.QB: "qb", FootballPosition.RB: "rb",
+    FootballPosition.WR: "wr", FootballPosition.O_LINE: "ol",
+    FootballPosition.D_LINE: "dl", FootballPosition.LINEBACKERS: "lb",
+    FootballPosition.CORNERBACKS: "cb", FootballPosition.SAFETIES: "s",
+})
+
+
+@dataclass(frozen=True)
+class FootballCardKey:
+    """What a play or defense-call card is: its play, its lead, and its version."""
+
+    family: FootballCardFamily  # the play it runs, or stops
+    lead: FootballPosition
+    effect: FootballCardEffect | None = None  # None on the plain card
+
+
+def _card_keys(leads, defensive: bool) -> dict[str, FootballCardKey]:
+    """Card id -> key for every play (``inside_run_rb``, ``inside_run_rb_grows``) or
+    call (``stop_inside_run_dl``, ``stop_inside_run_dl_tires``), plain cards first."""
+    prefix = "stop_" if defensive else ""
+    versions = (None, *(e for e in FootballCardEffect if e.defensive is defensive))
+    return {
+        f"{prefix}{family.value}_{_LEAD_IDS[lead]}" + (f"_{effect.value}" if effect else ""):
+            FootballCardKey(family, lead, effect)
+        for effect in versions for family in FootballCardFamily for lead in leads
+    }
+
+
+_PLAY_KEYS = _card_keys(OFFENSIVE_LEADS, False)
+_CALL_KEYS = _card_keys(DEFENSIVE_LEADS, True)
+
+# One member per card, named like its id in capitals (``INSIDE_RUN_RB``).
+OffensivePlayAction = Enum(
+    "OffensivePlayAction", {card_id.upper(): card_id for card_id in _PLAY_KEYS},
+    type=str, module=__name__,
+)
+DefensiveSchemeAction = Enum(
+    "DefensiveSchemeAction", {card_id.upper(): card_id for card_id in _CALL_KEYS},
+    type=str, module=__name__,
+)
+PLAY_KEYS = MappingProxyType({OffensivePlayAction(card_id): key for card_id, key in _PLAY_KEYS.items()})
+CALL_KEYS = MappingProxyType({DefensiveSchemeAction(card_id): key for card_id, key in _CALL_KEYS.items()})
+_PLAIN_CALLS = {
+    (key.family, key.lead): call for call, key in CALL_KEYS.items() if key.effect is None
+}
+
+
+_PLAIN_PLAYS = {
+    (key.family, key.lead): play for play, key in PLAY_KEYS.items() if key.effect is None
+}
+
+
+def plain_play(play: OffensivePlayAction) -> OffensivePlayAction:
+    """The plain version of ``play``: the same play and lead."""
+    key = PLAY_KEYS[play]
+    return _PLAIN_PLAYS[key.family, key.lead]
+
+
+def plain_call(call: DefensiveSchemeAction) -> DefensiveSchemeAction:
+    """The plain version of ``call``: the same play stopped by the same lead."""
+    key = CALL_KEYS[call]
+    return _PLAIN_CALLS[key.family, key.lead]
+
+
+# What an empty hand falls back to.
+FALLBACK_PLAY = OffensivePlayAction.INSIDE_RUN_RB
+FALLBACK_CALL = DefensiveSchemeAction.STOP_INSIDE_RUN_DL
+
+
 class FootballBonusCardAction(str, Enum):
     OFFENSIVE_DRAW = "offensive_draw"
     DEFENSIVE_DRAW = "defensive_draw"
@@ -437,163 +431,24 @@ class FootballFourthDownAction(str, Enum):
     FIELD_GOAL = "field_goal"
 
 
-OFFENSIVE_PLAY_FAMILIES = MappingProxyType(
-    {
-        OffensivePlayAction.TOSS_RUN: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.READ_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.PA_PASS: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.THIRD_DOWN_TOSS: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.HURRY_UP_SWEEP: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.GOAL_LINE_PITCH: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.COMEBACK_SWEEP: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.SHORT_YARDAGE_KEEPER: FootballCardFamily.OPTION,
-        OffensivePlayAction.HURRY_UP_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.GOAL_LINE_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.RALLY_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.FOURTH_DOWN_DIVE: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.HURRY_UP_DRAW: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.GOAL_LINE_PLUNGE: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.RALLY_RUN: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.THIRD_DOWN_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.HURRY_UP_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.RED_ZONE_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.COMEBACK_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.THIRD_DOWN_PLAY_ACTION: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.HURRY_UP_BOOT: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.RED_ZONE_PLAY_ACTION: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.COMEBACK_PLAY_ACTION: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.THIRD_AND_LONG_SHOT: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.TWO_MINUTE_BOMB: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.FADE_ROUTE: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.HAIL_MARY: FootballCardFamily.DEEP_PASS,
-        OffensivePlayAction.STAPLE_TOSS: FootballCardFamily.TOSS_RUN,
-        OffensivePlayAction.STAPLE_OPTION: FootballCardFamily.OPTION,
-        OffensivePlayAction.STAPLE_DIVE: FootballCardFamily.INSIDE_RUN,
-        OffensivePlayAction.STAPLE_SCREEN: FootballCardFamily.SCREEN_PASS,
-        OffensivePlayAction.STAPLE_PLAY_FAKE: FootballCardFamily.PA_PASS,
-        OffensivePlayAction.STAPLE_SHOT: FootballCardFamily.DEEP_PASS,
-    }
-)
+OFFENSIVE_PLAY_FAMILIES = MappingProxyType({play: key.family for play, key in PLAY_KEYS.items()})
+DEFENSIVE_SCHEME_FAMILIES = MappingProxyType({call: key.family for call, key in CALL_KEYS.items()})
 
-DEFENSIVE_SCHEME_FAMILIES = MappingProxyType(
-    {
-        DefensiveSchemeAction.SHORT_PASS: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.MEDIUM_PASS: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.RB_RUN: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.SCREEN_PASS: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.PA_PASS: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.DEEP_PASS: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.OPENING_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.THIRD_DOWN_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.OPENING_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.THIRD_DOWN_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.OPENING_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.SHORT_YARDAGE_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.OPENING_SCREEN_JUMP: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.THIRD_DOWN_SCREEN_JUMP: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.OPENING_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.THIRD_DOWN_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.OPENING_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.THIRD_AND_LONG_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.SCOUTED_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.SCOUTED_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.SCOUTED_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.SCOUTED_SCREEN: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.SCOUTED_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.SCOUTED_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.IRON_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.IRON_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.IRON_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.IRON_SCREEN: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.IRON_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.IRON_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.GRUDGE_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.GRUDGE_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.GRUDGE_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.GRUDGE_SCREEN: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.GRUDGE_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.GRUDGE_SHELL: FootballCardFamily.DEEP_PASS,
-        DefensiveSchemeAction.GRIND_EDGE: FootballCardFamily.TOSS_RUN,
-        DefensiveSchemeAction.GRIND_SPY: FootballCardFamily.OPTION,
-        DefensiveSchemeAction.GRIND_FRONT: FootballCardFamily.INSIDE_RUN,
-        DefensiveSchemeAction.GRIND_SCREEN: FootballCardFamily.SCREEN_PASS,
-        DefensiveSchemeAction.GRIND_ROBBER: FootballCardFamily.PA_PASS,
-        DefensiveSchemeAction.GRIND_SHELL: FootballCardFamily.DEEP_PASS,
-    }
-)
 
-FOOTBALL_PLAY_MATCHUPS = MappingProxyType({
-    FootballCardFamily.TOSS_RUN: (
-        (FootballPosition.QB, FootballPosition.RB),
-        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.OPTION: (
-        (FootballPosition.QB, FootballPosition.O_LINE),
-        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
-    ),
-    FootballCardFamily.INSIDE_RUN: (
-        (FootballPosition.O_LINE, FootballPosition.RB),
-        (FootballPosition.D_LINE, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.SCREEN_PASS: (
-        (FootballPosition.RB, FootballPosition.WR),
-        (FootballPosition.D_LINE, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.PA_PASS: (
-        (FootballPosition.O_LINE, FootballPosition.WR),
-        (FootballPosition.SAFETIES, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.DEEP_PASS: (
-        (FootballPosition.QB, FootballPosition.WR),
-        (FootballPosition.SAFETIES, FootballPosition.CORNERBACKS),
-    ),
-})
+def family_stop_result(
+    stopped: FootballCardFamily, played: FootballCardFamily,
+) -> FootballStopResult:
+    """What a call that stops ``stopped`` does to the play ``played``."""
+    if stopped is played:
+        return FootballStopResult.BIG_STOP
+    if stopped.is_run is played.is_run:
+        return FootballStopResult.SMALL_STOP
+    return FootballStopResult.OPEN
 
-FOOTBALL_SCHEME_MATCHUPS = MappingProxyType({
-    FootballCardFamily.TOSS_RUN: (
-        (FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.OPTION: (
-        (FootballPosition.SAFETIES, FootballPosition.D_LINE),
-    ),
-    FootballCardFamily.INSIDE_RUN: (
-        (FootballPosition.D_LINE, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.SCREEN_PASS: (
-        (FootballPosition.D_LINE, FootballPosition.CORNERBACKS),
-    ),
-    FootballCardFamily.PA_PASS: (
-        (FootballPosition.SAFETIES, FootballPosition.LINEBACKERS),
-    ),
-    FootballCardFamily.DEEP_PASS: (
-        (FootballPosition.SAFETIES, FootballPosition.CORNERBACKS),
-    ),
-})
 
-def matchup_for_play(
-    play: OffensivePlayAction,
-) -> tuple[tuple[FootballPosition, ...], tuple[FootballPosition, ...]]:
-    if not isinstance(play, OffensivePlayAction) or play not in OFFENSIVE_PLAY_FAMILIES:
+def stop_result(scheme: DefensiveSchemeAction, play: OffensivePlayAction) -> FootballStopResult:
+    if not isinstance(play, OffensivePlayAction):
         raise ValueError(f"Unsupported play: {play!r}")
-    return FOOTBALL_PLAY_MATCHUPS[OFFENSIVE_PLAY_FAMILIES[play]]
-
-
-def matchup_for_scheme(
-    scheme: DefensiveSchemeAction,
-) -> tuple[tuple[FootballPosition, ...], frozenset[OffensivePlayAction]]:
-    if not isinstance(scheme, DefensiveSchemeAction) or scheme not in _SCHEME_ANSWERS:
+    if not isinstance(scheme, DefensiveSchemeAction):
         raise ValueError(f"Unsupported scheme: {scheme!r}")
-    return _SCHEME_ANSWERS[scheme]
-
-
-# Built once: every play estimate asks several times.
-_SCHEME_ANSWERS = MappingProxyType({
-    scheme: (
-        FOOTBALL_SCHEME_MATCHUPS[family][0],
-        frozenset(play for play, stopped in OFFENSIVE_PLAY_FAMILIES.items() if stopped is family),
-    )
-    for scheme, family in DEFENSIVE_SCHEME_FAMILIES.items()
-})
+    return family_stop_result(DEFENSIVE_SCHEME_FAMILIES[scheme], OFFENSIVE_PLAY_FAMILIES[play])

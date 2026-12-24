@@ -1,4 +1,96 @@
-# Are the four plays fair? (plan step 23, 2026-12-23)
+# Are the four plays fair? (plan steps 23 and 24A, 2026-12-23)
+
+Two parts: [the real game](#in-the-real-game-plan-step-24a) (step 24A), then the small simulation
+that came first (step 23), kept as it was written.
+
+## In the real game (plan step 24A)
+
+[check_four_play_fairness.py](../scripts/check_four_play_fairness.py) plays whole matches on the
+real match engine: equal average players (50 power, 10% volatility, 50% stamina), no coaches,
+perks, upgrades, or special cards. The tested deck meets the starting deck, both teams pick plays
+like the Standard AI, and both defenses call evenly. The goal: within 4 points of 50%.
+
+**Fair with the final numbers.** Seed 2405, 8,800 matches a deck, accurate to ±1 point:
+
+| Deck | Wins |
+|---|---|
+| Starting deck | 51.4% |
+| All runs | 46.2% |
+| All passes | 48.0% |
+| All safe plays | 49.6% |
+| All risky plays | 47.1% |
+| Only Inside Run | 47.7% |
+| Only Outside Run | 47.0% |
+| Only Short Pass | 46.9% |
+| Only Deep Pass | 47.2% |
+
+All runs is the closest to the limit; with ±1 point of luck it could really be just under it. The
+starting deck must be 50%, so its 51.4% shows the luck in the table.
+
+### Why the prototype's numbers were changed
+
+* With the prototype's numbers the engine was not fair: All risky plays 44.9%, Only Outside Run
+  45.6%.
+* **Cause: fourth down.** The prototype always kicks on 4th down. The real AI goes for it on 4th
+  and 2 or less, which helps steady plays. With the prototype's 4th-down rule put into the engine,
+  the two agreed. The AI's 4th-down choices were not changed.
+* So risky plays gain a little more and Inside Run a little less, in three small changes. Every
+  gain is within 0.4 yards of the prototype's:
+
+| | Prototype | Game |
+|---|---|---|
+| Inside Run gain | 7.1 / 4.2 / 1.7 | 6.9 / 4.0 / 1.5 |
+| Outside Run gain | 9.0 / 6.5 / 5.8 | 9.4 / 6.9 / 6.2 |
+| Outside Run loss chance | 11 / 22 / 37% | 10.5 / 21 / 35.5% |
+| Short Pass gain | 8.2 / 5.2 / 3.7 | 8.3 / 5.3 / 3.8 |
+| Deep Pass gain | 12.0 / 9.6 / 6.0 | 12.35 / 9.95 / 6.35 |
+
+* **Volatility:** the prototype's players had none. Two average leads now add ±1.2 yards, taken off
+  each play's own variation, so average players swing exactly as much as before.
+
+### Every run
+
+4,400 matches a deck (±1.5) except the last (±1.0). Several looks were taken, so the last run's
+seed and size were fixed before it was played.
+
+| Numbers | Seed | Start | Runs | Passes | Safe | Risky | Inside | Outside | Short | Deep | |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Prototype | 24 | 51.1 | 47.0 | 49.0 | 51.8 | 44.9 | 49.1 | 45.6 | 47.9 | 46.0 | not fair |
+| 1st change | 2401 | 49.3 | 46.1 | 47.5 | 50.7 | 47.1 | 49.2 | 47.4 | 46.5 | 46.1 | fair |
+| 1st change | 2402 | 49.8 | 47.5 | 47.7 | 52.1 | 45.0 | 48.4 | 47.4 | 46.0 | 46.5 | not fair |
+| 2nd change | 2403 | 50.5 | 47.3 | 48.1 | 49.6 | 46.2 | 46.6 | 46.4 | 48.9 | 48.0 | fair |
+| 2nd change | 2404 | 49.2 | 45.2 | 48.9 | 50.8 | 48.1 | 47.3 | 45.4 | 48.9 | 46.0 | not fair |
+| **Final** | 2405 | 51.4 | 46.2 | 48.0 | 49.6 | 47.1 | 47.7 | 47.0 | 46.9 | 47.2 | **fair** |
+
+### Against rivals that learn
+
+Seed 2406, 1,600 matches each (±2.4 points). The rival leans toward the last six plays by 25%
+(Easy), 50% (Standard), or 75% (Hard); Hard may also change its call once a drive.
+
+| Deck | Easy | Standard | Hard |
+|---|---|---|---|
+| Starting deck | 47.4% | 50.2% | 49.9% |
+| All runs | 44.8% | 40.9% | 34.8% |
+| All passes | 47.1% | 44.6% | 38.5% |
+| All safe plays | 48.9% | 50.1% | 47.8% |
+| All risky plays | 45.8% | 47.5% | 48.1% |
+| Only Inside Run | 44.2% | 44.0% | 32.9% |
+| Only Outside Run | 43.1% | 44.0% | 38.2% |
+| Only Short Pass | 46.9% | 42.2% | 31.3% |
+| Only Deep Pass | 46.4% | 42.0% | 38.4% |
+
+* Easy and Standard cost a one-play deck a few points. **Hard costs it 9-16**, as much as the
+  "always take the best guess" rival that step 23 warned about.
+* **Why Hard costs so much:** its mid-drive change, on top of the lean. With the change switched off
+  (1,200 matches, ±2.8), All runs wins 37.8% instead of 34.8%, Only Inside Run 41.8% instead of
+  32.9%, and Only Short Pass 41.4% instead of 31.3%. The prototype had no mid-drive change.
+* A deck with one run and one pass loses almost nothing at any difficulty.
+* **(open, step 33)** Whether Hard should be this hard on one-play builds.
+
+Run it again: `.venv/bin/python scripts/check_four_play_fairness.py` (about 6 minutes on six
+processes), or with `--learning`.
+
+# The simulation outside the game (plan step 23)
 
 A small simulation outside the game, [prototype_four_plays.py](../scripts/prototype_four_plays.py),
 played whole games under sections 1 and 2 of [strategy-redesign.md](strategy-redesign.md). No

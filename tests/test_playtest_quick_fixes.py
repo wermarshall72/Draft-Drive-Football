@@ -17,6 +17,7 @@ import pytest
 
 from src.engine.football import FootballMatchEvent, FootballPlayResult
 from src.engine.football_enums import (
+    FootballCardFamily,
     DefensiveSchemeAction,
     FootballConversionAction,
     FootballMatchStatus,
@@ -26,7 +27,7 @@ from src.engine.football_enums import (
 from src.engine.football import FootballCardCopy
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_shop_models import FootballShopRarity
-from src.engine.football_estimates import calculate_blind_play_estimate
+from src.engine.football_estimates import calculate_blind_play_estimate, calculate_standardized_play_estimate
 from src.ui import stat_icons
 from src.ui.football_card_faces import (
     card_edge,
@@ -47,7 +48,8 @@ from tests.test_football_desktop import _assert_text_fits, _surface
 from tests.test_football_perk_ui import _scenario, _select, _show, _texts
 
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
-POWER_CARDS = {"toss_run": "Power Toss", "rb_run": "Power Run"}
+POWER_CARDS = ("outside_run_qb", "inside_run_rb")
+POWER_NAMES = {FootballCardFamily.OUTSIDE_RUN: "Power Toss", FootballCardFamily.INSIDE_RUN: "Power Run"}
 COMMON = FootballShopRarity.COMMON
 CARD_NAME = re.compile(r"power\s+(toss|run)", re.IGNORECASE)
 
@@ -58,20 +60,13 @@ def _fonts() -> None:
 
 
 @pytest.fixture
-def power_names():
-    """The plain Toss Run and Inside Run, renamed to names holding a stat word."""
-    real = {card_id: OFFENSIVE_PLAY_CATALOG[card_id].name for card_id in POWER_CARDS}
-
-    def rename(names) -> None:
-        for card_id, name in names.items():
-            object.__setattr__(OFFENSIVE_PLAY_CATALOG[card_id], "name", name)
-        stat_icons._card_name_pattern.cache_clear()
-
+def power_names(monkeypatch):
+    """Both runs renamed to names holding a stat word."""
+    monkeypatch.setattr(FootballCardFamily, "label", property(
+        lambda family: POWER_NAMES.get(family) or family.value.replace("_", " ").title()))
+    stat_icons._card_name_pattern.cache_clear()
     pattern = stat_icons._card_name_pattern
-    rename(POWER_CARDS)
     yield
-    for card_id, name in real.items():
-        object.__setattr__(OFFENSIVE_PLAY_CATALOG[card_id], "name", name)
     pattern.cache_clear()
 
 
@@ -119,7 +114,7 @@ def test_power_card_names_are_plain_text_on_every_card_face(icons_on_names) -> N
             # (deck / discard pile top, pile list, Read Keys), and the hover boxes.
             draw_card_face(surface, pygame.Rect(20, 20, 120, 190), play_face(
                 definition, clock="25S",
-                bars={position: 2.0 for position in definition.contributors},
+                bars={position: 2.0 for position in (definition.lead,)},
             ), edge=card_edge(card_id))
             draw_card_face(surface, pygame.Rect(160, 20, 84, 150), shop_face(definition),
                            edge=card_edge(card_id))
@@ -136,13 +131,13 @@ def test_power_card_names_are_plain_text_across_the_match_screen(tmp_path: Path,
     """Hand, outcome strip, Play Log, deck / discard piles and the pile list popup,
     and the Read Keys panel."""
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "rb_run")
-    with_hand(simulator, A, (*POWER_CARDS, "screen_pass"))
+    _select(simulator, "stop_inside_run_dl")
+    with_hand(simulator, A, (*POWER_CARDS, "short_pass_wr"))
     texts = _texts(_show(desktop))
     joined = " ".join(texts)  # a hand card may wrap its name
     assert "POWER TOSS" in joined and "POWER RUN" in joined
 
-    snap(simulator, "toss_run", yards=4.0)
+    snap(simulator, "outside_run_qb", yards=4.0)
     texts = _texts(_show(desktop))
     assert "POWER TOSS" in texts  # the box under the field leads with the play's name
 
@@ -204,27 +199,27 @@ def _event(sequence, action, position, *, down=1, yards_to_go=10.0, **fields) ->
 
 def _snap(sequence, yards, position, *, down, yards_to_go, **fields) -> FootballMatchEvent:
     points = fields.pop("points", 0)
-    result = FootballPlayResult(OffensivePlayAction.RB_RUN, yards, 25, points_scored=points)
-    return _event(sequence, OffensivePlayAction.RB_RUN, position, down=down, yards_to_go=yards_to_go,
+    result = FootballPlayResult(OffensivePlayAction.INSIDE_RUN_RB, yards, 25, points_scored=points)
+    return _event(sequence, OffensivePlayAction.INSIDE_RUN_RB, position, down=down, yards_to_go=yards_to_go,
                   play_result=result, points_scored=points, clock_seconds_used=25, **fields)
 
 
 def test_outcome_strip_yards_are_whole_numbers() -> None:
-    third_and_ten = _event(1, DefensiveSchemeAction.RB_RUN, 40.0, down=3, yards_to_go=10.0)
+    third_and_ten = _event(1, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, 40.0, down=3, yards_to_go=10.0)
     short = _snap(2, 9.6, 49.6, down=4, yards_to_go=0.4)
     assert outcome(short, third_and_ten, "Home", "Away").headline == "+9 YARDS"
-    fourth_and_inches = _event(1, DefensiveSchemeAction.RB_RUN, 49.7, down=4, yards_to_go=0.3)
+    fourth_and_inches = _event(1, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, 49.7, down=4, yards_to_go=0.3)
     moved = _snap(2, 0.3, 50.0, down=1, yards_to_go=10.0)
     assert outcome(moved, fourth_and_inches, "Home", "Away").headline == "+1 YARD · FIRST DOWN"
-    first = _event(1, DefensiveSchemeAction.RB_RUN, 30.0)
+    first = _event(1, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, 30.0)
     assert outcome(_snap(2, 6.5, 36.5, down=2, yards_to_go=3.5), first, "H", "A").headline == "+6 YARDS"
     assert outcome(_snap(2, -0.5, 29.5, down=2, yards_to_go=10.5), first, "H", "A").headline == "-1 YARD"
     assert outcome(_snap(2, 0.4, 30.4, down=2, yards_to_go=9.6), first, "H", "A").headline == "NO GAIN"
-    goal = _event(1, DefensiveSchemeAction.RB_RUN, 99.6, down=1, yards_to_go=0.4)
+    goal = _event(1, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, 99.6, down=1, yards_to_go=0.4)
     touchdown = _snap(2, 0.4, 25.0, down=1, yards_to_go=10.0, points=6, scoring_team=A,
                       team_a_score=6)
     assert outcome(touchdown, goal, "Home", "Away").detail.endswith("· +1 YARD")
-    failed_try = _event(3, FootballConversionAction.TWO_POINT, 25.0, card_id="rb_run",
+    failed_try = _event(3, FootballConversionAction.TWO_POINT, 25.0, card_id="inside_run_rb",
                         gross_yards=1.7, description="Two-point power run failed",
                         possession=B, team_a_score=6)
     assert outcome(failed_try, touchdown, "Home", "Away").detail.endswith("· +1 YARD")
@@ -232,12 +227,12 @@ def test_outcome_strip_yards_are_whole_numbers() -> None:
 
 def test_hand_cards_and_tooltip_show_whole_yards_in_a_match(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "rb_run")
-    with_hand(simulator, A, ("deep_pass", "rb_run", "screen_pass"))
+    _select(simulator, "stop_inside_run_dl")
+    with_hand(simulator, A, ("deep_pass_qb", "inside_run_rb", "short_pass_wr"))
     texts = _texts(_show(desktop))  # _show checks every text fits its box
     match = simulator.state
     hand = desktop.run_screen.match_screen.hand
-    for card_id in ("deep_pass", "rb_run", "screen_pass"):
+    for card_id in ("deep_pass_qb", "inside_run_rb", "short_pass_wr"):
         estimate = calculate_blind_play_estimate(match, OFFENSIVE_PLAY_CATALOG[card_id].action)
         preview = hand.card_preview(match, card_id)
         assert preview.live and preview.yards == str(whole_yards(estimate.expected_yards))
@@ -247,26 +242,27 @@ def test_hand_cards_and_tooltip_show_whole_yards_in_a_match(tmp_path: Path) -> N
 
     # Off the ball the printed base yards are whole numbers too.
     defending = replace(match, possession=B)
-    base = hand.card_preview(defending, "deep_pass")
+    base = hand.card_preview(defending, "deep_pass_qb")
     assert not base.live
-    assert base.yards == str(whole_yards(OFFENSIVE_PLAY_CATALOG["deep_pass"].base_yards))
+    assert base.yards == str(whole_yards(
+        calculate_standardized_play_estimate(OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action).expected_yards))
 
 
 def test_tooltip_line_keeps_the_tilde_with_a_whole_number(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "rb_run")
-    estimate = calculate_blind_play_estimate(simulator.state, OffensivePlayAction.RB_RUN)
+    _select(simulator, "stop_inside_run_dl")
+    estimate = calculate_blind_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
     line = tooltip_lines(simulator.state, estimate, 25)[0]
     assert re.fullmatch(r"~-?\d+ yds expected", line)
 
 
 def test_shop_playbook_and_inspect_keep_one_decimal() -> None:
     surface = pygame.Surface((1280, 720))
-    definition = OFFENSIVE_PLAY_CATALOG["toss_run"]
+    definition = OFFENSIVE_PLAY_CATALOG["outside_run_qb"]
     with text_audit() as records:
         draw_play_card_face(surface, pygame.Rect(20, 20, 150, 230), definition, COMMON, bottom_gap=40)
         draw_card_boxes(surface, card_boxes(definition), pygame.Rect(600, 200, 100, 100))
     _assert_text_fits(records)
     texts = _texts(records)
     assert any(re.search(r"\d+\.\d YDS", text) for text in texts)  # the face
-    assert any(re.search(r"about -?\d+\.\d yards", text) for text in texts)  # the hover box
+    assert any(re.search(r"[Aa]bout -?\d+\.\d yards", text) for text in texts)  # the hover box

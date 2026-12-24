@@ -40,8 +40,8 @@ NEUTRAL_STATS = {
     "power": PLAYER_BASE_POWER, "volatility": PLAYER_BASE_VOLATILITY,
     "stamina": PLAYER_BASE_STAMINA,
 }
-BASIC_PLAYS = ("toss_run", "read_option", "rb_run", "screen_pass", "pa_pass", "deep_pass")
-BASIC_SCHEMES = ("rb_run", "screen_pass", "pa_pass", "short_pass", "medium_pass", "deep_pass")
+BASIC_PLAYS = ("outside_run_qb", "outside_run_wr", "inside_run_rb", "short_pass_wr", "deep_pass_ol", "deep_pass_qb")
+BASIC_SCHEMES = ("stop_inside_run_dl", "stop_short_pass_lb", "stop_deep_pass_dl", "stop_outside_run_cb", "stop_outside_run_s", "stop_deep_pass_s")
 
 
 def type_id(kind: FootballPlayerPerkKind) -> str:
@@ -142,19 +142,22 @@ def match(
     return FootballMatchState(**values)
 
 
-def simulator(a=(), b=(), *, scheme: DefensiveSchemeAction | str | None = "rb_run",
+def simulator(a=(), b=(), *, scheme: DefensiveSchemeAction | str | None = "stop_inside_run_dl",
               offense: FootballTeamSide = A, **overrides) -> FootballMatchSimulator:
     """A simulator whose drive has started with ``scheme`` (unless None)."""
     sim = FootballMatchSimulator(match(a, b, possession=offense, **overrides))
     sim.rng = ScriptedRNG()
     if scheme is not None:
-        sim.select_defensive_scheme(DefensiveSchemeAction(scheme) if isinstance(scheme, str) else scheme)
+        scheme = DefensiveSchemeAction(scheme)
+        ensure_in_hand(sim, B if offense is A else A, scheme.value, offensive=False)
+        sim.select_defensive_scheme(scheme)
     return sim
 
 
 def ensure_in_hand(sim: FootballMatchSimulator, side: FootballTeamSide, card_id: str,
                    *, offensive: bool = True) -> None:
-    """Move a copy of ``card_id`` into the hand from the draw or discard pile if needed."""
+    """Move a copy of ``card_id`` into the hand from the draw or discard pile if needed
+    (a new copy when the deck has none)."""
     field = f"{side.value}_{'offense' if offensive else 'defense'}_deck"
     current = getattr(sim.state, field)
     if any(card.card_id == card_id for card in current.hand):
@@ -168,17 +171,21 @@ def ensure_in_hand(sim: FootballMatchSimulator, side: FootballTeamSide, card_id:
                 **{zone: tuple(other for other in getattr(current, zone) if other != card)},
             )})
             return
-    raise AssertionError(f"No {card_id} copy to put in hand.")
+    new = FootballCardCopy(f"extra:{field}:{len(current.owned)}:{card_id}", card_id)
+    sim.state = replace(sim.state, **{field: replace(
+        current, owned=current.owned + (new,), hand=current.hand + (new,))})
 
 
 def snap(sim: FootballMatchSimulator, play: str, *, yards: float | None = None,
          randoms=(), choices=()) -> FootballMatchState:
-    """Resolve one play with exact pre-cap yards (when given) and queued rolls."""
+    """Resolve one play with exact pre-cap yards (when given) and queued rolls. A roll
+    may be named: "turnover", "loss", or "incomplete" (``result_roll``)."""
     action = OffensivePlayAction(play)
     ensure_in_hand(sim, sim.state.possession, play)
     estimate = calculate_match_play_estimate(sim.state, action)
     uniforms = [] if yards is None else [yards - estimate.yards_on_success]
-    sim.rng = ScriptedRNG(randoms=randoms, uniforms=uniforms, choices=choices)
+    rolls = [result_roll(sim, play, roll) if isinstance(roll, str) else roll for roll in randoms]
+    sim.rng = ScriptedRNG(randoms=rolls, uniforms=uniforms, choices=choices)
     return sim.resolve_offensive_play(action)
 
 
@@ -213,11 +220,16 @@ def with_hand(sim: FootballMatchSimulator, side: FootballTeamSide, card_ids, *, 
     return new
 
 
-def interception_roll(sim: FootballMatchSimulator, play: str) -> float:
-    """A catch roll in the middle of this snap's interception band (live estimate),
-    so tests don't depend on how tired the passer is."""
-    from src.engine.football_enums import OffensivePlayAction
-
+def result_roll(sim: FootballMatchSimulator, play: str, kind: str) -> float:
+    """A snap roll in the middle of ``kind``'s band ("turnover", "loss", or
+    "incomplete") of the live estimate; ``roll_snap`` reads one roll in that order."""
     estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction(play))
-    incomplete = estimate.incomplete_probability
-    return incomplete + (1.0 - incomplete) * estimate.turnover_probability / 2
+    low = 0.0
+    for name, chance in (("turnover", estimate.turnover_probability),
+                         ("loss", estimate.loss_probability),
+                         ("incomplete", estimate.incomplete_probability)):
+        if name == kind:
+            assert chance > 0.0, (play, kind)
+            return low + chance / 2
+        low += chance
+    raise ValueError(kind)

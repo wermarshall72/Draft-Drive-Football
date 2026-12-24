@@ -47,8 +47,8 @@ NEW = ("halftime_adjustments", "go_for_it_coach", "next_man_up", "deep_rotation"
        "multiple_looks", "identity_offense", "identity_defense")
 RB, QB, OL, WR = (FootballPosition.RB, FootballPosition.QB, FootballPosition.O_LINE,
                   FootballPosition.WR)
-RUNS = ("toss_run", "read_option", "rb_run")
-PASSES = ("screen_pass", "pa_pass", "deep_pass")
+RUNS = ("outside_run_qb", "outside_run_wr", "inside_run_rb")
+PASSES = ("short_pass_wr", "deep_pass_ol", "deep_pass_qb")
 
 
 def _fx(*ids):
@@ -78,7 +78,7 @@ def _at_halftime(a_score: int, b_score: int, owner=A):
     field = "team_a_coach_upgrades" if owner is A else "team_b_coach_upgrades"
     sim = simulator(team_a_score=a_score, team_b_score=b_score, game_clock_seconds=5,
                     **{field: _fx("halftime_adjustments")})
-    state = snap(sim, "rb_run", yards=3)
+    state = snap(sim, "inside_run_rb", yards=3)
     assert state.period == 2
     return state
 
@@ -106,16 +106,16 @@ def test_halftime_power_is_flat_per_player_before_energy_on_either_side(owner_of
     state = _at_halftime(0, 7)
     state = replace(state, possession=A if owner_offense else B,
                     awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-                    current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS)
+                    current_drive_defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S)
     without = replace(state, team_a_coach_upgrades=())
-    play = OffensivePlayAction.RB_RUN
+    play = OffensivePlayAction.INSIDE_RUN_RB
     side = A if owner_offense else B
     on = calculate_match_play_estimate(state, play, offense_side=side).matchup
     off = calculate_match_play_estimate(without, play, offense_side=side).matchup
     offense, defense = (state.team_a, state.team_b) if owner_offense else (state.team_b, state.team_a)
     flat = dict(offense_card_power=5.0) if owner_offense else dict(defense_card_power=5.0)
-    expected = calculate_matchup_power(offense, defense, play, DefensiveSchemeAction.DEEP_PASS, **flat)
-    plain = calculate_matchup_power(offense, defense, play, DefensiveSchemeAction.DEEP_PASS)
+    expected = calculate_matchup_power(offense, defense, play, DefensiveSchemeAction.STOP_DEEP_PASS_S, **flat)
+    plain = calculate_matchup_power(offense, defense, play, DefensiveSchemeAction.STOP_DEEP_PASS_S)
     if owner_offense:
         assert on.offense - off.offense == pytest.approx(expected.offense - plain.offense)
         assert on.offense > off.offense and on.defense == off.defense
@@ -142,30 +142,30 @@ def _fourth(down=4, upgrades=("go_for_it_coach",), offense=A, **kwargs):
 
 def test_go_for_it_adds_two_yards_on_fourth_down_only() -> None:
     for down in (1, 2, 3, 4):
-        with_coach = _yards(_fourth(down).state, "rb_run")
-        without = _yards(_fourth(down, ()).state, "rb_run")
+        with_coach = _yards(_fourth(down).state, "inside_run_rb")
+        without = _yards(_fourth(down, ()).state, "inside_run_rb")
         assert with_coach - without == pytest.approx(2.0 if down == 4 else 0.0)
     # Not on a try (a conversion), even from a 4th-down snapshot.
     state = _fourth().state
-    assert coach_play_yards(state, OffensivePlayAction.RB_RUN, A, is_conversion=True) == 0.0
+    assert coach_play_yards(state, OffensivePlayAction.INSIDE_RUN_RB, A, is_conversion=True) == 0.0
 
 
 def test_go_for_it_resolution_matches_its_estimate_and_its_players_lose_no_bars() -> None:
     for upgrades in ((), ("go_for_it_coach",)):
         sim = _fourth(upgrades=upgrades)
-        estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction.RB_RUN)
+        estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction.INSIDE_RUN_RB)
         sim.rng.uniform = lambda low, high: (low + high) / 2
-        state = sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+        state = sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
         result = state.match_events[-1].play_result
         assert result.yards_gained == pytest.approx(estimate.yards_on_success)
         energy = match_energy(state)
         lost = 0.0 if upgrades else 1.0
-        assert energy[(A, RB)] == FULL_BARS - lost and energy[(A, OL)] == FULL_BARS - lost
-        assert energy[(A, QB)] == FULL_BARS  # rests as usual
+        assert energy[(A, RB)] == FULL_BARS - lost
+        assert energy[(A, OL)] == energy[(A, QB)] == FULL_BARS  # they rest: only the lead plays
     # The rival's 4th-down play still costs its players (only the owner's are free).
     sim = _fourth(offense=B, upgrades=())
     sim.state = replace(sim.state, team_a_coach_upgrades=_fx("go_for_it_coach"))
-    state = snap(sim, "rb_run", yards=3)
+    state = snap(sim, "inside_run_rb", yards=3)
     assert match_energy(state)[(B, RB)] == FULL_BARS - 1
 
 
@@ -189,7 +189,7 @@ def test_go_for_it_rebuilt_energy_survives_a_restore() -> None:
     from src.engine.football_match_save import match_state_from_save_data, match_state_to_save_data
 
     sim = _fourth()
-    state = snap(sim, "rb_run", yards=3)
+    state = snap(sim, "inside_run_rb", yards=3)
     restored = match_state_from_save_data(match_state_to_save_data(state))
     assert dict(match_energy(restored)) == dict(match_energy(state))
 
@@ -208,13 +208,13 @@ def test_power_floor_keeps_the_higher_of_floor_and_stamina() -> None:
 @pytest.mark.parametrize(("upgrade", "offense"), (("next_man_up", True), ("deep_rotation", False)))
 def test_the_floor_applies_to_its_own_side_only_with_and_without_a_stamina_upgrade(upgrade, offense) -> None:
     sim = simulator(scheme=None, offense_field_position=10.0)
-    with_hand(sim, B, ["short_pass"], offensive=False)  # ¼ bar a snap for its defenders
-    sim.select_defensive_scheme(DefensiveSchemeAction("short_pass"))
+    with_hand(sim, B, ["stop_outside_run_cb"], offensive=False)  # ¼ bar a snap for its defenders
+    sim.select_defensive_scheme(DefensiveSchemeAction("stop_outside_run_cb"))
     for _ in range(7):
-        snap(sim, "rb_run", yards=11)  # RB and O-line at 1 bar, the call's defenders at 2¼
+        snap(sim, "inside_run_rb", yards=11)  # the RB at 1 bar, the call's defenders at 2¼
     stamina_upgrade = "fourth_quarter_conditioning" if offense else "iron_lungs"
     base = sim.state
-    defender = DEFENSIVE_SCHEME_CATALOG["short_pass"].contributors[0]
+    defender = (DEFENSIVE_SCHEME_CATALOG["stop_outside_run_cb"].lead,)[0]
     tired = (A, RB) if offense else (B, defender)
     assert match_energy(base)[tired] < 2.5
     other = (B, defender) if offense else (A, RB)
@@ -227,7 +227,7 @@ def test_the_floor_applies_to_its_own_side_only_with_and_without_a_stamina_upgra
         assert player_power_kept(floored, *tired) == pytest.approx(max(0.75, kept))
         assert player_power_kept(floored, *other) == player_power_kept(plain, *other)
     # In the matchup: the floor lifts the tired side's power, nothing else.
-    play = OffensivePlayAction.RB_RUN
+    play = OffensivePlayAction.INSIDE_RUN_RB
     plain_est = calculate_match_play_estimate(base, play)
     floor_fx = dict(team_a_coach_upgrades=_fx(upgrade)) if offense else dict(team_b_coach_upgrades=_fx(upgrade))
     floored_est = calculate_match_play_estimate(replace(base, **floor_fx), play)
@@ -246,30 +246,30 @@ def _looks(**kwargs):
     return simulator(team_a_coach_upgrades=_fx("multiple_looks"), **kwargs)
 
 
-def _looks_bonus(state, play="rb_run", **kwargs) -> float:
+def _looks_bonus(state, play="inside_run_rb", **kwargs) -> float:
     return coach_play_yards(state, OffensivePlayAction(play), A, **kwargs)
 
 
-def test_multiple_looks_counts_distinct_families_this_drive_and_caps_at_five() -> None:
+def test_multiple_looks_counts_distinct_plays_this_drive_up_to_all_four() -> None:
     sim = _looks(offense_field_position=10.0)
     assert _looks_bonus(sim.state) == 0.0
     expected = []
-    for play in ("rb_run", "rb_run", "toss_run", "deep_pass", "read_option", "screen_pass", "pa_pass",
-                 "rb_run"):
+    for play in ("inside_run_rb", "inside_run_rb", "outside_run_qb", "deep_pass_qb", "outside_run_wr", "short_pass_wr", "deep_pass_ol",
+                 "inside_run_rb"):  # another lead of a play is not another play
         snap(sim, play, yards=11)  # always a first down, never a touchdown
         expected.append(min(5.0, drive_families_run(sim.state, A)))
         assert _looks_bonus(sim.state) == expected[-1]
-    assert expected == [1, 1, 2, 3, 4, 5, 5, 5]
-    assert drive_families_run(sim.state, A) == 6
+    assert expected == [1, 1, 2, 3, 3, 4, 4, 4]
+    assert drive_families_run(sim.state, A) == 4
     # In the estimate and the resolution alike.
     without = replace(sim.state, team_a_coach_upgrades=())
-    assert _yards(sim.state, "rb_run") - _yards(without, "rb_run") == pytest.approx(5.0)
+    assert _yards(sim.state, "inside_run_rb") - _yards(without, "inside_run_rb") == pytest.approx(4.0)
 
 
 def test_multiple_looks_resets_each_drive_and_skips_overturned_snaps_and_tries() -> None:
     sim = _looks()
-    snap(sim, "rb_run", yards=3)
-    snap(sim, "deep_pass", yards=4)
+    snap(sim, "inside_run_rb", yards=3)
+    snap(sim, "deep_pass_qb", yards=4)
     assert _looks_bonus(sim.state) == 2.0
     with_hand(sim, A, ["challenge"])
     copy_id = next(c.copy_id for c in sim.state.team_a_offense_deck.hand if c.card_id == "challenge")
@@ -278,19 +278,19 @@ def test_multiple_looks_resets_each_drive_and_skips_overturned_snaps_and_tries()
     assert _looks_bonus(sim.state) == 1.0
     # A touchdown, then a two-point try: the try gets the drive's bonus but adds no family.
     sim = _looks(offense_field_position=90.0)
-    snap(sim, "rb_run", yards=3)
-    snap(sim, "rb_run", yards=15)  # touchdown
+    snap(sim, "inside_run_rb", yards=3)
+    snap(sim, "inside_run_rb", yards=15)  # touchdown
     assert sim.state.awaited_action is FootballAwaitedAction.CONVERSION
-    assert _looks_bonus(sim.state, "deep_pass", is_conversion=True) == 1.0
+    assert _looks_bonus(sim.state, "deep_pass_qb", is_conversion=True) == 1.0
     sim.rng.uniform = lambda low, high: (low + high) / 2
-    sim.resolve_conversion(FootballConversionAction.TWO_POINT, OffensivePlayAction.DEEP_PASS)
+    sim.resolve_conversion(FootballConversionAction.TWO_POINT, OffensivePlayAction.DEEP_PASS_QB)
     assert drive_families_run(sim.state, A) <= 1
     # A new drive starts at 0.
     sim = _looks()
-    snap(sim, "rb_run", yards=3)
+    snap(sim, "inside_run_rb", yards=3)
     sim.state = replace(sim.state, awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
                         down=1, yards_to_go=10.0, current_drive_defensive_scheme=None)
-    sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     assert _looks_bonus(sim.state) == 0.0
 
 
@@ -305,14 +305,14 @@ def _decks(runs: int, passes: int, prefix: str):
 def _identity_state(off_runs, off_passes, def_runs=0, def_passes=0):
     from perk_helpers import full_decks, match
 
-    calls_run = ("rb_run",) * def_runs  # an RB Run call stops Inside Run
-    calls_pass = ("deep_pass",) * def_passes
+    calls_run = ("stop_inside_run_dl",) * def_runs
+    calls_pass = ("stop_deep_pass_s",) * def_passes
     b = full_decks("b")
-    b["defense"] = deck("b:d", calls_run + calls_pass or ("short_pass",), 2)
+    b["defense"] = deck("b:d", calls_run + calls_pass or ("stop_outside_run_cb",), 2)
     a = full_decks("a")
     a["offense"] = _decks(off_runs, off_passes, "a:o")
     return match(a_decks=a, b_decks=b, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-                 current_drive_defensive_scheme=DefensiveSchemeAction.SHORT_PASS,
+                 current_drive_defensive_scheme=DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB,
                  team_a_coach_upgrades=_fx("identity_offense"),
                  team_b_coach_upgrades=_fx("identity_defense"))
 
@@ -322,8 +322,8 @@ def _identity_state(off_runs, off_passes, def_runs=0, def_passes=0):
 ))
 def test_identity_offense_switches_on_at_six_copies_of_a_kind(runs, passes, run_bonus, pass_bonus) -> None:
     state = _identity_state(runs, passes)  # no Identity Defense half on (0 calls)
-    for play, bonus in (("rb_run", run_bonus), ("toss_run", run_bonus), ("read_option", run_bonus),
-                        ("screen_pass", pass_bonus), ("pa_pass", pass_bonus), ("deep_pass", pass_bonus)):
+    for play, bonus in (("inside_run_rb", run_bonus), ("outside_run_qb", run_bonus), ("outside_run_wr", run_bonus),
+                        ("short_pass_wr", pass_bonus), ("deep_pass_ol", pass_bonus), ("deep_pass_qb", pass_bonus)):
         assert coach_play_yards(state, OffensivePlayAction(play), A) == bonus
         assert coach_play_yards(state, OffensivePlayAction(play), A, is_conversion=True) == bonus
 
@@ -334,18 +334,18 @@ def test_identity_offense_switches_on_at_six_copies_of_a_kind(runs, passes, run_
 def test_identity_defense_switches_on_at_six_calls_and_ignores_the_current_call(
         runs, passes, run_cut, pass_cut) -> None:
     state = replace(_identity_state(3, 3, runs, passes), team_a_coach_upgrades=())
-    for call in (DefensiveSchemeAction.SHORT_PASS, DefensiveSchemeAction.RB_RUN,
-                 DefensiveSchemeAction.DEEP_PASS):
+    for call in (DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
+                 DefensiveSchemeAction.STOP_DEEP_PASS_S):
         current = replace(state, current_drive_defensive_scheme=call)
-        assert coach_play_yards(current, OffensivePlayAction.RB_RUN, A) == -run_cut
-        assert coach_play_yards(current, OffensivePlayAction.DEEP_PASS, A) == -pass_cut
+        assert coach_play_yards(current, OffensivePlayAction.INSIDE_RUN_RB, A) == -run_cut
+        assert coach_play_yards(current, OffensivePlayAction.DEEP_PASS_QB, A) == -pass_cut
 
 
 def test_identity_counts_every_owned_copy_not_the_hand() -> None:
     state = _identity_state(6, 0)
     deck_state = state.team_a_offense_deck
     moved = replace(deck_state, hand=(), draw_pile=(), discard_pile=deck_state.owned)
-    assert coach_play_yards(replace(state, team_a_offense_deck=moved), OffensivePlayAction.RB_RUN, A) == 2
+    assert coach_play_yards(replace(state, team_a_offense_deck=moved), OffensivePlayAction.INSIDE_RUN_RB, A) == 2
 
 
 # -- estimates, secrecy, and resolution --------------------------------------------------
@@ -366,13 +366,13 @@ def test_the_blind_estimate_includes_them_and_never_depends_on_the_call() -> Non
         values = {
             round(calculate_blind_play_estimate(
                 replace(state, current_drive_defensive_scheme=call), play).expected_yards, 9)
-            for call in (DefensiveSchemeAction.RB_RUN, DefensiveSchemeAction.DEEP_PASS,
-                         DefensiveSchemeAction.SHORT_PASS)
+            for call in (DefensiveSchemeAction.STOP_INSIDE_RUN_DL, DefensiveSchemeAction.STOP_DEEP_PASS_S,
+                         DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB)
         }
         assert len(values) == 1, play
     # Every blind component carries the same coach yards as the real-call estimate
     # for that call: 4th down +2, Identity Offense +2, Identity Defense -2.
-    play = OffensivePlayAction.RB_RUN
+    play = OffensivePlayAction.INSIDE_RUN_RB
     assert coach_play_yards(state, play, A) == 2.0
     plain = replace(state, team_a_coach_upgrades=(), team_b_coach_upgrades=())
     blind = calculate_blind_play_estimate(state, play)
@@ -386,11 +386,11 @@ def test_the_blind_estimate_includes_them_and_never_depends_on_the_call() -> Non
 
 def test_resolution_uses_the_same_coach_yards_as_the_estimate() -> None:
     sim = simulator(team_a_coach_upgrades=_fx("go_for_it_coach", "multiple_looks"))
-    snap(sim, "toss_run", yards=2)
+    snap(sim, "outside_run_qb", yards=2)
     sim.state = replace(sim.state, down=4)
-    estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction.RB_RUN)
+    estimate = calculate_match_play_estimate(sim.state, OffensivePlayAction.INSIDE_RUN_RB)
     sim.rng.uniform = lambda low, high: (low + high) / 2
-    result = sim.resolve_offensive_play(OffensivePlayAction.RB_RUN).match_events[-1].play_result
+    result = sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB).match_events[-1].play_result
     assert result.yards_gained == pytest.approx(estimate.yards_on_success)
 
 
@@ -414,9 +414,9 @@ def _values(offense_ids, defense_ids, difficulty=FootballAIDifficulty.HARD):
 
 
 def test_rival_values_tell_a_good_buy_from_a_bad_one() -> None:
-    balanced = _values(RUNS + PASSES, ("rb_run", "deep_pass") * 3)
-    run_heavy = _values(RUNS * 2 + PASSES, ("rb_run",) * 6 + ("deep_pass",))
-    one_family = _values(("rb_run",) * 8, ("rb_run",) * 6)
+    balanced = _values(RUNS + PASSES, ("stop_inside_run_dl", "stop_deep_pass_s") * 3)
+    run_heavy = _values(RUNS * 2 + PASSES, ("stop_inside_run_dl",) * 6 + ("stop_deep_pass_s",))
+    one_family = _values(("inside_run_rb",) * 8, ("stop_inside_run_dl",) * 6)
     value = lambda values, i: values.coach_value(CARDS[i].coach_upgrade_effect)  # noqa: E731
     assert value(balanced, "identity_offense") == 0.0
     assert value(run_heavy, "identity_offense") > 0.0
@@ -426,7 +426,7 @@ def test_rival_values_tell_a_good_buy_from_a_bad_one() -> None:
     for upgrade in ("halftime_adjustments", "go_for_it_coach", "next_man_up", "deep_rotation"):
         assert value(balanced, upgrade) > 0.0
     # A fresh-legged roster gains nothing from the power floor.
-    fresh = _values(RUNS + PASSES, ("rb_run",) * 6)
+    fresh = _values(RUNS + PASSES, ("stop_inside_run_dl",) * 6)
     from tests.test_football_coach_upgrades import _roster
 
     fresh.roster = _roster("Iron", stamina=1.0)

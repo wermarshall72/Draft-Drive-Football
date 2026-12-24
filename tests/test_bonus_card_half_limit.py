@@ -61,8 +61,8 @@ class _TurnoverRng(random.Random):
 
 def _plays(prefix: str, count: int = 6) -> tuple[FootballCardCopy, ...]:
     actions = (
-        OffensivePlayAction.RB_RUN, OffensivePlayAction.SCREEN_PASS, OffensivePlayAction.PA_PASS,
-        OffensivePlayAction.TOSS_RUN, OffensivePlayAction.DEEP_PASS, OffensivePlayAction.READ_OPTION,
+        OffensivePlayAction.INSIDE_RUN_RB, OffensivePlayAction.SHORT_PASS_WR, OffensivePlayAction.DEEP_PASS_OL,
+        OffensivePlayAction.OUTSIDE_RUN_QB, OffensivePlayAction.DEEP_PASS_QB, OffensivePlayAction.OUTSIDE_RUN_WR,
     )
     return tuple(
         FootballCardCopy(f"{prefix}:play:{index}", actions[index % len(actions)].value)
@@ -196,7 +196,7 @@ def test_uses_refresh_at_halftime() -> None:
     deck = sim.state.team_a_offense_deck
     sim.state = replace(
         sim.state, possession=A, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_offense_deck=deck,
     )
     if first not in deck.hand:
@@ -257,7 +257,7 @@ def _controller_with_two_challenges():
     receive_opening_kickoff(controller)
     simulator = controller._simulator
     deck = simulator.state.team_a_offense_deck
-    run = next(card for card in deck.owned if card.card_id == OffensivePlayAction.RB_RUN.value)
+    run = next(card for card in deck.owned if card.card_id == OffensivePlayAction.INSIDE_RUN_RB.value)
     challenges = tuple(
         FootballCardCopy(f"human:prompt:challenge:{index}", FootballBonusCardAction.CHALLENGE.value)
         for index in range(2)
@@ -336,12 +336,12 @@ def _rival_sim(hand_ids, **overrides):
     state = match(possession=B, b_decks={"offense": offense, "defense": full_decks("b")["defense"]},
                   **overrides)
     sim = FootballMatchSimulator(state)
-    sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     return sim
 
 
 def test_the_ai_plays_each_copy_once_one_per_snap() -> None:
-    sim = _rival_sim(["opponent_discard", "opponent_discard", "rb_run"])
+    sim = _rival_sim(["opponent_discard", "opponent_discard", "inside_run_rb"])
     ai = FootballAI(B, FootballAIDifficulty.HARD, 3)
     first = ai.choose_bonus_card(sim.state)
     sim.resolve_bonus_card(first)
@@ -360,10 +360,10 @@ def test_the_ai_plays_each_copy_once_one_per_snap() -> None:
 def test_the_ai_times_each_type() -> None:
     ai = FootballAI(B, FootballAIDifficulty.STANDARD, 3)
     # A discard goes at once (early in the half lasts longest).
-    early = _rival_sim(["offensive_draw", "defensive_draw", "opponent_discard", "rb_run"])
+    early = _rival_sim(["offensive_draw", "defensive_draw", "opponent_discard", "inside_run_rb"])
     assert ai.choose_bonus_card(early.state).endswith("opponent_discard")
     # Draws wait: 1st down at its own 40, a full defense hand, plenty of clock.
-    held = _rival_sim(["offensive_draw", "defensive_draw", "rb_run"])
+    held = _rival_sim(["offensive_draw", "defensive_draw", "inside_run_rb"])
     assert ai.choose_bonus_card(held.state) is None
     # Offensive Draw on 3rd down or inside the rival's 40.
     assert ai.choose_bonus_card(replace(held.state, down=3)).endswith("offensive_draw")
@@ -454,7 +454,7 @@ def test_a_human_bonus_card_that_runs_out_the_first_half_is_a_first_half_use(act
     # Playable again in the 2nd half.
     sim.state = replace(
         sim.state, possession=A, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
     if bonus not in sim.state.team_a_offense_deck.hand:
         _force_into_hand(sim, bonus)

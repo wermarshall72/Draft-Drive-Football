@@ -47,8 +47,11 @@ from perk_helpers import A, B, K, deck, ensure_in_hand, fired, roster, simulator
 from test_football_desktop import _skip_match_playback
 from test_football_perk_ui import _scenario, _select, _show, _texts
 
-DEEP_CALL = DEFENSIVE_SCHEME_CATALOG["deep_pass"].name.upper()
-RUN_ONLY_SCHEMES = ("rb_run", "opening_front", "short_yardage_front", "scouted_front")
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
+DEEP_CALL = DEFENSIVE_SCHEME_CATALOG["stop_deep_pass_cb"].name.upper()
+RUN_ONLY_SCHEMES = ("stop_inside_run_dl", "stop_inside_run_dl_strong_early", "stop_inside_run_dl_third_down", "stop_inside_run_dl_punishes_repeats")
 
 
 def _surface() -> pygame.Surface:
@@ -65,7 +68,7 @@ def _assert_no_reveal(texts: list[str], call: str = DEEP_CALL, family: str = "DE
     joined = "\n".join(texts)
     assert call not in joined.upper()
     assert f"STOPS {family}" not in joined.upper()
-    assert "STOPPED" not in joined
+    assert "STOPPED" not in joined and "SLOWED" not in joined
     assert "Stopped by" not in joined and "Open" not in texts
 
 
@@ -80,8 +83,8 @@ def _ai_defends_deep(tmp_path: Path, a_kinds=(), b_kinds=(K.DEEP_LOCK, K.EDGE_SE
     )
     desktop.run_screen.tips.seen.update(TIP_IDS)  # one-time tips would cover the strip
     desktop.run_screen.tips.dismiss()
-    _select(sim, "deep_pass")
-    for card in ("deep_pass", "screen_pass", "rb_run"):
+    _select(sim, "stop_deep_pass_cb")
+    for card in ("deep_pass_qb", "short_pass_wr", "inside_run_rb"):
         ensure_in_hand(sim, A, card)
     return desktop, controller, sim
 
@@ -95,7 +98,7 @@ def test_rival_call_never_shows_on_strip_field_hand_tooltip_or_log(tmp_path: Pat
     assert not any(text.endswith("DEFENSE: " + DEEP_CALL) for text in texts)
     _assert_no_reveal(texts)
     # A stopped Deep catch capped by the rival's Deep Lock: neither shows.
-    snap(sim, "deep_pass", yards=14.0)
+    snap(sim, "deep_pass_qb", yards=14.0)
     assert fired(sim.state, K.DEEP_LOCK, B)
     texts = _texts(_show(desktop))
     _assert_no_reveal(texts)
@@ -137,8 +140,8 @@ def test_replay_text_never_names_the_rival_call(tmp_path: Path) -> None:
     now = [10_000]
     screen.clock = lambda: now[0]
     _show(desktop)
-    snap(sim, "deep_pass", yards=14.0)
-    snap(sim, "screen_pass")
+    snap(sim, "deep_pass_qb", yards=14.0)
+    snap(sim, "short_pass_wr")
     desktop.run_screen.state = controller.state
     seen = []
     for _ in range(6):
@@ -150,15 +153,15 @@ def test_replay_text_never_names_the_rival_call(tmp_path: Path) -> None:
 
 def test_an_older_saves_green_dog_swap_by_the_rival_says_only_that_it_changed() -> None:
     """Green Dog is gone (plan step 22G), but a match saved before it keeps its events."""
-    sim = simulator(scheme="deep_pass")
+    sim = simulator(scheme="stop_deep_pass_s")
     template = sim.state.match_events[-1]
-    swap = replace(template, action=FootballPerkDecision.GREEN_DOG_SWAP, card_id="medium_pass",
+    swap = replace(template, action=FootballPerkDecision.GREEN_DOG_SWAP, card_id="stop_outside_run_s",
                    possession=A, perk_activations=())
     result = outcome(swap, template, "Home", "Away")
     text = f"{result.headline} {result.detail} {' '.join(result.callouts)}"
     assert result.headline == "GREEN DOG · DEFENSE CHANGED"
     assert "AWAY CHANGED THEIR DEFENSE" in text
-    assert DEFENSIVE_SCHEME_CATALOG["medium_pass"].name.upper() not in text
+    assert DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper() not in text
     assert "STOPS" not in text
     keep = replace(swap, action=FootballPerkDecision.GREEN_DOG_DECLINE, card_id=None,
                    card_copy_id=None, perk_activations=())
@@ -166,7 +169,7 @@ def test_an_older_saves_green_dog_swap_by_the_rival_says_only_that_it_changed() 
     assert "STOPS" not in kept.detail and "KEPT THEIR DEFENSE" in kept.detail
     # The human's own swap still names the new call.
     own = outcome(replace(swap, possession=B), template, "Home", "Away")
-    assert DEFENSIVE_SCHEME_CATALOG["medium_pass"].name.upper() in own.headline
+    assert DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper() in own.headline
 
 
 @pytest.mark.parametrize("kind", sorted(DEFENSE_SCHEME_KEYED_PERKS, key=lambda kind: kind.value))
@@ -201,9 +204,9 @@ def test_human_offense_perks_that_fire_only_against_a_stop_are_hidden() -> None:
 
 
 def test_coach_effects_that_reveal_a_stop_are_hidden_from_the_offense() -> None:
-    sim = simulator(scheme="deep_pass")
+    sim = simulator(scheme="stop_deep_pass_s")
     before = sim.state.match_events[-1]
-    snap(sim, "deep_pass")
+    snap(sim, "deep_pass_qb")
     effects = (
         "Coverage: +5 percentage points to incompletion chance",
         "Pressure / Blitz: +5 percentage points to interception chance",
@@ -214,9 +217,9 @@ def test_coach_effects_that_reveal_a_stop_are_hidden_from_the_offense() -> None:
     play = replace(event, perk_effects=effects,
                    play_result=replace(event.play_result, perk_effects=effects))
     assert shown_perk_effects(play, before) == ("Pro Style: +2 yards on a first-down pass",)
-    defending = simulator(scheme="deep_pass", offense=B)
+    defending = simulator(scheme="stop_deep_pass_s", offense=B)
     before = defending.state.match_events[-1]
-    snap(defending, "deep_pass")
+    snap(defending, "deep_pass_qb")
     event = defending.state.match_events[-1]
     rival_play = replace(event, perk_effects=effects,
                          play_result=replace(event.play_result, perk_effects=effects))
@@ -227,29 +230,29 @@ def test_coach_effects_that_reveal_a_stop_are_hidden_from_the_offense() -> None:
 
 def test_human_defense_still_shows_its_own_call_and_stops(tmp_path: Path) -> None:
     desktop, controller, sim = _scenario(tmp_path, (), (), possession=B)
-    _select(sim, "medium_pass")
+    _select(sim, "stop_outside_run_s")
     texts = _texts(_show(desktop))
-    name = DEFENSIVE_SCHEME_CATALOG["medium_pass"].name.upper()
+    name = DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper()
     assert f"YOUR DEFENSE: {name}" in texts
     assert f"DEFENSE SET · {name}" in texts
-    assert any(text.endswith("· STOPS OPTION") for text in texts)
+    assert any(text.endswith("· STOPS OUTSIDE RUN") for text in texts)
 
 
 # -- the blind estimate -----------------------------------------------------------------------
 
 def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call() -> None:
-    owned = ("deep_pass", "deep_pass", "deep_pass", "rb_run", "medium_pass", "rb_run")
-    sim = simulator((K.MOTION_JUMP,), (K.EDGE_SET, K.NICKEL_LOCK), scheme="deep_pass",
-                    b_decks={"offense": deck("bo", ("rb_run",) * 6, 3),
+    owned = ("stop_deep_pass_s",) * 3 + ("stop_inside_run_dl", "stop_outside_run_s", "stop_inside_run_dl")
+    sim = simulator((K.MOTION_JUMP,), (K.EDGE_SET, K.NICKEL_LOCK), scheme="stop_deep_pass_s",
+                    b_decks={"offense": deck("bo", ("inside_run_rb",) * 6, 3),
                              "defense": deck("bd", owned, 2)})
     state = sim.state
     weights = dict(defense_call_weights(state, B))
     assert weights == pytest.approx({
-        DefensiveSchemeAction.RB_RUN: 2 / 6,
-        DefensiveSchemeAction.MEDIUM_PASS: 1 / 6,
-        DefensiveSchemeAction.DEEP_PASS: 3 / 6,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL: 2 / 6,
+        DefensiveSchemeAction.STOP_OUTSIDE_RUN_S: 1 / 6,
+        DefensiveSchemeAction.STOP_DEEP_PASS_S: 3 / 6,
     })
-    for play_id in ("screen_pass", "rb_run", "deep_pass", "screen_pass"):
+    for play_id in ("short_pass_wr", "inside_run_rb", "deep_pass_qb", "short_pass_wr"):
         play = OFFENSIVE_PLAY_CATALOG[play_id].action
         blind = calculate_blind_play_estimate(state, play)
         expected = sum(
@@ -271,14 +274,14 @@ def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
     assert not any("YDS" in text for text in texts)  # yards are only in the hover box
     hand = desktop.run_screen.match_screen.hand
     match_state = controller.state.match
-    for card_id in ("deep_pass", "screen_pass", "rb_run"):
+    for card_id in ("deep_pass_qb", "short_pass_wr", "inside_run_rb"):
         blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG[card_id].action)
         hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
         lines = [line for line, _tone in hand.hover_boxes(match_state, hovered)[0].lines]
         assert f"~{whole_yards(blind.expected_yards)} yds expected" in lines
         assert lines[-1] == SECRET_DEFENSE_LINE
-    real = calculate_match_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass"].action)
-    blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass"].action)
+    real = calculate_match_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action)
+    blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action)
     assert f"{real.expected_yards:.1f}" != f"{blind.expected_yards:.1f}"
 
 
@@ -293,7 +296,7 @@ def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
 def test_ai_offense_choices_do_not_depend_on_the_human_call(difficulty, defense) -> None:
     kinds = (K.WAKES_UP_LATE, K.MOMENTUM, K.DECOY, K.PULL_LEAD)
     for down, distance, position in ((1, 10.0, 40.0), (3, 2.0, 70.0), (3, 9.0, 30.0), (4, 1.0, 92.0)):
-        sim = simulator(defense, kinds, scheme="rb_run", offense=B)
+        sim = simulator(defense, kinds, scheme="stop_inside_run_dl", offense=B)
         sim.state = replace(sim.state, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
                             down=down, yards_to_go=distance, offense_field_position=position)
         choices = set()
@@ -441,8 +444,8 @@ def test_tray_works_during_replays_without_advancing_them(tmp_path: Path) -> Non
     now = [30_000]
     screen.clock = lambda: now[0]
     _draw(desktop)
-    snap(sim, "screen_pass")
-    snap(sim, "screen_pass")
+    snap(sim, "short_pass_wr")
+    snap(sim, "short_pass_wr")
     desktop.run_screen.state = controller.state
     _draw(desktop)
     assert screen.playback.blocking()
@@ -470,7 +473,7 @@ def test_blind_player_perks_match_the_blind_estimate() -> None:
         plays.setdefault(definition.family, definition.action)
     for kind in K:
         sim = simulator((kind,), (kind,))
-        snap(sim, "rb_run", yards=4.0)
+        snap(sim, "inside_run_rb", yards=4.0)
         state = sim.state
         for play in plays.values():
             for conversion in (False, True):
@@ -483,20 +486,20 @@ def test_blind_player_perks_match_the_blind_estimate() -> None:
 # -- plan step 22C: perks keyed to which defenders the call uses -----------------------------
 
 def test_rival_sideline_help_fires_but_its_callout_and_log_are_hidden() -> None:
-    sim = simulator((), (K.SIDELINE_HELP,), scheme="rb_run")  # D-line + LB: no CB
+    sim = simulator((), (K.SIDELINE_HELP,), scheme="stop_inside_run_dl")  # D-line leads: no CB
     before = sim.state.match_events[-1]
-    snap(sim, "screen_pass", yards=6.0)
+    snap(sim, "short_pass_wr", yards=6.0)
     event = sim.state.match_events[-1]
     assert fired(event, K.SIDELINE_HELP, B)[0].value == 3.0
     assert perk_callouts(event) == () and perk_log_text(event) == ""
     assert "SIDELINE" not in " ".join(outcome(event, before, "Home", "Away").callouts)
-    # A call with its CB: nothing fires, so nothing could be told apart.
-    with_cb = simulator((), (K.SIDELINE_HELP,), scheme="deep_pass")
-    snap(with_cb, "screen_pass", yards=6.0)
+    # A call its CB leads: nothing fires, so nothing could be told apart.
+    with_cb = simulator((), (K.SIDELINE_HELP,), scheme="stop_deep_pass_cb")
+    snap(with_cb, "short_pass_wr", yards=6.0)
     assert not fired(with_cb.state, K.SIDELINE_HELP)
     # The human's own Sideline Help shows on the rival's snap.
-    own = simulator((K.SIDELINE_HELP,), (), scheme="rb_run", offense=B)
-    snap(own, "screen_pass", yards=6.0)
+    own = simulator((K.SIDELINE_HELP,), (), scheme="stop_inside_run_dl", offense=B)
+    snap(own, "short_pass_wr", yards=6.0)
     assert perk_callouts(own.state.match_events[-1]) == (
         "SIDELINE HELP · Coaching Corner · DEFENDERS +3 POWER",
     )
@@ -504,8 +507,8 @@ def test_rival_sideline_help_fires_but_its_callout_and_log_are_hidden() -> None:
 
 @pytest.mark.parametrize("kind", (K.SIDELINE_HELP, K.FRESH_LEGS, K.INSPIRE))
 def test_blind_estimate_hides_the_rival_defender_perks(kind) -> None:
-    sim = simulator((), (kind,), scheme="rb_run")
-    for play_id in ("screen_pass", "rb_run", "deep_pass"):
+    sim = simulator((), (kind,), scheme="stop_inside_run_dl")
+    for play_id in ("short_pass_wr", "inside_run_rb", "deep_pass_qb"):
         play = OFFENSIVE_PLAY_CATALOG[play_id].action
         blind = calculate_blind_play_estimate(sim.state, play)
         assert all(activation.kind is not kind for activation in blind.player_perks)
@@ -524,8 +527,8 @@ def test_blind_estimate_treats_the_rival_defenders_as_fresh(monkeypatch) -> None
     import src.engine.football_fatigue as fatigue
     from src.engine.football_enums import FootballPosition
 
-    sim = simulator((), (K.FRESH_LEGS,), scheme="rb_run")
-    play = OFFENSIVE_PLAY_CATALOG["rb_run"].action
+    sim = simulator((), (K.FRESH_LEGS,), scheme="stop_inside_run_dl")
+    play = OFFENSIVE_PLAY_CATALOG["inside_run_rb"].action
     blind = calculate_blind_play_estimate(sim.state, play).expected_yards
     real = calculate_match_play_estimate(sim.state, play)
     assert any(activation.kind is K.FRESH_LEGS for activation in real.player_perks)

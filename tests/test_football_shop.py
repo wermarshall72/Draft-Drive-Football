@@ -3,8 +3,10 @@ import random
 
 import pytest
 
+from src.engine.football_rules import FAMILY_PROFILES
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import (
+    FootballCardFamily,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCoachUpgradeEffect,
@@ -191,7 +193,7 @@ def test_temporary_stats_feed_match_power_fatigue_and_volatility() -> None:
     assert (qb.power, qb.stamina, qb.volatility) == pytest.approx((12.0, 0.85, 0.08))
     assert shop.roster == original
     defense = _roster("Defense")
-    play, scheme = OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.SCREEN_PASS
+    play, scheme = OffensivePlayAction.DEEP_PASS_QB, DefensiveSchemeAction.STOP_SHORT_PASS_LB
     before = calculate_play_estimate(original, defense, play, scheme)
     after = calculate_play_estimate(effective, defense, play, scheme)
     assert after.yardage_spread < before.yardage_spread
@@ -308,7 +310,7 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
     after = (apply_player_upgrades(apply_player_upgrade(roster, card.upgrade), (pending,))
              if duration is FootballUpgradeDuration.PERMANENT
              else apply_player_upgrade(before, card.upgrade))
-    play, scheme = OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.RB_RUN
+    play, scheme = OffensivePlayAction.DEEP_PASS_QB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL
 
     def estimate(team):
         return calculate_play_estimate(
@@ -319,8 +321,8 @@ def test_coached_projection_matches_simulator_with_pending_upgrades(position, st
 
     first, second = estimate(before), estimate(after)
     if stat is FootballUpgradeStat.VOLATILITY:
-        contributors = (OFFENSIVE_PLAY_CATALOG[play.value].contributors if offense
-                        else DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors)
+        contributors = ((OFFENSIVE_PLAY_CATALOG[play.value].lead,) if offense
+                        else (DEFENSIVE_SCHEME_CATALOG[scheme.value].lead,))
         actual_change = (second.yardage_spread - first.yardage_spread) * len(contributors) / 6
     else:
         first_power = first.matchup.offense if offense else first.matchup.defense
@@ -378,14 +380,15 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     assert stamina == pytest.approx(0.9)
     offense = position is FootballPosition.QB
     result = calculate_play_estimate(
-        roster, roster, OffensivePlayAction.DEEP_PASS, DefensiveSchemeAction.RB_RUN,
+        roster, roster, OffensivePlayAction.DEEP_PASS_QB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         offense_coach_upgrades=effects if offense else (),
         defense_coach_upgrades=effects if not offense else (),
     )
     matchup = result.matchup.offense if offense else result.matchup.defense
-    assert matchup == pytest.approx(2 * power)  # fresh players: stamina only slows tiring
-    # Players' volatility spread plus Deep Pass's fixed family spread.
-    assert result.yardage_spread == pytest.approx((0.2 + 0.2) * 6 + 5.0)
+    assert matchup == pytest.approx(power)  # the lead alone, fresh: stamina only slows tiring
+    # Players' volatility spread plus Deep Pass's fixed spread.
+    assert result.yardage_spread == pytest.approx(
+        (0.2 + 0.2) * 6 + FAMILY_PROFILES[FootballCardFamily.DEEP_PASS].spread)
 
 
 def _shop_with_both_upgrade_stats(
@@ -688,8 +691,8 @@ def test_two_sections_start_with_four_open_slots_each() -> None:
 @pytest.mark.parametrize(
     ("kind", "definition", "starting_size"),
     [
-        ("play", OFFENSIVE_PLAY_CATALOG["read_option"], 6),
-        ("scheme", DEFENSIVE_SCHEME_CATALOG["opening_shell"], 6),
+        ("play", OFFENSIVE_PLAY_CATALOG["outside_run_wr"], 8),
+        ("scheme", DEFENSIVE_SCHEME_CATALOG["stop_deep_pass_s_strong_early"], 8),
     ],
 )
 def test_buying_a_play_or_scheme_adds_one_owned_copy(
@@ -722,7 +725,7 @@ def test_buying_a_play_or_scheme_adds_one_owned_copy(
 
 
 def test_play_ownership_persists_across_shop_visits_and_upgrade_history_is_run_wide() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["read_option"]
+    definition = OFFENSIVE_PLAY_CATALOG["outside_run_wr"]
     card = FootballShopCard(
         card_id=f"play:{definition.card_id}",
         name=definition.name,
@@ -797,7 +800,7 @@ def test_removal_is_transactional_cancelable_and_charges_only_on_confirmation() 
     removed = shop.remove_owned_card(copy_to_remove.copy_id)
     assert removed.remaining_ap == initial.remaining_ap - CARD_REMOVAL_COST
     assert copy_to_remove not in removed.offensive_deck
-    assert len(removed.offensive_deck) == 5
+    assert len(removed.offensive_deck) == 7
     assert removed.pending_removal is None
     slot = removed.section(FootballShopSection.PLAYBOOK).slots[0]
     assert slot.card is removal and slot.purchased
@@ -885,7 +888,8 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
         rng=_FixedShopRng(0.01),  # wins Remove One Card's 4% pre-roll
         catalogs={FootballShopSection.PLAYBOOK: (removal,)},
     )
-    for visit in range(4):
+    visits = 2 * (8 - MIN_PLAYBOOK_DECK_SIZE)
+    for visit in range(visits):
         state = shop.state
         target = (
             state.offensive_deck[-1]
@@ -894,12 +898,9 @@ def test_removal_respects_four_card_minimum_and_excludes_empty_service_offer() -
         )
         shop.buy_card(FootballShopSection.PLAYBOOK, removal.card_id)
         shop.remove_owned_card(target.copy_id)
-        if visit < 3:
-            shop.finish()
-            shop.open_next_visit(visit + 2)
+        shop.finish()
+        shop.open_next_visit(visit + 2)
 
-    shop.finish()
-    shop.open_next_visit(5)
     state = shop.state
     assert len(state.offensive_deck) == MIN_PLAYBOOK_DECK_SIZE
     assert len(state.defensive_deck) == MIN_PLAYBOOK_DECK_SIZE

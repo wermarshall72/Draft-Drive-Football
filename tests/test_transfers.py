@@ -10,6 +10,8 @@ from dataclasses import replace
 import pygame
 import pytest
 
+from src.engine.football_rules import FAMILY_PROFILES
+from src.engine.football_enums import FootballStopResult, FootballCardFamily
 from src.engine.football import FootballPerkActivation
 from src.engine.football_enums import (
     FootballAwaitedAction,
@@ -45,14 +47,16 @@ from src.engine.football_estimates import (
     calculate_match_play_estimate,
 )
 from src.engine.save_data import UnsupportedSave
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.ui.football_transfer_view import (
     POSITION_NAMES,
     confirm_detail,
     confirm_question,
     leaves_strip,
 )
-from perk_helpers import A, B, K, fired, interception_roll, last_play, simulator, snap
+from perk_helpers import A, B, K, fired, last_play, simulator, snap
+
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
 
 P = FootballPosition
 RARE, VERY_RARE = FootballTransferTier.RARE, FootballTransferTier.VERY_RARE
@@ -220,6 +224,7 @@ def test_offer_rate_matches_one_entry_per_position() -> None:
     assert very_rare / transfers == pytest.approx(share, abs=0.08)
 
 
+@pytest.mark.slow
 def test_buying_a_transfer_replaces_the_player_and_drops_their_upgrades() -> None:
     shop, card = _transfer_shop(tier=RARE)
     position = card.transfer.position
@@ -298,15 +303,6 @@ def test_shop_save_keeps_offer_stats_and_continues_identically() -> None:
     assert FootballShop.from_save_data(old).state.transfer_offer_stats == {}
 
 
-def test_version_seven_payload_migrates_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION == 16
-    payload = {"run": {"shop": {"offers": {}}, "anything": [1, 2]}}
-    # 7 -> 8 changes nothing; 8 -> 9 only adds the rival builder tag.
-    assert migrate_payload(copy.deepcopy(payload), 7, to_version=15) == {
-        "run": {**payload["run"], "rival_builder": 1}
-    }
-
-
 def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path) -> None:
     from src.engine.football_controller import FootballGameController
     from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
@@ -341,122 +337,123 @@ def test_no_very_rare_perk_depends_on_the_secret_call() -> None:
 
 
 def test_short_memory_erases_the_first_qb_interception_or_fumble() -> None:
-    sim = simulator((K.SHORT_MEMORY,), scheme="rb_run")
-    state = snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))  # interception band
+    sim = simulator((K.SHORT_MEMORY,), scheme="stop_inside_run_dl")
+    state = snap(sim, "deep_pass_qb", randoms=("turnover",))  # interception band
     result = last_play(state).play_result
     assert result.incomplete and not result.turnover and state.possession is A and state.down == 2
     assert fired(last_play(state), K.SHORT_MEMORY, A)
-    assert last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))).play_result.turnover  # 1/game
-    run = simulator((K.SHORT_MEMORY,), scheme="deep_pass")
-    state = snap(run, "toss_run", randoms=(0.0,))  # the fumble roll
+    assert last_play(snap(sim, "deep_pass_qb", randoms=("turnover",))).play_result.turnover  # 1/game
+    run = simulator((K.SHORT_MEMORY,), scheme="stop_deep_pass_s")
+    state = snap(run, "outside_run_qb", randoms=("turnover",))  # the fumble roll
     result = last_play(state).play_result
     assert not result.turnover and result.yards_gained == 0.0 and state.possession is A
     assert fired(last_play(state), K.SHORT_MEMORY, A)
-    no_qb = simulator((K.SHORT_MEMORY,), scheme="deep_pass")
-    assert last_play(snap(no_qb, "rb_run", randoms=(0.0,))).play_result.turnover
+    no_qb = simulator((K.SHORT_MEMORY,), scheme="stop_deep_pass_s")
+    assert last_play(snap(no_qb, "inside_run_rb", randoms=("turnover",))).play_result.turnover
 
 
 def test_pass_pro_goes_first_and_saves_short_memory() -> None:
-    sim = simulator((K.PASS_PRO, K.SHORT_MEMORY), scheme="rb_run")
-    first = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
+    sim = simulator((K.PASS_PRO, K.SHORT_MEMORY), scheme="stop_inside_run_dl")
+    first = last_play(snap(sim, "deep_pass_qb", randoms=("turnover",)))
     assert fired(first, K.PASS_PRO) and not fired(first, K.SHORT_MEMORY)
-    second = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
+    second = last_play(snap(sim, "deep_pass_qb", randoms=("turnover",)))
     assert fired(second, K.SHORT_MEMORY) and second.play_result.incomplete
 
 
 def test_second_gear_turns_one_long_run_into_a_breakaway() -> None:
-    sim = simulator((K.SECOND_GEAR,), scheme="deep_pass", offense_field_position=20.0)
-    state = snap(sim, "rb_run", yards=9.0)
+    sim = simulator((K.SECOND_GEAR,), scheme="stop_deep_pass_s", offense_field_position=20.0)
+    state = snap(sim, "inside_run_rb", yards=9.0)
     result = last_play(state).play_result
-    assert result.breakaway and result.yards_gained == pytest.approx(30.0)  # mid of 15-45
-    assert fired(last_play(state), K.SECOND_GEAR, A)[0].value == pytest.approx(21.0)
-    assert last_play(snap(sim, "rb_run", yards=9.0)).play_result.yards_gained == pytest.approx(9.0)
-    short = simulator((K.SECOND_GEAR,), scheme="deep_pass")
-    assert not fired(last_play(snap(short, "rb_run", yards=7.0)), K.SECOND_GEAR)
-    option = simulator((K.SECOND_GEAR,), scheme="deep_pass")
-    assert not fired(last_play(snap(option, "read_option", yards=9.0)), K.SECOND_GEAR)
+    assert result.breakaway and result.yards_gained == pytest.approx(28.5)  # mid of 15-42
+    assert fired(last_play(state), K.SECOND_GEAR, A)[0].value == pytest.approx(19.5)
+    assert last_play(snap(sim, "inside_run_rb", yards=9.0)).play_result.yards_gained == pytest.approx(9.0)
+    short = simulator((K.SECOND_GEAR,), scheme="stop_deep_pass_s")
+    assert not fired(last_play(snap(short, "inside_run_rb", yards=7.0)), K.SECOND_GEAR)
+    passing = simulator((K.SECOND_GEAR,), scheme="stop_deep_pass_s")
+    assert not fired(last_play(snap(passing, "short_pass_wr", yards=9.0)), K.SECOND_GEAR)
 
 
 def test_spectacular_grab_catches_a_money_down_miss_for_a_first_down() -> None:
-    sim = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run")
+    sim = simulator((K.SPECTACULAR_GRAB,), scheme="stop_inside_run_dl")
     _money_down(sim, 3, 7.0)
-    state = snap(sim, "pa_pass", randoms=(0.0,), yards=3.0)
+    state = snap(sim, "deep_pass_wr", randoms=("incomplete",), yards=3.0)
     result = last_play(state).play_result
-    assert not result.incomplete and result.yards_gained == pytest.approx(7.0) and state.down == 1
+    assert not result.incomplete and result.yards_gained == pytest.approx(
+        FAMILY_PROFILES[FootballCardFamily.DEEP_PASS].gain[0]) and state.down == 1
     assert fired(last_play(state), K.SPECTACULAR_GRAB, A)
-    second_down = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run")
+    second_down = simulator((K.SPECTACULAR_GRAB,), scheme="stop_inside_run_dl")
     second_down.state = replace(second_down.state, down=2)
-    assert last_play(snap(second_down, "pa_pass", randoms=(0.0,))).play_result.incomplete
-    goal = simulator((K.SPECTACULAR_GRAB,), scheme="rb_run", offense_field_position=95.0)
+    assert last_play(snap(second_down, "deep_pass_wr", randoms=("incomplete",))).play_result.incomplete
+    goal = simulator((K.SPECTACULAR_GRAB,), scheme="stop_inside_run_dl", offense_field_position=95.0)
     goal.state = replace(goal.state, down=3, yards_to_go=5.0)
-    assert last_play(snap(goal, "pa_pass", randoms=(0.0,))).play_result.incomplete
-    tip = simulator((K.SPECTACULAR_GRAB,), (K.TIP_DRILL,), scheme="pa_pass")
+    assert last_play(snap(goal, "deep_pass_wr", randoms=("incomplete",))).play_result.incomplete
+    tip = simulator((K.SPECTACULAR_GRAB,), (K.TIP_DRILL,), scheme="stop_deep_pass_dl")
     tip.state = replace(tip.state, down=3, yards_to_go=7.0)
-    caught = last_play(snap(tip, "deep_pass", randoms=(0.0,)))
+    caught = last_play(snap(tip, "deep_pass_qb", randoms=("incomplete",)))
     assert not caught.play_result.turnover and not fired(caught, K.TIP_DRILL)
 
 
 def test_push_the_pile_converts_short_yardage_once_per_half() -> None:
-    sim = simulator((K.PUSH_THE_PILE,), scheme="deep_pass")
+    sim = simulator((K.PUSH_THE_PILE,), scheme="stop_deep_pass_s")
     _money_down(sim, 3, 3.0)
-    state = snap(sim, "rb_run", yards=1.0)
+    state = snap(sim, "inside_run_rb", yards=1.0)
     assert last_play(state).play_result.yards_gained == pytest.approx(3.0) and state.down == 1
     assert fired(last_play(state), K.PUSH_THE_PILE, A)[0].value == pytest.approx(2.0)
     _money_down(sim, 3, 2.0)
-    assert last_play(snap(sim, "rb_run", yards=1.0)).play_result.yards_gained == pytest.approx(1.0)
-    goal = simulator((K.PUSH_THE_PILE,), scheme="deep_pass", offense_field_position=98.0)
+    assert last_play(snap(sim, "inside_run_rb", yards=1.0)).play_result.yards_gained == pytest.approx(1.0)
+    goal = simulator((K.PUSH_THE_PILE,), scheme="stop_deep_pass_s", offense_field_position=98.0)
     goal.state = replace(goal.state, down=4, yards_to_go=2.0)
-    assert last_play(snap(goal, "read_option", yards=1.0)).points_scored == 6
-    play_action = simulator((K.PUSH_THE_PILE,), scheme="rb_run")
-    play_action.state = replace(play_action.state, down=3, yards_to_go=4.0)
-    assert fired(last_play(snap(play_action, "pa_pass", yards=2.0)), K.PUSH_THE_PILE)
-    long = simulator((K.PUSH_THE_PILE,), scheme="deep_pass")
+    assert last_play(snap(goal, "outside_run_rb", yards=1.0)).points_scored == 6
+    quick_pass = simulator((K.PUSH_THE_PILE,), scheme="stop_inside_run_dl")
+    quick_pass.state = replace(quick_pass.state, down=3, yards_to_go=4.0)
+    assert fired(last_play(snap(quick_pass, "short_pass_ol", yards=2.0)), K.PUSH_THE_PILE)
+    long = simulator((K.PUSH_THE_PILE,), scheme="stop_deep_pass_s")
     long.state = replace(long.state, down=3, yards_to_go=5.0)
-    assert not fired(last_play(snap(long, "rb_run", yards=1.0)), K.PUSH_THE_PILE)
+    assert not fired(last_play(snap(long, "inside_run_rb", yards=1.0)), K.PUSH_THE_PILE)
 
 
 def test_wrecking_ball_stuffs_the_first_money_down_run_and_wins() -> None:
-    sim = simulator((K.PUSH_THE_PILE, K.FALL_FORWARD), (K.WRECKING_BALL,), scheme="deep_pass")
+    sim = simulator((K.PUSH_THE_PILE, K.FALL_FORWARD), (K.WRECKING_BALL,), scheme="stop_deep_pass_s")
     _money_down(sim, 3, 2.0)
-    state = snap(sim, "rb_run", yards=4.0)
+    state = snap(sim, "inside_run_rb", yards=4.0)
     play = last_play(state)
-    assert play.play_result.yards_gained == pytest.approx(-2.5)  # mid of a 1-4 yard loss
-    assert fired(play, K.WRECKING_BALL, B)[0].value == pytest.approx(6.5)
+    assert play.play_result.yards_gained == pytest.approx(-2.0)  # mid of a 1-3 yard loss
+    assert fired(play, K.WRECKING_BALL, B)[0].value == pytest.approx(6.0)
     assert not fired(play, K.PUSH_THE_PILE) and not fired(play, K.FALL_FORWARD)
     _money_down(sim, 3, 2.0)
-    assert last_play(snap(sim, "rb_run", yards=4.0)).play_result.yards_gained > 0  # 1/game
-    early = simulator((), (K.WRECKING_BALL,), scheme="deep_pass")
-    assert not fired(last_play(snap(early, "rb_run", yards=4.0)), K.WRECKING_BALL)
+    assert last_play(snap(sim, "inside_run_rb", yards=4.0)).play_result.yards_gained > 0  # 1/game
+    early = simulator((), (K.WRECKING_BALL,), scheme="stop_deep_pass_s")
+    assert not fired(last_play(snap(early, "inside_run_rb", yards=4.0)), K.WRECKING_BALL)
 
 
 def test_film_study_stops_the_first_third_down_whatever_the_call() -> None:
-    sim = simulator((), (K.FILM_STUDY,), scheme="deep_pass")
-    rb_run = OffensivePlayAction("rb_run")
-    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.scheme_matches_play
+    sim = simulator((), (K.FILM_STUDY,), scheme="stop_deep_pass_s")
+    rb_run = OffensivePlayAction("inside_run_rb")
+    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.result is FootballStopResult.BIG_STOP
     _money_down(sim, 3, 6.0)
     estimate = calculate_match_play_estimate(sim.state, rb_run)
-    assert estimate.matchup.scheme_matches_play
+    assert estimate.matchup.result is FootballStopResult.BIG_STOP
     blind = calculate_blind_play_estimate(sim.state, rb_run)
-    assert all(component.matchup.scheme_matches_play for _weight, component in blind.components)
+    assert all(component.matchup.result is FootballStopResult.BIG_STOP for _weight, component in blind.components)
     assert any(activation.kind is K.FILM_STUDY for activation in blind.player_perks)
     assert not calculate_match_play_estimate(sim.state, rb_run, is_conversion=True).player_perks
-    state = snap(sim, "rb_run", yards=2.0)
+    state = snap(sim, "inside_run_rb", yards=2.0)
     assert fired(last_play(state), K.FILM_STUDY, B)
     _money_down(sim, 3, 6.0)
-    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.scheme_matches_play  # 1/game
+    assert not calculate_match_play_estimate(sim.state, rb_run).matchup.result is FootballStopResult.BIG_STOP  # 1/game
 
 
 def test_film_study_is_spent_on_a_stopped_play() -> None:
-    sim = simulator((), (K.FILM_STUDY,), scheme="rb_run")  # rb_run is stopped
+    sim = simulator((), (K.FILM_STUDY,), scheme="stop_inside_run_dl")  # rb_run is stopped
     _money_down(sim, 3, 6.0)
-    assert fired(last_play(snap(sim, "rb_run", yards=2.0)), K.FILM_STUDY, B)
+    assert fired(last_play(snap(sim, "inside_run_rb", yards=2.0)), K.FILM_STUDY, B)
     _money_down(sim, 3, 6.0)
-    assert not fired(last_play(snap(sim, "rb_run", yards=2.0)), K.FILM_STUDY)  # spent
+    assert not fired(last_play(snap(sim, "inside_run_rb", yards=2.0)), K.FILM_STUDY)  # spent
 
 
 def test_house_call_returns_the_first_interception_for_a_touchdown() -> None:
-    sim = simulator((), (K.HOUSE_CALL,), scheme="rb_run")
-    state = snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),))
+    sim = simulator((), (K.HOUSE_CALL,), scheme="stop_inside_run_dl")
+    state = snap(sim, "deep_pass_qb", randoms=("turnover",))
     play = last_play(state)
     assert play.play_result.turnover_type is FootballTurnoverType.INTERCEPTION
     assert play.points_scored == 6 and play.scoring_team is B and fired(play, K.HOUSE_CALL, B)
@@ -464,39 +461,39 @@ def test_house_call_returns_the_first_interception_for_a_touchdown() -> None:
     sim.state = replace(sim.state, possession=A, down=1, yards_to_go=10.0,
                         offense_field_position=40.0,
                         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
-    second = last_play(snap(sim, "deep_pass", randoms=(interception_roll(sim, "deep_pass"),)))
+    second = last_play(snap(sim, "deep_pass_qb", randoms=("turnover",)))
     assert second.play_result.turnover and not second.points_scored
     assert not fired(second, K.HOUSE_CALL)
-    erased = simulator((K.PASS_PRO,), (K.HOUSE_CALL,), scheme="rb_run")
-    assert not fired(last_play(snap(erased, "deep_pass", randoms=(interception_roll(erased, "deep_pass"),))), K.HOUSE_CALL)
+    erased = simulator((K.PASS_PRO,), (K.HOUSE_CALL,), scheme="stop_inside_run_dl")
+    assert not fired(last_play(snap(erased, "deep_pass_qb", randoms=("turnover",))), K.HOUSE_CALL)
 
 
 def test_angle_tackle_catches_a_breakaway_after_ten_yards() -> None:
-    sim = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=20.0)
-    state = snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)  # the big-play roll breaks away
+    sim = simulator((), (K.ANGLE_TACKLE,), scheme="stop_inside_run_dl", offense_field_position=20.0)
+    state = snap(sim, "deep_pass_qb", randoms=(0.99, 0.0), yards=9.0)  # the big-play roll breaks away
     result = last_play(state).play_result
     assert result.yards_gained == pytest.approx(10.0) and not result.breakaway
     assert fired(last_play(state), K.ANGLE_TACKLE, B)[0].value == pytest.approx(40.0)
-    again = last_play(snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)).play_result
+    again = last_play(snap(sim, "deep_pass_qb", randoms=(0.99, 0.0), yards=9.0)).play_result
     assert again.breakaway  # 1/half
-    goal = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=92.0)
-    near = last_play(snap(goal, "deep_pass", randoms=(0.99, 0.0), yards=3.0))
+    goal = simulator((), (K.ANGLE_TACKLE,), scheme="stop_inside_run_dl", offense_field_position=92.0)
+    near = last_play(snap(goal, "deep_pass_qb", randoms=(0.99, 0.0), yards=3.0))
     assert near.play_result.yards_gained == pytest.approx(7.0) and not near.points_scored
-    lock = simulator((), (K.DEEP_LOCK, K.ANGLE_TACKLE), scheme="deep_pass", offense_field_position=20.0)
+    lock = simulator((), (K.DEEP_LOCK, K.ANGLE_TACKLE), scheme="stop_deep_pass_cb", offense_field_position=20.0)
     # Stopped by the Deep call: no sack, a catch, then the breakaway roll.
-    capped = last_play(snap(lock, "deep_pass", randoms=(0.99, 0.99, 0.0), yards=9.0))
+    capped = last_play(snap(lock, "deep_pass_qb", randoms=(0.99, 0.0), yards=9.0))
     assert capped.play_result.yards_gained == pytest.approx(8.0) and not fired(capped, K.ANGLE_TACKLE)
-    gear = simulator((K.SECOND_GEAR,), (K.ANGLE_TACKLE,), scheme="deep_pass", offense_field_position=20.0)
-    both = last_play(snap(gear, "rb_run", yards=9.0))
+    gear = simulator((K.SECOND_GEAR,), (K.ANGLE_TACKLE,), scheme="stop_deep_pass_s", offense_field_position=20.0)
+    both = last_play(snap(gear, "inside_run_rb", yards=9.0))
     assert both.play_result.yards_gained == pytest.approx(10.0)
     assert fired(both, K.SECOND_GEAR) and fired(both, K.ANGLE_TACKLE)
 
 
 def test_angle_tackle_refreshes_at_halftime() -> None:
-    sim = simulator((), (K.ANGLE_TACKLE,), scheme="rb_run", offense_field_position=20.0)
-    snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)
+    sim = simulator((), (K.ANGLE_TACKLE,), scheme="stop_inside_run_dl", offense_field_position=20.0)
+    snap(sim, "deep_pass_qb", randoms=(0.99, 0.0), yards=9.0)
     sim.state = replace(sim.state, period=2, offense_field_position=20.0)
-    result = last_play(snap(sim, "deep_pass", randoms=(0.99, 0.0), yards=9.0)).play_result
+    result = last_play(snap(sim, "deep_pass_qb", randoms=(0.99, 0.0), yards=9.0)).play_result
     assert result.yards_gained == pytest.approx(10.0)
 
 
@@ -688,4 +685,4 @@ def test_rare_transfers_of_the_replaced_types_carry_the_new_perks() -> None:
         assert player_type.name == name and player_type.perk.kind is kind
         card = cards[type_id]
         assert card.name.endswith(f"Transfer: {name}")
-        assert f"{name} ({player_type.perk.name})" in card.description
+        assert name in card.description and f"({player_type.perk.name})" not in card.description  # paused

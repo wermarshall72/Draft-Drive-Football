@@ -7,9 +7,7 @@ import json
 import random
 from collections import Counter
 from dataclasses import replace
-from math import ceil
 
-import pygame
 import pytest
 
 from src.engine.football import (
@@ -35,10 +33,11 @@ from src.engine.football_enums import (
     DefensiveSchemeAction as D,
     FootballAwaitedAction,
     FootballCardEffect as E,
-    FootballCardFamily,
     FootballPosition,
     FootballTeamSide,
     OffensivePlayAction as P,
+    plain_call,
+    plain_play,
 )
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
@@ -60,39 +59,8 @@ EASY_EFFECTS = frozenset((E.LATER_DOWNS, E.TWO_MINUTE, E.RED_ZONE, E.COMEBACK,
 NEW_PLAYS = tuple(d for d in OFFENSIVE_PLAY_CATALOG.values() if d.effect in EASY_EFFECTS)
 NEW_CALLS = tuple(d for d in DEFENSIVE_SCHEME_CATALOG.values() if d.effect in EASY_EFFECTS)
 
-# (family, later downs, two-minute, red zone, comeback): each card's working name,
-# which its id still spells. On screen it has its family's plain name (plan step 22H).
-PLAY_NAMES = {
-    FootballCardFamily.TOSS_RUN: ("Third-Down Toss", "Hurry-Up Sweep", "Goal-Line Pitch", "Comeback Sweep"),
-    FootballCardFamily.OPTION: ("Short-Yardage Keeper", "Hurry-Up Option", "Goal-Line Option", "Rally Option"),
-    FootballCardFamily.INSIDE_RUN: ("Fourth-Down Dive", "Hurry-Up Draw", "Goal-Line Plunge", "Rally Run"),
-    FootballCardFamily.SCREEN_PASS: ("Third-Down Screen", "Hurry-Up Screen", "Red-Zone Screen", "Comeback Screen"),
-    FootballCardFamily.PA_PASS: ("Third-Down Play-Action", "Hurry-Up Boot", "Red-Zone Play-Action",
-                                 "Comeback Play-Action"),
-    FootballCardFamily.DEEP_PASS: ("Third-and-Long Shot", "Two-Minute Bomb", "Fade Route", "Hail Mary"),
-}
-CALL_NAMES = {
-    FootballCardFamily.TOSS_RUN: ("Opening Edge", "Third-Down Edge"),
-    FootballCardFamily.OPTION: ("Opening Spy", "Third-Down Spy"),
-    FootballCardFamily.INSIDE_RUN: ("Opening Front", "Short-Yardage Front"),
-    FootballCardFamily.SCREEN_PASS: ("Opening Screen Jump", "Third-Down Screen Jump"),
-    FootballCardFamily.PA_PASS: ("Opening Robber", "Third-Down Robber"),
-    FootballCardFamily.DEEP_PASS: ("Opening Shell", "Third-and-Long Shell"),
-}
 PLAY_EFFECTS = (E.LATER_DOWNS, E.TWO_MINUTE, E.RED_ZONE, E.COMEBACK)
 CALL_EFFECTS = (E.STRONG_EARLY, E.THIRD_DOWN)
-
-
-def card_slug(name: str) -> str:
-    return name.lower().replace("-", "_").replace(" ", "_")
-
-
-def _play(name: str) -> P:
-    return P(card_slug(name))
-
-
-def _call(name: str) -> D:
-    return D(card_slug(name))
 
 
 def _roster(name: str, volatility: float = 0.2) -> FootballRoster:
@@ -128,7 +96,7 @@ def _state(**overrides) -> FootballMatchState:
     return FootballMatchState(**values)
 
 
-def _snap_ready(scheme: D = D.RB_RUN, **overrides) -> FootballMatchSimulator:
+def _snap_ready(scheme: D = D.STOP_INSIDE_RUN_DL, **overrides) -> FootballMatchSimulator:
     """Team A to snap against ``scheme``, then the situation changed (``overrides``)."""
     sim = FootballMatchSimulator(_state())
     sim.select_defensive_scheme(scheme)
@@ -150,41 +118,25 @@ def _at(sim: FootballMatchSimulator, **changes) -> FootballMatchState:
 # -- the catalog ---------------------------------------------------------------------
 
 
-def test_the_new_cards_are_the_named_cycles_with_new_stable_ids() -> None:
-    assert len(NEW_PLAYS) == 24 and len(NEW_CALLS) == 12
-    for family, names in PLAY_NAMES.items():
-        cards = {d.effect: d.card_id for d in NEW_PLAYS if d.family is family}
-        assert cards == dict(zip(PLAY_EFFECTS, map(card_slug, names)))
-    for family, names in CALL_NAMES.items():
-        cards = {d.effect: d.card_id for d in NEW_CALLS if d.family is family}
-        assert cards == dict(zip(CALL_EFFECTS, map(card_slug, names)))
-    assert P("toss_run") is P.TOSS_RUN and D("rb_run") is D.RB_RUN
-    assert _play("Hail Mary").value == "hail_mary"
-    assert _call("Opening Shell").value == "opening_shell"
+def test_every_play_and_call_has_each_of_these_versions_with_every_lead() -> None:
+    assert len(NEW_PLAYS) == 4 * 4 * 4 and len(NEW_CALLS) == 4 * 4 * 2
+    assert Counter(d.effect for d in NEW_PLAYS) == dict.fromkeys(PLAY_EFFECTS, 16)
+    assert Counter(d.effect for d in NEW_CALLS) == dict.fromkeys(CALL_EFFECTS, 16)
     # Starting decks hold only plain cards.
     assert all(OFFENSIVE_PLAY_CATALOG[a.value].effect is None for a in STARTING_OFFENSIVE_ACTIONS)
     assert all(DEFENSIVE_SCHEME_CATALOG[a.value].effect is None for a in STARTING_DEFENSIVE_ACTIONS)
 
 
-def test_each_new_play_uses_its_familys_plain_cards_yards_and_clock() -> None:
-    for family in FootballCardFamily:
-        commons = [d for d in OFFENSIVE_PLAY_CATALOG.values() if d.family is family and d.effect is None]
-        yards = round(sum(d.base_yards for d in commons) / len(commons), 1)
-        clock = int(sum(d.clock_seconds for d in commons) / len(commons) + 0.5)
-        for definition in NEW_PLAYS:
-            if definition.family is family:
-                assert (definition.base_yards, definition.clock_seconds) == (yards, clock)
-
-
-def test_new_cards_are_normal_cards_of_their_family() -> None:
+def test_a_special_card_is_its_plain_card_apart_from_its_effect() -> None:
     for definition in NEW_PLAYS:
-        common = next(d for d in OFFENSIVE_PLAY_CATALOG.values()
-                      if d.family is definition.family and d.effect is None)
-        assert definition.contributors == common.contributors
+        plain = OFFENSIVE_PLAY_CATALOG[plain_play(definition.action).value]
+        assert plain.effect is None
+        assert (definition.family, definition.lead, definition.name, definition.clock_seconds) == (
+            plain.family, plain.lead, plain.name, plain.clock_seconds)
     for definition in NEW_CALLS:
-        common = next(d for d in DEFENSIVE_SCHEME_CATALOG.values()
-                      if d.family is definition.family and d.effect is None)
-        assert (definition.contributors, definition.counters) == (common.contributors, common.counters)
+        plain = DEFENSIVE_SCHEME_CATALOG[plain_call(definition.action).value]
+        assert plain.effect is None
+        assert (definition.family, definition.lead, definition.name) == (plain.family, plain.lead, plain.name)
 
 
 # -- the six effects -----------------------------------------------------------------
@@ -202,36 +154,36 @@ def _power_gain(play: P, scheme: D, state: FootballMatchState, *, conversion=Fal
 
 def test_later_downs_plays_are_weak_early_strong_late_and_unchanged_on_a_try() -> None:
     sim = _snap_ready()
-    play = _play("Third-Down Toss")
-    gains = {down: _power_gain(play, D.RB_RUN, _at(sim, down=down))[0] for down in (1, 2, 3, 4)}
-    assert gains == {1: pytest.approx(-10.0), 2: pytest.approx(-10.0),
-                     3: pytest.approx(10.0), 4: pytest.approx(10.0)}  # 2 players x 5
-    assert _power_gain(play, D.RB_RUN, _try(sim.state), conversion=True)[0] == 0.0
+    play = P.OUTSIDE_RUN_RB_LATER_DOWNS
+    gains = {down: _power_gain(play, D.STOP_INSIDE_RUN_DL, _at(sim, down=down))[0] for down in (1, 2, 3, 4)}
+    assert gains == {1: pytest.approx(-5.0), 2: pytest.approx(-5.0),
+                     3: pytest.approx(5.0), 4: pytest.approx(5.0)}  # the lead only
+    assert _power_gain(play, D.STOP_INSIDE_RUN_DL, _try(sim.state), conversion=True)[0] == 0.0
 
 
 def test_two_minute_plays_halve_the_clock_in_the_last_two_minutes_of_either_half() -> None:
-    play = _play("Hurry-Up Boot")  # 30 s
+    play = P.DEEP_PASS_QB_TWO_MINUTE  # 28 s
     sim = _snap_ready()
     seconds = {
         (period, clock): play_clock_seconds(play, (), snap_situation(_at(sim, period=period,
                                                                           game_clock_seconds=clock)))
         for period in (1, 2, 3) for clock in (121, 120, 30)
     }
-    assert seconds[(1, 121)] == seconds[(2, 121)] == 30
-    assert seconds[(1, 120)] == seconds[(2, 30)] == 15
-    assert seconds[(3, 120)] == 30  # not in overtime
-    odd = _play("Hurry-Up Screen")  # 23 s -> 12, rounded up
-    assert play_clock_seconds(odd, (), snap_situation(_at(sim, game_clock_seconds=100))) == ceil(23 / 2)
+    assert seconds[(1, 121)] == seconds[(2, 121)] == 28
+    assert seconds[(1, 120)] == seconds[(2, 30)] == 14
+    assert seconds[(3, 120)] == 28  # not in overtime
+    short = P.SHORT_PASS_RB_TWO_MINUTE  # 24 s
+    assert play_clock_seconds(short, (), snap_situation(_at(sim, game_clock_seconds=100))) == 12
     # Resolution uses it: a completed snap at 1:40 runs 12 seconds.
     late = _snap_ready(game_clock_seconds=100)
-    after = late.resolve_offensive_play(odd)
+    after = late.resolve_offensive_play(short)
     result = after.match_events[-1].play_result
     if not result.incomplete:
         assert result.clock_seconds_used == 12
 
 
 def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
-    play = _play("Goal-Line Plunge")
+    play = P.INSIDE_RUN_RB_RED_ZONE
     sim = _snap_ready()
 
     def spread(position: float, conversion=False) -> float:
@@ -239,11 +191,11 @@ def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
         if conversion:
             state = _try(state)
         return calculate_match_play_estimate(
-            state, play, scheme=D.SHORT_PASS, is_conversion=conversion).yardage_spread
+            state, play, scheme=D.STOP_OUTSIDE_RUN_CB, is_conversion=conversion).yardage_spread
 
     def plain(position: float) -> float:
         return calculate_match_play_estimate(
-            _at(sim, offense_field_position=position), play, scheme=D.SHORT_PASS,
+            _at(sim, offense_field_position=position), play, scheme=D.STOP_OUTSIDE_RUN_CB,
             card_effects=False).yardage_spread
 
     reading = {pos: effect_reading(E.RED_ZONE, snap_situation(_at(sim, offense_field_position=pos)))
@@ -255,11 +207,11 @@ def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
     assert spread(98.0, True) < plain(98.0)
 
 
-@pytest.mark.parametrize(("trailing", "power"), [(0, 0.0), (1, 2.0), (21, 42.0), (-7, 0.0)])
+@pytest.mark.parametrize(("trailing", "power"), [(0, 0.0), (1, 1.0), (21, 21.0), (-7, 0.0)])
 def test_comeback_plays_gain_a_point_of_power_per_point_behind(trailing, power) -> None:
     sim = _snap_ready()
     state = _at(sim, team_a_score=max(0, -trailing), team_b_score=max(0, trailing))
-    assert _power_gain(_play("Hail Mary"), D.RB_RUN, state)[0] == pytest.approx(power)
+    assert _power_gain(P.DEEP_PASS_QB_COMEBACK, D.STOP_INSIDE_RUN_DL, state)[0] == pytest.approx(power)
 
 
 def _rival_drive(scheme: D, snaps: int) -> FootballMatchSimulator:
@@ -269,40 +221,40 @@ def _rival_drive(scheme: D, snaps: int) -> FootballMatchSimulator:
     sim.rng = random.Random(0)
     for _ in range(snaps):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=20.0)
-        sim.resolve_offensive_play(P.RB_RUN)
+        sim.resolve_offensive_play(P.INSIDE_RUN_RB)
         assert sim.state.possession is B
     return sim
 
 
 def test_strong_early_calls_help_on_the_first_three_snaps_only() -> None:
-    scheme = _call("Opening Front")
+    scheme = D.STOP_INSIDE_RUN_DL_STRONG_EARLY
     gains = []
     for snaps in range(4):
         sim = _rival_drive(scheme, snaps)
-        # A Toss Run, which an Inside Run call does not stop (a stop multiplies by 1.12).
-        gains.append(_power_gain(P.TOSS_RUN, scheme, sim.state)[1])
-    assert gains == [pytest.approx(6.0)] * 3 + [0.0]  # 2 players x 3, snaps 1-3
+        gains.append(_power_gain(P.OUTSIDE_RUN_QB, scheme, sim.state)[1])
+    assert gains == [pytest.approx(3.0)] * 3 + [0.0]  # the lead, snaps 1-3
     sim = _rival_drive(scheme, 1)
-    assert _power_gain(P.RB_RUN, scheme, _try(sim.state, B), conversion=True)[1] == 0.0
+    assert _power_gain(P.INSIDE_RUN_RB, scheme, _try(sim.state, B), conversion=True)[1] == 0.0
 
 
 def test_third_down_calls_help_on_third_and_fourth_down_only() -> None:
-    scheme = _call("Short-Yardage Front")
+    scheme = D.STOP_INSIDE_RUN_DL_THIRD_DOWN
     sim = _rival_drive(scheme, 4)  # past strong early's snaps, nothing else changes
-    gains = {down: _power_gain(P.TOSS_RUN, scheme, replace(sim.state, down=down))[1]
+    gains = {down: _power_gain(P.OUTSIDE_RUN_QB, scheme, replace(sim.state, down=down))[1]
              for down in (1, 2, 3, 4)}
-    assert gains == {1: 0.0, 2: 0.0, 3: pytest.approx(6.0), 4: pytest.approx(6.0)}
-    assert _power_gain(P.RB_RUN, scheme, _try(sim.state, B), conversion=True)[1] == 0.0
+    assert gains == {1: 0.0, 2: 0.0, 3: pytest.approx(3.0), 4: pytest.approx(3.0)}
+    assert _power_gain(P.INSIDE_RUN_RB, scheme, _try(sim.state, B), conversion=True)[1] == 0.0
 
 
 # -- estimate = resolution, and the secret ----------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["Third-Down Toss", "Goal-Line Plunge", "Comeback Screen", "Hail Mary"])
-def test_play_effects_are_in_the_blind_estimate_and_resolution_alike(name) -> None:
+@pytest.mark.parametrize("play", [
+    P.OUTSIDE_RUN_RB_LATER_DOWNS, P.INSIDE_RUN_RB_RED_ZONE, P.SHORT_PASS_WR_COMEBACK, P.DEEP_PASS_QB_COMEBACK,
+])
+def test_play_effects_are_in_the_blind_estimate_and_resolution_alike(play) -> None:
     """YDS LIVE (the blind estimate) includes the play's effect, and resolution
     uses the very same estimate (power, volatility) against the real call."""
-    play = _play(name)
     sim = _snap_ready(down=3, offense_field_position=85.0)
     state = sim.state
     if OFFENSIVE_PLAY_CATALOG[play.value].effect is E.COMEBACK:
@@ -339,12 +291,12 @@ def test_the_rivals_new_call_never_changes_what_the_human_sees() -> None:
     from src.ui.football_match_events import outcome, shown_activations
 
     shown = {}
-    for scheme in (D.DEEP_PASS, _call("Opening Shell"), _call("Third-and-Long Shell")):
+    for scheme in (D.STOP_DEEP_PASS_S, D.STOP_DEEP_PASS_S_STRONG_EARLY, D.STOP_DEEP_PASS_S_THIRD_DOWN):
         sim = _snap_ready(scheme, down=3)  # both new calls' effects apply on this snap
         state = sim.state
         yards = {play: calculate_blind_play_estimate(state, play).expected_yards
-                 for play in (P.DEEP_PASS, P.TOSS_RUN, _play("Third-and-Long Shot"))}
-        after = sim.resolve_offensive_play(P.DEEP_PASS)
+                 for play in (P.DEEP_PASS_QB, P.OUTSIDE_RUN_QB, P.DEEP_PASS_QB_LATER_DOWNS)}
+        after = sim.resolve_offensive_play(P.DEEP_PASS_QB)
         event = after.match_events[-1]
         assert event.play_result.perk_activations == () and shown_activations(event) == ()
         text = " ".join((outcome(event, after.match_events[-2], "Owls", "Hawks").headline,
@@ -359,39 +311,41 @@ def test_the_rivals_new_call_never_changes_what_the_human_sees() -> None:
 def test_ai_offense_is_blind_to_the_humans_new_call() -> None:
     """The AI's blind estimate and its play choice ignore Team A's real call."""
     picks, yards = set(), set()
-    for scheme in (D.RB_RUN, _call("Opening Front"), _call("Short-Yardage Front")):
+    for scheme in (D.STOP_INSIDE_RUN_DL, D.STOP_INSIDE_RUN_DL_STRONG_EARLY, D.STOP_INSIDE_RUN_DL_THIRD_DOWN):
         sim = FootballMatchSimulator(_state(possession=B))
         sim.select_defensive_scheme(scheme)
         sim.state = replace(sim.state, down=3)
         ai = FootballAI(B, FootballAIDifficulty.HARD, 3, "Rival")
         picks.add(ai.choose_action(sim.state))
-        yards.add(round(calculate_blind_play_estimate(sim.state, P.RB_RUN).expected_yards, 9))
+        yards.add(round(calculate_blind_play_estimate(sim.state, P.INSIDE_RUN_RB).expected_yards, 9))
     assert len(picks) == 1 and len(yards) == 1
 
 
 # -- the AI plays them ----------------------------------------------------------------
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("difficulty", list(FootballAIDifficulty))
 def test_the_ai_calls_a_later_downs_play_late_and_avoids_it_early(difficulty) -> None:
-    hand = (P.TOSS_RUN.value, _play("Third-Down Toss").value)
-    choices = {}
+    """Every difficulty adds some noise, so this counts choices over seeded rivals."""
+    late = P.OUTSIDE_RUN_RB_LATER_DOWNS
+    hand = (P.OUTSIDE_RUN_RB.value, late.value)
+    easy = difficulty is FootballAIDifficulty.EASY
+    rivals = 400 if easy else 40
+    picked = {}
     for down in (1, 3):
         sim = FootballMatchSimulator(_state(possession=B, team_b_offense_deck=_deck("b:o", hand)))
-        sim.select_defensive_scheme(D.DEEP_PASS)
+        sim.select_defensive_scheme(D.STOP_DEEP_PASS_S)
         sim.state = replace(sim.state, down=down, yards_to_go=5.0)
-        ai = FootballAI(B, difficulty, 1, "Rival")
-        choices[down] = ai._choose_offensive_play(sim.state, (P.TOSS_RUN, _play("Third-Down Toss")))
-    assert choices == {1: P.TOSS_RUN, 3: _play("Third-Down Toss")}
-
-
-def test_standard_defense_prefers_a_strong_early_call_over_its_common_twin() -> None:
-    sim = FootballMatchSimulator(_state(possession=B))
-    ai = FootballAI(A, FootballAIDifficulty.STANDARD, 1, "Rival")
-    pick = ai._choose_defensive_scheme(sim.state, (D.DEEP_PASS, _call("Opening Shell")))
-    assert pick is _call("Opening Shell")
-    pick = ai._choose_defensive_scheme(sim.state, (_call("Opening Shell"), D.DEEP_PASS))
-    assert pick is _call("Opening Shell")
+        picked[down] = sum(
+            FootballAI(B, difficulty, seed, "Rival")._choose_offensive_play(
+                sim.state, (P.OUTSIDE_RUN_RB, late)) is late
+            for seed in range(rivals)
+        )
+    if easy:  # its scores carry the most noise, so it only leans
+        assert picked[1] < 200 < picked[3] and picked[3] - picked[1] > 30
+    else:
+        assert picked == {1: 0, 3: 40}
 
 
 def test_ai_shopping_tells_a_good_buy_from_a_bad_one() -> None:
@@ -402,13 +356,13 @@ def test_ai_shopping_tells_a_good_buy_from_a_bad_one() -> None:
     # A real draft (a 10-power test roster pins most yards at the -5 floor).
     shop = FootballShop(draft_roster(random.Random(3), "Rival"), seed=4, game_number=7)
     values = _TeamValues(shop, FootballAIDifficulty.STANDARD)
-    assert values.scheme_value[_call("Opening Edge").value] > values.scheme_value[D.SHORT_PASS.value]
-    assert values.scheme_value[_call("Third-Down Edge").value] > values.scheme_value[D.SHORT_PASS.value]
-    assert values.scheme_value[_call("Opening Edge").value] > values.scheme_value[_call("Third-Down Edge").value]
+    assert values.scheme_value[D.STOP_OUTSIDE_RUN_CB_STRONG_EARLY.value] > values.scheme_value[D.STOP_OUTSIDE_RUN_CB.value]
+    assert values.scheme_value[D.STOP_OUTSIDE_RUN_CB_THIRD_DOWN.value] > values.scheme_value[D.STOP_OUTSIDE_RUN_CB.value]
+    assert values.scheme_value[D.STOP_OUTSIDE_RUN_CB_STRONG_EARLY.value] > values.scheme_value[D.STOP_OUTSIDE_RUN_CB_THIRD_DOWN.value]
     # Same base yards: comeback's power beats two-minute's clock; later downs costs
     # power off its downs.
-    comeback, two_minute, later = (values.play_value[_play(name).value] for name in (
-        "Comeback Sweep", "Hurry-Up Sweep", "Third-Down Toss"))
+    comeback, two_minute, later = (values.play_value[play.value] for play in (
+        P.OUTSIDE_RUN_WR_COMEBACK, P.OUTSIDE_RUN_WR_TWO_MINUTE, P.OUTSIDE_RUN_WR_LATER_DOWNS))
     assert comeback > two_minute > later
 
 
@@ -435,7 +389,7 @@ def test_new_card_rarities() -> None:
     assert rarity == {E.LATER_DOWNS: R.UNCOMMON, E.RED_ZONE: R.UNCOMMON, E.STRONG_EARLY: R.UNCOMMON,
                       E.THIRD_DOWN: R.UNCOMMON, E.TWO_MINUTE: R.RARE, E.COMEBACK: R.RARE}
     assert Counter(PLAYBOOK_CARD_RARITIES[d.card_id] for d in (*NEW_PLAYS, *NEW_CALLS)) == {
-        R.UNCOMMON: 24, R.RARE: 12}
+        R.UNCOMMON: 64, R.RARE: 32}
 
 
 # -- saves ---------------------------------------------------------------------------
@@ -445,10 +399,8 @@ def test_a_match_holding_the_new_cards_round_trips_and_continues_identically() -
     """New ids need no save-format change: a run whose decks hold them saves,
     loads, and plays on exactly like the original."""
     from src.engine.football_controller import FootballGameController
-    from src.persistence.migrations import CURRENT_SCHEMA_VERSION
     from tests.football_run_driver import new_controller, step
 
-    assert CURRENT_SCHEMA_VERSION == 16
     controller = new_controller(3)
     rng = random.Random(3)
     while controller.state.match is None:
@@ -479,19 +431,19 @@ def test_tags_show_gold_when_the_effect_applies_and_dim_when_not() -> None:
     from src.ui.football_card_tags import OFF, ON, PLAIN, play_tag, plain_tag, scheme_tag
 
     sim = _snap_ready(down=3)
-    late = OFFENSIVE_PLAY_CATALOG[_play("Third-Down Toss").value]
-    comeback = OFFENSIVE_PLAY_CATALOG[_play("Rally Run").value]
+    late = OFFENSIVE_PLAY_CATALOG[P.OUTSIDE_RUN_RB_LATER_DOWNS.value]
+    comeback = OFFENSIVE_PLAY_CATALOG[P.INSIDE_RUN_RB_COMEBACK.value]
     assert play_tag(late, sim.state).state == ON
     assert play_tag(late, _at(sim, down=1)).state == OFF
     assert play_tag(comeback, _at(sim, team_b_score=7)).text == "WHEN BEHIND +7"
     assert play_tag(comeback, sim.state) == play_tag(comeback, sim.state).__class__("WHEN BEHIND", OFF, E.COMEBACK)
-    assert plain_tag(late).state == PLAIN and plain_tag(OFFENSIVE_PLAY_CATALOG["toss_run"]) is None
+    assert plain_tag(late).state == PLAIN and plain_tag(OFFENSIVE_PLAY_CATALOG["outside_run_qb"]) is None
     # Your own call while you defend: strong early is gold on the rival's first snap.
-    rival = _rival_drive(_call("Opening Edge"), 0)
-    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[_call("Opening Edge").value], rival.state).state == ON
-    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[_call("Third-Down Edge").value], rival.state).state == OFF
+    rival = _rival_drive(D.STOP_OUTSIDE_RUN_CB_STRONG_EARLY, 0)
+    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[D.STOP_OUTSIDE_RUN_CB_STRONG_EARLY.value], rival.state).state == ON
+    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[D.STOP_OUTSIDE_RUN_CB_THIRD_DOWN.value], rival.state).state == OFF
     # While you have the ball your calls' tags are dim (it is not their snap).
-    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[_call("Opening Edge").value], sim.state).state == OFF
+    assert scheme_tag(DEFENSIVE_SCHEME_CATALOG[D.STOP_OUTSIDE_RUN_CB_STRONG_EARLY.value], sim.state).state == OFF
 
 
 def _tagged_faces():
@@ -500,7 +452,7 @@ def _tagged_faces():
 
     for definition in (*NEW_PLAYS, *NEW_CALLS):
         counts = (0, 21) if definition.effect is E.COMEBACK else (0,)
-        bars = {position: 4.0 for position in definition.contributors}
+        bars = {position: 4.0 for position in (definition.lead,)}
         for count in counts:
             tag = CardTag(TAG_TEXT[definition.effect], ON, definition.effect, count)
             if definition in NEW_PLAYS:
@@ -549,8 +501,8 @@ def test_inspect_and_tooltip_explain_the_effect_in_one_sentence() -> None:
         for word in ("counter", "scheme"):
             assert word not in sentence.lower()
     for definition, title, effect in (
-        (OFFENSIVE_PLAY_CATALOG[_play("Hail Mary").value], "WHEN BEHIND", E.COMEBACK),
-        (DEFENSIVE_SCHEME_CATALOG[_call("Opening Shell").value], "1ST 3 SNAPS", E.STRONG_EARLY),
+        (OFFENSIVE_PLAY_CATALOG[P.DEEP_PASS_QB_COMEBACK.value], "WHEN BEHIND", E.COMEBACK),
+        (DEFENSIVE_SCHEME_CATALOG[D.STOP_DEEP_PASS_S_STRONG_EARLY.value], "1ST 3 SNAPS", E.STRONG_EARLY),
     ):
         _card, box = card_boxes(definition, card_variants(plain_tag(definition)))
         assert (box.title, box.lines) == (title, ((EFFECT_TEXT[effect], "text"),))

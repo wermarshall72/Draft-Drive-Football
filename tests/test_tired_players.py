@@ -70,7 +70,7 @@ DL, LB, CB, S = (FootballPosition.D_LINE, FootballPosition.LINEBACKERS,
                  FootballPosition.CORNERBACKS, FootballPosition.SAFETIES)
 
 
-def _sim(scheme: D = D.RB_RUN, *, stamina: float = 0.75, **overrides) -> FootballMatchSimulator:
+def _sim(scheme: D = D.STOP_INSIDE_RUN_DL, *, stamina: float = 0.75, **overrides) -> FootballMatchSimulator:
     sim = FootballMatchSimulator(_match_state(
         team_a=_roster("Home", stamina=stamina), team_b=_roster("Away", stamina=stamina),
         **overrides,
@@ -99,67 +99,67 @@ def test_labels_and_bar_text() -> None:
 
 
 def test_a_snap_costs_a_bar_and_rests_the_others() -> None:
-    sim = _sim(D.RB_RUN)  # Run Fit: D-line + LB, a quarter bar
-    sim.resolve_offensive_play(P.DEEP_PASS)
+    sim = _sim(D.STOP_INSIDE_RUN_DL)  # led by the D-line
+    sim.resolve_offensive_play(P.DEEP_PASS_QB)
     energy = match_energy(sim.state)
-    assert energy[(A, QB)] == energy[(A, WR)] == FULL_BARS - OFFENSE_BAR_COST
-    assert energy[(A, RB)] == energy[(A, OL)] == FULL_BARS  # rest, capped at 4
-    assert energy[(B, DL)] == energy[(B, LB)] == FULL_BARS - DEFENSE_BAR_COST
-    assert energy[(B, CB)] == energy[(B, S)] == FULL_BARS
+    assert energy[(A, QB)] == FULL_BARS - OFFENSE_BAR_COST
+    assert energy[(A, RB)] == energy[(A, WR)] == energy[(A, OL)] == FULL_BARS  # rest, capped at 4
+    assert energy[(B, DL)] == FULL_BARS - DEFENSE_BAR_COST
+    assert energy[(B, LB)] == energy[(B, CB)] == energy[(B, S)] == FULL_BARS
 
 
 def test_every_defense_call_costs_a_quarter_bar() -> None:
     assert DEFENSE_BAR_COST == 0.25
     for call in D:  # plain and special calls alike (plan step 22H)
         sim = _sim(call)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
         energy = match_energy(sim.state)
-        contributors = DEFENSIVE_SCHEME_CATALOG[call.value].contributors
+        contributors = (DEFENSIVE_SCHEME_CATALOG[call.value].lead,)
         assert {energy[(B, position)] for position in contributors} == {3.75}, call
 
 
 def test_resting_gives_half_a_bar_and_nobody_drops_below_the_last() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.0)
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0)
     for _ in range(5):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert team_energy(sim.state, A)[QB] == MIN_BARS
     sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-    sim.resolve_offensive_play(P.RB_RUN)  # the QB and WR sit out: +½ bar each
+    sim.resolve_offensive_play(P.INSIDE_RUN_RB)  # the QB sits out: +½ bar
     energy = team_energy(sim.state, A)
-    assert energy[QB] == energy[WR] == MIN_BARS + REST_BARS
+    assert energy[QB] == MIN_BARS + REST_BARS and energy[WR] == FULL_BARS
 
 
 def test_every_new_drive_starts_fresh() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.0)
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0)
     for _ in range(3):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert team_energy(sim.state, A)[QB] == 1.0
     sim.state = replace(sim.state, awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME,
                         current_drive_defensive_scheme=None, down=1, yards_to_go=10.0)
-    sim.select_defensive_scheme(D.SCREEN_PASS)
+    sim.select_defensive_scheme(D.STOP_SHORT_PASS_LB)
     assert set(match_energy(sim.state).values()) == {FULL_BARS}
 
 
 def test_halftime_and_overtime_reset_everyone() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.0, game_clock_seconds=20)
-    sim.resolve_offensive_play(P.DEEP_PASS)  # 28 s: the half ends on this snap
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0, game_clock_seconds=20)
+    sim.resolve_offensive_play(P.DEEP_PASS_QB)  # 28 s: the half ends on this snap
     assert sim.state.period == 2
     assert set(match_energy(sim.state).values()) == {FULL_BARS}
-    tied = _sim(D.RB_RUN, stamina=0.0, game_clock_seconds=20, period=2)
-    tied.resolve_offensive_play(P.DEEP_PASS)  # no score, still tied: overtime
+    tied = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0, game_clock_seconds=20, period=2)
+    tied.resolve_offensive_play(P.DEEP_PASS_QB)  # no score, still tied: overtime
     assert tied.state.period == 3
     assert set(match_energy(tied.state).values()) == {FULL_BARS}
 
 
 def test_kicks_and_two_point_tries_cost_nothing_and_bonus_cards_give_a_bar() -> None:
     draw = FootballCardCopy("home:bonus:draw", FootballBonusCardAction.OFFENSIVE_DRAW.value)
-    plays = tuple(FootballCardCopy(f"home:play:{i}", P.RB_RUN.value) for i in range(6))
-    sim = _sim(D.RB_RUN, team_a_offense_deck=FootballDeckState(
+    plays = tuple(FootballCardCopy(f"home:play:{i}", P.INSIDE_RUN_RB.value) for i in range(6))
+    sim = _sim(D.STOP_INSIDE_RUN_DL, team_a_offense_deck=FootballDeckState(
         (draw,) + plays, hand=(draw,) + plays[:2], draw_pile=plays[2:],
     ))
-    sim.resolve_offensive_play(P.RB_RUN)
+    sim.resolve_offensive_play(P.INSIDE_RUN_RB)
     before = dict(match_energy(sim.state))
     sim.resolve_bonus_card(draw.copy_id)
     # A bonus card is not a snap: it costs nothing, but nobody plays during the
@@ -167,14 +167,14 @@ def test_kicks_and_two_point_tries_cost_nothing_and_bonus_cards_give_a_bar() -> 
     assert dict(match_energy(sim.state)) == {
         key: min(FULL_BARS, bars + 1) for key, bars in before.items()
     }
-    conversion = _sim(D.RB_RUN)
-    conversion.resolve_offensive_play(P.DEEP_PASS)
+    conversion = _sim(D.STOP_INSIDE_RUN_DL)
+    conversion.resolve_offensive_play(P.DEEP_PASS_QB)
     before = dict(match_energy(conversion.state))
     conversion.state = replace(
         conversion.state, awaited_action=FootballAwaitedAction.CONVERSION, conversion_team=A,
         offense_field_position=98.0, yards_to_go=2.0,
     )
-    conversion.resolve_conversion(FootballConversionAction.TWO_POINT, P.DEEP_PASS)
+    conversion.resolve_conversion(FootballConversionAction.TWO_POINT, P.DEEP_PASS_QB)
     assert dict(match_energy(conversion.state)) == before
 
 
@@ -183,17 +183,17 @@ def test_effective_stamina_sets_the_power_each_bar_costs() -> None:
         FootballCoachUpgradeEffect(f"conditioning_{i}", FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST, 0.10)
         for i in range(5)
     )
-    plain = _sim(D.RB_RUN, stamina=0.5)
-    boosted = _sim(D.RB_RUN, stamina=0.5, team_a_coach_upgrades=boosts)
+    plain = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.5)
+    boosted = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.5, team_a_coach_upgrades=boosts)
     for sim in (plain, boosted):
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     # The same bars: stamina doesn't change how fast bars go...
     assert team_energy(plain.state, A)[QB] == team_energy(boosted.state, A)[QB] == 3.0
     # ...it changes the power each lost bar costs. +0.10 each, stacked to +0.30: 0.80.
     assert player_power_kept(plain.state, A, QB) == pytest.approx(0.75)
     assert player_power_kept(boosted.state, A, QB) == pytest.approx(power_kept(3.0, 0.80))
-    capped = _sim(D.RB_RUN, stamina=0.9, team_a_coach_upgrades=boosts[:3])
-    capped.resolve_offensive_play(P.DEEP_PASS)
+    capped = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.9, team_a_coach_upgrades=boosts[:3])
+    capped.resolve_offensive_play(P.DEEP_PASS_QB)
     assert player_power_kept(capped.state, A, QB) == 1.0  # capped at 1.00 stamina
     # An offensive boost does not help the defense.
     assert player_power_kept(boosted.state, B, DL) == player_power_kept(plain.state, B, DL)
@@ -206,12 +206,12 @@ def test_energy_scales_power_after_flat_perk_power_and_before_coach_power() -> N
     roster = _roster("Home", stamina=0.5)
     inputs = FootballPerkEstimateInputs(power=(("offense", QB, 5.0),))
     matchup = calculate_matchup_power(
-        roster, _roster("Away"), P.DEEP_PASS, D.RB_RUN,
+        roster, _roster("Away"), P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL,
         offense_energy={QB: 2.0, WR: FULL_BARS}, offense_coach_upgrades=(boost,), perk_inputs=inputs,
     )
-    assert matchup.offense == pytest.approx(((10.0 + 5.0) * 0.5 + 10.0) * 1.10)
+    assert matchup.offense == pytest.approx((10.0 + 5.0) * 0.5 * 1.10)
     with pytest.raises(ValueError):
-        calculate_matchup_power(roster, roster, P.DEEP_PASS, D.RB_RUN, offense_energy={QB: 4.5})
+        calculate_matchup_power(roster, roster, P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL, offense_energy={QB: 4.5})
 
 
 def test_the_ai_shop_model_values_stamina_sensibly() -> None:
@@ -223,8 +223,8 @@ def test_the_ai_shop_model_values_stamina_sensibly() -> None:
 
 
 def test_a_restored_match_rebuilds_the_same_energy() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.3)
-    for play in (P.DEEP_PASS, P.TOSS_RUN, P.DEEP_PASS):
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.3)
+    for play in (P.DEEP_PASS_QB, P.OUTSIDE_RUN_QB, P.DEEP_PASS_QB):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0)
         sim.resolve_offensive_play(play)
     restored = match_state_from_save_data(json.loads(json.dumps(match_state_to_save_data(sim.state))))
@@ -250,56 +250,59 @@ def test_a_mid_match_run_save_loads_and_plays_on() -> None:
 # -- the AI -------------------------------------------------------------------------------
 
 
-def test_standard_steers_away_from_a_tired_contributor() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.0, possession=B)
+def test_easy_and_standard_steer_away_from_a_tired_lead() -> None:
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0, possession=B)
+    ai = FootballAI(B, FootballAIDifficulty.STANDARD, 1)
+    fresh = ai._sensible_play_score(sim.state, P.DEEP_PASS_QB)
     for _ in range(4):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
+    sim.state = replace(sim.state, down=1, yards_to_go=10.0)
     bars = team_energy(sim.state, B)[QB]
-    assert bars < FULL_BARS
-    ai = FootballAI(B, FootballAIDifficulty.STANDARD, 1)
-    assert ai._fatigue_play_bonus(sim.state, P.DEEP_PASS) == pytest.approx(0.35 * -3 * (FULL_BARS - bars))
-    assert ai._fatigue_play_bonus(sim.state, P.RB_RUN) == 0.0  # the O-line and RB are fresh
+    assert bars == MIN_BARS
+    # One point for each bar its lead has lost; the same play with a rested lead costs nothing.
+    assert ai._sensible_play_score(sim.state, P.DEEP_PASS_QB) == pytest.approx(fresh - (FULL_BARS - bars))
+    assert ai._sensible_play_score(sim.state, P.DEEP_PASS_WR) == pytest.approx(fresh)
 
 
 def test_hard_sees_fatigue_in_its_estimate() -> None:
-    fresh = _sim(D.RB_RUN, stamina=0.0, possession=B)
-    tired = _sim(D.RB_RUN, stamina=0.0, possession=B)
+    fresh = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0, possession=B)
+    tired = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0, possession=B)
     for _ in range(4):
         tired.state = replace(tired.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        tired.resolve_offensive_play(P.DEEP_PASS)
+        tired.resolve_offensive_play(P.DEEP_PASS_QB)
     tired.state = replace(tired.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
     hard = FootballAI(B, FootballAIDifficulty.HARD, 1)
-    tired_deep = calculate_blind_play_estimate(tired.state, P.DEEP_PASS, offense_side=B)
-    fresh_deep = calculate_blind_play_estimate(fresh.state, P.DEEP_PASS, offense_side=B)
+    tired_deep = calculate_blind_play_estimate(tired.state, P.DEEP_PASS_QB, offense_side=B)
+    fresh_deep = calculate_blind_play_estimate(fresh.state, P.DEEP_PASS_QB, offense_side=B)
     assert tired_deep.components[0][1].matchup.offense < fresh_deep.components[0][1].matchup.offense
-    assert hard._hard_play_score(tired.state, P.DEEP_PASS) < hard._hard_play_score(fresh.state, P.DEEP_PASS)
+    assert hard._hard_play_score(tired.state, P.DEEP_PASS_QB) < hard._hard_play_score(fresh.state, P.DEEP_PASS_QB)
 
 
 # -- the blind estimate and secrecy -------------------------------------------------------
 
 
 def test_the_blind_estimate_treats_the_rivals_defenders_as_rested() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.0)
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0)
     for _ in range(5):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert team_energy(sim.state, B)[DL] < FULL_BARS
-    blind = calculate_blind_play_estimate(sim.state, P.RB_RUN)
+    blind = calculate_blind_play_estimate(sim.state, P.INSIDE_RUN_RB)
     for (scheme, weight), (component_weight, component) in zip(
         defense_call_weights(sim.state, B), blind.components,
     ):
         assert weight == component_weight
-        rested = calculate_match_play_estimate(sim.state, P.RB_RUN, scheme=scheme, rested_defense=True)
+        rested = calculate_match_play_estimate(sim.state, P.INSIDE_RUN_RB, scheme=scheme, rested_defense=True)
         assert component.matchup.defense == pytest.approx(rested.matchup.defense)
     # Resolution uses the real, tired defenders.
-    real = calculate_match_play_estimate(sim.state, P.RB_RUN)
-    rested = calculate_match_play_estimate(sim.state, P.RB_RUN, rested_defense=True)
+    real = calculate_match_play_estimate(sim.state, P.INSIDE_RUN_RB)
+    rested = calculate_match_play_estimate(sim.state, P.INSIDE_RUN_RB, rested_defense=True)
     assert real.matchup.defense < rested.matchup.defense
     # The offense's own energy counts in the blind estimate.
     assert blind.components[0][1].matchup.offense == pytest.approx(
         calculate_match_play_estimate(
-            sim.state, P.RB_RUN, scheme=defense_call_weights(sim.state, B)[0][0], rested_defense=True,
+            sim.state, P.INSIDE_RUN_RB, scheme=defense_call_weights(sim.state, B)[0][0], rested_defense=True,
         ).matchup.offense
     )
 
@@ -324,23 +327,23 @@ def _swap_rival_calls(state, other: D):
 
 
 def test_rival_calls_never_change_what_you_see() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.2)
-    for play in (P.DEEP_PASS, P.RB_RUN, P.SCREEN_PASS, P.DEEP_PASS, P.TOSS_RUN):
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.2)
+    for play in (P.DEEP_PASS_QB, P.INSIDE_RUN_RB, P.SHORT_PASS_WR, P.DEEP_PASS_QB, P.OUTSIDE_RUN_QB):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
         sim.resolve_offensive_play(play)
     first = sim.state
-    second = _swap_rival_calls(first, D.DEEP_PASS)
+    second = _swap_rival_calls(first, D.STOP_DEEP_PASS_S)
     # The rival's defenders really are tired differently...
     assert team_energy(first, B) != team_energy(second, B)
     # ...but nothing you can see changes.
     assert team_energy(first, A) == team_energy(second, A)
-    for card_id in ("deep_pass", "rb_run", "screen_pass", "toss_run", "read_option", "pa_pass"):
+    for card_id in ("deep_pass_qb", "inside_run_rb", "short_pass_wr", "outside_run_qb", "outside_run_wr", "deep_pass_ol"):
         play = P(card_id)
         assert calculate_blind_play_estimate(first, play).expected_yards == pytest.approx(
             calculate_blind_play_estimate(second, play).expected_yards
         )
-        positions = OFFENSIVE_PLAY_CATALOG[card_id].contributors
-        assert tooltip_energy_line(first, positions) == tooltip_energy_line(second, positions)
+        lead = OFFENSIVE_PLAY_CATALOG[card_id].lead
+        assert tooltip_energy_line(first, lead) == tooltip_energy_line(second, lead)
     for index, (one, two) in enumerate(zip(first.match_events, second.match_events)):
         previous_one = first.match_events[index - 1] if index else None
         previous_two = second.match_events[index - 1] if index else None
@@ -351,24 +354,24 @@ def test_rival_calls_never_change_what_you_see() -> None:
 # -- what you see -------------------------------------------------------------------------
 
 
-def test_the_tooltip_names_the_contributor_keeping_the_least_power() -> None:
-    sim = _sim(D.RB_RUN, stamina=0.5)
+def test_the_tooltip_tells_a_tired_leads_power() -> None:
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.5)
     for _ in range(2):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert team_energy(sim.state, A)[QB] == 2.0
-    assert tooltip_energy_line(sim.state, (QB, WR)) == "QB 2 bars: 50% power"  # equal: the first code
-    assert tooltip_energy_line(sim.state, (OL, RB)) is None  # both fresh
+    assert tooltip_energy_line(sim.state, QB) == "QB 2 bars: 50% power"
+    assert tooltip_energy_line(sim.state, WR) is None  # fresh
     sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-    sim.resolve_offensive_play(P.RB_RUN)  # the QB rests half a bar; the RB loses a bar
-    assert tooltip_energy_line(sim.state, (QB, RB)) == "QB 2½ bars: 62% power"
+    sim.resolve_offensive_play(P.INSIDE_RUN_RB)  # the QB rests half a bar; the RB loses a bar
+    assert tooltip_energy_line(sim.state, QB) == "QB 2½ bars: 62% power"
 
 
 def test_the_hand_tooltip_carries_the_energy_line() -> None:
     from src.ui.football_match_hand import SECRET_DEFENSE_LINE, tooltip_lines
 
-    sim = _sim(D.RB_RUN)
-    estimate = calculate_blind_play_estimate(sim.state, P.DEEP_PASS)
+    sim = _sim(D.STOP_INSIDE_RUN_DL)
+    estimate = calculate_blind_play_estimate(sim.state, P.DEEP_PASS_QB)
     lines = tooltip_lines(sim.state, estimate, 28, "WR 2 bars: 50% power", "MOTION JUMP +8")
     assert lines[3:] == ("WR 2 bars: 50% power", "MOTION JUMP +8", SECRET_DEFENSE_LINE)
     assert len(tooltip_lines(sim.state, estimate, 28)) == 4
@@ -382,20 +385,20 @@ def _rival_snaps(stamina: float, scheme: D, plays: tuple[P, ...]):
     return sim.state, len(sim.state.match_events) - 1
 
 
-def test_why_names_a_tired_rival_contributor_after_a_stop() -> None:
-    state, index = _rival_snaps(0.0, D.RB_RUN, (P.DEEP_PASS,) * 5)
+def test_why_names_a_tired_rival_lead_after_a_stop() -> None:
+    state, index = _rival_snaps(0.0, D.STOP_INSIDE_RUN_DL, (P.DEEP_PASS_QB,) * 5)
     assert why_line(state, index) == "THEIR QB TIRED"
     # Your call stopping it comes first.
-    state, index = _rival_snaps(0.0, D.DEEP_PASS, (P.DEEP_PASS,) * 5)
-    assert why_line(state, index) == "RAN INTO YOUR CALL"
+    state, index = _rival_snaps(0.0, D.STOP_DEEP_PASS_S, (P.DEEP_PASS_QB,) * 5)
+    assert why_line(state, index) == "STOPPED"
     # Energy at the snap: the first snap of a drive is fresh.
-    state, index = _rival_snaps(0.0, D.RB_RUN, (P.DEEP_PASS,))
+    state, index = _rival_snaps(0.0, D.STOP_INSIDE_RUN_DL, (P.DEEP_PASS_QB,))
     assert why_line(state, index) == ""
     # Your own snaps still get no reason.
-    sim = _sim(D.RB_RUN, stamina=0.0)
+    sim = _sim(D.STOP_INSIDE_RUN_DL, stamina=0.0)
     for _ in range(5):
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
-        sim.resolve_offensive_play(P.DEEP_PASS)
+        sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert why_line(sim.state, len(sim.state.match_events) - 1) == ""
 
 
@@ -406,7 +409,6 @@ def test_the_in_match_depth_chart_draws_energy() -> None:
     surface = pygame.Surface((400, 200))
     for bars in (4.0, 2.5, 1.0):
         draw_energy_row(surface, pygame.Rect(10, 10, 200, 14), bars)
-
 
 
 def test_a_five_line_hover_box_sits_beside_the_card_and_keeps_name_text_and_secret() -> None:
@@ -447,7 +449,7 @@ def test_a_five_line_hover_box_sits_beside_the_card_and_keeps_name_text_and_secr
 
 
 def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
-    """A human play inside a real drive costs its contributors a bar; accepting a
+    """A human play inside a real drive costs its lead a bar; accepting a
     Challenge on it puts everyone's bars back to what they were before it, plus
     the Challenge's own bar for everyone."""
     from src.engine.football_run_state import FootballHumanDecision
@@ -470,7 +472,7 @@ def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
     first = controller.choose_offensive_play(run.copy_id)
     assert first.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     before = dict(match_energy(first.match))
-    assert before[(A, RB)] == before[(A, OL)] == FULL_BARS - OFFENSE_BAR_COST
+    assert before[(A, RB)] == FULL_BARS - OFFENSE_BAR_COST
     assert before != dict(match_energy(replace(first.match, match_events=())))
 
     _put_in_hand(controller, run)
@@ -478,7 +480,7 @@ def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
     prompt = controller.choose_offensive_play(run.copy_id)
     assert prompt.human_decision is FootballHumanDecision.CHALLENGE
     played = match_energy(prompt.match)
-    assert played[(A, RB)] == played[(A, OL)] == FULL_BARS - 2 * OFFENSE_BAR_COST
+    assert played[(A, RB)] == FULL_BARS - 2 * OFFENSE_BAR_COST
     assert dict(played) != before
 
     resumed = controller.respond_to_challenge(True)

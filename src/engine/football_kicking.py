@@ -10,7 +10,7 @@ from numbers import Real
 from src.engine.football import FootballMatchState, FootballPerkActivation
 from src.engine.football_clock import clock_used, run_clock
 from src.engine.football_enums import (
-    DefensiveSchemeAction,
+    FALLBACK_CALL,
     FootballAutomaticAction,
     FootballAwaitedAction,
     FootballCoachUpgradeEffect,
@@ -249,7 +249,7 @@ class KickingMixin:
             state = self._conversion_state(
                 state,
                 receiving_team,
-                DefensiveSchemeAction.RB_RUN,
+                FALLBACK_CALL,
             )
             state = replace(
                 state,
@@ -324,7 +324,7 @@ class KickingMixin:
             state = self._conversion_state(
                 state,
                 return_team,
-                DefensiveSchemeAction.RB_RUN,
+                FALLBACK_CALL,
             )
             state = replace(
                 state,

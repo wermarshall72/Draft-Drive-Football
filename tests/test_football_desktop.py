@@ -9,6 +9,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.ui.football_match_popups import PILE_CARD_VARIANT
+from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football import (
     FootballCardCopy,
     FootballDeckState,
@@ -96,7 +98,7 @@ from src.ui.football_player_perks import limit_label, perk_card_line, perk_rules
 from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
-from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, TEXT_28, YELLOW
+from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, TEXT_28
 from tests.football_run_driver import settle_desktop_toss
 
 def _new_desktop(
@@ -400,7 +402,7 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
                            if text in perk_lines)
                 joined = " ".join(perk_lines)
                 if player_type.perk is None:
-                    assert "Perk: None" in joined
+                    assert "perk" not in joined.lower()
                 else:
                     assert "PLANNED" not in joined and "INACTIVE" not in joined
                     assert player_type.perk.name.upper() in joined
@@ -413,6 +415,7 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
                     assert "WITH " not in joined and "PARTNER" not in joined.upper()
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_partner_text(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
@@ -431,7 +434,7 @@ def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_part
         card_text = [(text, drawn) for text, drawn, _ in records if rect.contains(drawn)]
         texts = [text for text, _ in card_text]
         player_type = player_type_for_id(candidate.player.player_type_id)
-        assert not any("partner" in text.lower() or "+10%" in text for text in texts)
+        assert not any("partner" in text.lower() or ("+10%" in text and "COACH" not in text) for text in texts)
         if player_type.perk is not None:
             assert player_type.perk.name.upper() in texts
         assert format_power(candidate.player.power) in texts
@@ -946,8 +949,8 @@ def test_match_decision_callbacks_reach_controller_with_fallback_and_copy_id(
     )
     screen = desktop.run_screen
     for decision, action in (
-        (FootballHumanDecision.OFFENSIVE_PLAY, OffensivePlayAction.RB_RUN),
-        (FootballHumanDecision.DEFENSIVE_SCHEME, DefensiveSchemeAction.RB_RUN),
+        (FootballHumanDecision.OFFENSIVE_PLAY, OffensivePlayAction.INSIDE_RUN_RB),
+        (FootballHumanDecision.DEFENSIVE_SCHEME, DefensiveSchemeAction.STOP_INSIDE_RUN_DL),
     ):
         screen.state = replace(state, match=match, human_decision=decision)
         desktop.router.draw(_surface())
@@ -1305,9 +1308,9 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
         (_coach_card_effect("tempo_install"), _coach_card_effect("two_minute_drill")),
     )
     hand = (
-        FootballCardCopy("preview:rb_run", OffensivePlayAction.RB_RUN.value),
-        FootballCardCopy("preview:screen_pass", OffensivePlayAction.SCREEN_PASS.value),
-        FootballCardCopy("preview:deep_pass", OffensivePlayAction.DEEP_PASS.value),
+        FootballCardCopy("preview:rb_run", OffensivePlayAction.INSIDE_RUN_RB.value),
+        FootballCardCopy("preview:screen_pass", OffensivePlayAction.SHORT_PASS_WR.value),
+        FootballCardCopy("preview:deep_pass", OffensivePlayAction.DEEP_PASS_QB.value),
     )
     for upgrades in upgrade_sets:
         live_match = replace(
@@ -1319,38 +1322,39 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
             }),
             possession=FootballTeamSide.TEAM_A,
             awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-            current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+            current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
             team_a_offense_deck=FootballDeckState(hand, hand=hand),
             team_a_coach_upgrades=upgrades,
         )
         simulator = FootballMatchSimulator(live_match)
         simulator.rng.random = lambda: 0.99
-        simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+        simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
         result = simulator.state.match_events[-1].play_result
         assert result is not None and not result.incomplete
-        preview = view.card_preview(live_match, OffensivePlayAction.RB_RUN.value)
+        preview = view.card_preview(live_match, OffensivePlayAction.INSIDE_RUN_RB.value)
         assert preview.live
         assert preview.clock == f"{result.clock_seconds_used}s"
         assert "~" not in preview.yards and float(preview.yards) > 0
 
         # An incomplete pass uses the separate 5s rule; the card shows the live normal clock.
         simulator = FootballMatchSimulator(live_match)
-        rolls = iter((0.99, 0.0))
-        simulator.rng.random = lambda: next(rolls)
-        simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+        estimate = calculate_match_play_estimate(live_match, OffensivePlayAction.DEEP_PASS_QB)
+        miss = estimate.turnover_probability + estimate.loss_probability + estimate.incomplete_probability / 2
+        simulator.rng.random = lambda: miss
+        simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
         incomplete = simulator.state.match_events[-1].play_result
         assert incomplete is not None and incomplete.incomplete
         assert incomplete.clock_seconds_used == 5
-        deep = view.card_preview(live_match, OffensivePlayAction.DEEP_PASS.value)
+        deep = view.card_preview(live_match, OffensivePlayAction.DEEP_PASS_QB.value)
         assert deep.clock == "{}s".format(adjusted_offensive_play_clock_seconds(
-            OFFENSIVE_PLAY_CATALOG[OffensivePlayAction.DEEP_PASS.value].clock_seconds, upgrades,
+            OFFENSIVE_PLAY_CATALOG[OffensivePlayAction.DEEP_PASS_QB.value].clock_seconds, upgrades,
         ))
 
     # Off the ball the cards fall back to printed values, labeled as base.
     defending = replace(match, possession=FootballTeamSide.TEAM_B)
-    base = view.card_preview(defending, OffensivePlayAction.DEEP_PASS.value)
+    base = view.card_preview(defending, OffensivePlayAction.DEEP_PASS_QB.value)
     assert not base.live
-    assert base.clock == f"{OFFENSIVE_PLAY_CATALOG['deep_pass'].clock_seconds}s"
+    assert base.clock == f"{OFFENSIVE_PLAY_CATALOG['deep_pass_qb'].clock_seconds}s"
 
     with text_audit() as records:
         desktop.router.draw(_surface())
@@ -1364,45 +1368,45 @@ def test_match_hand_clock_preview_matches_resolved_play_and_incomplete_rule(
 
 def test_match_outcome_labels_turnovers_on_downs() -> None:
     result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.RB_RUN,
+        offensive_play=OffensivePlayAction.INSIDE_RUN_RB,
         yards_gained=3.0,
         clock_seconds_used=18,
         possession_changed=True,
         turnover_on_downs=True,
     )
     event = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.RB_RUN, team_a_score=0, team_b_score=0,
+        sequence=1, action=OffensivePlayAction.INSIDE_RUN_RB, team_a_score=0, team_b_score=0,
         possession=FootballTeamSide.TEAM_B, offense_field_position=78.0, down=1,
         yards_to_go=10.0, game_clock_seconds=882, period=1,
         status=FootballMatchStatus.IN_PROGRESS, clock_seconds_used=18, play_result=result,
     )
     text = outcome(event, None, "Home", "Away")
     assert text.headline == "+3 YARDS · TURNOVER ON DOWNS"
-    assert text.detail == f"{OFFENSIVE_PLAY_CATALOG['rb_run'].name.upper()} · HOME"
+    assert text.detail == f"{OFFENSIVE_PLAY_CATALOG['inside_run_rb'].name.upper()} · HOME"
     assert text.kind is PlayLineKind.RUN
 
 
 def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
     pygame.font.init()
     result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.TOSS_RUN, yards_gained=4.0, clock_seconds_used=18,
+        offensive_play=OffensivePlayAction.OUTSIDE_RUN_QB, yards_gained=4.0, clock_seconds_used=18,
     )
     event = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.TOSS_RUN, team_a_score=0, team_b_score=0,
+        sequence=1, action=OffensivePlayAction.OUTSIDE_RUN_QB, team_a_score=0, team_b_score=0,
         possession=FootballTeamSide.TEAM_A, offense_field_position=25.0, down=1,
         yards_to_go=10.0, game_clock_seconds=882, period=1,
         status=FootballMatchStatus.IN_PROGRESS, clock_seconds_used=18, play_result=result,
     )
     text = outcome(event, None, "Home", "Away")
-    assert text.detail == "TOSS RUN · HOME"
+    assert text.detail == "OUTSIDE RUN · HOME"
     with text_audit() as records:
         draw_outcome_strip(
             _surface(), pygame.Rect(16, 400, 1248, 64), text,
             prompt="", actions=[], playback_label=None, elapsed_ms=0,
         )
     # The box leads with the play's name, in the mockup's size, over its team.
-    name_rect = next(rect for value, rect, _ in records if value == "TOSS RUN")
-    assert name_rect.width == plain_font(TEXT_28).size("TOSS RUN")[0]
+    name_rect = next(rect for value, rect, _ in records if value == "OUTSIDE RUN")
+    assert name_rect.width == plain_font(TEXT_28).size("OUTSIDE RUN")[0]
     assert "HOME" in [value for value, _, _ in records]
     # Card names never get a stat icon, even through a stat-icon font.
     assert match_font(TEXT_16).size(text.detail) == plain_font(TEXT_16).size(text.detail)
@@ -1411,13 +1415,13 @@ def test_match_outcome_play_name_does_not_get_a_power_stat_icon() -> None:
 def test_match_outcome_and_log_label_ball_hawk_defensive_touchdown() -> None:
     pygame.font.init()
     result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.DEEP_PASS, yards_gained=0.0, clock_seconds_used=18,
+        offensive_play=OffensivePlayAction.DEEP_PASS_QB, yards_gained=0.0, clock_seconds_used=18,
         points_scored=6, turnover=True, possession_changed=True,
-        defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
+        defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
         perk_effects=("Ball-Hawk: +10 interception return yards",),
     )
     event = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.DEEP_PASS, team_a_score=0, team_b_score=6,
+        sequence=1, action=OffensivePlayAction.DEEP_PASS_QB, team_a_score=0, team_b_score=6,
         possession=FootballTeamSide.TEAM_B, offense_field_position=98.0, down=1,
         yards_to_go=2.0, game_clock_seconds=882, period=1,
         status=FootballMatchStatus.IN_PROGRESS, clock_seconds_used=18, play_result=result,
@@ -1547,7 +1551,8 @@ def test_match_piles_match_owned_cards_and_open_read_only_popups(tmp_path: Path)
     _activate(desktop, "OFFENSE DISCARD")
     desktop.router.draw(_surface())
     assert screen.match_screen.popup.kind == "pile"
-    assert [button.label for button in screen.buttons] == ["CLOSE [ESC]"]
+    assert screen.buttons[0].label == "CLOSE [ESC]"
+    assert all(button.variant == PILE_CARD_VARIANT for button in screen.buttons[1:])  # read only
     discard = pile_cards(match.team_a_offense_deck, "offense_discard", offensive=True)
     assert discard == tuple(reversed(match.team_a_offense_deck.discard_pile))
     draw = pile_cards(match.team_a_offense_deck, "offense_draw", offensive=True)
@@ -1567,11 +1572,11 @@ def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: 
     simulator = controller._simulator
     secret_offense = tuple(
         FootballCardCopy(f"ai-off-{index}", card_id)
-        for index, card_id in enumerate(("hail_mary", "fade_route", "two_minute_bomb", "red_zone_play_action"))
+        for index, card_id in enumerate(("deep_pass_qb_comeback", "deep_pass_qb_red_zone", "deep_pass_qb_two_minute", "deep_pass_ol_red_zone"))
     )
     secret_defense = tuple(
         FootballCardCopy(f"ai-def-{index}", card_id)
-        for index, card_id in enumerate(("opening_shell", "scouted_robber"))
+        for index, card_id in enumerate(("stop_deep_pass_s_strong_early", "stop_deep_pass_dl_punishes_repeats"))
     )
     simulator.state = replace(
         simulator.state,
@@ -1587,8 +1592,8 @@ def test_opponent_hand_shows_counts_without_revealing_card_identities(tmp_path: 
     # Any other hands of the same sizes draw the very same screen.
     before = _surface()
     desktop.router.draw(before)
-    others = tuple(replace(card, card_id="toss_run") for card in secret_offense)
-    calls = tuple(replace(card, card_id="rb_run") for card in secret_defense)
+    others = tuple(replace(card, card_id="outside_run_qb") for card in secret_offense)
+    calls = tuple(replace(card, card_id="stop_inside_run_dl") for card in secret_defense)
     simulator.state = replace(
         simulator.state,
         team_b_offense_deck=FootballDeckState(others, hand=others),
@@ -1710,7 +1715,7 @@ def test_match_controls_follow_decisions_ai_advances_and_game_finishes(
             index = max(
                 range(len(deck.hand)),
                 key=lambda i: min(
-                    (energy[p] for p in OFFENSIVE_PLAY_CATALOG[deck.hand[i].card_id].contributors),
+                    (energy[p] for p in (OFFENSIVE_PLAY_CATALOG[deck.hand[i].card_id].lead,)),
                     default=0.0,
                 ) if deck.hand[i].card_id in OFFENSIVE_PLAY_CATALOG else -1.0,
             )
@@ -1903,12 +1908,12 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
     match = state.match
     offense = tuple(
         FootballCardCopy(f"o{index}", card_id)
-        for index, card_id in enumerate(("rb_run", "offensive_draw", "challenge", "deep_pass", "fade_route",
-                                         "goal_line_plunge", "screen_pass"))
+        for index, card_id in enumerate(("inside_run_rb", "offensive_draw", "challenge", "deep_pass_qb", "deep_pass_qb_red_zone",
+                                         "inside_run_rb_red_zone", "short_pass_wr"))
     )
     defense = tuple(
         FootballCardCopy(f"d{index}", card_id)
-        for index, card_id in enumerate(("rb_run", "deep_pass", "opening_shell"))
+        for index, card_id in enumerate(("stop_inside_run_dl", "stop_deep_pass_s", "stop_deep_pass_s_strong_early"))
     )
     match = replace(
         match,
@@ -1935,7 +1940,7 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
         if decision is FootballHumanDecision.CONVERSION:
             # Two-point tries take a legal play card only; bonus cards stay visible but disabled.
             assert not cards["OFFENSIVE DRAW"].enabled
-            assert cards[OFFENSIVE_PLAY_CATALOG["rb_run"].name.upper()].enabled
+            assert cards[OFFENSIVE_PLAY_CATALOG["inside_run_rb"].name.upper()].enabled
         else:
             assert cards["OFFENSIVE DRAW"].enabled
             assert not cards["CHALLENGE"].enabled
@@ -2009,7 +2014,7 @@ def test_outcome_strip_holds_decisions_while_hands_stay_visible(tmp_path: Path) 
     assert calls[-1] == ("conversion", FootballConversionAction.TWO_POINT, None)
     for decision, label, offensive in (
         (FootballHumanDecision.OFFENSIVE_PLAY, "FALLBACK / INSIDE RUN", True),
-        (FootballHumanDecision.DEFENSIVE_SCHEME, "FALLBACK / RUN FIT", False),
+        (FootballHumanDecision.DEFENSIVE_SCHEME, "FALLBACK / STOP INSIDE RUN", False),
     ):
         buttons = match_screen.draw(_surface(), replace(state, match=empty_match, human_decision=decision),
                                     actions, focus_index=0, hover_index=None, pressed_index=None, error=None)
@@ -2147,7 +2152,7 @@ def test_challenge_only_offense_hand_offers_the_basic_run_fallback(tmp_path: Pat
     screen.focus_index = screen.buttons.index(fallback[0])
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
     played = controller.state.match.match_events[before]
-    assert played.action is OffensivePlayAction.RB_RUN
+    assert played.action is OffensivePlayAction.INSIDE_RUN_RB
     assert played.card_copy_id is None
     assert screen.last_error is None
 
@@ -2188,7 +2193,7 @@ def test_bonus_only_fallback_is_a_number_key_target(tmp_path: Path) -> None:
     assert [b.label for b in targets] == ["FALLBACK / INSIDE RUN"]
     before = len(controller.state.match.match_events)
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_1}))
-    assert controller.state.match.match_events[before].action is OffensivePlayAction.RB_RUN
+    assert controller.state.match.match_events[before].action is OffensivePlayAction.INSIDE_RUN_RB
 
 
 def test_fallback_slot_layout_fits_at_any_hand_size() -> None:
@@ -2209,7 +2214,7 @@ def test_scoreboard_shows_conversion_wording_for_human_and_ai_tries(tmp_path: Pa
         conversion = replace(
             match, possession=side, down=1, yards_to_go=2.0, offense_field_position=98.0,
             awaited_action=FootballAwaitedAction.CONVERSION, conversion_team=side,
-            current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+            current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         )
         with text_audit() as records:
             draw_scoreboard(_surface(), SCOREBOARD_RECT_FOR_TESTS, conversion, desktop.run_screen.theme,
@@ -2220,11 +2225,11 @@ def test_scoreboard_shows_conversion_wording_for_human_and_ai_tries(tmp_path: Pa
         _assert_text_fits(records)
     # Replay snapshots of a touchdown use the same wording.
     touchdown = FootballMatchEvent(
-        sequence=1, action=OffensivePlayAction.SCREEN_PASS, team_a_score=6, team_b_score=0,
+        sequence=1, action=OffensivePlayAction.SHORT_PASS_WR, team_a_score=6, team_b_score=0,
         possession=FootballTeamSide.TEAM_A, offense_field_position=98.0, down=1, yards_to_go=2.0,
         game_clock_seconds=800, period=1, status=FootballMatchStatus.IN_PROGRESS,
         clock_seconds_used=20, points_scored=6, scoring_team=FootballTeamSide.TEAM_A,
-        play_result=FootballPlayResult(OffensivePlayAction.SCREEN_PASS, 9.0, 20, points_scored=6,
+        play_result=FootballPlayResult(OffensivePlayAction.SHORT_PASS_WR, 9.0, 20, points_scored=6,
                                        possession_changed=True),
     )
     later = replace(touchdown, sequence=2, action=FootballConversionAction.EXTRA_POINT,
@@ -2305,7 +2310,7 @@ def test_hand_scrolls_once_to_reveal_a_playable_card(tmp_path: Path) -> None:
     state = desktop.football_controller.state
     match = state.match
     blocked = tuple(FootballCardCopy(f"c{i}", "challenge") for i in range(7))
-    play = FootballCardCopy("the-play", "deep_pass")
+    play = FootballCardCopy("the-play", "deep_pass_qb")
     deck = FootballDeckState(blocked + (play,), hand=blocked + (play,))
     view = replace(state, match=replace(match, team_a_offense_deck=deck), challenge_available=False)
     match_screen = FootballMatchScreen(desktop.run_screen.theme, desktop.run_screen._small_font,
@@ -2370,7 +2375,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
         assert fallback.label == "FALLBACK / INSIDE RUN"
         face = fallback.rect.move(0, -RAISE) if hovered else fallback.rect
         drawn = [card for card, rect in art if card.note == "FALLBACK" and face == rect]
-        assert drawn and [row.code for row in drawn[0].rows] == ["OL", "RB"]
+        assert drawn and drawn[0].lead.code == "RB"
         inside = [text for text, rect, _ in records if face.contains(rect)]
         assert "INSIDE RUN" in " ".join(inside)  # may wrap at the narrowest width
         assert "FALLBACK" in inside
@@ -2387,7 +2392,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
     assert match_screen.shortcut_targets()[0].label == "FALLBACK / INSIDE RUN"
 
 
-def test_empty_defense_hand_fallback_is_drawn_as_run_fit_card(tmp_path: Path, monkeypatch) -> None:
+def test_empty_defense_hand_fallback_is_drawn_as_a_stop_inside_run_card(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     state = desktop.football_controller.state
@@ -2399,11 +2404,11 @@ def test_empty_defense_hand_fallback_is_drawn_as_run_fit_card(tmp_path: Path, mo
                                        desktop.run_screen._label_font, clock=lambda: 0)
     buttons, art, records = _draw_hand_capturing_art(match_screen, view, monkeypatch)
     fallback = next(b for b in buttons if b.variant == "hand-fallback")
-    assert fallback.label == "FALLBACK / RUN FIT"
+    assert fallback.label == "FALLBACK / STOP INSIDE RUN"
     drawn = [card for card, rect in art if card.note == "FALLBACK" and fallback.rect.contains(rect)]
-    assert drawn and [row.code for row in drawn[0].rows] == ["DL", "LB"]
+    assert drawn and drawn[0].lead.code == "DL"
     inside = [text for text, rect, _ in records if fallback.rect.contains(rect)]
-    assert "RUN FIT" in inside and "STOPS" in inside and "INSIDE RUN" in inside
+    assert "STOPS INSIDE RUN" in " ".join(inside)
     assert "FALLBACK" in inside
     _assert_text_fits(records)
 
@@ -2418,7 +2423,7 @@ def _scoring_then_kickoff(match, scoring_event):
         description="Kickoff returned 27.0 yards",
     )
     scheme = FootballMatchEvent(
-        sequence=scoring_event.sequence + 2, action=DefensiveSchemeAction.RB_RUN,
+        sequence=scoring_event.sequence + 2, action=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_score=scoring_event.team_a_score, team_b_score=scoring_event.team_b_score,
         possession=FootballTeamSide.TEAM_B, offense_field_position=27.0, down=1, yards_to_go=10.0,
         game_clock_seconds=780, period=1, status=FootballMatchStatus.IN_PROGRESS,
@@ -2445,16 +2450,16 @@ def test_scores_followed_by_a_kickoff_show_kickoff_pending_not_a_placeholder_dri
     _start_match(desktop)
     match = desktop.football_controller.state.match
     theme = desktop.run_screen.theme
-    safety_result = FootballPlayResult(OffensivePlayAction.RB_RUN, -3.0, 20, points_scored=2,
+    safety_result = FootballPlayResult(OffensivePlayAction.INSIDE_RUN_RB, -3.0, 20, points_scored=2,
                                        possession_changed=True)
     scoring_events = {
         "extra point": _placeholder(1, FootballConversionAction.EXTRA_POINT, 1, description="Extra point good"),
-        "two point": _placeholder(1, FootballConversionAction.TWO_POINT, 2, card_id="rb_run",
+        "two point": _placeholder(1, FootballConversionAction.TWO_POINT, 2, card_id="inside_run_rb",
                                   gross_yards=3.0, description="Two-point rb run successful"),
         "field goal": _placeholder(1, FootballFourthDownAction.FIELD_GOAL, 3, field_goal_distance=30.0,
                                    description="Field goal good from 30 yards", clock_seconds_used=5),
         # Team B is tackled in its own end zone; Team A scores and Team B kicks.
-        "safety": replace(_placeholder(1, OffensivePlayAction.RB_RUN, 2, play_result=safety_result),
+        "safety": replace(_placeholder(1, OffensivePlayAction.INSIDE_RUN_RB, 2, play_result=safety_result),
                           possession=FootballTeamSide.TEAM_A),
     }
     for name, scoring in scoring_events.items():
@@ -2506,7 +2511,7 @@ def test_match_screen_uses_kickoff_pending_during_replay_and_keeps_conversion_te
     conversion = replace(state.match, down=1, yards_to_go=2.0, offense_field_position=98.0,
                          awaited_action=FootballAwaitedAction.CONVERSION,
                          conversion_team=FootballTeamSide.TEAM_A,
-                         current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN)
+                         current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     match_screen.playback.reset()  # a different history: shown in full
     with text_audit() as records:
         match_screen.draw(_surface(), replace(state, match=conversion,

@@ -15,7 +15,13 @@ from src.engine.football_coaches import (
 )
 from src.engine.football_run_state import FootballRunPhase
 from src.ui import football_depth_chart as depth_module
-from src.ui.football_coach_perks import coach_perk_rules, coach_perk_short, modifier_text
+from src.ui.football_coach_perks import (
+    coach_modifier_rows,
+    coach_perk_rules,
+    coach_perk_short,
+    coach_text_title,
+    modifier_text,
+)
 from src.ui import football_coach_view as coach_view
 from src.ui.football_coach_view import HIRE_LABEL, select_button_rect
 from src.ui.football_inspect import HOVER_DELAY_MS, coach_inspect
@@ -33,8 +39,8 @@ EXPECTED_SHORT = {
     "pressure_blitz": "Stopped passes: +5% INT chance",
     "coverage": "Stopped passes: +5% incompletion",
     "ball_hawk": "INT returns: +10 yds, can score",
-    "balanced_offense": "No perk · steady +5% across the unit",
-    "balanced_defense": "No perk · steady +5% across the unit",
+    "balanced_offense": "All four: +5% power",
+    "balanced_defense": "All four: +5% power",
 }
 
 # Caveats the full rules must keep for each perk kind.
@@ -88,6 +94,7 @@ def _draw_audited(desktop):
 
 # -- wording -----------------------------------------------------------------------
 
+@pytest.mark.usefixtures("coach_perks_on")
 @pytest.mark.parametrize("coach_id", sorted(COACHES_BY_ID))
 def test_every_coach_has_short_and_full_wording(coach_id):
     coach = coach_for_id(coach_id)
@@ -96,7 +103,7 @@ def test_every_coach_has_short_and_full_wording(coach_id):
     assert "percentage points" not in rules and "\n" not in short
     assert 1 <= rules.count(".") <= 3
     if coach.perk is None:
-        assert "no special perk" in rules and "+5%" in rules
+        assert rules == "Every position on the unit gets +5% power all run."
     else:
         for detail in EXPECTED_RULE_DETAILS[coach.perk.kind]:
             assert detail in rules, (coach_id, detail)
@@ -107,16 +114,31 @@ def test_every_coach_has_short_and_full_wording(coach_id):
     assert font is plain_font(18) and len(lines) <= 2 and " ".join(lines) == short
 
 
-@pytest.mark.parametrize("coach_id", [c for c in sorted(COACHES_BY_ID) if COACHES_BY_ID[c].perk])
+@pytest.mark.usefixtures("coach_perks_on")
+@pytest.mark.parametrize("coach_id", [c for c in sorted(COACHES_BY_ID) if COACHES_BY_ID[c].own_perk])
 def test_wording_is_built_from_the_perk_value(coach_id):
     coach = coach_for_id(coach_id)
-    doubled = replace(coach, perk=replace(coach.perk, value=coach.perk.value * 2))
+    doubled = replace(coach, own_perk=replace(coach.own_perk, value=coach.perk.value * 2))
     assert coach_perk_short(doubled) != coach_perk_short(coach)
     assert coach_perk_rules(doubled) != coach_perk_rules(coach)
     if coach.perk.value < 1:
         assert f"+{round(coach.perk.value * 200):g}%" in coach_perk_short(doubled)
     else:
         assert f"{coach.perk.value * 2:g} yds" in coach_perk_short(doubled)
+
+
+@pytest.mark.parametrize("coach_id", sorted(COACHES_BY_ID))
+def test_while_perks_are_paused_a_coach_says_only_its_bonus(coach_id):
+    coach = coach_for_id(coach_id)
+    assert coach.perk is None and coach_text_title() == "COACH BONUS"
+    short, rules = coach_perk_short(coach), coach_perk_rules(coach)
+    favored = [label for label, value in coach_modifier_rows(coach) if value]
+    if coach.balanced:
+        assert short == "All four: +5% power" and len(favored) == 4
+    else:
+        assert short == f"{favored[0]} and {favored[1]}: +10% power" and len(favored) == 2
+        assert rules == f"{favored[0]} and {favored[1]} each get +10% power all run."
+    assert "perk" not in (short + rules).lower()
 
 
 def test_modifier_text_signs():
@@ -136,8 +158,9 @@ def test_coach_screen_text_fits_for_team_colors_and_names(tmp_path, primary, tea
         assert SCREEN.contains(rect), text
     texts = {text for text, _rect, _container in records}
     joined = " ".join(text for text, _rect, _container in records)  # lines may wrap
-    assert {"CHOOSE YOUR STAFF", "HOW IT WORKS", "STAT BOOSTS", "COACH PERK", "LOCKED IN",
-            "LEGEND", "TAB", "NEXT PAIR", "ENTER", "HIRE", "BROWSE", "PERKS", HIRE_LABEL} <= texts
+    assert {"CHOOSE YOUR STAFF", "HOW IT WORKS", "STAT BOOSTS", "BONUS", "LOCKED IN",
+            "LEGEND", "TAB", "NEXT PAIR", "ENTER", "HIRE", "BROWSE", HIRE_LABEL} <= texts
+    assert not [text for text in texts if "PERK" in text]  # paused
     assert any(text.endswith("PICK 1 PAIR FOR THE RUN") for text in texts)
     assert not {"ALL-ROUND", "TRENCHES", "TRICKSTER", "OFF", "DEF", "SELECT PAIR"} & texts
     for item in OFFER:
@@ -202,7 +225,7 @@ def test_hover_opens_panel_after_delay_with_full_rules(tmp_path):
     texts = [text for text, rect, _container in records if panel.contains(rect)]
     joined = " ".join(texts)
     assert coach_perk_short(coach) in joined
-    assert "Interceptions on regular plays" in joined and "two-point" in joined
+    assert coach_perk_rules(coach) in joined and "PERK" not in joined
     assert "BALL-HAWK" in texts and "DEFENSE COACH" in texts
     # The panel never covers any HIRE PAIR button.
     for button in screen.buttons[:3]:
@@ -345,11 +368,11 @@ def test_coach_inspect_content_lists_modifiers_short_line_and_rules():
     coach = coach_for_id("pressure_blitz")
     content = coach_inspect(coach)
     assert content.title == "Pressure / Blitz" and content.tag == "Defense coach"
-    assert content.sections[0] == ("Coach perk", coach_perk_short(coach), True)
+    assert content.sections[0] == ("Coach bonus", coach_perk_short(coach), True)
     rows = {section[0]: section[1] for section in content.sections}
     modifiers = rows["Position modifiers"]
     # The fixed coach order (SAF, LB, CB, DL), not sorted by size.
-    assert modifiers.splitlines() == ["SAF −10%  ·  LB +20%",
+    assert modifiers.splitlines() == ["SAF +0%  ·  LB +10%",
                                       "CB +10%  ·  DL +0%"]
     assert rows["Full rules"] == coach_perk_rules(coach)
 
@@ -370,20 +393,6 @@ def test_coach_modifier_rows_use_one_fixed_order_and_card_labels():
             for position, label in COACH_POSITION_LABELS.items()
             if position in coach.position_modifiers
         }
-
-
-def test_every_position_plays_in_three_families_on_each_side():
-    # The play-family rebalance gives each family its own defense pair (Toss Run:
-    # LB + CB, Screen: D-line + CB, Play-Action: S + LB), so offense and defense
-    # positions no longer mirror one-to-one; each still plays in three families.
-    from collections import Counter
-
-    from src.engine.football_enums import FOOTBALL_PLAY_MATCHUPS
-
-    attackers = Counter(p for pair, _ in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
-    defenders = Counter(p for _, pair in FOOTBALL_PLAY_MATCHUPS.values() for p in pair)
-    assert set(attackers.values()) == {3} and len(attackers) == 4
-    assert set(defenders.values()) == {3} and len(defenders) == 4
 
 
 def test_arrow_keys_browse_pairs_raise_them_and_enter_hires(tmp_path):

@@ -2,10 +2,9 @@
 docs/card-energy-redesign-proposal.md §2).
 
 Every player on both teams has four bars of energy at the start of every drive,
-every half, and every overtime round. A snap costs the played card's two
-contributors one bar (1½ under a Tires call, plan step 22E) and the two
-defenders of the call in force a quarter of a bar, whatever the call (plan step
-22H); every other player on each side gets half a bar back. Nobody drops below
+every half, and every overtime round. A snap costs the played card's lead
+one bar (1½ under a Tires call, plan step 22E) and the lead of the call in force
+a quarter of a bar, whatever the call (plan step 22H); every other player on each side gets half a bar back. Nobody drops below
 the last bar. Each lost bar costs power by stamina:
 power kept = 1 - bars lost x 0.5 x (1 - effective stamina), never below 10%, so a
 50-stamina player keeps 75% / 50% / 25% at 3 / 2 / 1 bars.
@@ -18,14 +17,15 @@ of the team that played it its own bars on top; nobody goes over four bars.
 Energy is rebuilt from match events like perk history (``football_perk_context``)
 and cached; nothing is saved. Kicks, two-point tries, and snaps a Challenge
 overturned neither cost energy nor count as rest. A 4th-down play of a team with
-Go-For-It Coach (plan step 22F) costs its two contributors nothing, and so does a
-card copy with a No-Tire Upgrade (plan step 22G): its two players lose nothing when
-it is played, or on each rival snap while it is the call in force.
+Go-For-It Coach (plan step 22F) costs its lead nothing, and so does a card
+copy with a No-Tire Upgrade (plan step 22G): its lead loses nothing when it is
+played, or on each rival snap while it is the call in force.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from types import MappingProxyType
 from typing import Mapping
 
@@ -50,19 +50,20 @@ from src.engine.football_decks import (
 # Energy is counted in bars.
 FULL_BARS = 4.0
 MIN_BARS = 1.0  # the last bar: nobody drops below it
-OFFENSE_BAR_COST = 1.0  # a snap a contributor plays
-DEFENSE_BAR_COST = 0.25  # the call's two defenders, each rival snap (every call)
+OFFENSE_BAR_COST = 1.0  # a snap a player leads
+DEFENSE_BAR_COST = 0.25  # the call's lead, each rival snap (every call)
 REST_BARS = 0.5  # a snap your side runs without you
-# A Tires call in force (plan step 22E): the offense's two contributors lose this
+# A Tires call in force (plan step 22E): the play's lead loses this
 # much more each snap (1½ bars), still never below the last bar.
 TIRES_EXTRA_BARS = 0.5
 BAR_POWER_STEP = 0.5  # each lost bar costs 0.5 x (1 - effective stamina) of power
 MIN_POWER_KEPT = 0.10
 TIRED_AT = 1.5  # 1½ bars or fewer: TIRED (orange)
 
-# The AI shop's average drive (``average_drive_power``): a player called on every
-# other snap of a six-snap drive that starts fresh.
+# The AI shop's average drive (``average_drive_power``): six snaps that start fresh,
+# each led by the same player with chance ``AVERAGE_LEAD_SHARE`` (one of four).
 AVERAGE_DRIVE_SNAPS = 6
+AVERAGE_LEAD_SHARE = 0.25
 
 EnergyMap = Mapping[tuple[FootballTeamSide, FootballPosition], float]
 
@@ -146,7 +147,7 @@ def _bonus_refill(event, energy: dict, owners: Mapping[str, FootballTeamSide]) -
 
 
 def free_fourth_down_sides(state: FootballMatchState) -> frozenset:
-    """The teams whose 4th-down plays cost their contributors nothing (Go-For-It Coach)."""
+    """The teams whose 4th-down plays cost their lead nothing (Go-For-It Coach)."""
     from src.engine.football_enums import FootballCoachUpgradeKind
 
     return frozenset(
@@ -180,9 +181,9 @@ def _apply(
     """One event's effect on everyone's bars; returns (drive offense, period, the
     call in force's copy id after it). ``pre_down`` is the down before the event
     (the previous event's); a 4th-down play of a team in ``free_fourth`` costs its
-    two contributors nothing; so does a played copy in ``no_tire`` (No-Tire
+    lead nothing; so does a played copy in ``no_tire`` (No-Tire
     Upgrade), and the call in force (``call_copy``) in ``no_tire`` costs its
-    defenders nothing."""
+    lead nothing."""
     action_period = previous_period if previous_period is not None else event.period
     result = event.play_result
     if isinstance(event.action, FootballBonusCardAction):
@@ -198,9 +199,9 @@ def _apply(
         and drive_offense is not None
     ):
         defense = _opponent(drive_offense)
-        played = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].contributors
+        played = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].lead
         scheme = result.defensive_scheme
-        called = DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors if scheme else ()
+        called = DEFENSIVE_SCHEME_CATALOG[scheme.value].lead if scheme else None
         defense_cost = DEFENSE_BAR_COST
         offense_cost = OFFENSE_BAR_COST + (
             TIRES_EXTRA_BARS
@@ -220,7 +221,7 @@ def _apply(
         ):
             for position in positions:
                 key = (side, position)
-                if position in in_play:
+                if position is in_play:
                     energy[key] = max(MIN_BARS, energy[key] - cost)
                 else:
                     energy[key] = min(FULL_BARS, energy[key] + REST_BARS)
@@ -360,34 +361,61 @@ def player_power_kept(state: FootballMatchState, side: FootballTeamSide, positio
     return power_kept(team_energy(state, side)[position], effective_stamina(state, side, position), floor)
 
 
+def _step(odds: dict[float, float], share: float, cost: float) -> dict[float, float]:
+    """The odds of each energy level after one more snap."""
+    after: dict[float, float] = {}
+    for bars, chance in odds.items():
+        for level, part in (
+            (max(MIN_BARS, bars - cost), share), (min(FULL_BARS, bars + REST_BARS), 1.0 - share),
+        ):
+            after[level] = after.get(level, 0.0) + chance * part
+    return after
+
+
+@lru_cache(maxsize=4096)
+def drive_bar_odds(
+    share: float = AVERAGE_LEAD_SHARE, cost: float = OFFENSE_BAR_COST,
+    snaps: int = AVERAGE_DRIVE_SNAPS, start: float = FULL_BARS,
+) -> tuple[tuple[tuple[float, float], ...], ...]:
+    """(bars, chance) pairs just before each of ``snaps`` snaps for a player who leads
+    each one with chance ``share``, losing ``cost`` when they do."""
+    odds = {start: 1.0}
+    found = []
+    for _ in range(snaps):
+        found.append(tuple(odds.items()))
+        odds = _step(odds, share, cost)
+    return tuple(found)
+
+
+@lru_cache(maxsize=4096)
+def average_drive_bars(
+    share: float = AVERAGE_LEAD_SHARE, cost: float = OFFENSE_BAR_COST,
+) -> float:
+    """The bars such a player has on average when they lead a snap."""
+    levels = drive_bar_odds(share, cost)
+    return sum(bars * chance for odds in levels for bars, chance in odds) / len(levels)
+
+
+@lru_cache(maxsize=4096)
 def average_drive_power(
     effective_stamina: float, snaps: int = AVERAGE_DRIVE_SNAPS, floor: float | None = None,
+    share: float = AVERAGE_LEAD_SHARE, start: float = FULL_BARS,
 ) -> float:
-    """The AI shop's simple model: the average power kept at the snaps a player is
-    called when used on every other snap of a drive that starts fresh (``floor``:
-    a coach power floor)."""
-    bars = FULL_BARS
-    kept: list[float] = []
-    for snap in range(snaps):
-        if snap % 2 == 0:
-            kept.append(power_kept(bars, effective_stamina, floor))
-            bars = max(MIN_BARS, bars - OFFENSE_BAR_COST)
-        else:
-            bars = min(FULL_BARS, bars + REST_BARS)
-    return sum(kept) / len(kept)
+    """The AI shop's simple model: the average share of power a player keeps on the
+    snaps they lead in a drive (``floor``: a coach power floor)."""
+    levels = drive_bar_odds(share, snaps=snaps, start=start)
+    return sum(
+        power_kept(bars, effective_stamina, floor) * chance for odds in levels for bars, chance in odds
+    ) / len(levels)
 
 
-def average_drive_bars(snap: int, cost: float = OFFENSE_BAR_COST) -> float:
-    """Bars of the ``average_drive_power`` player (called on every other snap of a
-    drive that starts fresh, first snap included) just before ``snap``; ``cost``
-    is what each of their snaps costs (1½ under a Tires call)."""
-    bars = FULL_BARS
-    for index in range(snap):
-        if index % 2 == 0:
-            bars = max(MIN_BARS, bars - cost)
-        else:
-            bars = min(FULL_BARS, bars + REST_BARS)
-    return bars
+@lru_cache(maxsize=1024)
+def average_call_power(effective_stamina: float, floor: float | None = None) -> float:
+    """The same for a call's lead, who gives up a little on every snap of the drive."""
+    return sum(
+        power_kept(max(MIN_BARS, FULL_BARS - snap * DEFENSE_BAR_COST), effective_stamina, floor)
+        for snap in range(AVERAGE_DRIVE_SNAPS)
+    ) / AVERAGE_DRIVE_SNAPS
 
 
 def restored_drive_power(
@@ -395,20 +423,10 @@ def restored_drive_power(
     floor: float | None = None,
 ) -> float:
     """The AI shop's value of bars given back mid-drive: the average power kept
-    gained at the snaps a player ``bars_lost`` down plays in the rest of an
-    average drive (``snaps`` more, called on every other one starting now) when
-    ``bars`` are given back now (capped at four)."""
+    gained over the next ``snaps`` when a player ``bars_lost`` down gets ``bars``
+    back now (capped at four)."""
     base = FULL_BARS - bars_lost
-    restored = min(FULL_BARS, base + bars)
-    gained: list[float] = []
-    for snap in range(snaps):
-        if snap % 2 == 0:
-            gained.append(
-                power_kept(restored, effective_stamina, floor) - power_kept(base, effective_stamina, floor)
-            )
-            base = max(MIN_BARS, base - OFFENSE_BAR_COST)
-            restored = max(MIN_BARS, restored - OFFENSE_BAR_COST)
-        else:
-            base = min(FULL_BARS, base + REST_BARS)
-            restored = min(FULL_BARS, restored + REST_BARS)
-    return sum(gained) / len(gained) if gained else 0.0
+    return (
+        average_drive_power(effective_stamina, snaps, floor, start=min(FULL_BARS, base + bars))
+        - average_drive_power(effective_stamina, snaps, floor, start=base)
+    )

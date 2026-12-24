@@ -9,6 +9,7 @@ from math import ceil, floor, isfinite
 from types import MappingProxyType
 from typing import Mapping
 
+from src.engine import football_pauses
 from src.engine.football_enums import (
     FootballPlayerPerkKind,
     FootballPosition,
@@ -110,10 +111,15 @@ class FootballPlayerType:
     position: FootballPosition
     name: str
     specialist: bool
-    perk: FootballPlayerPerk | None
+    own_perk: FootballPlayerPerk | None  # its perk even while perks are paused
     base_power: int  # a whole number
     base_volatility_pct: int  # a whole percent
     base_stamina_pct: int  # a whole percent
+
+    @property
+    def perk(self) -> FootballPlayerPerk | None:
+        """The type's working perk: None for Basic, and for everyone while paused."""
+        return self.own_perk if football_pauses.PLAYER_PERKS_ON else None
 
     @property
     def base_volatility(self) -> float:
@@ -140,9 +146,9 @@ class FootballPlayerType:
         if not isinstance(self.specialist, bool):
             raise ValueError("Player type specialist marker must be a boolean.")
         if not self.specialist:
-            if self.perk is not None:
+            if self.own_perk is not None:
                 raise ValueError("Basic player types cannot have perks.")
-        elif not isinstance(self.perk, FootballPlayerPerk):
+        elif not isinstance(self.own_perk, FootballPlayerPerk):
             raise ValueError("Specialist player types require a typed perk.")
 
 
@@ -412,13 +418,13 @@ def _validate_catalog() -> None:
     perk_types = _SPECIALISTS + TRANSFER_PLAYER_TYPES
     for positions in _POSITIONS_BY_SIDE:
         perks = [
-            item.perk
+            item.own_perk
             for item in perk_types
-            if item.position in positions and item.perk is not None
+            if item.position in positions and item.own_perk is not None
         ]
         if len({perk.name for perk in perks}) != len(perks):
             raise RuntimeError("Specialist perk names must be unique within each side.")
-    kinds = [item.perk.kind for item in perk_types if item.perk is not None]
+    kinds = [item.own_perk.kind for item in perk_types if item.own_perk is not None]
     if len(set(kinds)) != len(kinds) or set(kinds) != set(FootballPlayerPerkKind):
         raise RuntimeError("Every player perk kind must belong to exactly one player type.")
     if set(_SPECIALIST_BASE_STATS) != {item.type_id for item in _SPECIALISTS}:
@@ -525,12 +531,12 @@ _validate_catalog()
 
 
 PLAYER_TYPES_BY_PERK: Mapping[FootballPlayerPerkKind, FootballPlayerType] = MappingProxyType(
-    {item.perk.kind: item for item in _SPECIALISTS + TRANSFER_PLAYER_TYPES if item.perk is not None}
+    {item.own_perk.kind: item for item in _SPECIALISTS + TRANSFER_PLAYER_TYPES if item.own_perk is not None}
 )
 
 
 def player_perk(kind: FootballPlayerPerkKind) -> FootballPlayerPerk:
-    perk = PLAYER_TYPES_BY_PERK[kind].perk
+    perk = PLAYER_TYPES_BY_PERK[kind].own_perk
     assert perk is not None
     return perk
 

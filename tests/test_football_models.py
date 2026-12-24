@@ -138,23 +138,23 @@ def test_match_state_rejects_invalid_field_position(position: float) -> None:
 def test_match_state_describes_field_position_and_keeps_match_seed() -> None:
     state = _match_state(
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-        current_drive_defensive_scheme=DefensiveSchemeAction.MEDIUM_PASS,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_OUTSIDE_RUN_S,
     )
 
     assert state.random_seed == 1234
     assert state.offense_field_position == 25.0
-    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.MEDIUM_PASS
+    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.STOP_OUTSIDE_RUN_S
 
 
 def test_action_and_result_models_accept_future_resolver_data() -> None:
     play_result = FootballPlayResult(
-        offensive_play=OffensivePlayAction.SCREEN_PASS,
+        offensive_play=OffensivePlayAction.SHORT_PASS_WR,
         yards_gained=-2.0,
         clock_seconds_used=8,
         points_scored=0,
         turnover=True,
         possession_changed=True,
-        defensive_scheme=DefensiveSchemeAction.PA_PASS,
+        defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_DL,
     )
     final_result = FootballMatchResult(
         team_a_score=7,
@@ -169,11 +169,11 @@ def test_action_and_result_models_accept_future_resolver_data() -> None:
         final_result=final_result,
     )
 
-    assert play_result.offensive_play is OffensivePlayAction.SCREEN_PASS
+    assert play_result.offensive_play is OffensivePlayAction.SHORT_PASS_WR
     assert play_result.yards_gained == -2.0
     assert play_result.clock_seconds_used == 8
     assert play_result.turnover and play_result.possession_changed
-    assert play_result.defensive_scheme is DefensiveSchemeAction.PA_PASS
+    assert play_result.defensive_scheme is DefensiveSchemeAction.STOP_DEEP_PASS_DL
     assert completed_state.final_result is final_result
 
 

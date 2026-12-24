@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from src.engine.football import FootballMatchEvent, FootballMatchState
 from src.engine.football_clock import is_two_minute_warning
 from src.engine.football_enums import (
+    FALLBACK_CALL,
     OVERTIME_TOSS_CHOICES,
     TOSS_CALLS,
     DefensiveSchemeAction,
@@ -225,7 +226,7 @@ def snapshot_state(
     )
     scheme = None if completed else active_scheme(events)
     if awaiting_conversion and scheme is None:
-        scheme = DefensiveSchemeAction.RB_RUN
+        scheme = FALLBACK_CALL
     kicking = None if awaiting_conversion else kickoff_pending(match, shown_events)
     possession, position = event.possession, event.offense_field_position
     down, yards_to_go = event.down, event.yards_to_go

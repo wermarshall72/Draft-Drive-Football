@@ -46,15 +46,15 @@ from test_football_match_presentation import _event, _snap
 
 A = FootballTeamSide.TEAM_A
 B = FootballTeamSide.TEAM_B
-RUN = OffensivePlayAction.RB_RUN
-PASS = OffensivePlayAction.SCREEN_PASS
+RUN = OffensivePlayAction.INSIDE_RUN_RB
+PASS = OffensivePlayAction.SHORT_PASS_WR
 
 
 def _drive_opening() -> list:
     """The human's punt hands the ball to the rival, the human sets a defense, two snaps."""
     return [
         _event(1, FootballFourthDownAction.PUNT, B, 25.0, gross_yards=40.0),
-        _event(2, DefensiveSchemeAction.RB_RUN, B, 25.0),
+        _event(2, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, B, 25.0),
         _snap(3, RUN, B, 31.0, 6.0),
         _snap(4, PASS, B, 43.0, 12.0, down=1),
     ]
@@ -74,7 +74,7 @@ class _Match:
 def test_punt_is_held_back_and_the_drive_starts_at_the_scheme_call() -> None:
     events = _drive_opening() + [
         _event(5, FootballFourthDownAction.PUNT, A, 20.0, gross_yards=45.0),
-        _event(6, DefensiveSchemeAction.SHORT_PASS, A, 20.0),  # the rival's secret call
+        _event(6, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB, A, 20.0),  # the rival's secret call
     ]
     drive = rival_drive_end(tuple(events), 1, "Hawks")
     assert drive is not None
@@ -161,7 +161,7 @@ def test_a_drive_split_by_green_dog_charts_plays_from_before_the_decision() -> N
 
 def test_human_offense_never_ends_a_rival_drive() -> None:
     events = [
-        _event(1, DefensiveSchemeAction.RB_RUN, A, 25.0),
+        _event(1, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, A, 25.0),
         _snap(2, RUN, A, 31.0, 6.0),
         _event(3, FootballFourthDownAction.PUNT, B, 30.0, gross_yards=40.0),
     ]
@@ -174,7 +174,7 @@ def test_human_offense_never_ends_a_rival_drive() -> None:
 def _punt_drive_match() -> _Match:
     return _Match(_drive_opening() + [
         _event(5, FootballFourthDownAction.PUNT, A, 20.0, gross_yards=45.0),
-        _event(6, DefensiveSchemeAction.SHORT_PASS, A, 20.0),
+        _event(6, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB, A, 20.0),
     ])
 
 
@@ -368,7 +368,7 @@ def test_end_of_regulation_turnover_goes_to_overtime_with_continue() -> None:
     opening = [replace(event, period=2) for event in _drive_opening()]
     events = tuple(opening + [
         replace(last, period=3),
-        _event(6, DefensiveSchemeAction.RB_RUN, A, 25.0, period=3),
+        _event(6, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, A, 25.0, period=3),
     ])
     drive = rival_drive_end(events, 1, "Hawks")
     assert drive is not None
@@ -398,7 +398,7 @@ def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
     from src.engine.football_ai_settings import FootballAIDifficulty
 
     checked = 0
-    for seed in (40, 97):  # seeds known to end a half on a rival turnover
+    for seed in (22, 101):  # seeds known to end a half on a rival turnover
         state, _ = _full_game(seed, FootballAIDifficulty.STANDARD)
         events = state.match_events
         for index in range(1, len(events) - 1):

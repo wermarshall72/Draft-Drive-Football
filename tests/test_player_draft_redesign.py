@@ -17,7 +17,7 @@ from src.ui import football_player_draft_view as draft_view
 from src.ui.football_coach_perks import modifier_text
 from src.ui.stat_text import format_power, format_power_change
 from src.ui.football_depth_chart import _comparison, modified_player_stats
-from src.ui.football_ui_kit import text_audit, team_accent
+from src.ui.football_ui_kit import text_audit
 from src.ui.style import CYAN
 from src.ui.football_run_screen import COACH_ERROR_RECT
 from test_football_desktop import _activate, _new_desktop, _start_run, _surface
@@ -60,14 +60,14 @@ def _with_modifier(builder, position: FootballPosition, value: float):
     side = "offense" if position in OFFENSIVE_POSITIONS else "defense"
     coach = getattr(pair, side)
     modifiers = dict(coach.position_modifiers)
-    # Swap values so the coach keeps its valid +20/+10/-10/0 spread.
+    # Swap values so the coach keeps its valid +10/+10/0/0 spread.
     other = next(p for p, v in modifiers.items() if v == value)
     modifiers[other], modifiers[position] = modifiers[position], value
     coach = replace(coach, position_modifiers=modifiers)
     return replace(builder, selected_coach_pair=replace(pair, **{side: coach}))
 
 
-@pytest.mark.parametrize("value", [0.2, -0.1, 0.0])
+@pytest.mark.parametrize("value", [0.1, 0.0])
 def test_coached_power_on_cards_and_tracker_matches_engine_math(tmp_path: Path, value: float) -> None:
     desktop = _to_draft(tmp_path)
     screen = desktop.run_screen

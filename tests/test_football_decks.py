@@ -65,7 +65,7 @@ def _state(**overrides: object) -> FootballMatchState:
         FootballAwaitedAction.FOURTH_DOWN_DECISION,
     ):
         fields.setdefault(
-            "current_drive_defensive_scheme", DefensiveSchemeAction.DEEP_PASS
+            "current_drive_defensive_scheme", DefensiveSchemeAction.STOP_DEEP_PASS_S
         )
     return FootballMatchState(**fields)  # type: ignore[arg-type]
 
@@ -88,7 +88,7 @@ class _DeterministicMatchRng(random.Random):
         return values[0]
 
 
-def test_match_starts_with_six_owned_basics_and_independent_three_two_hands() -> None:
+def test_match_starts_with_eight_owned_basics_and_independent_three_two_hands() -> None:
     simulator = FootballMatchSimulator(_state())
     match = simulator.state
 
@@ -104,8 +104,8 @@ def test_match_starts_with_six_owned_basics_and_independent_three_two_hands() ->
         }
         assert len(offense.hand) == 3
         assert len(defense.hand) == 2
-        assert len(offense.draw_pile) == 3
-        assert len(defense.draw_pile) == 4
+        assert len(offense.draw_pile) == 5
+        assert len(defense.draw_pile) == 6
         assert not ({card.copy_id for card in offense.owned} & {
             card.copy_id for card in defense.owned
         })
@@ -165,8 +165,8 @@ def test_playing_a_card_discards_one_copy_draws_one_and_keeps_drive_scheme() -> 
 
 
 def test_duplicate_copy_reshuffles_independently_and_fallback_still_draws() -> None:
-    first = FootballCardCopy("dup:first", OffensivePlayAction.RB_RUN.value)
-    second = FootballCardCopy("dup:second", OffensivePlayAction.RB_RUN.value)
+    first = FootballCardCopy("dup:first", OffensivePlayAction.INSIDE_RUN_RB.value)
+    second = FootballCardCopy("dup:second", OffensivePlayAction.INSIDE_RUN_RB.value)
     duplicate_deck = FootballDeckState((first, second), hand=(first,), discard_pile=(second,))
     simulator = FootballMatchSimulator(
         _state(
@@ -197,7 +197,7 @@ def test_duplicate_copy_reshuffles_independently_and_fallback_still_draws() -> N
         )
     )
     fallback_state = fallback.resolve_offensive_play(None)
-    assert fallback_state.match_events[-1].action is OffensivePlayAction.RB_RUN
+    assert fallback_state.match_events[-1].action is OffensivePlayAction.INSIDE_RUN_RB
     assert fallback_state.team_a_offense_deck == empty
 
 
@@ -210,7 +210,7 @@ def test_period_resets_follow_play_draw_and_halftime_ends_the_drive() -> None:
         _state(
             game_clock_seconds=4,
             awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-            current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS,
+            current_drive_defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S,
             team_a_offense_deck=offensive_deck,
             team_b_defense_deck=defensive_deck,
         )

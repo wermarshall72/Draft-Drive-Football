@@ -25,8 +25,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache, wraps
 
+from src.engine import football_pauses
 from src.engine.football import FootballMatchEvent, FootballMatchState, FootballPerkActivation
 from src.engine.football_enums import (
+    CALL_KEYS,
     DEFENSIVE_SCHEME_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
@@ -40,7 +42,9 @@ from src.engine.football_enums import (
     OFFENSIVE_PLAY_FAMILIES,
     OffensivePlayAction,
     PASS_FAMILIES,
+    PLAY_KEYS,
     RUN_FAMILIES,
+    FootballStopResult,
 )
 from src.engine.football_player_catalog import (
     FootballPlayerPerk,
@@ -49,10 +53,6 @@ from src.engine.football_player_catalog import (
 
 GOAL_LINE_YARDS = 100.0
 FIRST_DOWN_YARDS = 10.0
-# The families each skill position contributes to (Checkdown's and Momentum's "RB play").
-RB_FAMILIES = frozenset((
-    FootballCardFamily.TOSS_RUN, FootballCardFamily.INSIDE_RUN, FootballCardFamily.SCREEN_PASS,
-))
 
 
 def half_of(period: int) -> int:
@@ -70,6 +70,8 @@ def team_perks(
 ) -> dict[FootballPlayerPerkKind, tuple[FootballPosition, FootballPlayerPerk]]:
     """The perks a team's roster carries, keyed by kind, with each owner's position."""
     roster = state.team_a if side is FootballTeamSide.TEAM_A else state.team_b
+    if not football_pauses.PLAYER_PERKS_ON:
+        return {}
     return dict(_roster_perks(tuple(
         (position, player.player_type_id) for position, player in roster.players.items()
     )))
@@ -107,7 +109,7 @@ def _roster_perks(
     for position, type_id in slots:
         if type_id is None:
             continue
-        perk = player_type_for_id(type_id).perk
+        perk = player_type_for_id(type_id).own_perk
         if perk is not None:
             found.append((perk.kind, (position, perk)))
     return tuple(found)
@@ -135,6 +137,10 @@ class FootballSnapRecord:
     reversed: bool
     drive: int
     copy_id: str | None = None  # the exact card copy (None for the basic-run fallback)
+
+    @property
+    def lead(self) -> FootballPosition:
+        return PLAY_KEYS[self.play].lead
 
     @property
     def completed_pass(self) -> bool:
@@ -177,25 +183,23 @@ class FootballPerkHistory:
                 return True
         return False
 
-    def first_downs(self, team: FootballTeamSide, families: frozenset[FootballCardFamily]) -> int:
-        """``team``'s non-reversed snaps this game in ``families`` that earned a
+    def first_downs(self, team: FootballTeamSide, lead: FootballPosition) -> int:
+        """``team``'s non-reversed snaps this game led by ``lead`` that earned a
         first down or a touchdown (Momentum). Two-point tries are not snaps."""
         return sum(
             1 for snap in self.snaps
-            if snap.team is team and snap.family in families and not snap.reversed
+            if snap.team is team and snap.lead is lead and not snap.reversed
             and (snap.first_down or snap.touchdown)
         )
 
     def touchdowns(self, team: FootballTeamSide, position: FootballPosition) -> int:
-        """``team``'s non-reversed snaps this game that scored a touchdown with
-        ``position`` among the play's contributors (Hot Hand). Two-point tries
+        """``team``'s non-reversed snaps this game that scored a touchdown led by
+        ``position`` (Hot Hand). Two-point tries
         are not snaps; a turnover returned for a score is the other team's."""
-        from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
-
         return sum(
             1 for snap in self.snaps
             if snap.team is team and snap.touchdown and not snap.reversed
-            and position in OFFENSIVE_PLAY_CATALOG[snap.play.value].contributors
+            and snap.lead is position
         )
 
 
@@ -361,8 +365,6 @@ def scheme_keyed_card_effect(effect: FootballCardEffect | None) -> bool:
     return effect in SCHEME_KEYED_CARD_EFFECTS
 
 
-def scheme_family(scheme: DefensiveSchemeAction) -> FootballCardFamily:
-    return DEFENSIVE_SCHEME_FAMILIES[scheme]
 
 
 @dataclass(frozen=True)
@@ -370,13 +372,13 @@ class FootballPerkEstimateInputs:
     """Player-perk changes to one play's estimate, all computed before the roll.
 
     ``power`` maps (side, position) to flat power added before fatigue, where
-    side is "offense" or "defense". ``counter`` overrides whether the scheme
-    counters the play (None keeps the family rule). ``activations`` lists the
+    side is "offense" or "defense". ``result`` overrides what the
+    call does to the play (None keeps the family rule). ``activations`` lists the
     perks that shaped the estimate, in order, for previews and event records.
     """
 
     power: tuple[tuple[str, FootballPosition, float], ...] = ()
-    counter: bool | None = None
+    result: FootballStopResult | None = None
     yards: float = 0.0
     incomplete: float = 0.0
     interception: float = 0.0
@@ -401,13 +403,12 @@ def estimate_perk_inputs(
     history: FootballPerkHistory | None = None,
     rested_defense: bool = False,
 ) -> FootballPerkEstimateInputs:
-    """The estimate-phase perks (power, counter, yards, odds) for a snap in ``state``.
+    """The estimate-phase perks (power, the call's result, yards, odds) for a snap in ``state``.
 
     Perks ignore two-point tries. ``rested_defense`` treats the defenders as fresh
     for the energy perks (Fresh Legs, Inspire), as the blind estimate does: their
     real energy would reveal past calls.
     """
-    from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
     from src.engine.football_fatigue import FULL_BARS, match_energy
 
     offense_perks = team_perks(state, offense_side)
@@ -419,13 +420,11 @@ def estimate_perk_inputs(
     history = history or perk_history(state)
     family = OFFENSIVE_PLAY_FAMILIES[play]
     defense_family = DEFENSIVE_SCHEME_FAMILIES[scheme]
-    offense_slots = OFFENSIVE_PLAY_CATALOG[play.value].contributors
-    defense_slots = DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
+    offense_slots = (PLAY_KEYS[play].lead,)
+    defense_slots = (CALL_KEYS[scheme].lead,)
     power: list[tuple[str, FootballPosition, float]] = []
     activations: list[FootballPerkActivation] = []
     yards = incomplete = interception = 0.0
-    counter: bool | None = None
-
     def has(perks, kind) -> FootballPlayerPerk | None:
         entry = perks.get(kind)
         return entry[1] if entry is not None else None
@@ -441,7 +440,6 @@ def estimate_perk_inputs(
     drive_snaps = history.drive_snaps(offense_side)
     previous = drive_snaps[-1] if drive_snaps else None
     down = state.down
-    natural_counter = defense_family is family
     period = state.period
     pass_play = family in PASS_FAMILIES
 
@@ -493,7 +491,7 @@ def estimate_perk_inputs(
     perk = has(offense_perks, K.MOMENTUM)
     if perk is not None and FootballPosition.RB in offense_slots:
         amount = min(
-            perk.value("cap"), perk.value("power") * history.first_downs(offense_side, RB_FAMILIES),
+            perk.value("cap"), perk.value("power") * history.first_downs(offense_side, FootballPosition.RB),
         )
         if amount > 0:
             power.append(("offense", FootballPosition.RB, amount))
@@ -562,25 +560,23 @@ def estimate_perk_inputs(
             power.append(("defense", slot, perk.value("power")))
         fire(K.SIDELINE_HELP, defense_side, perk.value("power"))
 
-    # -- counter status: Film Study (Transfer, 1/game) stops the rival's first
-    # 3rd-down snap whatever the call; it is spent even when the call already
-    # stopped the play, so nothing about the call leaks.
-    countered = natural_counter
+    # -- the call's result: Film Study (Transfer, 1/game) is a big stop on the rival's
+    # first 3rd-down snap whatever the call; it is spent even when the call already
+    # was one, so nothing about the call leaks.
+    result: FootballStopResult | None = None
     if (
         has(defense_perks, K.FILM_STUDY) is not None
         and down == 3
         and not history.used(K.FILM_STUDY, defense_side, "game")
     ):
-        countered = True
+        result = FootballStopResult.BIG_STOP
         fire(K.FILM_STUDY, defense_side)
-    if countered != natural_counter:
-        counter = countered
 
     # -- additive yards ---------------------------------------------------------------
     perk = has(offense_perks, K.CHECKDOWN)
     if (
         perk is not None
-        and family in RB_FAMILIES
+        and FootballPosition.RB in offense_slots
         and previous is not None
         and previous.family in PASS_FAMILIES
         and previous.incomplete
@@ -592,7 +588,7 @@ def estimate_perk_inputs(
         perk is not None
         and family is FootballCardFamily.INSIDE_RUN
         and previous is not None
-        and previous.family in RB_FAMILIES
+        and previous.lead is FootballPosition.RB
     ):
         bonus = perk.value("run_yards") if previous.family in RUN_FAMILIES else perk.value("yards")
         yards += bonus
@@ -604,7 +600,7 @@ def estimate_perk_inputs(
         perk is not None
         and pass_play
         and down in (2, 3)
-        and defense_family is FootballCardFamily.OPTION
+        and defense_family is FootballCardFamily.OUTSIDE_RUN
         and FootballPosition.D_LINE in defense_slots
     ):
         incomplete += perk.value("incompletion")
@@ -613,7 +609,7 @@ def estimate_perk_inputs(
 
     return FootballPerkEstimateInputs(
         power=tuple(power),
-        counter=counter,
+        result=result,
         yards=yards,
         incomplete=incomplete,
         interception=interception,

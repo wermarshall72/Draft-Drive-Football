@@ -36,7 +36,6 @@ from src.ui import (
 from src.ui.football_coach_upgrade_details import COACH_UPGRADE_SHORT_LINES, coach_card_name
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
-from src.ui.football_shop_view import LAST_SHOP_HINT, next_day_label, saving_hint
 from src.ui.run_tracker import run_stops
 from src.ui.football_ui_kit import rarity_color, text_audit
 from src.ui.style import RARITY_COLORS
@@ -559,7 +558,7 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
         _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.VOLATILITY,
                      FootballShopRarity.RARE).card_id: ("rest of the run", "cannot drop below 0%"),
         PLAY_CARDS[0].card_id: ("yards, ", "seconds", PLAY_CARDS[0].description[:20]),
-        SCHEME_CARDS[5].card_id: ("stops ", SCHEME_CARDS[5].description[:20]),
+        SCHEME_CARDS[5].card_id: ("Big stop on ", SCHEME_CARDS[5].description[:20]),
         BONUS_CARDS[5].card_id: (BONUS_CARDS[5].description[:20],),
         REMOVAL.card_id: ("exact copy", "at least 4"),
     }
@@ -757,6 +756,8 @@ def test_depth_chart_shows_art_staff_and_toggles(tmp_path: Path, monkeypatch) ->
     assert screen.shop_review.mode is None
 
 
+@pytest.mark.usefixtures("coach_perks_on")
+@pytest.mark.usefixtures("player_perks_on")
 def test_flip_arrow_rotates_cards_to_their_backs_and_back(tmp_path: Path) -> None:
     from src.ui.football_shop_review import FLIP_MS
 
@@ -870,6 +871,7 @@ def _flip_now(interaction, *keys):
         interaction.flips[key] = (True, 0)
 
 
+@pytest.mark.usefixtures("player_perks_on")
 @pytest.mark.slow
 def test_worst_case_backs_show_every_upgrade_and_full_perk(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
@@ -995,6 +997,7 @@ def test_every_card_back_is_complete_with_many_upgrades(tmp_path: Path) -> None:
         _assert_back_complete(desktop, interaction, key, depth_module.coach_back_rows(side, coach, shop))
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_card_back_rows_cover_upgrades_perk_and_coach_split(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     state = desktop.football_controller.state

@@ -19,12 +19,12 @@ The short core: rules that apply to every change. Detailed rules live in
 | Before touching | Read |
 |---|---|
 | Halves, clock, 2:00 warning, tries, coin toss, overtime | [docs/rules/match-flow.md](docs/rules/match-flow.md) |
-| Play families, resolution, stops, sacks, setups, repeats, estimates (YDS LIVE) | [docs/rules/plays.md](docs/rules/plays.md) |
+| The four plays and their leads, stops, resolution, sacks, estimates (YDS LIVE) | [docs/rules/plays.md](docs/rules/plays.md) |
 | Defense calls, what is hidden or shown, rival habits | [docs/rules/defense.md](docs/rules/defense.md) |
 | Tired players, stamina, energy bars | [docs/rules/energy.md](docs/rules/energy.md) |
 | Decks, hands, bonus cards, energy cards | [docs/rules/cards-and-hands.md](docs/rules/cards-and-hands.md) |
 | Punts, field goals, early kicks, AI kicking, Challenge | [docs/rules/kicks.md](docs/rules/kicks.md) |
-| Roster, draft, player perks, Transfers | [docs/rules/perks.md](docs/rules/perks.md) |
+| Roster, draft, player perks (paused), Transfers | [docs/rules/perks.md](docs/rules/perks.md) |
 | Shop, rarity unlocks, coaches, Sponsors, Payday cards, Bye Week | [docs/rules/shop.md](docs/rules/shop.md) |
 | AI difficulty, rival building and shopping | [docs/rules/ai.md](docs/rules/ai.md) |
 | Schedule, playoffs, rival teams, the champion screen | [docs/rules/run.md](docs/rules/run.md) |
@@ -47,7 +47,7 @@ records finished steps (read only when you need the past).
 * The human never sees the AI's defense call or its family anywhere: field, strip, hand,
   tooltips, callouts, Play Log, or replays. The strip says only "<RIVAL> SET THEIR
   DEFENSE" / "THEIR SCHEME IS HIDDEN"; a card tooltip ends "Rival call: secret". Whether
-  the AI's call stopped the human's play is secret too.
+  the AI's call gave the human's play a big stop, a small stop, or nothing is secret too.
 * Previews and every AI offensive choice are blind: they use
   `calculate_blind_play_estimate` and never read the opposing
   `current_drive_defensive_scheme`. Only resolution uses the real call.
@@ -61,8 +61,11 @@ records finished steps (read only when you need the past).
 
 * A defense call "stops" a kind of play: "STOPS DEEP PASS" on scheme cards and the
   outcome strip, "stopped"/"STOPPED" for a countered play (perk and coach wording too).
-  Never show "counters"/"countered". The idea everywhere: your defense picks one kind of
-  play to stop; if the offense calls that kind, it's stopped.
+  Never show "counters"/"countered". The idea everywhere: your defense picks one play to
+  stop. Call it exactly and it's stopped (a big stop, "STOPPED"); get only run or pass right
+  and it's slowed (a small stop, "SLOWED"); get neither and it's open.
+* A play card shows its play type and its lead. Football names ("Toss Run") appear only in the
+  hover box and the Collection.
 * Say "defense call" where a label or prompt names a defensive scheme. Approved
   exceptions: "THEIR SCHEME IS HIDDEN", and the offense tip says their scheme is hidden.
 * The schedule slot is a week (`WEEK 07`, `WK7`, "shop before week 8"). "Game" means a

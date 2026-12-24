@@ -54,8 +54,11 @@ from tests.test_match_popups import (
     Game, results, with_perks,
 )
 
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
 K = FootballPlayerPerkKind
-SCHEME = DefensiveSchemeAction.RB_RUN
+SCHEME = DefensiveSchemeAction.STOP_INSIDE_RUN_DL
 STICKS = FootballPerkActivation(K.MOVE_THE_STICKS, B, 1.0)
 # A power bonus gets a badge but no plate line and no extra time; BIG gets all three.
 BIG = FootballPerkActivation(K.CHECKDOWN, B, 2.0)
@@ -66,12 +69,12 @@ MINE = FootballPerkActivation(K.DEEP_LOCK, A, 8.0, True)
 def drive(tmp_path: Path, *perks: tuple, punt: bool = True, clock: int = 700) -> Game:
     """A rival drive of one short run per entry of ``perks`` (what each showed), and a punt."""
     game = Game(tmp_path, possession=B, offense_field_position=30.0, game_clock_seconds=clock)
-    _select(game.sim, "deep_pass")
+    _select(game.sim, "stop_deep_pass_s")
     game.draw()
     first = len(game.sim.state.match_events)
     for index in range(len(perks)):
         game.sim.state = replace(game.sim.state, down=1, yards_to_go=10.0)
-        game.snap(B, "rb_run", 2.0)
+        game.snap(B, "inside_run_rb", 2.0)
     if punt:
         game.sim.state = replace(game.sim.state, down=4, yards_to_go=8.0)
         game.sim.state = replace(game.sim.state, awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION)
@@ -260,7 +263,7 @@ def test_the_result_box_waits_for_a_perk_play_and_the_released_play_has_its_own_
         _snap(2, RUN, B, 31.0, 6.0),
         with_perks(_snap(3, PASS, A, 45.0, 15.0, turnover_type=INT, **GIVES),
                    FootballPerkActivation(K.TIP_DRILL, A, 1.0)),
-        _event(4, DefensiveSchemeAction.SHORT_PASS, A, 45.0),
+        _event(4, DefensiveSchemeAction.STOP_OUTSIDE_RUN_CB, A, 45.0),
     )
     playback = MatchPlayback()
     playback.sync(_Match(events[:1]), 0)
@@ -317,9 +320,9 @@ def test_a_warning_on_a_perk_play_waits_its_two_seconds(tmp_path: Path) -> None:
 
 def test_my_own_single_play_with_a_perk_blocks_nothing(tmp_path: Path) -> None:
     game = Game(tmp_path)
-    _select(game.sim, "deep_pass")
+    _select(game.sim, "stop_deep_pass_s")
     game.draw()
-    game.snap(A, "rb_run", 4.0)
+    game.snap(A, "inside_run_rb", 4.0)
     state = game.sim.state
     last = with_perks(state.match_events[-1], FootballPerkActivation(K.CHECKDOWN, A, 2.0))
     game.sim.state = replace(state, match_events=(*state.match_events[:-1], last))
@@ -331,17 +334,17 @@ def test_my_own_single_play_with_a_perk_blocks_nothing(tmp_path: Path) -> None:
     assert badges(game) == ["CHECKDOWN"]
     game.after(60_000)
     assert badges(game) == ["CHECKDOWN"]  # until my next play
-    game.snap(A, "rb_run", 2.0)
+    game.snap(A, "inside_run_rb", 2.0)
     game.draw()
     assert badges(game) == [] and not any("CHECKDOWN ·" in text for text in game.texts)
 
 
 def touchdown(tmp_path: Path, side: FootballTeamSide, *perks: FootballPerkActivation) -> Game:
     game = Game(tmp_path, possession=side, offense_field_position=70.0)
-    _select(game.sim, "rb_run")
+    _select(game.sim, "stop_inside_run_dl")
     game.draw()
     before = game.sim.state
-    game.snap(side, "screen_pass", 45.0)
+    game.snap(side, "short_pass_wr", 45.0)
     state = game.sim.state
     scored = with_perks(state.match_events[-1], *perks)
     game.before = before
@@ -456,9 +459,9 @@ def test_a_hidden_perk_leaves_no_tag_under_a_touchdown_banner(tmp_path: Path, si
 @pytest.mark.parametrize("yards", (6.0, 45.0))
 def test_the_warning_opens_over_a_finished_plate_or_banner(tmp_path: Path, yards: float) -> None:
     game = Game(tmp_path, offense_field_position=70.0, game_clock_seconds=122)
-    _select(game.sim, "rb_run")
+    _select(game.sim, "stop_inside_run_dl")
     game.draw()
-    game.snap(A, "deep_pass", yards)
+    game.snap(A, "deep_pass_qb", yards)
     game.draw()
     playback = game.screen.playback
     assert playback.warning_reached and playback.blocking()
@@ -484,7 +487,7 @@ def _before_kickoff(kicker: FootballTeamSide, how: str, period: int):
                              field_goal_distance=40.0),
         "extra point": _event(5, XP, kicker, 25.0, period=period, points_scored=1, scoring_team=kicker),
         "missed try": _event(5, XP, kicker, 25.0, period=period),
-        "failed two": _event(5, TWO, kicker, 25.0, period=period, card_id="rb_run"),
+        "failed two": _event(5, TWO, kicker, 25.0, period=period, card_id="inside_run_rb"),
         "safety": _snap(5, RUN, other, 25.0, -9.0, points=2, scoring_team=other),
     }[how]
 
@@ -513,18 +516,18 @@ def test_a_kickoff_that_ends_a_half_names_who_really_kicked(kicker, how, period,
 
 
 @pytest.mark.slow
-def test_seed_22s_half_ending_kickoff_is_drawn_the_right_way() -> None:
+def test_a_half_ending_kickoff_after_a_score_is_drawn_the_right_way() -> None:
     import random
     from tests.football_run_driver import new_controller, step
 
-    controller, rng = new_controller(22), random.Random(22)
+    controller, rng = new_controller(5), random.Random(5)
     events = ()
-    for _ in range(120):
-        step(controller, rng)
+    while step(controller, rng):
         match = controller.state.match
         events = match.match_events if match is not None else ()
         found = [index for index in range(1, len(events)) if events[index].action is KICKOFF
-                 and events[index].period != events[index - 1].period]
+                 and events[index].period != events[index - 1].period
+                 and events[index - 1].scoring_team is not None]
         if found:
             break
     index = found[0]

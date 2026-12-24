@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.engine import football_pauses
 from src.engine.football_player_catalog import roll_transfer_stats
 from src.engine.football_playoffs import FINAL_GAME_NUMBER, REGULAR_SEASON_GAMES
 from src.engine.football_shop_models import (
@@ -19,7 +20,11 @@ from src.engine.football_shop_models import (
 
 def shop_item_key(card: FootballShopCard) -> object:
     """Which shop item a card belongs to: most cards are their own item; one
-    position's Transfers of one rarity are one, and so are all the Sponsors."""
+    position's Transfers of one rarity are one, so are all the Sponsors, and so are the
+    four leads of one play or call version."""
+    if card.football_card is not None:
+        definition = card.football_card
+        return type(definition), definition.family, definition.effect
     if card.transfer is not None:
         return card.transfer.position, card.rarity
     if card.sponsor is not None:
@@ -168,8 +173,8 @@ class ShopOffersMixin:
 
         Each eligible item's chance is its rarity's ``SHOP_ITEM_WEIGHTS`` weight over
         the items' total (all 1: every item is equally likely). An item is what
-        ``shop_item_key`` says; one with several cards (a position's Transfers, the
-        Sponsors) then picks one of them evenly.
+        ``shop_item_key`` says; one with several cards (a play's four leads, a
+        position's Transfers, the Sponsors) then picks one of them evenly.
         """
         current_ids = {
             card.card_id for card in current_offer if card is not None
@@ -178,6 +183,12 @@ class ShopOffersMixin:
         transfer_positions = {
             card.transfer.position for card in current_offer
             if card is not None and card.transfer is not None
+        }
+
+        # A play or call bought today keeps all four of its leads out until Next Day.
+        bought_items = {
+            shop_item_key(card) for card in self._catalogs[section]
+            if card.card_id in self._purchased_play_schemes_today
         }
 
         def can_show(card: FootballShopCard) -> bool:
@@ -193,7 +204,7 @@ class ShopOffersMixin:
                     return False
                 if card.is_card_pick and card.card_id in current_ids:
                     return False
-                if card.card_id in self._purchased_play_schemes_today:
+                if bought_items and shop_item_key(card) in bought_items:
                     return False
             elif card.card_id in current_ids:
                 return False
@@ -209,7 +220,10 @@ class ShopOffersMixin:
             if can_show(card):
                 items.setdefault(shop_item_key(card), []).append(card)
         choices = list(items.values())
-        weights = [shop_item_weight(cards[0].rarity) for cards in choices]
+        weights = [
+            shop_item_weight(cards[0].rarity, play_or_call=cards[0].football_card is not None)
+            for cards in choices
+        ]
         if sum(weights) <= 0:
             return None
         cards = self._rng.choices(choices, weights=weights)[0]
@@ -229,8 +243,9 @@ class ShopOffersMixin:
             or (card.section, card.card_id) in self._purchased
         ):
             return False
-        if card.coach_upgrade_effect is not None and any(
-            owned.card_id == card.card_id for owned in self._owned_coach_upgrades
+        if card.coach_upgrade_effect is not None and (
+            card.coach_upgrade_effect.kind in football_pauses.PAUSED_SHOP_COACHES
+            or any(owned.card_id == card.card_id for owned in self._owned_coach_upgrades)
         ):
             return False
         # A Sponsor needs a later shop: the last one is before the championship.

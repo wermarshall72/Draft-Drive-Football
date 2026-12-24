@@ -159,7 +159,7 @@ def loss_lines(loss: FootballTransferLoss) -> tuple[str, ...]:
     player = loss.player
     perk = type_for(player.player_type_id).perk if player.player_type_id else None
     head = (f"{player_type_name(player)} · {perk.name}" if perk is not None
-            else f"{player_type_name(player)} (no perk)")
+            else player_type_name(player))
     lines = [head + ("" if loss.upgrade_count else ", no upgrades")]
     lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, permanent"
                  for upgrade in loss.permanent_upgrades)

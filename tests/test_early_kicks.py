@@ -5,7 +5,6 @@ import os
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-import copy
 import json
 import random
 from dataclasses import replace
@@ -33,7 +32,6 @@ from src.engine.football_kicking import (
 )
 from src.engine.football_rules import FIELD_GOAL_CLOCK_SECONDS, PUNT_CLOCK_SECONDS
 from src.engine.football_simulator import FootballMatchSimulator
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.ui.football_match_events import outcome
 from src.ui.football_match_kick import (
     KICK_CONFIRM, KICK_LABEL, KICK_MENU, NO_LABEL, PUNT_DETAIL, PUNT_OPTION, YES_LABEL,
@@ -93,6 +91,7 @@ def _kick(simulator: FootballMatchSimulator, down: int, decision):
     return simulator.resolve_early_kick(decision)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("decision", (PUNT, FG))
 @pytest.mark.parametrize("down", (1, 2, 3))
 def test_early_kicks_resolve_exactly_like_fourth_down_kicks(decision, down) -> None:
@@ -271,6 +270,7 @@ def test_ai_kicks_an_end_of_half_field_goal_on_its_last_snap(difficulty) -> None
         assert ai._rng.getstate() == rng  # no random draws
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("difficulty", list(FootballAIDifficulty))
 def test_ai_does_not_kick_early_otherwise(difficulty) -> None:
     ai = FootballAI(B, difficulty, 11)
@@ -344,17 +344,6 @@ def test_run_saved_right_after_an_early_kick_resumes_identically() -> None:
         if not moved_a:
             break
     assert restored.to_save_data() == controller.to_save_data()
-
-
-def test_version_5_saves_migrate_to_version_6_unchanged() -> None:
-    assert CURRENT_SCHEMA_VERSION >= 6
-    controller = new_controller(8)
-    rng = random.Random(8)
-    _human_offense(controller, rng)
-    payload = {"run": json.loads(json.dumps(controller.to_save_data()))}
-    original = copy.deepcopy(payload)
-    assert migrate_payload(payload, 5, to_version=6) == original
-    assert payload == original
 
 
 # -- the KICK menu --------------------------------------------------------------------

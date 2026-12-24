@@ -50,6 +50,10 @@ DAMAGED_NOTICE = MenuSaveNotice(
     "SAVED RUN DAMAGED",
     "Your saved run was damaged and could not be loaded. The files were set aside.",
 )
+OLD_RULES_NOTICE = MenuSaveNotice(
+    "YOUR OLD RUN WAS SET ASIDE",
+    "Every play is new, so it can't continue fairly. The file and your record are safe.",
+)
 NEWER_VERSION_NOTICE = MenuSaveNotice(
     "SAVED BY A NEWER VERSION",
     "Update the game to continue this run, or abandon it to start over.",
@@ -290,6 +294,8 @@ class DesktopApplication:
                 self.save_notice = RESTORED_NOTICE
         elif result.status is LoadStatus.DAMAGED:
             self.save_notice = DAMAGED_NOTICE
+        elif result.status is LoadStatus.OLD_RULES:
+            self.save_notice = OLD_RULES_NOTICE
         elif result.status is LoadStatus.UNSUPPORTED_VERSION:
             self.save_notice = NEWER_VERSION_NOTICE
         elif result.status is LoadStatus.UNSUPPORTED:

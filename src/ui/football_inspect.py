@@ -48,7 +48,8 @@ from src.engine.football_shop_models import (
 )
 from src.engine.football_estimates import calculate_standardized_play_estimate
 from src.ui.football_coach_perks import (
-    coach_modifier_rows, coach_perk_rules, coach_perk_short, modifier_text,
+    coach_modifier_rows, coach_perk_rules, coach_perk_short, coach_text_title,
+    modifier_text,
 )
 from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.coach_upgrade_art import upgrade_picture
@@ -336,9 +337,10 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     incoming = shop.transfer_player(card)
     player_type = player_type_for_id(transfer.type_id)
     perk = player_type.perk
-    assert perk is not None and player_type.specialist
-    limit = limit_label(perk)
-    perk_row = (f"Perk: {perk.name}" + (f" ({limit})" if limit else ""), perk_rules(perk))
+    limit = limit_label(perk) if perk is not None else ""
+    perk_rows = () if perk is None else (
+        (f"Perk: {perk.name}" + (f" ({limit})" if limit else ""), perk_rules(perk)),
+    )
     title = f"{TIER_LABELS[transfer.tier].title()} · {POSITION_NAMES[transfer.position]}"
     if signed:
         player = incoming or shop.roster.players[transfer.position]
@@ -347,7 +349,7 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
                        "the rest of the run."),
             ("Stats", f"Power {format_power(player.power)} · Volatility {player.volatility * 100:.0f}% · "
                       f"Stamina {player.stamina * 100:.0f}%"),
-            perk_row,
+            *perk_rows,
             ("", "One Transfer per position per run."),
         ), art, tag="Transfer")
     loss = shop.transfer_loss(transfer.position)
@@ -359,7 +361,7 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
         sections.append(("Stats", " · ".join(
             f"{label} {change}" for label, change, _color in stat_rows(loss.player, incoming)
         )))
-    sections.append(perk_row)
+    sections.extend(perk_rows)
     for index, line in enumerate(loss_lines(loss)):
         sections.append(("You will lose" if index == 0 else "", line, True))
     sections.append(("", "One Transfer per position per run. A YES/NO check confirms the buy."))
@@ -415,7 +417,7 @@ def coach_inspect(coach: FootballCoachProfile, art: ArtPainter | None = None) ->
     """Draft coach: side, position modifiers, short perk line, and the full rules."""
     return InspectContent(
         coach.name, None, None,
-        (("Coach perk", coach_perk_short(coach), True),
+        ((coach_text_title().capitalize(), coach_perk_short(coach), True),
          ("Position modifiers", coach_modifier_line(coach)),
          ("Full rules", coach_perk_rules(coach))),
         art, tag=f"{coach.side.value.title()} coach",

@@ -33,7 +33,7 @@ from src.engine.football_enums import (
     OffensivePlayAction,
 )
 
-# Later downs: both players -5 power on 1st and 2nd down, +5 on 3rd and 4th.
+# Later downs: the lead -5 power on 1st and 2nd down, +5 on 3rd and 4th.
 LATER_DOWNS_POWER = 5.0
 # Two-minute: half the play's clock (rounded up) in the last 2:00 of either half.
 TWO_MINUTE_WINDOW_SECONDS = 120
@@ -44,7 +44,7 @@ RED_ZONE_VOLATILITY = 0.5
 OUTSIDE_RED_ZONE_VOLATILITY = 1.25
 # Comeback: +1 power per point the offense trails by, no cap.
 COMEBACK_POWER_PER_POINT = 1.0
-# Defense: +3 power to both players on the rival's first 3 snaps of the drive /
+# Defense: +3 power to the lead on the rival's first 3 snaps of the drive /
 # on 3rd and 4th down.
 STRONG_EARLY_SNAPS = 3
 STRONG_EARLY_POWER = 3.0
@@ -52,10 +52,10 @@ THIRD_DOWN_POWER = 3.0
 
 # Plan step 22E. Grows: +1 yard per earlier run of that exact copy this game since
 # a run of it gained 0 or fewer yards (no cap). Punishes repeats: -4 yards when the
-# rival's play repeats the family of their previous snap this drive. Stays up: +1
+# rival runs the play of their previous snap again this drive. Stays up: +1
 # power per rival snap since their last first down this drive, up to +5. Stronger
 # when they convert: +1 power per rival first down this drive, no cap. Tires: the
-# rival's two contributors lose an extra ½ bar a snap (``TIRES_EXTRA_BARS`` in
+# rival's lead loses an extra ½ bar a snap (``TIRES_EXTRA_BARS`` in
 # ``football_fatigue``, which owns energy).
 GROWS_YARDS_PER_RUN = 1.0
 REPEAT_YARDS = -4.0
@@ -100,9 +100,9 @@ class FootballCardEffectReading:
     """One effect on one snap: whether it applies (gold tag) and its numbers."""
 
     active: bool
-    power: float = 0.0  # added to each of the card's two players, before energy
+    power: float = 0.0  # added to the card's lead, before energy
     yards: float = 0.0  # added to the play's yards (Grows +, Punishes repeats -)
-    volatility_scale: float = 1.0  # multiplies the offense players' volatility
+    volatility_scale: float = 1.0  # multiplies the offense lead's volatility
     clock_scale: float = 1.0  # multiplies the play's clock (rounded up)
 
 

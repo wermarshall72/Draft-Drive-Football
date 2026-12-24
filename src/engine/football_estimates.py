@@ -3,6 +3,7 @@ previews and AI offense."""
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from math import isfinite
@@ -38,8 +39,10 @@ from src.engine.football_enums import (
     FootballCoachUpgradeKind,
     FootballPosition,
     FootballTeamSide,
+    FootballStopResult,
     OffensivePlayAction,
-    matchup_for_scheme,
+    plain_call,
+    stop_result,
 )
 from src.engine.football_fatigue import match_energy
 from src.engine.football_matchup import FootballMatchupPower, calculate_matchup_power
@@ -49,6 +52,11 @@ from src.engine.football_perk_context import (
     estimate_perk_inputs,
     scheme_keyed_defense,
 )
+from src.engine.football_player_catalog import (
+    PLAYER_BASE_POWER,
+    PLAYER_BASE_STAMINA,
+    PLAYER_BASE_VOLATILITY,
+)
 from src.engine.football_roster import (
     FootballCoach,
     FootballPlayer,
@@ -56,164 +64,87 @@ from src.engine.football_roster import (
     FootballSpecialTeams,
 )
 from src.engine.football_rules import (
-    _BASE_YARDAGE,
     FAMILY_PROFILES,
     MATCHUP_INCOMPLETE_SENSITIVITY,
-    MATCHUP_TURNOVER_SENSITIVITY,
     MAX_COACH_RISK_REDUCTION,
     MAX_COACH_YARDAGE_DELTA,
-    MAX_FUMBLE_PROBABILITY,
     MAX_INCOMPLETE_PROBABILITY,
-    MAX_INTERCEPTION_PROBABILITY,
     MAX_PLAY_YARDAGE,
-    MIN_FUMBLE_PROBABILITY,
+    MAX_TURNOVER_PROBABILITY,
     MIN_INCOMPLETE_PROBABILITY,
-    MIN_INTERCEPTION_PROBABILITY,
     MIN_PLAY_YARDAGE,
-    MIN_PLAY_YARDAGE_SPREAD,
     OFFENSIVE_BASELINE_YARDAGE_BONUS,
-    PLAY_DEFENSE_BASELINE_YARDAGE_REDUCTION,
     POWER_YARDAGE_MULTIPLIER,
     VOLATILITY_SPREAD_MULTIPLIER,
     _clamp,
     _opponent,
     coach_upgrade_magnitude,
 )
-from src.engine.football_setups import NO_SETUP, setup_effect
 
 
 @dataclass(frozen=True)
 class FootballPlayEstimate:
-    """Expected play result from the same matchup and risk model as resolution."""
+    """One play into one call: the exact chances resolution rolls on.
+
+    A snap is a turnover, a loss (a run stuffed or a pass sacked), an incomplete pass, or
+    a gain, one roll for all four, so their chances never overlap. A gain breaks away
+    with ``breakaway_probability``; otherwise it lands evenly within ``yardage_spread``
+    of ``yards_on_success``, never below 0.
+    """
 
     matchup: FootballMatchupPower
     family: FootballCardFamily
     yards_on_success: float
     yardage_spread: float
-    incomplete_probability: float
     turnover_probability: float
+    loss_probability: float
+    incomplete_probability: float
+    breakaway_probability: float
     interception_return_yards: float = 0.0
     active_perks: frozenset[FootballCoachPerkKind] = frozenset()
-    # Player perks that shaped this estimate (power, counters, yards, odds).
+    # Player perks that shaped this estimate (power, the call's result, yards, odds).
     player_perks: tuple[FootballPerkActivation, ...] = ()
-    # A stopped pass is sacked before the throw with this chance (never on a 2-pt try).
-    sack_probability: float = 0.0
-    # Setups (docs/strategy-proposal.md §5) multiply the breakaway chance.
-    breakaway_scale: float = 1.0
-
-    def big_play_chances(self) -> tuple[float, float]:
-        """(loss chance, breakaway chance) on a clean run or catch."""
-        profile = FAMILY_PROFILES[self.family]
-        stopped = self.matchup.scheme_matches_play
-        loss = profile.loss_probability(stopped)
-        return loss, min(1.0 - loss, profile.breakaway_probability(stopped) * self.breakaway_scale)
 
     @property
-    def clean_yards(self) -> float:
-        """Expected yards of a clean run or catch, losses and breakaways included."""
-        profile = FAMILY_PROFILES[self.family]
-        loss, breakaway = self.big_play_chances()
-        low, high = profile.breakaway_yards
-        return (
-            (1.0 - loss - breakaway) * self.yards_on_success
-            - loss * (1.0 + profile.max_loss) / 2.0
-            + breakaway * max(self.yards_on_success, (low + high) / 2.0)
-        )
+    def gain_probability(self) -> float:
+        return max(0.0, 1.0 - (
+            self.turnover_probability + self.loss_probability + self.incomplete_probability
+        ))
 
     @property
-    def expected_yards(self) -> float:
-        if self.family in PASS_FAMILIES:
-            thrown = (
-                self.clean_yards
-                * (1.0 - self.incomplete_probability)
-                * (1.0 - self.turnover_probability)
-            )
-            sack_yards = -(1.0 + FAMILY_PROFILES[self.family].max_sack) / 2.0
-            return (1.0 - self.sack_probability) * thrown + self.sack_probability * sack_yards
+    def gain_yards(self) -> float:
+        """Expected yards of a gain, breakaways included."""
         lower = self.yards_on_success - self.yardage_spread
         upper = self.yards_on_success + self.yardage_spread
         if upper <= 0:
-            fumble_yards = self.yards_on_success
+            normal = 0.0
         elif lower >= 0:
-            fumble_yards = 0.0
+            normal = self.yards_on_success
         else:
-            fumble_yards = -(lower * lower) / (4.0 * self.yardage_spread)
-        return (
-            self.clean_yards * (1.0 - self.turnover_probability)
-            + fumble_yards * self.turnover_probability
-        )
+            normal = upper * upper / (4.0 * self.yardage_spread)
+        breakaway = max(normal, sum(FAMILY_PROFILES[self.family].breakaway_yards) / 2.0)
+        return normal + self.breakaway_probability * (breakaway - normal)
+
+    @property
+    def expected_yards(self) -> float:
+        loss = (1.0 + FAMILY_PROFILES[self.family].max_loss) / 2.0
+        return self.gain_probability * self.gain_yards - self.loss_probability * loss
 
     def first_down_probability(self, yards_to_go: float) -> float:
         if yards_to_go <= 0:
             raise ValueError("First-down distance must be positive.")
-        if yards_to_go <= self.yards_on_success - self.yardage_spread:
-            normal_probability = 1.0
-        elif yards_to_go >= self.yards_on_success + self.yardage_spread:
-            normal_probability = 0.0
+        if self.yardage_spread > 0:
+            normal = _clamp(
+                (self.yards_on_success + self.yardage_spread - yards_to_go)
+                / (2 * self.yardage_spread), 0.0, 1.0,
+            )
         else:
-            normal_probability = (
-                self.yards_on_success + self.yardage_spread - yards_to_go
-            ) / (2 * self.yardage_spread)
-        loss, breakaway = self.big_play_chances()
+            normal = float(self.yards_on_success >= yards_to_go)
         low, high = FAMILY_PROFILES[self.family].breakaway_yards
-        breakaway_probability = (
-            1.0 if yards_to_go <= low else _clamp((high - yards_to_go) / (high - low), 0.0, 1.0)
+        breakaway = _clamp((high - yards_to_go) / (high - low), 0.0, 1.0)
+        return self.gain_probability * (
+            normal + self.breakaway_probability * (1.0 - normal) * breakaway
         )
-        yardage_probability = (
-            (1.0 - loss - breakaway) * normal_probability
-            + breakaway * max(normal_probability, breakaway_probability)
-        )
-        return (1.0 - self.sack_probability) * yardage_probability * (
-            1.0
-            - self.incomplete_probability
-            - (1.0 - self.incomplete_probability) * self.turnover_probability
-        )
-
-
-def _play_risk_probabilities(
-    play: OffensivePlayAction,
-    matchup: FootballMatchupPower,
-    *,
-    incomplete_bonus: float = 0.0,
-    turnover_bonus: float = 0.0,
-    interception_risk_reduction: float = 0.0,
-) -> tuple[float, float]:
-    """(incompletion, conditional turnover) chances from the family profile."""
-    power_total = max(1.0, matchup.offense + matchup.defense)
-    defensive_edge = (matchup.defense - matchup.offense) / power_total
-    family = OFFENSIVE_PLAY_FAMILIES[play]
-    profile = FAMILY_PROFILES[family]
-    stopped = matchup.scheme_matches_play
-    stopped_turnover = profile.stopped_turnover if stopped else 0.0
-    if family in RUN_FAMILIES:
-        fumble = (
-            profile.fumble
-            + defensive_edge * MATCHUP_TURNOVER_SENSITIVITY
-            + stopped_turnover
-            + turnover_bonus
-        )
-        return 0.0, _clamp(fumble, MIN_FUMBLE_PROBABILITY, MAX_FUMBLE_PROBABILITY)
-    incomplete = (
-        profile.incomplete
-        + defensive_edge * MATCHUP_INCOMPLETE_SENSITIVITY
-        + (profile.stopped_incomplete if stopped else 0.0)
-        + incomplete_bonus
-    )
-    interception = (
-        profile.interception
-        + defensive_edge * MATCHUP_TURNOVER_SENSITIVITY
-        + stopped_turnover
-        + turnover_bonus
-    )
-    incomplete = _clamp(incomplete, MIN_INCOMPLETE_PROBABILITY, MAX_INCOMPLETE_PROBABILITY)
-    interception = _clamp(interception, MIN_INTERCEPTION_PROBABILITY, MAX_INTERCEPTION_PROBABILITY)
-    interception = _clamp(
-        interception
-        * (1.0 - min(interception_risk_reduction, MAX_COACH_RISK_REDUCTION)),
-        0.0,
-        MAX_INTERCEPTION_PROBABILITY,
-    )
-    return incomplete, interception
 
 
 def _active_play_perks(
@@ -278,7 +209,7 @@ def _active_play_perks(
         yardage_bonus += offense_perk.value
     if (
         is_run
-        and play in matchup_for_scheme(scheme)[1]
+        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
         and defense_perk is not None
         and defense_perk.kind is FootballCoachPerkKind.MATCHED_RUN_YARDS_REDUCTION
     ):
@@ -295,7 +226,7 @@ def _active_play_perks(
     if (
         not is_run
         and defense_perk is not None
-        and play in matchup_for_scheme(scheme)[1]
+        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
         and defense_perk.kind
         is FootballCoachPerkKind.MATCHED_PASS_INCOMPLETE_BONUS
     ):
@@ -304,7 +235,7 @@ def _active_play_perks(
     if (
         not is_run
         and defense_perk is not None
-        and play in matchup_for_scheme(scheme)[1]
+        and stop_result(scheme, play) is FootballStopResult.BIG_STOP
         and defense_perk.kind
         is FootballCoachPerkKind.MATCHED_PASS_INTERCEPTION_BONUS
     ):
@@ -349,8 +280,8 @@ def calculate_play_estimate(
 ) -> FootballPlayEstimate:
     """The estimate for ``play`` into ``scheme``. The ``*_card_power`` and
     ``offense_volatility_scale`` arguments are the cards' situational effects
-    (``football_card_effects``): flat power for each of the card's players, and a
-    multiplier on the offense players' volatility."""
+    (``football_card_effects``): flat power for the card's lead, and a
+    multiplier on the offense lead's volatility."""
     if not isinstance(perk_inputs, FootballPerkEstimateInputs):
         raise ValueError("Player-perk inputs must be FootballPerkEstimateInputs.")
     if not (
@@ -393,127 +324,58 @@ def calculate_play_estimate(
         drive_events=drive_events,
         is_conversion=is_conversion,
     )
-    offense_players = [
-        offense_roster.players[position]
-        for position in OFFENSIVE_PLAY_CATALOG[play.value].contributors
-    ]
-    defense_players = [
-        defense_roster.players[position]
-        for position in DEFENSIVE_SCHEME_CATALOG[scheme.value].contributors
-    ]
-    spread = max(
-        MIN_PLAY_YARDAGE_SPREAD,
-        (
-            sum([player.volatility for player in offense_players])
-            * offense_volatility_scale
-            / len(offense_players)
-            + sum([player.volatility for player in defense_players])
-            / len(defense_players)
-        )
-        * VOLATILITY_SPREAD_MULTIPLIER,
-    ) + FAMILY_PROFILES[OFFENSIVE_PLAY_CATALOG[play.value].family].spread
-    offensive_family = OFFENSIVE_PLAY_CATALOG[play.value].family
-    # Setups and repeats from this drive's previous snap (§5); never on a 2-pt try.
-    setup = NO_SETUP if is_conversion else setup_effect(drive_events, play)
-    family_yardage_delta = coach_upgrade_magnitude(
-        offense_coach_upgrades,
-        FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
-        family=offensive_family,
+    definition = OFFENSIVE_PLAY_CATALOG[play.value]
+    profile = FAMILY_PROFILES[definition.family]
+    level = matchup.result.level
+    # The two leads' volatility, on top of the play's own swing.
+    spread = profile.spread + VOLATILITY_SPREAD_MULTIPLIER * (
+        offense_roster.players[definition.lead].volatility * offense_volatility_scale
+        + defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].volatility
     )
     yards = (
-        _BASE_YARDAGE[play]
-        - PLAY_DEFENSE_BASELINE_YARDAGE_REDUCTION
+        profile.gain[level]
         + OFFENSIVE_BASELINE_YARDAGE_BONUS
-        + (matchup.offense - matchup.defense) * POWER_YARDAGE_MULTIPLIER
-        - (
-            FAMILY_PROFILES[offensive_family].stopped_yards
-            if matchup.scheme_matches_play
-            else -FAMILY_PROFILES[offensive_family].open_yards
-        )
+        + matchup.edge * POWER_YARDAGE_MULTIPLIER
         + yardage_bonus
         + completion_bonus
         + contextual_yardage_bonus
         + perk_inputs.yards
-        + setup.yards
     )
-    family_yardage_multiplier = _clamp(
-        1.0 + (
-            family_yardage_delta
-            if yards >= 0.0
-            else -family_yardage_delta
-        ),
+    family_yardage_delta = coach_upgrade_magnitude(
+        offense_coach_upgrades,
+        FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
+        family=definition.family,
+    )
+    yards *= _clamp(
+        1.0 + (family_yardage_delta if yards >= 0.0 else -family_yardage_delta),
         1.0 - MAX_COACH_YARDAGE_DELTA,
         1.0 + MAX_COACH_YARDAGE_DELTA,
     )
-    yards *= family_yardage_multiplier
-    yards = _clamp(yards, MIN_PLAY_YARDAGE, MAX_PLAY_YARDAGE)
-    interception_risk_reduction = coach_upgrade_magnitude(
-        offense_coach_upgrades,
-        FootballCoachUpgradeKind.INTERCEPTION_RISK_REDUCTION,
-    )
-    incomplete, conditional_turnover = _play_risk_probabilities(
-        play,
-        matchup,
-        incomplete_bonus=incomplete_bonus + perk_inputs.incomplete + setup.incomplete,
-        turnover_bonus=turnover_bonus + perk_inputs.interception,
-        interception_risk_reduction=interception_risk_reduction,
-    )
+    turnover = profile.turnover[level] + turnover_bonus + perk_inputs.interception
+    incomplete = 0.0
+    if definition.family in PASS_FAMILIES:
+        turnover *= 1.0 - min(MAX_COACH_RISK_REDUCTION, coach_upgrade_magnitude(
+            offense_coach_upgrades, FootballCoachUpgradeKind.INTERCEPTION_RISK_REDUCTION,
+        ))
+        incomplete = _clamp(
+            profile.incomplete[level]
+            - matchup.edge * MATCHUP_INCOMPLETE_SENSITIVITY / 100.0
+            + incomplete_bonus + perk_inputs.incomplete,
+            MIN_INCOMPLETE_PROBABILITY,
+            MAX_INCOMPLETE_PROBABILITY,
+        )
     return FootballPlayEstimate(
         matchup,
-        OFFENSIVE_PLAY_CATALOG[play.value].family,
-        yards,
+        definition.family,
+        _clamp(yards, MIN_PLAY_YARDAGE, MAX_PLAY_YARDAGE),
         spread,
+        _clamp(turnover, 0.0, MAX_TURNOVER_PROBABILITY),
+        profile.loss[level],
         incomplete,
-        conditional_turnover,
+        profile.breakaway[level],
         interception_return_yards,
         active_perks,
         perk_inputs.activations,
-        sack_probability=(
-            0.0 if is_conversion
-            else FAMILY_PROFILES[offensive_family].sack_probability(matchup.scheme_matches_play)
-        ),
-        breakaway_scale=setup.breakaway,
-    )
-
-
-@lru_cache(maxsize=None)
-def calculate_standardized_play_estimate(
-    play: OffensivePlayAction,
-) -> FootballPlayEstimate:
-    """Estimate a card against equal, rested, uncoached players and a non-counter."""
-    if not isinstance(play, OffensivePlayAction):
-        raise ValueError("Standardized play estimate requires an OffensivePlayAction.")
-
-    def neutral_roster(name: str) -> FootballRoster:
-        players = {
-            position: FootballPlayer(
-                name=f"{name} {position.value}",
-                position=position,
-                power=10.0,
-                volatility=0.0,
-                stamina=1.0,
-            )
-            for position in FootballPosition
-        }
-        return FootballRoster(
-            team_name=name,
-            players=players,
-            coach=FootballCoach(f"{name} Coach"),
-            special_teams=FootballSpecialTeams(f"{name} Special Teams"),
-        )
-
-    family = OFFENSIVE_PLAY_FAMILIES[play]
-    scheme = next(
-        scheme
-        for scheme, scheme_family in DEFENSIVE_SCHEME_FAMILIES.items()
-        if scheme_family is not family
-    )
-    return calculate_play_estimate(
-        neutral_roster("Neutral Offense"),
-        neutral_roster("Neutral Defense"),
-        play,
-        scheme,
-        down=1,
     )
 
 
@@ -646,9 +508,9 @@ def calculate_match_play_estimate(
 class FootballBlindPlayEstimate:
     """The offense's expected result when it cannot see the defense's call.
 
-    ``components`` pairs each defense-call family the defending team owns with its
-    share of that team's whole owned defensive deck and the ordinary estimate
-    against that family. Every figure is the weighted average of those estimates.
+    ``components`` pairs each defense call the defending team owns (the play it stops
+    and its lead) with its share of that team's whole owned defensive deck and the
+    ordinary estimate against it. Every figure is the weighted average of those estimates.
     ``player_perks`` keeps only perks whose firing does not depend on the call.
     """
 
@@ -676,42 +538,61 @@ class FootballBlindPlayEstimate:
         return self._average(lambda estimate: estimate.turnover_probability)
 
     @property
-    def sack_probability(self) -> float:
-        return self._average(lambda estimate: estimate.sack_probability)
+    def loss_probability(self) -> float:
+        return self._average(lambda estimate: estimate.loss_probability)
 
     def first_down_probability(self, yards_to_go: float) -> float:
         return self._average(lambda estimate: estimate.first_down_probability(yards_to_go))
 
 
+@lru_cache(maxsize=None)
+def calculate_standardized_play_estimate(play: OffensivePlayAction) -> FootballBlindPlayEstimate:
+    """A card between equal, rested, average players, averaged over one of each call."""
+    if not isinstance(play, OffensivePlayAction):
+        raise ValueError("Standardized play estimate requires an OffensivePlayAction.")
+    roster = FootballRoster(
+        team_name="Average",
+        players={
+            position: FootballPlayer(
+                name=position.value, position=position, power=PLAYER_BASE_POWER,
+                volatility=PLAYER_BASE_VOLATILITY, stamina=PLAYER_BASE_STAMINA,
+            )
+            for position in FootballPosition
+        },
+        coach=FootballCoach("Average Coach"),
+        special_teams=FootballSpecialTeams("Average Special Teams"),
+    )
+    calls = _one_call_each()
+    return FootballBlindPlayEstimate(OFFENSIVE_PLAY_FAMILIES[play], tuple(
+        (1.0 / len(calls), calculate_play_estimate(roster, roster, play, call)) for call in calls
+    ))
+
+
+def _one_call_each() -> tuple[DefensiveSchemeAction, ...]:
+    """The first plain call that stops each play."""
+    return tuple(
+        next(call for call, stopped in DEFENSIVE_SCHEME_FAMILIES.items() if stopped is family)
+        for family in FootballCardFamily
+    )
+
+
 def defense_call_weights(
     state: FootballMatchState, defense_side: FootballTeamSide
 ) -> tuple[tuple[DefensiveSchemeAction, float], ...]:
-    """One representative call per family the defense owns, weighted by its copies.
+    """The plain calls (play stopped and lead) the defense owns, weighted by copies.
 
     Counts every owned scheme copy in the defending team's deck (never its hand or
-    its active call). Without a deck, each family counts once.
+    its active call). Without a deck, one call of each kind counts once.
     """
     deck = getattr(state, f"{defense_side.value}_defense_deck")
-    counts: dict[FootballCardFamily, int] = {}
-    representative: dict[FootballCardFamily, DefensiveSchemeAction] = {}
-    if isinstance(deck, FootballDeckState):
-        for card in deck.owned:
-            definition = DEFENSIVE_SCHEME_CATALOG.get(card.card_id)
-            if definition is None:
-                continue
-            family = DEFENSIVE_SCHEME_FAMILIES[definition.action]
-            counts[family] = counts.get(family, 0) + 1
-            representative.setdefault(family, definition.action)
-    if not counts:
-        for scheme, family in DEFENSIVE_SCHEME_FAMILIES.items():
-            if family not in counts:
-                counts[family] = 1
-                representative[family] = scheme
+    counts = Counter(
+        plain_call(DEFENSIVE_SCHEME_CATALOG[card.card_id].action)
+        for card in (deck.owned if isinstance(deck, FootballDeckState) else ())
+        if card.card_id in DEFENSIVE_SCHEME_CATALOG
+    ) or Counter(_one_call_each())
     total = sum(counts.values())
     return tuple(
-        (representative[family], counts[family] / total)
-        for family in FootballCardFamily
-        if family in counts
+        (call, counts[call] / total) for call in DefensiveSchemeAction if call in counts
     )
 
 

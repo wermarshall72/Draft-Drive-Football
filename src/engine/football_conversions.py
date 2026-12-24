@@ -7,6 +7,7 @@ from dataclasses import replace
 from src.engine.football import FootballCardCopy, FootballMatchState, FootballPerkActivation
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
+    PASS_FAMILIES,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballConversionAction,
@@ -24,8 +25,8 @@ from src.engine.football_match_flow import (
     _record_event,
     _redeals_hands,
 )
+from src.engine.football_snap_roll import SnapKind, roll_snap
 from src.engine.football_rules import (
-    _PASS_PLAYS,
     EXTRA_POINT_BLOCK_CHANCE,
     EXTRA_POINT_SUCCESS_CHANCE,
     FIRST_DOWN_YARDS,
@@ -128,29 +129,11 @@ class ConversionsMixin:
                 offense_copy=selected_card,
             )
             activations.extend(estimate.player_perks)
-            gross_yards = max(
-                0.0,
-                estimate.yards_on_success
-                + self.rng.uniform(
-                    -estimate.yardage_spread,
-                    estimate.yardage_spread,
-                ),
-            )
-            incomplete = False
-            turnover = False
-            if play in _PASS_PLAYS:
-                roll = self.rng.random()
-                incomplete = roll < estimate.incomplete_probability
-                turnover = (
-                    not incomplete
-                    and roll
-                    < estimate.incomplete_probability
-                    + (1.0 - estimate.incomplete_probability)
-                    * estimate.turnover_probability
-                )
-            else:
-                turnover = self.rng.random() < estimate.turnover_probability
-            pass_turnover = play in _PASS_PLAYS
+            snap = roll_snap(self.rng, estimate)
+            gross_yards = max(0.0, snap.yards)
+            incomplete = snap.kind is SnapKind.INCOMPLETE
+            turnover = snap.kind is SnapKind.TURNOVER
+            is_pass = estimate.family in PASS_FAMILIES
             if turnover and self.rng.random() < TWO_POINT_RETURN_TOUCHDOWN_CHANCE:
                 scoring_team = _opponent(team)
                 points = 2
@@ -162,11 +145,13 @@ class ConversionsMixin:
             else:
                 result = (
                     "intercepted"
-                    if turnover and pass_turnover
+                    if turnover and is_pass
                     else "fumbled"
                     if turnover
                     else "incomplete"
                     if incomplete
+                    else "sacked"
+                    if snap.kind is SnapKind.LOSS and is_pass
                     else f"stopped at {gross_yards:.1f} yards"
                 )
                 description = (

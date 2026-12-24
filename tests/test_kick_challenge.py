@@ -284,7 +284,7 @@ def test_the_trim_keeps_a_challenge_after_a_failed_kick(seed) -> None:
 def test_the_trim_keeps_a_challenge_after_a_turnover(seed) -> None:
     from src.engine.football_enums import DefensiveSchemeAction
 
-    simulator = _big_hand(seed, 2, 40.0, current_drive_defensive_scheme=DefensiveSchemeAction.DEEP_PASS)
+    simulator = _big_hand(seed, 2, 40.0, current_drive_defensive_scheme=DefensiveSchemeAction.STOP_DEEP_PASS_S)
     simulator.rng = _TurnoverRng(seed)
     state = simulator.resolve_offensive_play(simulator.state.team_a_offense_deck.hand[0].copy_id)
     assert state.match_events[-1].play_result.turnover and state.possession is B

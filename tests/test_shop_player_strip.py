@@ -335,6 +335,7 @@ def test_shop_and_popup_text_fits_for_every_player(tmp_path: Path) -> None:
         _key(desktop, pygame.K_RIGHT)
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_popup_scrolls_when_its_right_column_is_tall(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     long_rules = "A very long rule sentence that keeps going. " * 30
@@ -373,7 +374,7 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
         coach, modifier, line, _owned = popup_module.coach_lines(state, position)
         assert coach is not None and coach.name.upper() in texts
         assert line in texts
-        assert "PERK" in texts and "COACH BONUS" in texts
+        assert "PERK" not in texts and "COACH BONUS" in texts  # perks are paused
         assert not any("partner" in text.lower() or text.startswith("WITH ") for text in texts)
         assert "ACTIVE" not in texts and "NOT IN YOUR DECK" not in texts
         assert "TRANSFER" not in joined  # the tier line appears only for a signed Transfer

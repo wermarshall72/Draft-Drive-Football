@@ -91,7 +91,7 @@ class _PlaybookEntry:
     copy: FootballCardCopy
     category: Literal["offense", "defense", "special"]
     definition: FootballPlayDefinition | FootballSchemeDefinition | FootballBonusCardDefinition
-    contributors: tuple[FootballPosition, ...]
+    lead: FootballPosition | None  # None for a bonus card
     rarity: FootballShopRarity
 
 
@@ -103,17 +103,17 @@ def _playbook_entries(shop: FootballShopState) -> list[_PlaybookEntry]:
         if card.card_id in BONUS_CARD_CATALOG:
             definition = BONUS_CARD_CATALOG[card.card_id]
             category: Literal["offense", "defense", "special"] = "special"
-            contributors: tuple[FootballPosition, ...] = ()
+            lead: FootballPosition | None = None
         else:
             definition = OFFENSIVE_PLAY_CATALOG[card.card_id]
             category = "offense"
-            contributors = definition.contributors
+            lead = definition.lead
         offense_entries.append(
             _PlaybookEntry(
                 card,
                 category,
                 definition,
-                contributors,
+                lead,
                 PLAYBOOK_CARD_RARITIES[card.card_id],
             )
         )
@@ -125,7 +125,7 @@ def _playbook_entries(shop: FootballShopState) -> list[_PlaybookEntry]:
                 card,
                 "defense",
                 definition,
-                definition.contributors,
+                definition.lead,
                 PLAYBOOK_CARD_RARITIES[card.card_id],
             )
         )
@@ -197,7 +197,7 @@ class FootballReviewView:
             )
             and (
                 self.interaction.playbook_position is None
-                or self.interaction.playbook_position in entry.contributors
+                or self.interaction.playbook_position is entry.lead
             )
             and (
                 self.interaction.playbook_rarity is None

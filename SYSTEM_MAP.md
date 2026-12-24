@@ -96,13 +96,14 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Simulator core:** [football_simulator.py](src/engine/football_simulator.py) (`FootballMatchSimulator`: calls,
   period boundaries; mixins below). Tests: [test_football_simulator.py](tests/test_football_simulator.py).
 - **Snaps:** [football_play_resolution.py](src/engine/football_play_resolution.py) (`resolve_offensive_play`), [football_rules.py](src/engine/football_rules.py)
-  (`FAMILY_PROFILES`, constants). Tests: [test_play_rebalance.py](tests/test_play_rebalance.py), [test_strategy_swings.py](tests/test_strategy_swings.py).
+  (`FAMILY_PROFILES`, constants), [football_snap_roll.py](src/engine/football_snap_roll.py) (`roll_snap`). Tests: [test_four_plays.py](tests/test_four_plays.py)
+  (the plays, leads, three results, WHY line).
+- **Paused until steps 25-26:** [football_pauses.py](src/engine/football_pauses.py) (player perks, head coach perks, Small Playbook). Tests: [test_pauses.py](tests/test_pauses.py).
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`, `blind_player_perks`), [football_matchup.py](src/engine/football_matchup.py)
   (`calculate_matchup_power`). Tests: [test_secret_defense.py](tests/test_secret_defense.py).
 - **Special cards:** [football_card_effects.py](src/engine/football_card_effects.py) (`FootballCardEffect` effects: `snap_situation` with 22E's counts, `play_reading`, `scheme_reading`, `play_clock_seconds`); Tires' drain in [football_fatigue.py](src/engine/football_fatigue.py); which effect applies now, counts, and `card_title` in [football_card_tags.py](src/ui/football_card_tags.py). Tests: [test_card_effects.py](tests/test_card_effects.py) (22D), [test_card_effects_medium.py](tests/test_card_effects_medium.py) (22E).
-- **Setups:** [football_setups.py](src/engine/football_setups.py) (`SETUP_RULES`). Tests: [test_setups.py](tests/test_setups.py).
-- **Rival habits:** [football_habits.py](src/engine/football_habits.py), `FootballAI.offense_guess`, `choose_defense_reset`.
+- **Rival habits:** [football_habits.py](src/engine/football_habits.py), `FootballAI.call_likes`, `choose_defense_reset`.
   Tests: [test_rival_habits.py](tests/test_rival_habits.py).
 - **Energy:** [football_fatigue.py](src/engine/football_fatigue.py) (`match_energy`, `power_kept`), [football_match_energy.py](src/ui/football_match_energy.py)
   (tooltip, Depth Chart row). Tests: [test_tired_players.py](tests/test_tired_players.py), [test_energy_cards.py](tests/test_energy_cards.py).
@@ -165,14 +166,15 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Saves:** [run_save.py](src/persistence/run_save.py) (`RunSaveStore`), [migrations.py](src/persistence/migrations.py) (`CURRENT_SCHEMA_VERSION`),
   [paths.py](src/persistence/paths.py), [atomic_io.py](src/persistence/atomic_io.py), [save_data.py](src/engine/save_data.py) (`UnsupportedSave`). Tests: [test_run_save.py](tests/test_run_save.py),
   [test_run_save_desktop.py](tests/test_run_save_desktop.py), [test_persistence_paths.py](tests/test_persistence_paths.py);
-  old real payloads in `tests/fixtures/`.
+  a real old run (format 16) in `tests/fixtures/`.
 - **Playtest log:** [playtest_log.py](src/persistence/playtest_log.py), [playtest_recorder.py](src/playtest_recorder.py), [playtest_settings.py](src/playtest_settings.py),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
   `--transfers`, `--skip-plays` shape single-game samples. [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
-- **Four-play fairness (step 23, not used by the game):** [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
+- **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
+  decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
   [test_four_play_prototype.py](tests/test_four_play_prototype.py).
 - **Art:** [process_player_art.py](scripts/process_player_art.py), [process_coach_portraits.py](scripts/process_coach_portraits.py), [process_stat_icons.py](scripts/process_stat_icons.py),
   [process_ui_icons.py](scripts/process_ui_icons.py), [process_upgrade_icons.py](scripts/process_upgrade_icons.py).

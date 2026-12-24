@@ -175,7 +175,7 @@ def test_an_owned_coachs_box_has_its_rule_and_what_it_is_worth_now(tmp_path: Pat
     _set(desktop, *FIVE, ap=23)
     expected = {"war_chest": "+4 power: 23 AP on hand.", "win_streak": "+0 power: 0 wins in a row.",
                 "coach_of_the_year": "+8 power: 4 other coaches.",
-                "small_playbook": "ON: your offensive playbook has 6 cards.",
+                "small_playbook": "ON: your offensive playbook has 8 cards.",
                 "special_teams_coach": "25% less often"}
     for tile in _coach_tiles(desktop):
         assert "".join(expected[tile.card_id].split()) in "".join(_hover(desktop, tile).split()), tile.card_id
@@ -187,8 +187,8 @@ def test_an_offers_box_shows_its_value_too(tmp_path: Path) -> None:
                                                         "identity_defense")])
     texts = {button.card_id: "".join(_hover(desktop, button).split()) for button in _cards(desktop, T)}
     assert "+2power:1othercoach." in texts["coach_of_the_year"]
-    assert "OFF:youown3runplaysand3passplays." in texts["identity_offense"]
-    assert "OFF:youown3runstopsand3passstops." in texts["identity_defense"]
+    assert "OFF:youown4runplaysand4passplays." in texts["identity_offense"]
+    assert "OFF:youown4runstopsand4passstops." in texts["identity_defense"]
 
 
 # -- Sponsors and Payday cards -----------------------------------------------------------------
@@ -232,12 +232,12 @@ def test_the_sponsor_offer_shows_its_player_and_a_transfer_warns_it_ends(tmp_pat
 def test_a_payday_card_shows_what_it_pays_as_the_deck_changes(tmp_path: Path) -> None:
     desktop = _shop_desktop(tmp_path)
     catalog = {card.card_id: card for card in _play_scheme_catalog()}
-    _set(desktop, plays=(catalog["payday:run"], catalog["play:rb_run"]))
-    assert any("Pays 1 AP" in text for text in _words(desktop))  # 3 runs
-    _click(desktop, _cards(desktop, P)[1].hit_rect.center)
+    _set(desktop, plays=(catalog["payday:run"], catalog["play:inside_run_rb"]))
     assert any("Pays 2 AP" in text for text in _words(desktop))  # 4 runs
+    _click(desktop, _cards(desktop, P)[1].hit_rect.center)
+    assert any("Pays 2 AP" in text for text in _words(desktop))  # 5 runs
     _click(desktop, _cards(desktop, P)[0].hit_rect.center)
-    assert desktop.football_controller.state.shop.remaining_ap == 23 - catalog["play:rb_run"].cost - 2 + 2
+    assert desktop.football_controller.state.shop.remaining_ap == 23 - catalog["play:inside_run_rb"].cost - 2 + 2
 
 
 # -- the AP box, pictures, and stillness ---------------------------------------------------------

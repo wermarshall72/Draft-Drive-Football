@@ -340,10 +340,12 @@ its rules files, and leaves a game that can be played from start to finish.
       always take the best guess (that costs one-play decks 12-16 points).
     - **(open)** One player leading every card wins 6%: how much steps 25-29 should help stars.
 24. [ ] Put the new plays in the game.
-    - 24A. Rules: 16 play cards and 16 call cards with leads, 8-card starting decks, lead-only
-      power and energy, the three results; play setups and the repeat penalty removed; rivals
-      play by the new rules; new save format. Old perks, coach rules, and shop items that no
-      longer fit are paused until steps 25-28.
+    - 24A. [x] Rules (done 2026-12-23): 16 play cards and 16 call cards with leads, 8-card
+      starting decks, lead-only power and energy, the three results; play setups and the repeat
+      penalty removed; rivals play by the new rules; new save format. Every player perk (until
+      step 25), every head coach perk (until 26), and Small Playbook are paused by
+      `football_pauses.py`. Details in
+      [plan-history.md](docs/plan-history.md#plan-step-24a-2026-12-23).
     - 24B. Player stances: new pictures for D-line, linebackers, and cornerbacks, so all eight
       positions look different everywhere players appear.
     - 24C. Card look: the full-player card face (idea C) everywhere, field replays, defense
@@ -361,7 +363,9 @@ its rules files, and leaves a game that can be played from start to finish.
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.
 32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own.
-33. [ ] Difficulty retune and playtests (was step 23). Set every number from steps 23-32,
+33. [ ] Difficulty retune and playtests (was step 23). Known from 24A: Easy is hardly
+    easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
+    one-play decks to 31-38%. Set every number from steps 23-32,
     re-measure, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
     with the playtest log on ([docs/playtest-checklist.md](docs/playtest-checklist.md)).

@@ -11,21 +11,21 @@ saved (no format bump).
 
 * Every player on both teams has four bars of energy. Nobody drops below 1 bar or
   goes over 4.
-* Each snap: the played card's two contributors lose 1 bar (1½ while a Tires call,
-  plan step 22E, is in force: `TIRES_EXTRA_BARS`). The two defenders of the
-  call in force lose ¼ bar, whichever call it is (`DEFENSE_BAR_COST`, plan step 22H). Every
+* Each snap: the played card's lead loses 1 bar (1½ while a Tires call,
+  plan step 22E, is in force: `TIRES_EXTRA_BARS`). The lead of the
+  call in force loses ¼ bar, whichever call it is (`DEFENSE_BAR_COST`, plan step 22H). Every
   other player on each side gets ½ bar back.
 * Every drive, halftime, and each overtime round start everyone at 4 bars.
 * Kicks, two-point tries, and Challenge-overturned snaps cost nothing and are not
   rest.
-* No-Tire Upgrade (plan step 22G): a play copy with it costs its two contributors
-  nothing when played (no Tires extra either); a call copy with it costs its two
-  defenders nothing on each rival snap while it is in force (`no_tire_copy_ids`, read
+* No-Tire Upgrade (plan step 22G): a play copy with it costs its lead
+  nothing when played (no Tires extra either); a call copy with it costs its
+  lead nothing on each rival snap while it is in force (`no_tire_copy_ids`, read
   from the owned decks; the call in force from `active_scheme_copy_id`). Rest is
   unchanged. A rival call's No-Tire shows nowhere: the rival's defenders' bars are
   hidden as always.
 * Go-For-It Coach (plan step 22F): a 4th-down play (the down before the snap, from the
-  previous event) of the team that owns it costs its two contributors nothing (no
+  previous event) of the team that owns it costs its lead nothing (no
   Tires extra either); everyone else is as usual. Rebuilt from events like the rest.
 * Every bonus card played (Challenge's own event and the energy cards included) gives
   every player on both teams +1 bar, since nobody plays during the break
@@ -38,7 +38,7 @@ saved (no format bump).
 * Stamina sets what each lost bar costs: power kept = 1 − bars lost × 0.5 × (1 −
   effective stamina), at least 10% (`power_kept`). A 50-stamina player keeps 75 / 50
   / 25% at 3 / 2 / 1 bars.
-* Power is (base + flat perk power) × power kept, before coach modifiers, stop multipliers, and coach-upgrade power multipliers.
+* Power is (base + flat perk power) × power kept, before coach modifiers and coach-upgrade power multipliers.
   `calculate_matchup_power` takes `offense_energy` / `defense_energy` in bars;
   missing means fresh.
 * The coach stamina upgrades raise effective stamina (capped at 1.0).
@@ -59,16 +59,16 @@ players' energy; a rival defender's is never shown.
 
 The human's bars are always real, so under the rival's secret Tires call they show its
 extra ½-bar drain: the one deliberate exception to the secret call
-([defense.md](defense.md)). Nothing else hints at it, and with one Tires call per
-family it never reveals which play the call stops.
+([defense.md](defense.md)). Nothing else hints at it, and since a Tires call can stop
+any play it never reveals which play the call stops.
 
-* Four energy pips beside each position on every offense and defense-call hand card. A
+* Four energy pips beside the lead on every offense and defense-call hand card. A
   TIRED player's row turns orange.
-* A hover-box line, "QB 2 bars: 50% power" (the contributor keeping the least
-  power), between the clock and "Rival call: secret", when either has lost energy.
+* A hover-box line, "QB 2 bars: 50% power" (the lead), between the
+  clock and "Rival call: secret", when they have lost energy.
 * A bar plus FRESH/TIRED label on each player card of the in-match Depth Chart.
-* A rival snap the human's call did not stop gets the WHY reason "THEIR RB TIRED"
-  when a rival contributor was TIRED at the snap.
+* A rival snap that was open against the human's call gets the WHY reason "THEIR RB TIRED"
+  when its lead was TIRED at the snap.
 * When a bonus card (either team's) refills the human's bars, the refilled segments
   on their hand cards flash green for 0.6 s (`REFILL_FLASH_MS`).
 * The human's own bonus-card strip and Play Log lines add their team's nominal
@@ -79,9 +79,8 @@ family it never reveals which play the call stops.
 
 ## AI
 
-* Standard's offense adds 0.35 × (−3 × bars lost) for a card's most tired
-  contributor. Hard sees energy in its estimate. Easy and every AI defense have no
-  fatigue logic.
+* Easy and Standard score a card first by its lead's bars, so they like rested leads. Hard
+  sees energy in its estimate ([ai.md](ai.md#choosing-a-play)). No AI defense looks at energy.
 * The AI shop values stamina (Hard) from `average_drive_power` (every other snap of a
   six-snap drive) and bars given back from `restored_drive_power` (the rest of that
   drive from its midpoint).

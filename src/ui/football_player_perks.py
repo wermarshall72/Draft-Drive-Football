@@ -60,7 +60,7 @@ def _ordinal(value: float) -> str:
 _WORDING = {
     K.HOT_HAND: (
         lambda v: f"Each TD the QB is in on: QB +{_n(v['power'])} power this game",
-        lambda v: f"Each time a play your QB contributes to (Toss Run, Option, Deep) scores a "
+        lambda v: f"Each time a play your QB leads scores a "
                   f"touchdown, your QB gets +{_n(v['power'])} power for the rest of that game, "
                   "with no cap. Back to normal next game. Two-point tries and challenged plays "
                   "don't count.",
@@ -72,7 +72,7 @@ _WORDING = {
     ),
     K.HURRY_UP_CAPTAIN: (
         lambda v: f"Final {_clock(v['window_seconds'])} of a half: completions use {_n(v['seconds'])} seconds",
-        lambda v: f"A completed pass (Screen, Play-Action, or Deep) with "
+        lambda v: f"A completed pass with "
                   f"{_clock(v['window_seconds'])} or less left in either half uses at most "
                   f"{_n(v['seconds'])} seconds. Every such play; regulation only.",
     ),
@@ -80,7 +80,7 @@ _WORDING = {
         lambda v: f"QB {MINUS}{_n(v['penalty'])} power in the 1st half, +{_n(v['power'])} in the 2nd and OT",
         lambda v: f"Your QB gets {MINUS}{_n(v['penalty'])} power in the 1st half and "
                   f"+{_n(v['power'])} power in the 2nd half and overtime, on every play it "
-                  "contributes to (Toss Run, Option, Deep). Not on two-point tries.",
+                  "leads. Not on two-point tries.",
     ),
     K.POCKET_PRESENCE: (
         lambda v: f"From snap {_n(v['from_snap'])} of a drive: QB +{_n(v['power'])} power",
@@ -90,38 +90,38 @@ _WORDING = {
     K.CLOSER: (
         lambda v: f"Last {_clock(v['window_seconds'])} of each half: QB +{_n(v['power'])} power",
         lambda v: f"With {_clock(v['window_seconds'])} or less left in the 1st half or the 2nd "
-                  f"half, your QB gets +{_n(v['power'])} power on every play it contributes to "
-                  "(Toss Run, Option, Deep). Regulation only: not in overtime or on two-point "
+                  f"half, your QB gets +{_n(v['power'])} power on every play it leads. "
+                  "Regulation only: not in overtime or on two-point "
                   "tries.",
     ),
     K.CHECKDOWN: (
         lambda v: f"After an incompletion: next RB play +{_n(v['yards'])} yards",
         lambda v: f"After your pass falls incomplete, if your next snap this drive is an RB "
-                  f"play (Toss Run, Inside Run, Screen) and not a turnover, it gains "
+                  f"play and not a turnover, it gains "
                   f"+{_yd(v['yards'])}. Next snap only.",
     ),
     K.MOMENTUM: (
         lambda v: f"Each RB first down or TD: RB +{_n(v['power'])} power (up to +{_n(v['cap'])})",
-        lambda v: f"Each time a play your RB contributes to (Toss Run, Inside Run, Screen) earns "
+        lambda v: f"Each time a play your RB leads earns "
                   f"a first down or a touchdown, your RB gets +{_n(v['power'])} power for the rest "
                   f"of the game, up to +{_n(v['cap'])}. Two-point tries and challenged plays "
                   "don't count.",
     ),
     K.ORBIT_BREAKAWAY: (
         lambda v: f"Completed Screen: {_pct(v['chance'])} chance of +{_n(v['yards'])} yards (1/half)",
-        lambda v: f"When your Screen Pass is completed without a breakaway, roll a "
+        lambda v: f"When your Short Pass is completed without a breakaway, roll a "
                   f"{_pct(v['chance'])} chance of +{_yd(v['yards'])} (it can pass 25 yards; "
                   "defensive caps apply after). Once per half, spent only when it hits.",
     ),
     K.OUTLET_REPEAT: (
         lambda v: "Screen first down: keep the card (1/drive)",
-        lambda v: "When your Screen Pass earns a first down or a touchdown, the card returns to "
+        lambda v: "When your Short Pass earns a first down or a touchdown, the card returns to "
                   "your hand instead of the discard pile, with no replacement draw. Once per drive.",
     ),
     K.DOWNHILL: (
         lambda v: f"Inside Run after an RB play: +{_n(v['yards'])} yard (+{_n(v['run_yards'])} after a run)",
-        lambda v: f"Your Inside Run on the snap right after an RB play (Toss Run, Inside Run, "
-                  f"Screen) in the same drive gains +{_yd(v['yards'])}, or +{_yd(v['run_yards'])} "
+        lambda v: f"Your Inside Run on the snap right after a play your RB "
+                  f"leads in the same drive gains +{_yd(v['yards'])}, or +{_yd(v['run_yards'])} "
                   "if that snap was a run. Not on turnovers. Every such snap.",
     ),
     K.FALL_FORWARD: (
@@ -132,7 +132,7 @@ _WORDING = {
     ),
     K.DECOY: (
         lambda v: f"WR plays: the other player on the play gets +{_n(v['power'])} power",
-        lambda v: f"On every play your WR contributes to (Screen, Play-Action, Deep), the other "
+        lambda v: f"On every play your WR leads, the other "
                   f"player on the play (RB, O-line, or QB) gets +{_n(v['power'])} power. Not on "
                   "two-point tries.",
     ),
@@ -144,23 +144,23 @@ _WORDING = {
     ),
     K.MOVE_THE_STICKS: (
         lambda v: f"Screen catch {_n(v['yards'])} yds or less shy: move the chains (1/half)",
-        lambda v: f"When your completed Screen Pass ends {_yd(v['yards'])} or less short of the "
+        lambda v: f"When your completed Short Pass ends {_yd(v['yards'])} or less short of the "
                   "line to gain (any down, not goal-to-go), it gains exactly enough for a first "
                   "down. Once per half.",
     ),
     K.MOTION_JUMP: (
         lambda v: f"First WR play of each drive: WR +{_n(v['power'])} power",
-        lambda v: f"On the first snap of each drive that your WR contributes to (Screen, "
-                  f"Play-Action, Deep), the WR gets +{_n(v['power'])} power. Once per drive.",
+        lambda v: f"On the first snap of each drive that your WR leads, "
+                  f"the WR gets +{_n(v['power'])} power. Once per drive.",
     ),
     K.PYLON_REACH: (
         lambda v: f"WR catch ending inside the {_n(v['yards'])} scores (1/game)",
-        lambda v: f"When a completed pass your WR contributes to would end inside the rival "
+        lambda v: f"When a completed pass your WR leads would end inside the rival "
                   f"{_n(v['yards'])} without scoring, it is a touchdown. Once per game.",
     ),
     K.RELEASE_READ: (
-        lambda v: f"Play-Action of {_n(v['yards'])}+ yds: rival swaps a random scheme (1/drive)",
-        lambda v: f"When your completed Play-Action Pass gains {_n(v['yards'])}+ yards, the rival "
+        lambda v: f"Deep Pass of {_n(v['yards'])}+ yds: rival swaps a random scheme (1/drive)",
+        lambda v: f"When your completed Deep Pass gains {_n(v['yards'])}+ yards, the rival "
                   "discards a random scheme from its hand and draws a replacement. The active "
                   "scheme is unaffected. Once per drive.",
     ),
@@ -182,14 +182,14 @@ _WORDING = {
     K.PULL_LEAD: (
         lambda v: f"3rd/4th & {_n(v['distance'])} or less, O-line play: O-line +{_n(v['power'])} power",
         lambda v: f"On 3rd or 4th down with {_yd(v['distance'])} or less to go, on a play your "
-                  f"O-line contributes to (Option, Inside Run, Play-Action), the O-line gets "
+                  f"O-line leads, the O-line gets "
                   f"+{_n(v['power'])} power. Every such snap.",
     ),
     K.SCREEN_WALL: (
-        lambda v: f"Completed Play-Action: rival D-line {MINUS}{_n(v['power'])} power this drive",
-        lambda v: f"After your Play-Action Pass is completed, the rival D-line gets "
+        lambda v: f"Completed Deep Pass: rival D-line {MINUS}{_n(v['power'])} power this drive",
+        lambda v: f"After your Deep Pass is completed, the rival D-line gets "
                   f"{MINUS}{_n(v['power'])} power on every later snap of this drive where it "
-                  "contributes. Once per drive; ends when possession changes.",
+                  "leads. Once per drive; ends when possession changes.",
     ),
     K.BREATHING_ROOM: (
         lambda v: f"Drive starts at your {_n(v['threshold'])} or worse: +{_n(v['yards'])} yards",
@@ -200,19 +200,19 @@ _WORDING = {
     K.FRESH_LEGS: (
         lambda v: f"D-line +{_n(v['power'])} power while it has {_n(v['bars'])}+ energy bars",
         lambda v: f"While your D-line has {_n(v['bars'])} or more energy bars, it gets "
-                  f"+{_n(v['power'])} power whenever it is in your defense call (Option, Inside "
-                  "Run, or Screen call). Every such snap.",
+                  f"+{_n(v['power'])} power whenever it leads your defense "
+                  "call. Every such snap.",
     ),
     K.EDGE_SET: (
         lambda v: f"Rival's first snap of each drive: D-line +{_n(v['power'])} power",
-        lambda v: f"On the rival's first snap of each drive, when your D-line contributes "
+        lambda v: f"On the rival's first snap of each drive, when your D-line leads "
                   f"(Inside Run, Screen, or Option call), the D-line gets +{_n(v['power'])} power. "
                   "Once per rival drive.",
     ),
     K.CONTAIN: (
         lambda v: f"Screens vs your D-line calls gain at most {_n(v['cap'])} yards",
-        lambda v: f"A completed rival Screen Pass gains at most {_yd(v['cap'])} when your "
-                  "D-line contributes to the defense call, breakaways included. Every such snap.",
+        lambda v: f"A completed rival Short Pass gains at most {_yd(v['cap'])} when your "
+                  "D-line leads the defense call, breakaways included. Every such snap.",
     ),
     K.COLLAPSE: (
         lambda v: "3rd-down stop: rival swaps a random play (1/drive)",
@@ -228,20 +228,20 @@ _WORDING = {
     ),
     K.STUNT_SACK: (
         lambda v: f"Incompletion vs your D-line call: sack, {MINUS}{_n(v['yards'])} (1/drive)",
-        lambda v: f"When a rival pass would be incomplete while your D-line contributes, it "
+        lambda v: f"When a rival pass would be incomplete while your D-line leads, it "
                   f"becomes a sack: {MINUS}{_yd(v['yards'])}, the card's full clock, and the "
                   "down advances. Once per rival drive.",
     ),
     K.FIT_AND_SHED: (
         lambda v: f"Rival gains {_n(v['yards'])} or less: draw a scheme (1/drive)",
         lambda v: f"When a rival non-turnover snap gains {_yd(v['yards'])} or less "
-                  "(incompletions count) while your linebackers contribute, draw "
+                  "(incompletions count) while your linebackers lead, draw "
                   f"{_n(v['cards'])} defense call. Once per rival drive.",
     ),
     K.CAPTAINS_ADJUSTMENT: (
         lambda v: f"Rival run first down: LB +{_n(v['power'])} power rest of drive",
         lambda v: f"After the rival earns a first down with any run, your linebackers get "
-                  f"+{_n(v['power'])} power for the rest of that drive when they contribute. "
+                  f"+{_n(v['power'])} power for the rest of that drive when they lead. "
                   "Once per rival drive.",
     ),
     K.HOLD_THE_LINE: (
@@ -273,19 +273,19 @@ _WORDING = {
                   f"+{_n(v['seconds'])} seconds of clock. Every such play.",
     ),
     K.SIDELINE_HELP: (
-        lambda v: f"Calls without your CB: both defenders +{_n(v['power'])} power",
-        lambda v: f"On a rival snap where your cornerbacks are not in your defense call "
-                  f"(Option, Inside Run, or Play-Action call), both players in the call get "
+        lambda v: f"Calls your CB does not lead: +{_n(v['power'])} power",
+        lambda v: f"On a rival snap where your cornerbacks do not lead your defense "
+                  f"call, the player who does gets "
                   f"+{_n(v['power'])} power. Every such snap.",
     ),
     K.NICKEL_LOCK: (
         lambda v: f"3rd down vs your CB scheme: CB +{_n(v['power'])} power",
-        lambda v: f"On a rival 3rd-down snap when your cornerbacks contribute (Toss Run, "
-                  f"Screen, or Deep call), they get +{_n(v['power'])} power. Every such snap.",
+        lambda v: f"On a rival 3rd-down snap when your cornerbacks lead the "
+                  f"call, they get +{_n(v['power'])} power. Every such snap.",
     ),
     K.BRACKET: (
-        lambda v: "Screen incompletion: rival discards a play (1/game)",
-        lambda v: "When a rival Screen Pass falls incomplete while your cornerbacks contribute, "
+        lambda v: "Short Pass incompletion: rival discards a play (1/game)",
+        lambda v: "When a rival Short Pass falls incomplete while your cornerbacks lead, "
                   "the rival discards a random offensive card with no replacement; its hand "
                   "stays one short until halftime. Once per game.",
     ),
@@ -315,13 +315,13 @@ _WORDING = {
     ),
     K.DOWNHILL_FILL: (
         lambda v: f"Inside Run vs your S call: safety +{_n(v['power'])} power",
-        lambda v: f"On a rival Inside Run when your safeties contribute (Play-Action, Option, "
-                  f"or Deep call), they get +{_n(v['power'])} power. Every such snap.",
+        lambda v: f"On a rival Inside Run when your safeties lead the "
+                  f"call, they get +{_n(v['power'])} power. Every such snap.",
     ),
     K.TIP_DRILL: (
         lambda v: "3rd/4th-down incompletion becomes an INT (1/game)",
         lambda v: "When a rival pass on 3rd or 4th down falls incomplete while your safeties "
-                  "contribute, it becomes an interception at the line of scrimmage. Once per game.",
+                  "lead, it becomes an interception at the line of scrimmage. Once per game.",
     ),
     K.SUDDEN_CHANGE: (
         lambda v: f"Your takeaway: draw {_n(v['cards'])} play card for your drive",
@@ -337,35 +337,35 @@ _WORDING = {
     # -- Very Rare Transfer perks (docs/transfers-proposal.md §4) -----------------
     K.SHORT_MEMORY: (
         lambda v: "QB play turned over: erased, no gain, you keep it (1/game)",
-        lambda v: "The first time a play your QB is in (Toss Run, Option, or Deep Pass) would "
+        lambda v: "The first time a play your QB is in would "
                   "be an interception or a lost fumble, the turnover is erased: a pass falls "
                   "incomplete, a run gains nothing, and you keep the ball as the down advances. "
                   "Pass Pro is used first if you have it. Not on two-point tries. Once per game.",
     ),
     K.SECOND_GEAR: (
         lambda v: f"RB run of {_n(v['yards'])}+ yards breaks away (1/game)",
-        lambda v: f"When your Toss Run or Inside Run gains {_yd(v['yards'])} or more without a "
+        lambda v: f"When your run gains {_yd(v['yards'])} or more without a "
                   "fumble or a tackle for loss and didn't already break away, it breaks away: "
                   "the gain becomes the larger of the normal gain and a breakaway roll "
                   "(stopping at the goal line). Rival caps still apply. Once per game.",
     ),
     K.SPECTACULAR_GRAB: (
         lambda v: "3rd/4th-down WR incompletion: caught for a 1st down (1/game)",
-        lambda v: "When a Screen, Play-Action, or Deep Pass falls incomplete on 3rd or 4th down "
+        lambda v: "When a pass falls incomplete on 3rd or 4th down "
                   "(not goal-to-go), it's caught instead and gains at least the line to gain. "
                   "The defense's Hold the Line can still stop it short. Once per game.",
     ),
     K.PUSH_THE_PILE: (
         lambda v: f"3rd/4th & {_n(v['distance'])} or less: a short OL play still converts (1/half)",
         lambda v: f"On 3rd or 4th down with {_yd(v['distance'])} or less to go, when an Option or "
-                  "Inside Run without a fumble, or a completed Play-Action Pass, ends short of "
+                  "Inside Run without a fumble, or a completed Deep Pass, ends short of "
                   "the line to gain, the ball is spotted at the line: a first down, or a "
                   "touchdown when it's goal-to-go. Not after a Wrecking Ball tackle or a sack. "
                   "Once per half.",
     ),
     K.WRECKING_BALL: (
         lambda v: "Rival's 3rd/4th-down run: tackled for a loss (1/game)",
-        lambda v: "The rival's first run (Toss Run, Option, or Inside Run) on 3rd or 4th down "
+        lambda v: "The rival's first run on 3rd or 4th down "
                   "that isn't fumbled is a tackle for loss, whatever your defense call. Not on "
                   "two-point tries. Once per game.",
     ),

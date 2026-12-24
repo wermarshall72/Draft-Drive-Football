@@ -60,9 +60,12 @@ from tests.test_football_match_presentation import _event, _snap
 from tests.test_football_perk_ui import _scenario, _select
 from tests.test_outcome_strip_text import HUMAN, RIVAL
 
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 K = FootballPlayerPerkKind
-RUN, PASS = OffensivePlayAction.RB_RUN, OffensivePlayAction.SCREEN_PASS
+RUN, PASS = OffensivePlayAction.INSIDE_RUN_RB, OffensivePlayAction.SHORT_PASS_WR
 FG, PUNT = FootballFourthDownAction.FIELD_GOAL, FootballFourthDownAction.PUNT
 XP, TWO = FootballConversionAction.EXTRA_POINT, FootballConversionAction.TWO_POINT
 KICKOFF = FootballAutomaticAction.KICKOFF
@@ -113,9 +116,9 @@ def results(side: FootballTeamSide) -> dict:
                         "EXTRA POINT GOOD", PLATE_SCORE, False),
         "missed extra point": (_event(2, XP, them, 25), "EXTRA POINT MISSED", PLATE_OTHER, False),
         "blocked extra point": (_event(2, XP, them, 25, blocked=True), "BLOCKED!", PLATE_TURNOVER, False),
-        "two-point try": (_event(2, TWO, them, 25, card_id="rb_run", points_scored=2, scoring_team=side),
+        "two-point try": (_event(2, TWO, them, 25, card_id="inside_run_rb", points_scored=2, scoring_team=side),
                           "2-PT GOOD", PLATE_SCORE, False),
-        "failed try": (_event(2, TWO, them, 25, card_id="screen_pass", gross_yards=1.2,
+        "failed try": (_event(2, TWO, them, 25, card_id="short_pass_wr", gross_yards=1.2,
                               description="Two-point try failed"), "2-PT FAILED", PLAY_LINE_PASS, False),
         "kickoff": (_event(2, KICKOFF, them, 31, gross_yards=60.0, return_yards=26.0),
                     "RETURNED 26", PLATE_OTHER, False),
@@ -359,10 +362,10 @@ def rival_drive(tmp_path: Path) -> Game:
     """Three rival snaps to replay, each with a perk; the second shows two, one of each team's."""
     game = Game(tmp_path, (K.DEEP_LOCK,), (K.MOMENTUM, K.MOVE_THE_STICKS),
                 possession=B, offense_field_position=30.0)
-    _select(game.sim, "deep_pass")
+    _select(game.sim, "stop_deep_pass_cb")
     game.draw()
     game.sim.state = replace(game.sim.state, down=2, yards_to_go=4.0)
-    for card, yards in (("screen_pass", 19.0), ("screen_pass", 8.5), ("rb_run", 6.0)):
+    for card, yards in (("short_pass_wr", 19.0), ("short_pass_rb", 8.5), ("inside_run_rb", 6.0)):
         game.snap(B, card, yards)
     game.draw()
     assert game.screen.playback.replaying
@@ -371,10 +374,10 @@ def rival_drive(tmp_path: Path) -> Game:
 
 def scored(tmp_path: Path) -> Game:
     game = Game(tmp_path, offense_field_position=80.0)
-    _select(game.sim, "rb_run")
+    _select(game.sim, "stop_inside_run_dl")
     game.draw()
     game.before = game.sim.state
-    game.snap(A, "deep_pass", 30.0)
+    game.snap(A, "deep_pass_qb", 30.0)
     game.draw()
     assert game.sim.state.conversion_team is A
     return game
@@ -382,9 +385,9 @@ def scored(tmp_path: Path) -> Game:
 
 def test_a_play_opens_its_plate_and_the_box_leads_with_its_name(tmp_path: Path) -> None:
     game = Game(tmp_path)
-    _select(game.sim, "deep_pass")
+    _select(game.sim, "stop_deep_pass_s")
     game.draw()
-    game.snap(A, "rb_run", 6.0)
+    game.snap(A, "inside_run_rb", 6.0)
     game.draw()
     assert "+6" not in game.texts and "INSIDE RUN" in game.texts
     game.after(LINE_DRAW_MS - 1)
@@ -393,7 +396,7 @@ def test_a_play_opens_its_plate_and_the_box_leads_with_its_name(tmp_path: Path) 
     assert "+6" in game.texts and not any("YARDS" in text for text in game.texts)
     game.after(60_000)
     assert "+6" in game.texts  # until the next play starts
-    game.snap(A, "rb_run", 2.0)
+    game.snap(A, "inside_run_rb", 2.0)
     game.draw()
     assert "+6" not in game.texts
 
@@ -787,13 +790,13 @@ def _film(game: Game, activations, asked: list, monkeypatch) -> tuple[list, list
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(("card", "yards"), (("rb_run", -3.0), ("screen_pass", -3.0), ("deep_pass", 60.0)))
+@pytest.mark.parametrize(("card", "yards"), (("inside_run_rb", -3.0), ("short_pass_wr", -3.0), ("deep_pass_qb", 60.0)))
 @pytest.mark.parametrize("visible", (0, 1))
 def test_a_hidden_perk_changes_no_pixel_and_no_timing(
         tmp_path: Path, monkeypatch, card, yards, visible) -> None:
     """On a loss, and on a touchdown (its banner's tag, then its plate)."""
     game = Game(tmp_path, offense_field_position=40.0)
-    _select(game.sim, "rb_run" if yards > 0 else "deep_pass")
+    _select(game.sim, "stop_inside_run_dl" if yards > 0 else "stop_deep_pass_s")
     game.draw()
     game.snap(A, card, yards)
     assert (game.sim.state.conversion_team is A) == (yards > 0)
@@ -822,10 +825,10 @@ def test_partial_frames_leave_no_marks(tmp_path: Path, monkeypatch, play) -> Non
         game = scored(tmp_path)
     else:
         game = Game(tmp_path, (K.MOMENTUM,))
-        _select(game.sim, "deep_pass")
+        _select(game.sim, "stop_deep_pass_s")
         game.draw()
         for yards in (4.0, 6.0):
-            game.snap(A, "rb_run", yards)
+            game.snap(A, "inside_run_rb", yards)
         game.screen.reset()
         state = game.sim.state
         game.sim.state = replace(state, match_events=state.match_events[:-1])

@@ -1,27 +1,30 @@
-"""The rival's memory of your play calls (docs/strategy-proposal.md §2).
+"""The rival's memory of your play calls (docs/rules/defense.md).
 
-Rebuilt from match events like perk history; nothing is saved. A defense blends
-what the situation suggests with what the offense has called lately, then picks
-the call in its options that stops the most likely family. Nothing here is shown
-to the human.
+Rebuilt from match events like perk history; nothing is saved. A rival picks its
+call at random, leaning toward what stops the plays you called lately, and never
+always takes its best guess. Nothing here is shown to the human.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from typing import Iterable, Mapping
+from typing import Iterable
 
 from src.engine.football import FootballMatchEvent
 from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballCardFamily,
+    FootballStopResult,
     FootballTeamSide,
     OffensivePlayAction,
+    family_stop_result,
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 
 # How many of the offense's latest snaps a defense remembers (this game only).
 HABIT_WINDOW = 6
+# What a small stop is worth to a learning defense (a big stop is 1).
+SMALL_STOP_CREDIT = 0.5
 
 
 def recent_families(
@@ -51,39 +54,26 @@ def recent_families(
     return tuple(families[-window:]) if window > 0 else ()
 
 
-def habit_shares(families: tuple[FootballCardFamily, ...]) -> dict[FootballCardFamily, float]:
-    """Each family's share of the remembered calls, smoothed: (count + 0.5) / (n + 3).
-
-    With no calls remembered every family is 1/6.
-    """
-    counts = Counter(families)
-    total = len(families) + 3.0
-    return {family: (counts[family] + 0.5) / total for family in FootballCardFamily}
-
-
-def blend_guess(
-    situation: Mapping[FootballCardFamily, float],
-    habits: Mapping[FootballCardFamily, float],
-    weight: float,
-    allowed: frozenset[FootballCardFamily] | None = None,
-    bonus: Mapping[FootballCardFamily, float] | None = None,
+def call_weights(
+    recent: tuple[FootballCardFamily, ...], lean: float,
 ) -> dict[FootballCardFamily, float]:
-    """How likely each family is next: (1 - weight) x situation + weight x habit.
+    """How much a learning defense likes a call that stops each play (they add to 1).
 
-    ``situation`` scores are scaled to add to 1 first; ``bonus`` (Hard reading
-    setup chains) is then added. ``allowed`` (Read Keys: the families in the
-    offense's revealed hand) zeroes every other family. The result adds to 1 (an
-    even split if nothing is allowed).
+    ``lean`` of the weight follows the remembered plays: a call is worth its play's
+    share plus ``SMALL_STOP_CREDIT`` of the other play of the same type. The rest is
+    even, so every call always has a real chance. With nothing remembered all are equal.
     """
-    total = sum(situation.values()) or 1.0
-    guess = {
-        family: (1.0 - weight) * situation[family] / total + weight * habits[family]
-        + (bonus.get(family, 0.0) if bonus else 0.0)
-        for family in FootballCardFamily
+    counts = Counter(recent)
+    total = len(recent) + 0.5 * len(FootballCardFamily)
+    share = {family: (counts[family] + 0.5) / total for family in FootballCardFamily}
+    credit = {
+        FootballStopResult.BIG_STOP: 1.0, FootballStopResult.SMALL_STOP: SMALL_STOP_CREDIT,
+        FootballStopResult.OPEN: 0.0,
     }
-    if allowed:
-        guess = {family: (value if family in allowed else 0.0) for family, value in guess.items()}
-    norm = sum(guess.values())
-    if norm <= 0:
-        return {family: 1.0 / len(guess) for family in guess}
-    return {family: value / norm for family, value in guess.items()}
+    return {
+        stopped: (1.0 - lean) / len(FootballCardFamily) + lean * sum(
+            credit[family_stop_result(stopped, played)] * share[played]
+            for played in FootballCardFamily
+        ) / (1.0 + SMALL_STOP_CREDIT)
+        for stopped in FootballCardFamily
+    }

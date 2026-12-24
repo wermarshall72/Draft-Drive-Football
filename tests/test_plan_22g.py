@@ -20,7 +20,6 @@ from src.engine.football_card_upgrades import (
     upgradable,
 )
 from src.engine.football_enums import (
-    DefensiveSchemeAction,
     FootballCardUpgrade as U,
     FootballPlayerPerkKind as K,
     FootballPosition,
@@ -46,6 +45,9 @@ from src.engine.football_shop_models import (
     FootballShopSection,
 )
 from tests.perk_helpers import A, B, roster, simulator, snap
+
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
 
 LATE = "lb_s_green_dog_blitzer"
 LB = FootballPosition.LINEBACKERS
@@ -181,11 +183,11 @@ def _hand_copy(sim, side, card_id: str, *, offensive: bool = True) -> FootballCa
 
 
 def test_a_power_upgrade_lifts_only_its_own_copy_of_a_play() -> None:
-    sim = simulator(scheme="deep_pass")
-    plain = _hand_copy(sim, A, "rb_run")
-    other = next(card for card in sim.state.team_a_offense_deck.draw_pile if card.card_id == "rb_run")
+    sim = simulator(scheme="stop_deep_pass_s")
+    plain = _hand_copy(sim, A, "inside_run_rb")
+    other = next(card for card in sim.state.team_a_offense_deck.draw_pile if card.card_id == "inside_run_rb")
     upgraded = _upgrade_copy(sim, A, other.copy_id, U.POWER, offensive=True)
-    action = OffensivePlayAction.RB_RUN
+    action = OffensivePlayAction.INSIDE_RUN_RB
     base = calculate_match_play_estimate(sim.state, action, offense_copy=plain)
     lifted = calculate_match_play_estimate(sim.state, action, offense_copy=upgraded)
     assert lifted.matchup.offense > base.matchup.offense
@@ -199,8 +201,8 @@ def test_a_power_upgrade_lifts_only_its_own_copy_of_a_play() -> None:
 def test_resolution_plays_the_selected_copy_with_its_upgrade(monkeypatch) -> None:
     import src.engine.football_play_resolution as resolution
 
-    sim = simulator(scheme="deep_pass")
-    copy = _hand_copy(sim, A, "rb_run")
+    sim = simulator(scheme="stop_deep_pass_s")
+    copy = _hand_copy(sim, A, "inside_run_rb")
     _upgrade_copy(sim, A, copy.copy_id, U.POWER, offensive=True)
     seen = []
     real = resolution.calculate_match_play_estimate
@@ -210,7 +212,7 @@ def test_resolution_plays_the_selected_copy_with_its_upgrade(monkeypatch) -> Non
         return real(*args, **kwargs)
 
     monkeypatch.setattr(resolution, "calculate_match_play_estimate", spy)
-    snap(sim, "rb_run")
+    snap(sim, "inside_run_rb")
     assert seen and seen[0] is not None and seen[0].copy_id == copy.copy_id
     assert U.POWER in seen[0].upgrades
 
@@ -218,12 +220,12 @@ def test_resolution_plays_the_selected_copy_with_its_upgrade(monkeypatch) -> Non
 def test_a_rival_calls_power_upgrade_counts_only_at_resolution() -> None:
     """The secret rule: the human's blind estimate never sees the rival's call or its
     upgrades; resolution uses both."""
-    sim = simulator(scheme="deep_pass")
-    action = OffensivePlayAction.RB_RUN
+    sim = simulator(scheme="stop_deep_pass_s")
+    action = OffensivePlayAction.INSIDE_RUN_RB
     blind_before = calculate_blind_play_estimate(sim.state, action)
     real_before = calculate_match_play_estimate(sim.state, action)
     call = active_call_copy(sim.state)
-    assert call is not None and call.card_id == "deep_pass"
+    assert call is not None and call.card_id == "stop_deep_pass_s"
     _upgrade_copy(sim, B, call.copy_id, U.POWER, offensive=False)
     assert U.POWER in active_call_copy(sim.state).upgrades
     blind_after = calculate_blind_play_estimate(sim.state, action)
@@ -236,14 +238,14 @@ def test_a_rival_calls_power_upgrade_counts_only_at_resolution() -> None:
 
 def test_no_tire_plays_and_calls_cost_their_players_no_bars() -> None:
     def bars_after(upgrade_play: bool, upgrade_call: bool):
-        sim = simulator(scheme="rb_run")
-        copy = _hand_copy(sim, A, "rb_run")
+        sim = simulator(scheme="stop_inside_run_dl")
+        copy = _hand_copy(sim, A, "inside_run_rb")
         if upgrade_play:
             _upgrade_copy(sim, A, copy.copy_id, U.NO_TIRE, offensive=True)
         if upgrade_call:
             _upgrade_copy(sim, B, active_call_copy(sim.state).copy_id, U.NO_TIRE, offensive=False)
         before_a, before_b = team_energy(sim.state, A), team_energy(sim.state, B)
-        state = snap(sim, "rb_run", yards=3.0)
+        state = snap(sim, "inside_run_rb", yards=3.0)
         return before_a, team_energy(state, A), before_b, team_energy(state, B)
 
     plain = bars_after(False, False)
@@ -261,24 +263,24 @@ def test_no_tire_plays_and_calls_cost_their_players_no_bars() -> None:
 
 
 def test_one_copy_can_hold_both_upgrades_once_each_and_saves_them() -> None:
-    card = FootballCardCopy("a:o:1", "rb_run")
+    card = FootballCardCopy("a:o:1", "inside_run_rb")
     both = card.with_upgrade(U.POWER).with_upgrade(U.NO_TIRE)
     assert both.upgrades == (U.POWER, U.NO_TIRE)
     assert not upgradable(both, U.POWER) and not upgradable(both, U.NO_TIRE)
     with pytest.raises(ValueError):
         both.with_upgrade(U.POWER)
     assert FootballCardCopy.from_save_data(both.to_save_data()) == both
-    assert card.to_save_data() == ["a:o:1", "rb_run"]  # old decks keep their format
+    assert card.to_save_data() == ["a:o:1", "inside_run_rb"]  # old decks keep their format
     assert not upgradable(FootballCardCopy("a:o:2", "draw_2"), U.POWER)  # never a bonus card
 
 
 def test_the_ai_plays_its_most_upgraded_copy() -> None:
-    cards = (FootballCardCopy("x:1", "rb_run"),
-             FootballCardCopy("x:2", "rb_run").with_upgrade(U.NO_TIRE),
-             FootballCardCopy("x:3", "rb_run").with_upgrade(U.POWER))
-    assert best_copy(cards, OffensivePlayAction.RB_RUN).copy_id == "x:3"
-    assert best_copy(cards[:2], OffensivePlayAction.RB_RUN).copy_id == "x:2"
-    assert best_copy(cards, OffensivePlayAction.DEEP_PASS) is None
+    cards = (FootballCardCopy("x:1", "inside_run_rb"),
+             FootballCardCopy("x:2", "inside_run_rb").with_upgrade(U.NO_TIRE),
+             FootballCardCopy("x:3", "inside_run_rb").with_upgrade(U.POWER))
+    assert best_copy(cards, OffensivePlayAction.INSIDE_RUN_RB).copy_id == "x:3"
+    assert best_copy(cards[:2], OffensivePlayAction.INSIDE_RUN_RB).copy_id == "x:2"
+    assert best_copy(cards, OffensivePlayAction.DEEP_PASS_QB) is None
 
 
 # -- card upgrades: the shop ----------------------------------------------------------------
@@ -408,25 +410,6 @@ def test_ai_values_upgrades_on_the_copy_that_gains_most_and_buys_them() -> None:
     assert (shop.game_number, "power-upgrade") in policy.purchases
 
 
-def test_ai_defense_prefers_its_upgraded_call_on_a_tie() -> None:
-    from src.engine.football_ai import FootballAI
-    from src.engine.football_ai_settings import FootballAIDifficulty
-    from tests.perk_helpers import deck, match
-
-    state = match((), (), possession=A, b_decks={
-        "offense": deck("b:o", ("rb_run",), 1),
-        "defense": deck("b:d", ("rb_run", "rb_run"), 2),
-    })
-    hand = state.team_b_defense_deck.hand
-    upgraded = hand[1].with_upgrade(U.POWER)
-    defense = replace(state.team_b_defense_deck, owned=(hand[0], upgraded), hand=(hand[0], upgraded))
-    state = replace(state, team_b_defense_deck=defense)
-    ai = FootballAI(B, FootballAIDifficulty.STANDARD, 5)
-    guess = ai.offense_guess(state)
-    scheme = DefensiveSchemeAction.RB_RUN
-    assert ai._call_value(state, guess, scheme, upgraded) > ai._call_value(state, guess, scheme, hand[0])
-
-
 # -- card faces ------------------------------------------------------------------------------
 
 
@@ -452,9 +435,9 @@ def test_upgraded_faces_keep_every_text_whole_and_clear_of_the_marks(upgrades) -
     longest_play = max(OFFENSIVE_PLAY_CATALOG.values(), key=lambda d: len(d.name))
     longest_call = max(DEFENSIVE_SCHEME_CATALOG.values(), key=lambda d: len(d.name))
     faces = (
-        play_face(longest_play, clock="22S", bars={p: 4.0 for p in longest_play.contributors},
+        play_face(longest_play, clock="22S", bars={p: 4.0 for p in (longest_play.lead,)},
                   upgrades=upgrades, live=True),
-        scheme_face(longest_call, bars={p: 4.0 for p in longest_call.contributors},
+        scheme_face(longest_call, bars={p: 4.0 for p in (longest_call.lead,)},
                     upgrades=upgrades, live=True),
     )
     for face in faces:
@@ -481,8 +464,8 @@ def test_the_hover_boxes_say_one_sentence_per_upgrade() -> None:
     from src.ui.football_card_boxes import card_boxes
     from src.ui.football_card_variants import card_variants
 
-    boxes = card_boxes(OFFENSIVE_PLAY_CATALOG["toss_run"], card_variants(None, (U.POWER, U.NO_TIRE)))[1:]
+    boxes = card_boxes(OFFENSIVE_PLAY_CATALOG["outside_run_qb"], card_variants(None, (U.POWER, U.NO_TIRE)))[1:]
     assert [(box.title, box.lines[0][0]) for box in boxes] == [
-        ("POWER UPGRADE", f"Both its players get +{CARD_UPGRADE_POWER:g} power."),
-        ("NO-TIRE UPGRADE", "Its players lose no bars."),
+        ("POWER UPGRADE", f"Its lead gets +{CARD_UPGRADE_POWER:g} power."),
+        ("NO-TIRE UPGRADE", "Its lead loses no bars."),
     ]

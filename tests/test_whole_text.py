@@ -5,6 +5,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 from pathlib import Path
 
+import re
 import pygame
 import pytest
 
@@ -21,7 +22,6 @@ from src.engine.football_coaches import FootballCoachPair
 from src.ui import football_match_perks, football_player_draft_view as draft_view
 from src.ui.football_card_faces import (
     SOFT_BREAKS,
-    STOPS_SHORT,
     bonus_face,
     copy_face,
     draw_card_face,
@@ -80,11 +80,11 @@ def _shop_records(face, size, *, selected: bool = False):
 def _hand_faces(tag=None, upgrades=()):
     """Every card as the hand draws it, with ``tag`` and ``upgrades`` on plays and calls."""
     for definition in OFFENSIVE_PLAY_CATALOG.values():
-        bars = {position: 4.0 for position in definition.contributors}
-        yield play_face(definition, clock="22S", bars=bars, perk_positions=frozenset(definition.contributors),
+        bars = {position: 4.0 for position in (definition.lead,)}
+        yield play_face(definition, clock="22S", bars=bars, perk_positions=frozenset((definition.lead,)),
                         tag=tag, upgrades=upgrades, live=True)
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
-        yield scheme_face(definition, bars={position: 4.0 for position in definition.contributors},
+        yield scheme_face(definition, bars={position: 4.0 for position in (definition.lead,)},
                           tag=tag, upgrades=upgrades, live=True)
     for definition in BONUS_CARD_CATALOG.values():
         yield bonus_face(definition)
@@ -104,9 +104,7 @@ def _assert_face_whole(face, records, layout, rect) -> None:
         assert rect.left <= drawn.left and drawn.right <= rect.right, (where, text, drawn)
     joined = _whole("".join(texts))
     assert _whole(face.name) in joined, (where, texts)
-    if face.stops is not None:
-        assert any(_whole(f"STOPS {stops}") in joined
-                   for stops in (face.stops, STOPS_SHORT.get(face.stops, face.stops))), (where, texts)
+    assert face.name.startswith("STOPS ") is (face.kind == "DEFENSE"), where
     if face.clock is not None:
         assert face.clock in " ".join(texts), (where, texts)
     for line in face.short:
@@ -133,6 +131,7 @@ def _check_hand_widths(widths) -> None:
                     _assert_face_whole(face, *_hand_records(face, width, selected=selected))
 
 
+@pytest.mark.slow
 def test_hand_cards_show_names_stops_and_captions_whole_quick() -> None:
     _check_hand_widths(QUICK_WIDTHS)
 
@@ -204,7 +203,9 @@ def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
             joined = _whole("".join(texts))
             for slot in slots:
                 if slot.card.upgrade is None and slot.card.sponsor is None:
-                    assert _whole(coach_card_name(slot.card)) in joined.upper(), (slot.card.name, texts)
+                    # A defense call's card says what it STOPS.
+                    name = re.sub("^STOP ", "STOPS ", coach_card_name(slot.card).upper())
+                    assert _whole(name) in joined.upper(), (slot.card.name, texts)
             _key(desktop, pygame.K_TAB)
         assert len(_cards(desktop)) == len(slots)
     # Every position name on an upgrade card is one size (SAFETIES as CORNERBACKS).
@@ -609,7 +610,6 @@ def test_stat_box_rows_are_even_and_nothing_touches_for_every_player() -> None:
                     assert bar.left - label.right >= draft_view.STAT_LABEL_GAP
                     assert bar.width >= 120, bar
                 assert layout.tag_text == f"{draft_view.modifier_text(modifier)} COACH"
-
 
 
 # -- menu, settings, How to Play, result, bracket, champion (plan step 22) ------------

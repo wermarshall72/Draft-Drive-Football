@@ -6,6 +6,21 @@ Wording: `src/ui/football_player_perks.py`. Specs, with their recorded decisions
 [player-perks-proposal.md](../player-perks-proposal.md),
 [transfers-proposal.md](../transfers-proposal.md).
 
+## Paused until steps 25 and 26
+
+`football_pauses.py` is the one switch (plan step 24A). Read when used, never at import:
+
+* `PLAYER_PERKS_ON` (off until step 25): `FootballPlayerType.perk` is None for everyone, so no
+  perk fires for either team, and no screen shows or promises one (draft, Depth Chart, player
+  popup, Collection, perk tray, tips). Names, stats, and Transfers with their better stats stay.
+* `HEAD_COACH_PERKS_ON` (off until step 26): head coaches give only their bonus
+  ([shop.md](shop.md#head-coaches)).
+* `PAUSED_SHOP_COACHES`: Small Playbook ([shop.md](shop.md#paused)).
+
+The perk code below is kept working (its tests turn the switch on with the
+`player_perks_on` / `coach_perks_on` fixtures) until those steps replace it. A play or call has
+one lead now, so "is on the play" means "leads it"; Decoy has no one left to help.
+
 ## Roster
 
 Exactly eight player positions: QB, RB, WR, O-line, D-line, linebackers,
@@ -14,9 +29,8 @@ cornerbacks, safeties. Coach and special teams are separate from those slots.
 * Each player type is a specialist (it has a perk) or its position's Basic type (no
   perk), marked by `FootballPlayerType.specialist`. That marker decides the Basic rules
   (the draft's weakest type, the AI's Basic weight) and which types a Rare Transfer can be.
-* There are no partners (removed in plan step 22B). A contributing player's power
-  multiplier is 1 + its coach's position modifier, capped at 1.30
-  (`player_contribution_modifier`); nothing about the other contributor changes it.
+* A lead's power multiplier is 1 + its coach's position modifier, capped at 1.30
+  (`player_contribution_modifier`).
   Type IDs such as `qb_rb_mesh_reader` still name the old pairs; saves store them, so
   they stay.
 
@@ -49,27 +63,24 @@ cornerbacks, safeties. Coach and special teams are separate from those slots.
   floor, defensive caps win); spot (offense, then the defense has the last word; each
   side at most once); clock; then cards.
 * Perk draws have no hand ceiling.
-* Every perk fires whenever its own trigger is met, whoever else is on the play. The
-  perks that used to name a partner ("WITH RB") trigger on one play or call family, which
-  already puts that position on the field, so dropping the partner changed none of their
-  firing rates (measured in plan step 22B) and none of their values:
+* Every perk fires whenever its own trigger is met:
 
 | Perk | Limit | Values |
 |---|---|---|
 | Checkdown | every | RB play after an incompletion +2 yards |
-| Orbit Breakaway | 1/half | completed Screen: 25% chance of +8 yards |
-| Outlet Repeat | 1/drive | Screen first down keeps the card |
-| Downhill | every | Inside Run after an RB play +1 yard (+2 after a run) |
+| Orbit Breakaway | 1/half | completed Short Pass: 25% chance of +8 yards |
+| Outlet Repeat | 1/drive | Short Pass first down keeps the card |
+| Downhill | every | Inside Run after an RB-led play +1 yard (+2 after a run) |
 | Fall Forward | 1/drive | Inside Run under 1 yard gains 1 |
 | Contested Catch | 1/game | failed Deep Pass rerolls the catch |
-| Move the Sticks | 1/half | Screen 2 yards or less short moves the chains |
-| Release Read | 1/drive | Play-Action of 8+ yards: rival swaps a random call |
+| Move the Sticks | 1/half | Short Pass 2 yards or less short moves the chains |
+| Release Read | 1/drive | Deep Pass of 8+ yards: rival swaps a random call |
 | Pass Pro | 1/game | first interception is incomplete instead |
-| Tempo Read | 1/drive | Option first down draws 1 |
+| Tempo Read | 1/drive | Outside Run first down draws 1 |
 | Four-Minute Drill | every | leading in the 2nd half: Inside Run +10 seconds |
-| Pass Wall | 1/drive | completed Play-Action: rival D-line −8 power for the drive |
-| Deep Lock | every | Deep calls cap rival catches at 8 yards |
-| Safety Blitz | every | 2nd/3rd-down pass vs an Option call: +10% incompletion, +2 on a catch |
+| Pass Wall | 1/drive | completed Deep Pass: rival D-line −8 power for the drive |
+| Deep Lock | every | the CB's Stop Deep Pass caps rival catches at 8 yards |
+| Safety Blitz | every | 2nd/3rd-down pass vs the D-line's Stop Outside Run: +10% incompletion, +2 on a catch |
 
 * Deep Lock and Safety Blitz depend on the owner's own defense call and stay in
   `scheme_keyed_defense` ([defense.md](defense.md)).
@@ -83,16 +94,16 @@ format 12 renames old saves' players, [saves.md](saves.md)):
 |---|---|---|---|
 | `qb_oline_silent_count` | Clutch Passer / Closer | QB play with 2:00 or less left in the 1st or 2nd half (not overtime) | QB +5 |
 | `qb_wr_vertical_architect` | Slow Starter / Wakes Up Late | QB play | QB −3 in the 1st half, +5 in the 2nd half and overtime |
-| `rb_qb_option_keeper` | Momentum Back / Momentum | RB play | RB +1 for each earlier first down or TD on an RB play this game, up to +5 |
-| `wr_qb_route_technician` | Decoy Receiver / Decoy | WR play | the other contributor +5 |
-| `dline_lb_a_gap_plug` | Sprint Rusher / Fresh Legs | call that uses the DL, DL at 3+ bars | DL +5 |
-| `cb_s_trail_corner` | Captain Corner / Inspire | CB at 3+ bars | each other defender on the call +2 |
-| `cb_dline_force_corner` | Coaching Corner / Sideline Help | call that does not use the CB | both defenders +3 |
+| `rb_qb_option_keeper` | Momentum Back / Momentum | RB-led play | RB +1 for each earlier first down or TD on an RB-led play this game, up to +5 |
+| `wr_qb_route_technician` | Decoy Receiver / Decoy | WR-led play | the other player +5 (no one, since step 24A) |
+| `dline_lb_a_gap_plug` | Sprint Rusher / Fresh Legs | DL-led call, DL at 3+ bars | DL +5 |
+| `cb_s_trail_corner` | Captain Corner / Inspire | CB at 3+ bars | the lead of a call the CB does not lead +2 |
+| `cb_dline_force_corner` | Coaching Corner / Sideline Help | call the CB does not lead | its lead +3 |
 
 * They add to the other perk power bonuses in `estimate_perk_inputs` (applied in
   `football_matchup.py` before fatigue), for both teams. Conversions never trigger them.
-* "2:00 or less" includes exactly 2:00. Momentum counts non-reversed snaps of RB
-  families from the match events (`FootballPerkHistory.first_downs`), never a stored
+* "2:00 or less" includes exactly 2:00. Momentum counts non-reversed snaps the RB led
+  from the match events (`FootballPerkHistory.first_downs`), never a stored
   counter. Bars come from `match_energy` ([energy.md](energy.md)).
 * Coaching Corner's base power is about 6 below the other CBs; Basic stays the weakest.
 * Fresh Legs, Inspire, and Sideline Help depend on which defenders the call uses, so
@@ -106,12 +117,12 @@ Mesh Read and Green Dog are gone:
 
 | Type ID | Type / Perk | Tag | Rule |
 |---|---|---|---|
-| `qb_rb_mesh_reader` | Hot Hand QB / Hot Hand | +2 PER TD | QB +2 power for the rest of the game for each TD this game on a play the QB was in on; no cap |
+| `qb_rb_mesh_reader` | Hot Hand QB / Hot Hand | +2 PER TD | QB +2 power for the rest of the game for each TD this game on a play the QB led; no cap |
 | `lb_s_green_dog_blitzer` | Late Bloomer / Grows Each Week | +1 PER GAME | +1 power for good after every game the team plays; no cap |
 
-* Hot Hand counts the team's non-reversed snaps this game that scored a touchdown with
-  the QB among the play's contributors (`FootballPerkHistory.touchdowns`), rebuilt from
-  the events, never saved; a two-point try or a TD on a play without the QB adds
+* Hot Hand counts the team's non-reversed snaps this game that scored a touchdown led by
+  the QB (`FootballPerkHistory.touchdowns`), rebuilt from
+  the events, never saved; a two-point try or a TD on a play the QB did not lead adds
   nothing, and nothing carries to the next game. It adds to the QB's power in
   `estimate_perk_inputs` on QB plays only, for both teams; it reads only public facts,
   so the blind estimate and resolution agree, and it is not in `scheme_keyed_defense`.
@@ -164,11 +175,11 @@ perk:
 | Position | Perk | Limit | Effect |
 |---|---|---|---|
 | QB | Short Memory | 1/game | a QB-play interception or lost fumble is erased |
-| RB | Second Gear | 1/game | a clean Toss/Inside Run of 8+ yards breaks away |
+| RB | Second Gear | 1/game | a clean run of 8+ yards breaks away |
 | WR | Spectacular Grab | 1/game | a 3rd/4th-down WR incompletion, not goal-to-go, is caught for at least the line to gain |
-| OL | Push the Pile | 1/half | on 3rd/4th and 4 or less, a short Option/Inside Run or completed Play-Action is spotted at the line |
+| OL | Push the Pile | 1/half | on 3rd/4th and 4 or less, a short run or completed Short Pass is spotted at the line |
 | DL | Wrecking Ball | 1/game | the rival's first 3rd/4th-down run is a tackle for loss |
-| LB | Film Study | 1/game | the rival's first 3rd-down snap counts as stopped whatever the call, spent even when already stopped |
+| LB | Film Study | 1/game | the rival's first 3rd-down snap is a big stop whatever the call, spent even when it already was one |
 | CB | House Call | 1/game | the first interception is returned for a touchdown |
 | S | Angle Tackle | 1/half | a surviving rival breakaway is caught after 10 yards, at the 1 when closer |
 

@@ -7,6 +7,7 @@ from tests.football_run_driver import receive_opening_kickoff
 import pygame
 import pytest
 
+from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football import FootballCardCopy, FootballDeckState, FootballMatchState
 from src.engine.football_enums import (
     FootballAwaitedAction,
@@ -99,8 +100,8 @@ def _owned_bonus_and_plays(
     action: FootballBonusCardAction,
 ) -> tuple[FootballCardCopy, FootballCardCopy, FootballCardCopy]:
     bonus = FootballCardCopy(f"human:{action.value}", action.value)
-    play = FootballCardCopy("human:play:rb", OffensivePlayAction.RB_RUN.value)
-    reserve = FootballCardCopy("human:play:screen", OffensivePlayAction.SCREEN_PASS.value)
+    play = FootballCardCopy("human:play:rb", OffensivePlayAction.INSIDE_RUN_RB.value)
+    reserve = FootballCardCopy("human:play:screen", OffensivePlayAction.SHORT_PASS_WR.value)
     return bonus, play, reserve
 
 
@@ -164,7 +165,7 @@ def test_all_bonus_types_render_as_tactical_cards_in_the_offensive_hand(
     pygame.font.init()
     surface = pygame.Surface((1280, 720))
     hand_rect = pygame.Rect(256, 472, 768, 240)
-    defensive_cards = starting_defensive_deck("human")
+    defensive_cards = starting_defensive_deck("human")[:2]
     exhausted_drawable_defense = FootballDeckState(
         defensive_cards,
         hand=defensive_cards,
@@ -241,7 +242,7 @@ def test_bonus_shop_purchase_stays_purchased_and_adds_offensive_copy() -> None:
     assert slot.card is card and slot.purchased
     assert len(copies) == 1
     assert len({copy.copy_id for copy in copies}) == 1
-    assert len(shop.defensive_deck) == 6
+    assert len(shop.defensive_deck) == 8
     assert shop.remaining_ap == 10
 
 
@@ -251,10 +252,10 @@ def _three_card_offense(
     plays = tuple(
         FootballCardCopy(f"human:play:{action.value}", action.value)
         for action in (
-            OffensivePlayAction.RB_RUN,
-            OffensivePlayAction.SCREEN_PASS,
-            OffensivePlayAction.PA_PASS,
-            OffensivePlayAction.TOSS_RUN,
+            OffensivePlayAction.INSIDE_RUN_RB,
+            OffensivePlayAction.SHORT_PASS_WR,
+            OffensivePlayAction.DEEP_PASS_OL,
+            OffensivePlayAction.OUTSIDE_RUN_QB,
         )
     )
     owned = (bonus,) + plays
@@ -386,7 +387,7 @@ def test_cross_deck_draw_reshuffles_and_empty_decks_are_a_no_op() -> None:
         if action is FootballBonusCardAction.CHALLENGE:
             continue
         lone = FootballCardCopy(f"human:{action.value}", action.value)
-        lone_play = FootballCardCopy("human:play:only", OffensivePlayAction.RB_RUN.value)
+        lone_play = FootballCardCopy("human:play:only", OffensivePlayAction.INSIDE_RUN_RB.value)
         empty_simulator = FootballMatchSimulator(
             _match_state(
                 _deck((lone, lone_play), (lone, lone_play)),
@@ -412,7 +413,7 @@ def test_draw_card_never_redraws_itself_as_its_own_extra(
 ) -> None:
     bonus = FootballCardCopy(f"human:{action.value}", action.value)
     plays = tuple(
-        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.RB_RUN.value)
+        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.INSIDE_RUN_RB.value)
         for index in range(3)
     )
     # Empty draw pile: both draws must reshuffle a discard that holds only the
@@ -440,7 +441,7 @@ def test_several_draw_cards_grow_hands_without_a_cap() -> None:
         )
     )
     plays = tuple(
-        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.RB_RUN.value)
+        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.INSIDE_RUN_RB.value)
         for index in range(10)
     )
     owned = bonuses + plays
@@ -494,14 +495,14 @@ def test_opponent_discard_is_seeded_and_empty_hand_does_not_block_own_draw() -> 
 
 
 def test_challenge_restores_play_state_but_keeps_clock_draw_and_both_events() -> None:
-    run = FootballCardCopy("human:play:run", OffensivePlayAction.RB_RUN.value)
+    run = FootballCardCopy("human:play:run", OffensivePlayAction.INSIDE_RUN_RB.value)
     challenge = FootballCardCopy(
         "human:bonus:challenge", FootballBonusCardAction.CHALLENGE.value
     )
-    reserve = FootballCardCopy("human:play:reserve", OffensivePlayAction.SCREEN_PASS.value)
-    extra = FootballCardCopy("human:play:extra", OffensivePlayAction.PA_PASS.value)
+    reserve = FootballCardCopy("human:play:reserve", OffensivePlayAction.SHORT_PASS_WR.value)
+    extra = FootballCardCopy("human:play:extra", OffensivePlayAction.DEEP_PASS_OL.value)
     # A spare card stays drawable for Challenge after the turnover's end-of-drive refill.
-    spare = FootballCardCopy("human:play:spare", OffensivePlayAction.SCREEN_PASS.value)
+    spare = FootballCardCopy("human:play:spare", OffensivePlayAction.SHORT_PASS_WR.value)
     offense = _deck(
         (run, challenge, reserve, extra, spare), (run, challenge), (reserve, extra, spare)
     )
@@ -534,7 +535,7 @@ def test_challenge_restores_play_state_but_keeps_clock_draw_and_both_events() ->
     assert run in deck.discard_pile
     assert challenge in deck.discard_pile
     assert [event.action for event in challenged.match_events] == [
-        OffensivePlayAction.RB_RUN,
+        OffensivePlayAction.INSIDE_RUN_RB,
         FootballBonusCardAction.CHALLENGE,
     ]
     assert challenged.match_events[-1].reverses_event_sequences == (1,)
@@ -542,15 +543,15 @@ def test_challenge_restores_play_state_but_keeps_clock_draw_and_both_events() ->
 
 
 def test_challenge_restores_state_after_an_ordinary_non_turnover_play() -> None:
-    play = FootballCardCopy("human:play:run", OffensivePlayAction.RB_RUN.value)
+    play = FootballCardCopy("human:play:run", OffensivePlayAction.INSIDE_RUN_RB.value)
     bonus = FootballCardCopy(
         "human:bonus:challenge", FootballBonusCardAction.CHALLENGE.value
     )
     reserve = FootballCardCopy(
-        "human:play:reserve", OffensivePlayAction.SCREEN_PASS.value
+        "human:play:reserve", OffensivePlayAction.SHORT_PASS_WR.value
     )
     extra = FootballCardCopy(
-        "human:play:extra", OffensivePlayAction.PA_PASS.value
+        "human:play:extra", OffensivePlayAction.DEEP_PASS_OL.value
     )
     offense = _deck(
         (bonus, play, reserve, extra),
@@ -630,15 +631,15 @@ def test_challenge_expires_when_turnover_crosses_period_boundary() -> None:
 
 
 def test_challenge_restores_touchdown_before_conversion() -> None:
-    play = FootballCardCopy("human:play:run", OffensivePlayAction.RB_RUN.value)
+    play = FootballCardCopy("human:play:run", OffensivePlayAction.INSIDE_RUN_RB.value)
     challenge = FootballCardCopy(
         "human:bonus:challenge", FootballBonusCardAction.CHALLENGE.value
     )
     reserve = FootballCardCopy(
-        "human:play:reserve", OffensivePlayAction.SCREEN_PASS.value
+        "human:play:reserve", OffensivePlayAction.SHORT_PASS_WR.value
     )
     extra = FootballCardCopy(
-        "human:play:extra", OffensivePlayAction.PA_PASS.value
+        "human:play:extra", OffensivePlayAction.DEEP_PASS_OL.value
     )
     offense = _deck(
         (play, challenge, reserve, extra),
@@ -714,7 +715,7 @@ def _controller_with_challenge_in_hand() -> tuple[
     assert simulator is not None
     old_deck = simulator.state.team_a_offense_deck
     assert old_deck is not None
-    action = OffensivePlayAction.RB_RUN
+    action = OffensivePlayAction.INSIDE_RUN_RB
     run = next(card for card in old_deck.owned if card.card_id == action.value)
     challenge = FootballCardCopy(
         "human:prompt:challenge", FootballBonusCardAction.CHALLENGE.value
@@ -869,7 +870,7 @@ def test_failed_fourth_down_also_prompts_before_the_opponent_advances() -> None:
     short_pass = next(
         card
         for card in deck.owned
-        if card.card_id == OffensivePlayAction.SCREEN_PASS.value
+        if card.card_id == OffensivePlayAction.SHORT_PASS_WR.value
     )
     owned = deck.owned
     updated_deck = _deck(
@@ -877,23 +878,16 @@ def test_failed_fourth_down_also_prompts_before_the_opponent_advances() -> None:
         (short_pass, challenge),
         tuple(card for card in owned if card not in (short_pass, challenge)),
     )
-    # A basic safety unit, so no perk (such as Tip Drill) changes the incompletion.
-    from src.engine.football_player_catalog import player_from_type, player_types_for_position
-
-    team_b = simulator.state.team_b
-    basic_safeties = next(
-        item for item in player_types_for_position(FootballPosition.SAFETIES) if item.perk is None
-    )
     simulator.state = replace(
         simulator.state,
         down=4,
         yards_to_go=10.0,
         team_a_offense_deck=updated_deck,
-        team_b=replace(team_b, players={
-            **team_b.players, FootballPosition.SAFETIES: player_from_type(basic_safeties),
-        }),
     )
     controller_start = controller.state.match
+    estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.SHORT_PASS_WR)
+    miss = estimate.turnover_probability + estimate.loss_probability + estimate.incomplete_probability / 2
+    simulator.rng.random = lambda: miss  # an incomplete pass
     prompt = controller.choose_offensive_play(short_pass.copy_id)
 
     assert prompt.human_decision is FootballHumanDecision.CHALLENGE
@@ -926,7 +920,7 @@ def test_draw_cards_replay_deterministically_for_a_seed() -> None:
 def _discard_drive(action=FootballBonusCardAction.OPPONENT_DISCARD):
     """Team A plays a discard card on offense; the rival's defense hand drops to one."""
     bonus, play, reserve = _owned_bonus_and_plays(action)
-    extra = FootballCardCopy("human:play:deep", OffensivePlayAction.DEEP_PASS.value)
+    extra = FootballCardCopy("human:play:deep", OffensivePlayAction.DEEP_PASS_QB.value)
     offense = _deck((bonus, play, reserve, extra), (bonus, play, reserve), (extra,))
     opponent_cards = starting_defensive_deck("ai")
     opponent = _deck(opponent_cards, opponent_cards[:2], opponent_cards[2:])
@@ -1000,7 +994,7 @@ def test_an_emptied_defense_hand_uses_the_basic_run_fit_and_draws_one() -> None:
     )
     assert simulator.state.team_b_defense_deck.hand == ()
     state = simulator.select_defensive_scheme(None)  # the empty-hand fallback
-    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.RB_RUN
+    assert state.current_drive_defensive_scheme is DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     assert state.match_events[-1].card_copy_id is None
     # No card was played, but the fallback still draws one into the empty hand.
     assert len(state.team_b_defense_deck.hand) == 1

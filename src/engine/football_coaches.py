@@ -8,6 +8,7 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Mapping
 
+from src.engine import football_pauses
 from src.engine.football_enums import DefensiveSchemeAction, FootballPosition, OffensivePlayAction
 from src.engine.football_roster import FootballCoachAssignment
 from src.engine.football_decks import (
@@ -80,7 +81,7 @@ class FootballCoachProfile:
     name: str
     side: FootballCoachSide
     position_modifiers: Mapping[FootballPosition, float]
-    perk: FootballCoachPerk | None
+    own_perk: FootballCoachPerk | None  # its perk even while perks are paused
     balanced: bool = False
 
     def __post_init__(self) -> None:
@@ -97,7 +98,7 @@ class FootballCoachProfile:
             raise ValueError("Coach modifiers must map positions to bonus values.")
         if not isinstance(self.balanced, bool):
             raise ValueError("Balanced must be a boolean.")
-        if self.perk is not None and not isinstance(self.perk, FootballCoachPerk):
+        if self.own_perk is not None and not isinstance(self.own_perk, FootballCoachPerk):
             raise ValueError("Coach perk must be a FootballCoachPerk or None.")
         positions = (
             OFFENSIVE_POSITIONS
@@ -110,22 +111,27 @@ class FootballCoachProfile:
             isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not isfinite(value)
-            or value not in (-0.1, 0.0, 0.05, 0.1, 0.2)
+            or value not in (0.0, 0.05, 0.1)
             for value in self.position_modifiers.values()
         ):
             raise ValueError("Coach position modifiers must use supported bonus values.")
         values = tuple(self.position_modifiers.values())
         if self.balanced:
-            if self.perk is not None or any(value != 0.05 for value in values):
+            if self.own_perk is not None or any(value != 0.05 for value in values):
                 raise ValueError("Balanced coaches require +5% at each position and no perk.")
-        elif sorted(values) != [-0.1, 0.0, 0.1, 0.2]:
-            raise ValueError("Specialists require one +20%, +10%, -10%, and neutral position.")
+        elif sorted(values) != [0.0, 0.0, 0.1, 0.1]:
+            raise ValueError("Other coaches require +10% at two positions and nothing else.")
         object.__setattr__(
             self, "position_modifiers", MappingProxyType(dict(self.position_modifiers))
         )
 
     def __hash__(self) -> int:
         return hash(self.coach_id)
+
+    @property
+    def perk(self) -> FootballCoachPerk | None:
+        """The coach's working perk: None for Balanced, and for everyone while paused."""
+        return self.own_perk if football_pauses.HEAD_COACH_PERKS_ON else None
 
     @property
     def actions(self) -> tuple[OffensivePlayAction, ...] | tuple[DefensiveSchemeAction, ...]:
@@ -189,15 +195,15 @@ OFFENSIVE_COACHES = (
         "Ground and Pound",
         _OFFENSE,
         {
-            FootballPosition.O_LINE: 0.2,
+            FootballPosition.O_LINE: 0.1,
             FootballPosition.RB: 0.1,
-            FootballPosition.WR: -0.1,
+            FootballPosition.WR: 0.0,
             FootballPosition.QB: 0.0,
         },
         _perk(
             FootballCoachPerkKind.FIRST_RUN_YARDS,
             3,
-            "First run attempt (Toss Run, Option, or Inside Run) per offensive drive.",
+            "First run attempt per offensive drive.",
             "+3 yards on a non-turnover run.",
             "That run.",
             "Attempt is spent on turnover; refreshes next offensive drive.",
@@ -208,9 +214,9 @@ OFFENSIVE_COACHES = (
         "Option / Spread",
         _OFFENSE,
         {
-            FootballPosition.RB: 0.2,
+            FootballPosition.RB: 0.1,
             FootballPosition.WR: 0.1,
-            FootballPosition.QB: -0.1,
+            FootballPosition.QB: 0.0,
             FootballPosition.O_LINE: 0.0,
         },
         _perk(
@@ -227,9 +233,9 @@ OFFENSIVE_COACHES = (
         "Air Raid",
         _OFFENSE,
         {
-            FootballPosition.WR: 0.2,
+            FootballPosition.WR: 0.1,
             FootballPosition.QB: 0.1,
-            FootballPosition.O_LINE: -0.1,
+            FootballPosition.O_LINE: 0.0,
             FootballPosition.RB: 0.0,
         },
         _perk(
@@ -246,9 +252,9 @@ OFFENSIVE_COACHES = (
         "Pro Style",
         _OFFENSE,
         {
-            FootballPosition.QB: 0.2,
+            FootballPosition.QB: 0.1,
             FootballPosition.O_LINE: 0.1,
-            FootballPosition.RB: -0.1,
+            FootballPosition.RB: 0.0,
             FootballPosition.WR: 0.0,
         },
         _perk(
@@ -276,9 +282,9 @@ DEFENSIVE_COACHES = (
         "Run Stop",
         _DEFENSE,
         {
-            FootballPosition.D_LINE: 0.2,
+            FootballPosition.D_LINE: 0.1,
             FootballPosition.LINEBACKERS: 0.1,
-            FootballPosition.CORNERBACKS: -0.1,
+            FootballPosition.CORNERBACKS: 0.0,
             FootballPosition.SAFETIES: 0.0,
         },
         _perk(
@@ -295,9 +301,9 @@ DEFENSIVE_COACHES = (
         "Pressure / Blitz",
         _DEFENSE,
         {
-            FootballPosition.LINEBACKERS: 0.2,
+            FootballPosition.LINEBACKERS: 0.1,
             FootballPosition.CORNERBACKS: 0.1,
-            FootballPosition.SAFETIES: -0.1,
+            FootballPosition.SAFETIES: 0.0,
             FootballPosition.D_LINE: 0.0,
         },
         _perk(
@@ -314,9 +320,9 @@ DEFENSIVE_COACHES = (
         "Coverage",
         _DEFENSE,
         {
-            FootballPosition.CORNERBACKS: 0.2,
+            FootballPosition.CORNERBACKS: 0.1,
             FootballPosition.SAFETIES: 0.1,
-            FootballPosition.D_LINE: -0.1,
+            FootballPosition.D_LINE: 0.0,
             FootballPosition.LINEBACKERS: 0.0,
         },
         _perk(
@@ -333,9 +339,9 @@ DEFENSIVE_COACHES = (
         "Ball-Hawk",
         _DEFENSE,
         {
-            FootballPosition.SAFETIES: 0.2,
+            FootballPosition.SAFETIES: 0.1,
             FootballPosition.D_LINE: 0.1,
-            FootballPosition.LINEBACKERS: -0.1,
+            FootballPosition.LINEBACKERS: 0.0,
             FootballPosition.CORNERBACKS: 0.0,
         },
         _perk(

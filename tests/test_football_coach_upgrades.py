@@ -259,8 +259,8 @@ def test_team_power_effects_apply_after_player_and_existing_coach_modifiers() ->
     assignment = COACH_PAIR_OFFERS[0].assignment
     offense = _roster("Offense", coach_assignment=assignment)
     defense = _roster("Defense", coach_assignment=assignment)
-    scheme = DefensiveSchemeAction.RB_RUN
-    play = OffensivePlayAction.DEEP_PASS
+    scheme = DefensiveSchemeAction.STOP_INSIDE_RUN_DL
+    play = OffensivePlayAction.DEEP_PASS_QB
     base = calculate_matchup_power(offense, defense, play, scheme)
     effect = _effect(
         "power",
@@ -339,8 +339,8 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     deep_pass = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=2.0,
     )
     vertical = _effect(
@@ -352,8 +352,8 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     boosted = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=2.0,
         offense_coach_upgrades=(vertical,),
     )
@@ -362,7 +362,8 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     )
     # The multiplier scales the normal gain only; breakaway odds and ranges are fixed.
     assert boosted.expected_yards > deep_pass.expected_yards
-    assert boosted.big_play_chances() == deep_pass.big_play_chances()
+    assert (boosted.loss_probability, boosted.breakaway_probability) == (
+        deep_pass.loss_probability, deep_pass.breakaway_probability)
     assert boosted.turnover_probability == deep_pass.turnover_probability
     assert boosted.incomplete_probability == deep_pass.incomplete_probability
 
@@ -370,15 +371,15 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     negative_baseline = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=negative_bonus,
     )
     negative = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=negative_bonus,
         offense_coach_upgrades=(vertical,),
     )
@@ -388,14 +389,14 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     zero_baseline = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
     zero = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=-zero_baseline.yards_on_success,
         offense_coach_upgrades=(vertical,),
     )
@@ -410,14 +411,14 @@ def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> N
     uncapped_positive = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
     capped_positive = calculate_play_estimate(
         offense,
         defense,
-        OffensivePlayAction.DEEP_PASS,
-        DefensiveSchemeAction.RB_RUN,
+        OffensivePlayAction.DEEP_PASS_QB,
+        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         yardage_bonus=20.0 - uncapped_positive.yards_on_success,
         offense_coach_upgrades=(capped_bonus,),
     )
@@ -432,15 +433,15 @@ def test_interception_reduction_is_relative_and_human_side_specific() -> None:
     )
     state = _match_state(
         team_a_coach_upgrades=(interception,),
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
     )
     base_state = replace(state, team_a_coach_upgrades=())
-    base = calculate_match_play_estimate(base_state, OffensivePlayAction.DEEP_PASS)
-    boosted = calculate_match_play_estimate(state, OffensivePlayAction.DEEP_PASS)
+    base = calculate_match_play_estimate(base_state, OffensivePlayAction.DEEP_PASS_QB)
+    boosted = calculate_match_play_estimate(state, OffensivePlayAction.DEEP_PASS_QB)
     ai_offense = calculate_match_play_estimate(
         state,
-        OffensivePlayAction.DEEP_PASS,
+        OffensivePlayAction.DEEP_PASS_QB,
         offense_side=FootballTeamSide.TEAM_B,
     )
     assert boosted.turnover_probability == pytest.approx(
@@ -449,8 +450,8 @@ def test_interception_reduction_is_relative_and_human_side_specific() -> None:
     assert boosted.incomplete_probability == base.incomplete_probability
     assert ai_offense.turnover_probability == base.turnover_probability
 
-    run_base = calculate_match_play_estimate(base_state, OffensivePlayAction.RB_RUN)
-    run_boosted = calculate_match_play_estimate(state, OffensivePlayAction.RB_RUN)
+    run_base = calculate_match_play_estimate(base_state, OffensivePlayAction.INSIDE_RUN_RB)
+    run_boosted = calculate_match_play_estimate(state, OffensivePlayAction.INSIDE_RUN_RB)
     assert run_boosted.turnover_probability == run_base.turnover_probability
 
 
@@ -465,7 +466,7 @@ def _simulator_for_play(
     state = _match_state(
         random_seed=seed,
         team_a_coach_upgrades=effects,
-        current_drive_defensive_scheme=scheme or DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=scheme or DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         team_a_offense_deck=FootballDeckState((copy,), hand=(copy,)),
     )
@@ -488,26 +489,25 @@ def test_play_clock_modifiers_round_and_preserve_incomplete_turnover_and_convers
     assert adjusted_offensive_play_clock_seconds(1, (faster,)) == 1
     assert adjusted_offensive_play_clock_seconds(20, (faster, slower)) == 20
 
-    run = _simulator_for_play(OffensivePlayAction.RB_RUN, (faster,))
+    run = _simulator_for_play(OffensivePlayAction.INSIDE_RUN_RB, (faster,))
     run.rng.random = lambda: 0.99
-    run.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    run.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     run_result = run.state.match_events[-1].play_result
     assert run_result is not None
     assert run_result.clock_seconds_used == adjusted_offensive_play_clock_seconds(
-        OFFENSIVE_PLAY_CATALOG["rb_run"].clock_seconds, (faster,)
+        OFFENSIVE_PLAY_CATALOG["inside_run_rb"].clock_seconds, (faster,)
     )
 
-    turnover = _simulator_for_play(OffensivePlayAction.RB_RUN, (faster,))
-    rolls = iter((0.99, 0.0))
-    turnover.rng.random = lambda: next(rolls)
-    turnover.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    turnover = _simulator_for_play(OffensivePlayAction.INSIDE_RUN_RB, (faster,))
+    turnover.rng.random = lambda: 0.0  # the turnover comes first in the roll
+    turnover.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     turnover_result = turnover.state.match_events[-1].play_result
     assert turnover_result is not None and turnover_result.turnover
     assert turnover_result.clock_seconds_used == adjusted_offensive_play_clock_seconds(
-        OFFENSIVE_PLAY_CATALOG["rb_run"].clock_seconds, (faster,)
+        OFFENSIVE_PLAY_CATALOG["inside_run_rb"].clock_seconds, (faster,)
     )
 
-    deep_copy = FootballCardCopy("human:play:deep", OffensivePlayAction.DEEP_PASS.value)
+    deep_copy = FootballCardCopy("human:play:deep", OffensivePlayAction.DEEP_PASS_QB.value)
     incomplete_state = _match_state(
         team_a_coach_upgrades=(
             faster,
@@ -518,14 +518,15 @@ def test_play_clock_modifiers_round_and_preserve_incomplete_turnover_and_convers
                 FootballCardFamily.DEEP_PASS,
             ),
         ),
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         team_a_offense_deck=FootballDeckState((deep_copy,), hand=(deep_copy,)),
     )
     incomplete = FootballMatchSimulator(incomplete_state)
-    rolls = iter((0.99, 0.0))
-    incomplete.rng.random = lambda: next(rolls)
-    incomplete.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    estimate = calculate_match_play_estimate(incomplete_state, OffensivePlayAction.DEEP_PASS_QB)
+    incomplete.rng.random = lambda: (
+        estimate.turnover_probability + estimate.loss_probability + estimate.incomplete_probability / 2)
+    incomplete.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     incomplete_result = incomplete.state.match_events[-1].play_result
     assert incomplete_result is not None and incomplete_result.incomplete
     assert incomplete_result.clock_seconds_used == 5
@@ -540,22 +541,17 @@ def test_play_clock_modifiers_round_and_preserve_incomplete_turnover_and_convers
                 FootballCardFamily.DEEP_PASS,
             ),
         ),
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
         team_a_offense_deck=FootballDeckState((deep_copy,), hand=(deep_copy,)),
     )
     interception_estimate = calculate_match_play_estimate(
-        interception_state, OffensivePlayAction.DEEP_PASS
+        interception_state, OffensivePlayAction.DEEP_PASS_QB
     )
-    interception_threshold = interception_estimate.incomplete_probability + (
-        1.0 - interception_estimate.incomplete_probability
-    ) * interception_estimate.turnover_probability
     interception = FootballMatchSimulator(interception_state)
     interception.rng.uniform = lambda _lower, _upper: 0.0
-    interception.rng.random = lambda: (
-        interception_estimate.incomplete_probability + interception_threshold
-    ) / 2
-    interception.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    interception.rng.random = lambda: interception_estimate.turnover_probability / 2
+    interception.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     interception_result = interception.state.match_events[-1].play_result
     assert interception_result is not None and interception_result.turnover
     assert interception_result.turnover_type is not None
@@ -568,7 +564,7 @@ def test_play_clock_modifiers_round_and_preserve_incomplete_turnover_and_convers
         offense_field_position=98.0,
         team_a_coach_upgrades=(faster,),
         awaited_action=FootballAwaitedAction.CONVERSION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         conversion_team=FootballTeamSide.TEAM_A,
         team_a_offense_deck=FootballDeckState((deep_copy,), hand=(deep_copy,)),
     )
@@ -576,7 +572,7 @@ def test_play_clock_modifiers_round_and_preserve_incomplete_turnover_and_convers
     conversion.rng.random = lambda: 0.99
     conversion.resolve_conversion(
         action=FootballConversionAction.TWO_POINT,
-        play=OffensivePlayAction.DEEP_PASS,
+        play=OffensivePlayAction.DEEP_PASS_QB,
     )
     conversion_event = next(
         event
@@ -598,13 +594,13 @@ def test_normal_play_clock_matches_live_upgrade_calculation(
     upgrade_ids: tuple[str, ...],
 ) -> None:
     upgrades = tuple(_coach_card(upgrade_id).coach_upgrade_effect for upgrade_id in upgrade_ids)
-    simulator = _simulator_for_play(OffensivePlayAction.RB_RUN, upgrades)
+    simulator = _simulator_for_play(OffensivePlayAction.INSIDE_RUN_RB, upgrades)
     simulator.rng.random = lambda: 0.99
-    simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     result = simulator.state.match_events[-1].play_result
     assert result is not None
     assert result.clock_seconds_used == adjusted_offensive_play_clock_seconds(
-        OFFENSIVE_PLAY_CATALOG[OffensivePlayAction.RB_RUN.value].clock_seconds,
+        OFFENSIVE_PLAY_CATALOG[OffensivePlayAction.INSIDE_RUN_RB.value].clock_seconds,
         upgrades,
     )
 
@@ -636,16 +632,16 @@ def test_simulation_and_estimate_share_family_effects_and_field_goal_probability
         FootballCardFamily.DEEP_PASS,
     )
     simulator = _simulator_for_play(
-        OffensivePlayAction.DEEP_PASS,
+        OffensivePlayAction.DEEP_PASS_QB,
         (vertical,),
         seed=75,
     )
     before = calculate_match_play_estimate(
-        simulator.state, OffensivePlayAction.DEEP_PASS
+        simulator.state, OffensivePlayAction.DEEP_PASS_QB
     )
     simulator.rng.random = lambda: 0.99
     simulator.rng.uniform = lambda _low, _high: 0.0
-    simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS)
+    simulator.resolve_offensive_play(OffensivePlayAction.DEEP_PASS_QB)
     result = simulator.state.match_events[-1].play_result
     assert result is not None
     assert result.yards_gained == pytest.approx(before.yards_on_success)
@@ -671,7 +667,7 @@ def test_simulation_and_estimate_share_family_effects_and_field_goal_probability
         down=4,
         offense_field_position=60.0,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
     distance = field_goal_distance_for_position(60.0)
     base_probability = field_goal_success_probability_for_team(
@@ -718,7 +714,7 @@ def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() 
         possession=FootballTeamSide.TEAM_A,
         down=4,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_coach_upgrades=effects,
     )
     protected_punt = FootballMatchSimulator(kicking_state)
@@ -740,7 +736,7 @@ def test_kick_block_risk_and_return_yard_effects_apply_only_to_the_human_team() 
         possession=FootballTeamSide.TEAM_B,
         down=4,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_a_coach_upgrades=effects,
     )
     punt = FootballMatchSimulator(punt_state)
@@ -823,7 +819,7 @@ def test_punt_returns_stop_before_goal_line(
         down=4,
         offense_field_position=0.0,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
         team_b_coach_upgrades=(upgrade,) if with_upgrade else (),
     )
     simulator = FootballMatchSimulator(state)
@@ -855,8 +851,8 @@ def test_returns_start_drive_with_correct_goal_distance_and_next_play(
     upgrade = _coach_card("special_teams_coach").coach_upgrade_effect
     assert upgrade is not None
     bonus = upgrade.magnitude if with_upgrade else 0.0
-    run_card = FootballCardCopy("return-test:run", OffensivePlayAction.RB_RUN.value)
-    scheme_card = FootballCardCopy("return-test:scheme", DefensiveSchemeAction.RB_RUN.value)
+    run_card = FootballCardCopy("return-test:run", OffensivePlayAction.INSIDE_RUN_RB.value)
+    scheme_card = FootballCardCopy("return-test:scheme", DefensiveSchemeAction.STOP_INSIDE_RUN_DL.value)
     state = _match_state(
         down=4 if return_type == "punt" else 1,
         offense_field_position=0.0 if return_type == "punt" else 30.0,
@@ -866,7 +862,7 @@ def test_returns_start_drive_with_correct_goal_distance_and_next_play(
             else FootballAwaitedAction.DEFENSIVE_SCHEME
         ),
         current_drive_defensive_scheme=(
-            DefensiveSchemeAction.RB_RUN if return_type == "punt" else None
+            DefensiveSchemeAction.STOP_INSIDE_RUN_DL if return_type == "punt" else None
         ),
         team_b_coach_upgrades=(upgrade,) if with_upgrade else (),
         team_b_offense_deck=FootballDeckState((run_card,), hand=(run_card,)),
@@ -905,29 +901,29 @@ def test_returns_start_drive_with_correct_goal_distance_and_next_play(
     assert result.match_events[-1].yards_to_go == pytest.approx(result.yards_to_go)
 
     simulator.state = result
-    simulator.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
-    estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.RB_RUN)
+    simulator.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
+    estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
     gain = 0.5 if position == 99.0 else 2.0
     simulator.rng.uniform = lambda _low, _high: gain - estimate.yards_on_success
     simulator.rng.random = lambda: 0.99
-    after_play = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+    after_play = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert after_play.possession is FootballTeamSide.TEAM_B
     assert after_play.down == 2
     assert after_play.yards_to_go == pytest.approx(min(10.0, 100.0 - position) - gain)
     assert after_play.match_events[-1].play_result.yards_gained == pytest.approx(gain)
     assert (after_play.team_a_score, after_play.team_b_score) == (0, 0)
     if position == 88.0:
-        estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.RB_RUN)
+        estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
         simulator.rng.uniform = lambda _low, _high: 8.0 - estimate.yards_on_success
-        first_down = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+        first_down = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
         assert first_down.down == 1
         assert first_down.offense_field_position == pytest.approx(98.0)
         assert first_down.yards_to_go == pytest.approx(2.0)
         assert first_down.team_b_score == 0
     if position == 99.0:
-        estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.RB_RUN)
+        estimate = calculate_match_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
         simulator.rng.uniform = lambda _low, _high: 1.0 - estimate.yards_on_success
-        touchdown = simulator.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+        touchdown = simulator.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
         assert touchdown.team_b_score == 6
         assert touchdown.awaited_action is FootballAwaitedAction.CONVERSION
         assert touchdown.match_events[-1].points_scored == 6
@@ -977,7 +973,7 @@ def _finish_game_as_win(controller: FootballGameController) -> None:
     assert controller.state.human_decision is not None
     controller.finish_shop()
     receive_opening_kickoff(controller)
-    controller.choose_offensive_play(OffensivePlayAction.RB_RUN)
+    controller.choose_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert controller.state.phase is FootballRunPhase.READY_FOR_NEXT_GAME
 
 

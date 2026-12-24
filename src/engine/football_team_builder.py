@@ -337,7 +337,7 @@ def _candidate_for_player(player: FootballPlayer) -> FootballPlayerCandidate:
         description=(
             f"Perk: {player_type.perk.name}."
             if player_type.perk is not None
-            else "Basic player: no perk."
+            else f"{player_type.name}."
         ),
     )
 

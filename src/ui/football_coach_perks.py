@@ -8,12 +8,12 @@ full rules appear only in the coach selection inspect panel.
 
 from __future__ import annotations
 
+from src.engine import football_pauses
 from src.engine.football_enums import FootballPosition
 from src.engine.football_coaches import FootballCoachPerkKind, FootballCoachProfile
 
 # Coach modifier rows always use this order and these labels, matching the card
-# art codes. Each defensive slot lines up with the offensive position it stops in
-# every play family: QB/SAF, RB/LB, WR/CB, OL/DL.
+# art codes. Offense then defense, in matching slots.
 COACH_POSITION_ORDER = (
     FootballPosition.QB, FootballPosition.RB, FootballPosition.WR, FootballPosition.O_LINE,
     FootballPosition.SAFETIES, FootballPosition.LINEBACKERS, FootballPosition.CORNERBACKS,
@@ -60,7 +60,7 @@ def _yard_words(value: float) -> str:
 _PERK_WORDING = {
     FootballCoachPerkKind.FIRST_RUN_YARDS: (
         lambda v: f"First run each drive: +{_yards(v)}",
-        lambda v: f"Your first run each drive (Toss Run, Option, or Inside Run) gains "
+        lambda v: f"Your first run each drive (Inside Run or Outside Run) gains "
                   f"+{_yard_words(v)} unless it is a turnover. "
                   "A turnover still uses the attempt. Resets on the next drive.",
     ),
@@ -109,12 +109,21 @@ def modifier_text(value: float) -> str:
     return f"{sign}{abs(percent)}%"
 
 
-def _steady_bonus(coach: FootballCoachProfile) -> str:
-    values = set(coach.position_modifiers.values())
-    if len(values) == 1:
-        value = values.pop()
-        return f"{'+' if value >= 0 else '-'}{_percent(abs(value))}"
-    return "bonus"
+def _favored(coach: FootballCoachProfile) -> str:
+    """'QB and WR': the positions the coach makes stronger."""
+    return " and ".join(label for label, value in coach_modifier_rows(coach) if value > 0)
+
+
+def coach_text_title() -> str:
+    """What a coach's one line is called: their perk, or just their bonus while head
+    coach perks are paused (``football_pauses``)."""
+    return "COACH PERK" if football_pauses.HEAD_COACH_PERKS_ON else "COACH BONUS"
+
+
+def coach_bonus_text(coach: FootballCoachProfile) -> str:
+    """'QB and WR: +10% power', or 'All four: +5% power' for a balanced coach."""
+    who = "All four" if coach.balanced else _favored(coach)
+    return f"{who}: {modifier_text(max(coach.position_modifiers.values()))} power"
 
 
 def coach_perk_short(coach: FootballCoachProfile | None) -> str:
@@ -122,7 +131,7 @@ def coach_perk_short(coach: FootballCoachProfile | None) -> str:
     if coach is None:
         return "No coach"
     if coach.perk is None:
-        return f"No perk · steady {_steady_bonus(coach)} across the unit"
+        return coach_bonus_text(coach)
     return _PERK_WORDING[coach.perk.kind][0](coach.perk.value)
 
 
@@ -131,6 +140,7 @@ def coach_perk_rules(coach: FootballCoachProfile | None) -> str:
     if coach is None:
         return "No coach is assigned."
     if coach.perk is None:
-        return (f"This coach has no special perk. Instead, every position on the unit gets a "
-                f"steady {_steady_bonus(coach)}.")
+        who = ("Every position on the unit gets" if coach.balanced
+               else _favored(coach) + " each get")
+        return f"{who} {modifier_text(max(coach.position_modifiers.values()))} power all run."
     return _PERK_WORDING[coach.perk.kind][1](coach.perk.value)

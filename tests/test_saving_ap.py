@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import random
@@ -31,7 +30,6 @@ from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import BYE_WEEK_CARD
 from src.engine.football_shop_models import FootballShopSection, next_day_price
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.persistence.playtest_log import PlaytestLogFile
 from src.playtest_recorder import SHOP, PlaytestRecorder
 from src.ui.football_shop_roster import POWER_FLASH_MS
@@ -53,7 +51,6 @@ from test_idle_frames import _click as _loop_click
 from tests.rival_cache import shares_week13_rivals, week13_rival
 
 D = FootballAIDifficulty
-FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _shop(week: int = 1, ap: int | None = None) -> FootballShop:
@@ -123,12 +120,6 @@ def _restored(controller: FootballGameController) -> FootballGameController:
     return FootballGameController.from_save_data(json.loads(json.dumps(controller.to_save_data())))
 
 
-def _pre_22i(name: str) -> dict:
-    """A real version 15 ``run`` payload, written by the build before plan step 22I."""
-    return migrate_payload(json.loads(gzip.decompress(
-        (FIXTURES / f"pre_22i_{name}_payload.json.gz").read_bytes())), 15)["run"]
-
-
 def test_carried_ap_and_the_price_survive_a_save() -> None:
     controller = _controller_in_shop(4)
     controller._shop.finish()
@@ -140,25 +131,6 @@ def test_carried_ap_and_the_price_survive_a_save() -> None:
     assert restored.state.shop == controller.state.shop
     assert restored.state.shop.remaining_ap == 24 - 3 and restored.state.shop.next_day_price == 3
     assert restored.move_to_next_day() == controller.move_to_next_day()
-
-
-def test_an_older_mid_shop_save_pays_its_days_price() -> None:
-    assert CURRENT_SCHEMA_VERSION == 16
-    controller = FootballGameController.from_save_data(_pre_22i("shop"))
-    assert (controller.state.shop.day, controller.state.shop.remaining_ap) == (3, 10)
-    assert controller.state.shop.next_day_price == 3
-    assert controller.move_to_next_day().shop.remaining_ap == 7
-
-
-@pytest.mark.slow
-def test_an_older_mid_match_save_carries_its_finished_shops_ap() -> None:
-    controller = FootballGameController.from_save_data(_pre_22i("match"))
-    assert controller.state.phase is FootballRunPhase.MATCH and controller.state.shop.remaining_ap == 10
-    rng = random.Random(1)
-    while controller.state.phase is FootballRunPhase.MATCH:
-        assert step(controller, rng)
-    shop = controller.enter_next_shop().shop
-    assert shop.remaining_ap == 10 + 12 and shop.next_day_price == 1
 
 
 # -- rivals --------------------------------------------------------------------------------

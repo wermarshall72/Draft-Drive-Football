@@ -15,6 +15,8 @@ from src.engine.football_decks import (
     starting_offensive_deck,
 )
 from src.engine.football_enums import (
+    FALLBACK_CALL,
+    FALLBACK_PLAY,
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballTeamSide,
@@ -144,9 +146,9 @@ class HandsMixin:
                     "The fallback is not available while a playable bonus card is in "
                     "hand: play a bonus card to draw a play."
                 )
-            if action not in (None, OffensivePlayAction.RB_RUN):
+            if action not in (None, FALLBACK_PLAY):
                 raise ValueError("The empty-hand fallback is the basic inside run.")
-            return OffensivePlayAction.RB_RUN, None
+            return FALLBACK_PLAY, None
         return action, selected
 
     def _select_scheme_card(
@@ -175,9 +177,9 @@ class HandsMixin:
         if selected is None:
             if deck.hand:
                 raise ValueError("The fallback is available only when the hand is empty.")
-            if action not in (None, DefensiveSchemeAction.RB_RUN):
-                raise ValueError("The empty-hand fallback is the basic run-fit scheme.")
-            return DefensiveSchemeAction.RB_RUN, None
+            if action not in (None, FALLBACK_CALL):
+                raise ValueError("The empty-hand fallback is Stop Inside Run.")
+            return FALLBACK_CALL, None
         return action, selected
 
     def _cycle_played_card(

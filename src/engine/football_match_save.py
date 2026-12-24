@@ -53,7 +53,7 @@ _EVENT_ACTION_TYPES: Mapping[str, type[Enum]] = MappingProxyType({
 
 
 def _action_to_save_data(action: Enum) -> list[str]:
-    # Several action enums share values (e.g. "rb_run"), so each is tagged.
+    # Each action is saved with the kind it is, so a value is never read as another kind.
     for tag, enum_type in _EVENT_ACTION_TYPES.items():
         if type(action) is enum_type:
             return [tag, action.value]

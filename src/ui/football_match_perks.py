@@ -40,9 +40,8 @@ from src.ui.style import (
     TEXT_20,
 )
 from src.engine.football import FootballCardCopy, FootballMatchState
-from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition, FootballTeamSide
-from src.engine.football_perk_context import RB_FAMILIES, opponent, perk_history, team_perks
+from src.engine.football_perk_context import opponent, perk_history, team_perks
 from src.engine.football_player_catalog import FootballPerkLimit, FootballPlayerPerk
 from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face
 from src.ui.football_ui_kit import fitted, blit_text, mix, match_font, plain_font
@@ -78,12 +77,12 @@ def limited_perk_statuses(match: FootballMatchState, side: FootballTeamSide) -> 
 
 def momentum_bonus(match: FootballMatchState, side: FootballTeamSide) -> float | None:
     """The power Momentum gives the team's RB right now (None without Momentum):
-    +1 per RB-play first down or touchdown so far this game, up to its cap."""
+    +1 per first down on a play the RB leads or touchdown so far this game, up to its cap."""
     entry = team_perks(match, side).get(FootballPlayerPerkKind.MOMENTUM)
     if entry is None:
         return None
     perk = entry[1]
-    count = perk_history(match).first_downs(side, RB_FAMILIES)
+    count = perk_history(match).first_downs(side, FootballPosition.RB)
     return min(perk.value("cap"), perk.value("power") * count)
 
 

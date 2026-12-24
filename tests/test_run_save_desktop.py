@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import random
@@ -28,11 +29,13 @@ from src.ui import main_menu
 from src.ui.application import (
     DAMAGED_NOTICE,
     NEWER_VERSION_NOTICE,
+    OLD_RULES_NOTICE,
     RESTORED_NOTICE,
     SAVE_FAILED_NOTICE,
     DesktopApplication,
 )
 from src.ui.football_run_summary import run_summary
+from src.ui.football_ui_kit import text_audit
 from src.ui.layout import LOGICAL_SIZE
 from tests.football_run_driver import new_controller, step
 
@@ -324,6 +327,36 @@ def test_unknown_card_offers_abandon_and_keeps_the_file(tmp_path: Path) -> None:
     assert len(abandoned) == 1 and abandoned[0].read_bytes() == original
     _draw(restarted)
     assert all(b.label != main_menu.ABANDON_SAVE for b in restarted.menu_screen.buttons)
+
+
+def test_an_old_run_is_set_aside_with_one_friendly_message(tmp_path: Path) -> None:
+    """A real save from before the new plays: kept, explained once, and a new run starts
+    without a confirmation. The profile and settings files don't change."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / "format_16_run.json.gz").read_bytes())
+    _desktop(tmp_path).quit()
+    (tmp_path / "settings.json").write_text('{"music_volume": 35}', encoding="utf-8")
+    untouched = {name: (tmp_path / name).read_bytes() for name in ("profile.json", "settings.json")}
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+
+    restarted = _desktop(tmp_path)
+
+    assert restarted.save_notice == OLD_RULES_NOTICE and not OLD_RULES_NOTICE.abandonable
+    assert restarted.remembered_run_summary() is None
+    aside = list(tmp_path.glob("run.old-rules-*.json"))
+    assert len(aside) == 1 and aside[0].read_bytes() == old
+    assert not (tmp_path / RUN_FILE_NAME).exists()
+    assert {name: (tmp_path / name).read_bytes() for name in untouched} == untouched
+    with text_audit() as records:
+        _draw(restarted)
+    words = " ".join(text for text, _rect, _container in records)
+    assert OLD_RULES_NOTICE.title in words
+    assert all(container.contains(rect) for _text, rect, container in records)
+
+    again = _desktop(tmp_path)
+    assert again.save_notice is None  # said once
+    _menu_button(again, main_menu.START_RUN).action()
+    assert again.router.current_id == "football_run"
+    assert aside[0].read_bytes() == old
 
 
 def test_newer_version_save_needs_confirmation_before_a_new_run(tmp_path: Path) -> None:

@@ -43,6 +43,9 @@ from src.ui.football_match_outcome import (
 from tests.perk_helpers import match as perk_match
 from src.ui.football_ui_kit import text_audit
 
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
 A, B = FootballTeamSide.TEAM_A, FootballTeamSide.TEAM_B
 HUMAN = "Northern Saskatchewan Polytechnic Huskies"  # 41 characters
 RIVAL = "Northwestern Wildcat Mountaineering Club"  # 40 characters
@@ -194,7 +197,7 @@ def _check(outcomes) -> None:
 
 def test_the_strip_keeps_the_name_and_badges_whole_quick() -> None:
     longest = max(OffensivePlayAction, key=lambda play: len(OFFENSIVE_PLAY_CATALOG[play.value].name))
-    _check(_outcomes(plays=(longest, OffensivePlayAction.PA_PASS),
+    _check(_outcomes(plays=(longest, OffensivePlayAction.DEEP_PASS_OL),
                      kinds=("touchdown", "incomplete", "gain", "interception")))
 
 

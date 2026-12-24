@@ -23,7 +23,7 @@ from src.engine.football_shop_models import (
 from src.ui import frame_clock, pixel
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_card_art import bonus_picture, diagram
-from src.ui.football_card_faces import CardFace, shop_face, stops_lines
+from src.ui.football_card_faces import CardFace, card_facts, shop_face
 from src.ui.football_card_variants import SIDE, UPGRADE_SYMBOLS, big_symbol, draw_variant_row
 from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
 from src.ui.football_display import _POSITION_LABELS
@@ -430,14 +430,8 @@ class ShopCardPaintMixin:
     def _facts(face: CardFace, width: int) -> tuple[str, ...]:
         """The lines at the bottom: who plays and what it does."""
         font = narrow_font()
-        players = " + ".join(row.code for row in face.rows)
-        if face.stops is not None:
-            whole = f"STOPS {face.stops}"
-            if font.size(whole)[0] <= width:
-                return players, whole
-            return players, *stops_lines(face.stops, width)
-        if face.yards is not None:
-            return players, f"{face.yards}  {face.clock}"
+        if face.lead is not None:
+            return card_facts(face)
         return tuple(line for text in face.short for line in balanced_lines(text, font, width))
 
     def _paint_added(self, surface: pygame.Surface, rect: pygame.Rect, slot: FootballShopSlotState) -> None:

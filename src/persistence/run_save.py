@@ -43,7 +43,9 @@ from src.engine.save_data import UnsupportedSave
 from src.persistence.atomic_io import fsync_directory
 from src.persistence.migrations import (
     CURRENT_SCHEMA_VERSION,
+    OLDEST_PLAYABLE_VERSION,
     NewerSaveVersion,
+    OldRulesSave,
     migrate_payload,
 )
 from src.persistence.paths import app_data_dir
@@ -54,6 +56,7 @@ LOGGER = logging.getLogger(__name__)
 FORMAT = "draft-drive-football.run"
 RUN_FILE_NAME = "run.json"
 BACKUP_FILE_NAME = "run.backup.json"
+OLD_RULES_REASON = "old-rules"  # run.old-rules-<time>.json
 
 Clock = Callable[[], datetime]
 
@@ -64,6 +67,7 @@ class LoadStatus(str, Enum):
     DAMAGED = "damaged"
     UNSUPPORTED_VERSION = "unsupported_version"  # saved by a newer build
     UNSUPPORTED = "unsupported"  # readable, but this build cannot restore it
+    OLD_RULES = "old_rules"  # from before the new plays: kept, but set aside
     NONE = "none"
 
 
@@ -251,6 +255,12 @@ class RunSaveStore:
         if isinstance(version, int) and version > CURRENT_SCHEMA_VERSION:
             self._blocked = True
             raise SaveBlocked("run.json was saved by a newer version of the game.")
+        if isinstance(version, int) and version < OLDEST_PLAYABLE_VERSION:
+            # As a backup it would be overwritten two saves from now: keep it for good.
+            if self._move_aside(run_path, OLD_RULES_REASON) == run_path:
+                self._blocked = True
+                raise SaveBlocked("An old run.json could not be set aside.")
+            return False
         return True
 
     # -- loading -------------------------------------------------------------
@@ -284,6 +294,8 @@ class RunSaveStore:
             except NewerSaveVersion as error:
                 self._blocked = True
                 return LoadResult(LoadStatus.UNSUPPORTED_VERSION, message=str(error))
+            except OldRulesSave as error:
+                return self._set_old_run_aside(str(error))
             except UnsupportedSave as error:
                 LOGGER.warning("Run save %s cannot be restored: %s", path.name, error)
                 self._blocked = True
@@ -304,6 +316,18 @@ class RunSaveStore:
             message="The saved run was damaged and could not be loaded.",
             moved_aside=moved,
         )
+
+    def _set_old_run_aside(self, message: str) -> LoadResult:
+        """Move both files aside, kept, so a new run can be saved. If one can't be
+        moved, saving stays blocked: an old run is never overwritten."""
+        LOGGER.info("Setting the saved run aside: %s", message)
+        paths = [path for path in (self.run_path, self.backup_path) if path.exists()]
+        moved = tuple(self._move_aside(path, OLD_RULES_REASON) for path in paths)
+        self._known_good_digest = None
+        if any(target == path for target, path in zip(moved, paths)):
+            self._blocked = True
+            return LoadResult(LoadStatus.UNSUPPORTED, message="it could not be set aside")
+        return LoadResult(LoadStatus.OLD_RULES, message=message, moved_aside=moved)
 
     # -- removing ------------------------------------------------------------
 

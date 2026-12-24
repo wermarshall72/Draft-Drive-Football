@@ -6,9 +6,9 @@ from collections.abc import Callable
 import pygame
 
 from src.engine.football_enums import (
-    DefensiveSchemeAction,
+    FALLBACK_CALL,
+    FALLBACK_PLAY,
     FootballConversionAction,
-    OffensivePlayAction,
 )
 from src.engine.football_run_state import (
     FootballGameControllerState,
@@ -66,6 +66,11 @@ class RunMatchMixin:
             self.focus_index = {"depth": 1, "log": 2}.get(before, 0)
         elif after is None and before == "pause":
             self.focus_index = self.pause.saved_focus
+        elif after == "pile" and before is None:
+            # Start on CLOSE: the old numbers would point at one of the pile's cards.
+            self.focus_index = 0
+            self.hover_index = None
+            return
         else:
             return
         self.buttons = []
@@ -190,9 +195,9 @@ class RunMatchMixin:
     def _submit_match_fallback(self, offensive: bool) -> None:
         self._submit_match_action(
             lambda: (
-                self._require_controller().choose_offensive_play(OffensivePlayAction.RB_RUN)
+                self._require_controller().choose_offensive_play(FALLBACK_PLAY)
                 if offensive
-                else self._require_controller().choose_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+                else self._require_controller().choose_defensive_scheme(FALLBACK_CALL)
             )
         )
 

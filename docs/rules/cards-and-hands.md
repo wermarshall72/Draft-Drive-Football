@@ -7,18 +7,19 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 ## Decks
 
 * Offensive plays and defensive schemes come from separate run-owned decks. The
-  opening playbook holds the six plain cards per side.
-* One plain card per play type (plan step 22H): each play family has one plain play and
-  each defense family one plain call (Common, bought again and again). Every special card
+  opening playbook holds eight plain cards per side ([plays.md](plays.md#cards),
+  [defense.md](defense.md#calls-plan-step-24a)).
+* 16 plain plays and 16 plain calls: four plays or calls, each with one of four leads
+  (Common, bought again and again). Every special card
   (Uncommon to Very Rare, [plays.md](plays.md#special-plays-plan-step-22d) and
   [defense.md](defense.md#special-calls-plan-step-22d)) is a version of one of them with
-  the same name and one built-in effect. It is bought whole, only from the shop; effects
+  the same name, the same lead, and one built-in effect. It is bought whole, only from the shop; effects
   are never attached to an owned card.
 * The shop adds catalog cards or permanently removes a selected owned copy, keeping a
   four-card minimum per deck.
 * Card upgrades (plan step 22G, `football_card_upgrades.py`): a Power Upgrade gives
-  both of a copy's players +3 power (flat, before energy) whenever that copy is played
-  or is the call in force; a No-Tire Upgrade makes its players lose no bars then
+  a copy's lead +3 power (flat, before energy) whenever that copy is played
+  or is the call in force; a No-Tire Upgrade makes its lead lose no bars then
   ([energy.md](energy.md)). Any play or defense call can take them (special
   cards included; they stack with the effect), never a bonus or energy card; each copy takes each upgrade once and
   may hold both. They belong to the exact copy (`FootballCardCopy.upgrades`, saved as a
@@ -59,8 +60,8 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 
 ## Empty hands
 
-* An empty defensive hand uses the basic run-fit (Inside Run stop) fallback, which
-  draws one card into the hand. An empty offensive hand's basic-run snap does the
+* An empty defensive hand uses the basic Stop Inside Run (D-line) fallback, which
+  draws one card into the hand. An empty offensive hand's Inside Run (RB) snap does the
   same.
 * A hand holding bonus cards but no play is not empty. At an offensive play decision
   the basic-run fallback is allowed only when the hand has no play card and no

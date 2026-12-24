@@ -1,8 +1,8 @@
 """Card upgrades (plan step 22G): permanent upgrades bought for one owned copy.
 
-A Power Upgrade gives both of the copy's players ``CARD_UPGRADE_POWER`` flat power
+A Power Upgrade gives the copy's lead ``CARD_UPGRADE_POWER`` flat power
 (added with the perks' and card effects' before energy) whenever the copy is the
-played play or the defense call in force. A No-Tire Upgrade makes its players lose
+played play or the defense call in force. A No-Tire Upgrade makes its lead lose
 no bars when it is played, or (a call) on each rival snap while it is in force;
 rest is unchanged. Both belong to the exact copy (its copy id), so two copies of
 one card can differ. The rival's call upgrades count only at resolution: blind
@@ -24,8 +24,8 @@ from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
 CARD_UPGRADE_POWER = 3.0
 # For the AI only: what a No-Tire copy's saved bars are worth, as flat power for
-# each of its two players on the snaps it is played or in force (first guesses;
-# step 23 tunes them). A call saves less: its defenders lose only a quarter bar a
+# its lead on the snaps it is played or in force (first guesses;
+# step 23 tunes them). A call saves less: its lead loses only a quarter bar a
 # snap, whatever the call (plan step 22H).
 NO_TIRE_POWER_EQUIVALENT = 1.5
 NO_TIRE_CALL_POWER_EQUIVALENT = 0.75
@@ -36,7 +36,7 @@ CARD_UPGRADE_NAMES = {
 
 
 def copy_power_bonus(card: FootballCardCopy | None) -> float:
-    """Flat power for each of the copy's players while it is played / in force."""
+    """Flat power for the copy's lead while it is played / in force."""
     if card is not None and FootballCardUpgrade.POWER in card.upgrades:
         return CARD_UPGRADE_POWER
     return 0.0
@@ -48,7 +48,7 @@ def copy_no_tire(card: FootballCardCopy | None) -> bool:
 
 def copy_upgrade_power(card: FootballCardCopy | None, *, offensive: bool) -> float:
     """The AI's value of a play (``offensive``) or call copy's upgrades, in power
-    for each of its players."""
+    for its lead."""
     no_tire = NO_TIRE_POWER_EQUIVALENT if offensive else NO_TIRE_CALL_POWER_EQUIVALENT
     return copy_power_bonus(card) + (no_tire if copy_no_tire(card) else 0.0)
 
@@ -116,7 +116,7 @@ def best_copy(
     grown = grow_yards or {}
 
     def rank(card: FootballCardCopy) -> tuple[float, bool]:
-        yards = 2 * POWER_YARDAGE_MULTIPLIER * copy_power_bonus(card)
+        yards = POWER_YARDAGE_MULTIPLIER * copy_power_bonus(card)
         return (yards + grown.get(card.copy_id, 0.0), copy_no_tire(card))
 
     from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG

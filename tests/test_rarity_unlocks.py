@@ -13,6 +13,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from tests.test_shop_odds import item_chances
 from src.engine.football_enums import (
     FootballTeamSide,
     FootballTransferTier,
@@ -97,6 +98,7 @@ def test_every_offer_and_reroll_shows_only_unlocked_rarities() -> None:
         assert seen[week] == EXPECTED[week]  # and every unlocked rarity does show up
 
 
+@pytest.mark.slow
 def test_new_slot_unlocks_follow_the_schedule() -> None:
     for seed in range(200):
         shop = FootballShop(_roster(), seed, game_number=2)
@@ -137,23 +139,18 @@ def test_remove_one_card_is_still_once_per_visit() -> None:
 # -- knock-on effects ---------------------------------------------------------------
 
 
-@pytest.mark.slow
 def test_coaches_follow_the_schedule_and_bye_week_ends_with_the_regular_season() -> None:
-    bye = {week: False for week in range(1, 14)}
-    rarities: dict[int, set[R]] = {week: set() for week in bye}
-    for week in bye:
-        for seed in range(50):
-            shop = _shop(seed, week)
-            for _ in range(3):
-                for card in _visible(shop, PLAYERS):
-                    if card.coach_upgrade_effect is not None:
-                        rarities[week].add(card.rarity)
-                    bye[week] |= card.is_bye_week
-                shop._remaining_ap = 12
-                shop.move_to_next_day()
-    # Coaches from week 1, each rarity from its own week on.
-    assert all(rarities[week] == EXPECTED[week] for week in rarities)
-    assert [week for week in bye if bye[week]] == [7, 8, 9, 10]  # never in a playoff shop
+    """Every item the shop could draw each week, with its exact chance."""
+    bye = []
+    for week in range(1, 14):
+        shop = _shop(0, week)
+        chances = item_chances(shop, PLAYERS)
+        cards = [card for card in shop._catalogs[PLAYERS] if chances.get(card.card_id, 0) > 0]
+        coaches = {card.rarity for card in cards if card.coach_upgrade_effect is not None}
+        assert coaches == EXPECTED[week], week  # each rarity from its own week on
+        if any(card.is_bye_week for card in cards):
+            bye.append(week)
+    assert bye == [7, 8, 9, 10]  # never in a playoff shop
 
 
 @pytest.mark.slow

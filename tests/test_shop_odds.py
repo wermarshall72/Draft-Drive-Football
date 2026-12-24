@@ -9,10 +9,12 @@ from types import MappingProxyType
 
 import pytest
 
+from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine import football_shop_models
 from src.engine.football_enums import FootballPosition
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import (
+    PLAY_CALL_ITEM_WEIGHT,
     SHOP_ITEM_WEIGHTS,
     FootballShopRarity as R,
     FootballShopSection as S,
@@ -68,11 +70,15 @@ def test_the_table_is_all_ones() -> None:
 
 @pytest.mark.parametrize("section", list(S))
 @pytest.mark.parametrize("week", (1, 3, 5, 7, 13))
-def test_every_eligible_item_is_equally_likely(section: S, week: int) -> None:
+def test_every_eligible_item_has_its_weight(section: S, week: int) -> None:
+    """Every item weighs the same, except that one play (or call) and version is 1.5:
+    there are 4 plays now, not 6, so their share of the offers stays what it was."""
     shop = _shop(week)
     chances = item_chances(shop, section)
-    assert set(chances.values()) == {1 / len(chances)}
-    for item in chances:
+    weights = {item: PLAY_CALL_ITEM_WEIGHT if str(item).startswith(("play:", "scheme:")) else 1 for item in chances}
+    total = sum(weights.values())
+    for item, chance in chances.items():
+        assert chance == pytest.approx(weights[item] / total)
         assert item == "remove-one-card" or _rarity_of(shop, section, item) in unlocked_rarities(week)
     if section is S.PLAYBOOK:
         assert "remove-one-card" in chances  # it ignores the rarity lock
@@ -83,6 +89,32 @@ def test_every_eligible_item_is_equally_likely(section: S, week: int) -> None:
         assert ("bye_week" in chances) is (week == 7)
 
 
+@pytest.mark.parametrize(("week", "old_plays"), ((1, 12), (3, 12 + 30), (13, 78)))
+def test_play_and_call_offers_keep_their_old_share(week: int, old_plays: int) -> None:
+    """The share plays and calls had with six plays: ``old_plays`` equal items beside
+    the same bonus cards, services, and Paydays (docs/rules/shop.md)."""
+    chances = item_chances(_shop(week), S.PLAYBOOK)
+    plays = [item for item in chances if item.startswith(("play:", "scheme:"))]
+    others = len(chances) - len(plays)
+    assert sum(chances[item] for item in plays) == pytest.approx(old_plays / (old_plays + others))
+
+
+@pytest.mark.slow
+def test_an_offers_lead_is_picked_evenly() -> None:
+    """The play and version are drawn first, then one of its four leads."""
+    shop, draws = _shop(), 6000
+    leads: dict = {}
+    for _ in range(draws):
+        card = shop._draw_card(S.PLAYBOOK, [None]).football_card
+        if card is not None:
+            leads.setdefault(card.card_id in OFFENSIVE_PLAY_CATALOG, Counter())[card.lead] += 1
+    assert set(leads) == {True, False}
+    for counts in leads.values():
+        total = sum(counts.values())
+        assert len(counts) == 4
+        assert all(abs(count / total - 0.25) < 0.04 for count in counts.values())
+
+
 def test_plays_and_schemes_shares_with_everything_unlocked() -> None:
     shop = _shop()
     kinds = Counter()
@@ -91,23 +123,24 @@ def test_plays_and_schemes_shares_with_everything_unlocked() -> None:
         kinds["bonus" if card.bonus_card else "service" if card.is_card_pick
               else "payday" if card.payday
               else "special" if card.football_card.effect else "plain"] += chance
-    # 12 plain cards, 66 special cards, 9 bonus cards, 3 services, and 4 Paydays.
+    # 8 plain and 44 special plays and calls at 1.5, 9 bonus cards, 3 services, and 4 Paydays.
     assert kinds == pytest.approx({"plain": 12 / 94, "special": 66 / 94, "bonus": 9 / 94,
                                    "service": 3 / 94, "payday": 4 / 94})
 
 
 @pytest.mark.parametrize("section", (S.TEAM, S.PLAYBOOK))
 def test_changing_only_the_table_changes_the_odds(section: S, monkeypatch) -> None:
-    """Very Rare at 0.5 makes each Very Rare item half as likely as any other item."""
+    """Very Rare at 0.5 makes each Very Rare item half as likely as it was."""
+    before = item_chances(_shop(), section)
     monkeypatch.setattr(football_shop_models, "SHOP_ITEM_WEIGHTS",
                         MappingProxyType({**SHOP_ITEM_WEIGHTS, R.VERY_RARE: 0.5}))
     shop = _shop()
     chances = item_chances(shop, section)
-    rare = {item for item in chances if _rarity_of(shop, section, item) is R.VERY_RARE}
-    assert rare and len(rare) < len(chances)
-    total = len(chances) - len(rare) / 2
+    halved = {item: chance * (0.5 if _rarity_of(shop, section, item) is R.VERY_RARE else 1.0)
+              for item, chance in before.items()}
+    assert set(chances) == set(before) and sum(halved.values()) < 1.0
     for item, chance in chances.items():
-        assert chance == pytest.approx((0.5 if item in rare else 1.0) / total)
+        assert chance == pytest.approx(halved[item] / sum(halved.values()))
 
 
 @pytest.mark.slow
@@ -118,10 +151,10 @@ def test_real_draws_follow_the_table(monkeypatch) -> None:
                         MappingProxyType({**SHOP_ITEM_WEIGHTS, R.VERY_RARE: 0.5}))
     shop = _shop()
     counts = Counter(shop._draw_card(S.PLAYBOOK, [None]).rarity for _ in range(draws))
-    items = Counter(card.rarity for card in shop._catalogs[S.PLAYBOOK])
-    total = sum(items.values()) - items[R.VERY_RARE] / 2
-    for rarity, number in items.items():
-        expected = number * (0.5 if rarity is R.VERY_RARE else 1.0) / total
+    expected_shares = Counter()
+    for item, chance in item_chances(shop, S.PLAYBOOK).items():
+        expected_shares[_rarity_of(shop, S.PLAYBOOK, item)] += chance
+    for rarity, expected in expected_shares.items():
         assert abs(counts[rarity] / draws - expected) < 0.02, rarity
 
 

@@ -27,8 +27,6 @@ from src.engine.football_player_catalog import (
     roll_prospect,
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
-from src.persistence import migrations
-from src.persistence.migrations import migrate_payload
 
 from football_run_driver import new_controller
 
@@ -233,33 +231,6 @@ def test_a_mid_draft_offer_round_trips_with_identical_stats() -> None:
     assert _offer_players(restored) == _offer_players(controller)
 
 
-def test_migration_4_to_5_turns_offered_type_ids_into_base_stat_prospects() -> None:
-    controller = _mid_draft_controller()
-    run = json.loads(json.dumps(controller.to_save_data()))
-    old_offer = ["rb_oline_gap_runner", "rb_qb_checkdown_back", "basic_rb"]
-    run["builder"]["current_offer"] = old_offer
-    for player in run["builder"]["selected_players"]:  # a version 4 run's uniform players
-        player.update(power=50.0, volatility=0.1, stamina=0.5)
-    migrated = migrate_payload({"run": run}, 4)
-    assert migrated["run"]["builder"]["current_offer"] == [
-        {"type_id": "rb_oline_gap_runner", "power": 59.0, "volatility": 0.14, "stamina": 0.44},
-        {"type_id": "rb_qb_checkdown_back", "power": 50.0, "volatility": 0.08, "stamina": 0.58},
-        {"type_id": "basic_rb", "power": 46.0, "volatility": 0.12, "stamina": 0.45},
-    ]
-    restored = FootballGameController.from_save_data(migrated["run"])
-    offer = restored.state.team_builder.current_offer
-    assert [c.player.player_type_id for c in offer] == old_offer  # Basic stays last
-    # Drafted players keep their saved 50 / 10% / 50%, never recomputed.
-    drafted = restored.state.team_builder.selected_players.values()
-    assert drafted and all(
-        (p.power, p.volatility, p.stamina) == (50.0, 0.1, 0.5) for p in drafted
-    )
-    # The coach offer and finished drafts pass through untouched.
-    assert migrate_payload({"run": {"builder": {"current_offer": "coach_offer"}}}, 4) == {
-        "run": {"builder": {"current_offer": "coach_offer"}, "rival_builder": 1}
-    }
-
-
 # The seven types plan step 22C gave new perks and stats; the version 5 step keeps
 # their old stats frozen.
 V5_RETUNED = {
@@ -268,15 +239,6 @@ V5_RETUNED = {
     "dline_lb_a_gap_plug": (57, 9, 46), "cb_dline_force_corner": (55, 10, 52),
     "cb_s_trail_corner": (57, 15, 50), "lb_s_green_dog_blitzer": (58, 15, 50),  # 22G Late Bloomer
 }
-
-
-def test_migration_table_is_the_version_5_catalog() -> None:
-    assert migrations._V5_BASE_STATS == {
-        item.type_id: V5_RETUNED.get(
-            item.type_id, (item.base_power, item.base_volatility_pct, item.base_stamina_pct),
-        )
-        for item in PLAYER_TYPES
-    }
 
 
 # -- the desktop draft ------------------------------------------------------------------
@@ -305,7 +267,7 @@ def test_basic_can_be_drafted_by_keyboard_from_any_slot(tmp_path) -> None:
                 with text_audit() as records:
                     desktop.router.draw(_surface())
                 texts = [text for text, _rect, _box in records]
-                assert "Perk: None" in texts and not any("partner" in text.lower() for text in texts)
+                assert not any("perk" in text.lower() or "partner" in text.lower() for text in texts)
             _activate(desktop, f"DRAFT {position.value}", index=slot, keyboard=True)
             # The drafted player is exactly the card that was focused and drafted.
             assert controller.state.team_builder.selected_players[position] == offer[slot] \

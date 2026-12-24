@@ -9,7 +9,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 
 * **Art** (`football_card_art.py`): the title on top of a solid color area with the picture
   under it. RUN red, PASS blue; a defense call uses the color of the play it stops. Each of
-  the 12 plays and calls has its own X's and O's diagram: X's black, O's and arrows dark
+  the four plays and four calls has its own X's and O's diagram, the same for every lead (until
+  step 24C's new faces): X's black, O's and arrows dark
   gray, faded marks the other team's players or a fake. A bonus card has one of nine object
   pictures on teal, with its short text (`bonus_short_text`).
 * Diagrams are sharp pixels drawn from coordinates and cached. Narrow cards (down to 72 px)
@@ -19,14 +20,13 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   Very small faces may drop the extra marks, never the title or the color.
 * Titles are whole, breaking only at spaces and the name's own hyphens, and fitted inside
   the thick selected frame, so selecting a card never changes its font or line breaks.
-* **Hand play card:** art, the two positions with their energy ("QB ■■■■", four pips, half
-  pips for half bars), then variants at the bottom left and the clock at the bottom right.
+* **Hand play card:** art with the play type as its title, one row with the lead's position and
+  energy ("QB ■■■■", four pips, half pips for half bars), then variants at the bottom left and the clock at the bottom right.
   No expected yards: they show only in the hover box. A gold star sits at a row's corner
   when its perk is ready.
-* **Hand defense call:** art, the two positions on one row, STOPS and the play type on two
-  lines, then variants. A narrow card may use two energy rows and a shorter picture. STOPS
-  wording is never cut; "PLAY-ACTION" stands for Play-Action Pass where that can't fit
-  (`STOPS_SHORT`).
+* **Hand defense call:** art titled STOPS and the play ("STOPS INSIDE RUN"), one row with the
+  lead's position and energy, then variants. STOPS wording is never cut.
+* A play's football name ("Toss Run") is only in the hover box and the Collection.
 * **Hand movement** ([screens.md](screens.md#movement)): the selected card eases up, and the
   hand to choose from ripples every 6 s, only while the game waits for a card: never during a
   replay, coin toss, drag, or popup. The other hand and the active slot stay still. Every card
@@ -54,10 +54,10 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Secret: a rival call's art, variants, and effect are never shown. Read Keys shows the
   rival's effect variants but never its upgrades.
 * A special card has its plain card's name. Where there is one line and no card to hover
-  (strip, Play Log, messages) it reads "TOSS RUN · LAST 2:00" (`card_title`); when the
+  (strip, Play Log, messages) it reads "OUTSIDE RUN · LAST 2:00" (`card_title`); when the
   strip's detail row can't hold it beside a very long team name, the team name gives way.
   The field's YOUR DEFENSE tag adds your own call's effect in words, gold while it applies.
-  The Playbook groups plays by family, the plain card first, then defense calls the same
+  The Playbook groups cards by play, the plain card first, then defense calls the same
   way, then bonus cards. The draw pile lists A-Z by name, effect, upgrades, and copy id, so
   its order says nothing about the next draw.
 * Card names are always plain text: a stat word inside one never
@@ -213,7 +213,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   edge) and bobs by whole dots, never smooth-scaled, and asks for frames only while
   spinning. The coin toss and 2:00 WARNING use the popups' kit panel, like the pause menu, kick confirm, and Play Log.
 
-## Perk tray
+## Perk tray (empty while perks are paused, [perks.md](perks.md))
 
 * A chip for every perk the human's roster carries, offense on the top row and defense
   below; limited perks have a status dot.

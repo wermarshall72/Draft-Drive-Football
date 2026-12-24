@@ -89,7 +89,7 @@ def _snap(
 
 
 def _scheme(sequence: int, possession=A, position=25.0) -> FootballMatchEvent:
-    return _event(sequence, DefensiveSchemeAction.RB_RUN, possession, position)
+    return _event(sequence, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, possession, position)
 
 
 @pytest.mark.parametrize("play", list(OffensivePlayAction))
@@ -108,26 +108,26 @@ def test_play_line_color_follows_family_for_every_offensive_card(play) -> None:
 
 
 def test_qb_keepers_and_tosses_draw_as_runs() -> None:
-    for play in (OffensivePlayAction.SHORT_YARDAGE_KEEPER, OffensivePlayAction.READ_OPTION,
-                 OffensivePlayAction.TOSS_RUN):
+    for play in (OffensivePlayAction.OUTSIDE_RUN_WR_LATER_DOWNS, OffensivePlayAction.OUTSIDE_RUN_WR,
+                 OffensivePlayAction.OUTSIDE_RUN_QB):
         line = play_line(_snap(2, play, A, 33.0, 3.0), _scheme(1, A, 30.0))
         assert line is not None and line.segments[0].kind is PlayLineKind.RUN
 
 
 def test_lost_yardage_draws_backward_for_both_directions() -> None:
-    line = play_line(_snap(2, OffensivePlayAction.RB_RUN, A, 27.0, -3.0), _scheme(1, A, 30.0))
+    line = play_line(_snap(2, OffensivePlayAction.INSIDE_RUN_RB, A, 27.0, -3.0), _scheme(1, A, 30.0))
     assert line is not None
     assert line.segments[0].start == pytest.approx(30.0)
     assert line.segments[0].end == pytest.approx(27.0)
     # Team B attacks toward absolute 0, so its loss moves the line toward 100.
-    line = play_line(_snap(2, OffensivePlayAction.RB_RUN, B, 37.0, -3.0), _scheme(1, B, 40.0))
+    line = play_line(_snap(2, OffensivePlayAction.INSIDE_RUN_RB, B, 37.0, -3.0), _scheme(1, B, 40.0))
     assert line is not None
     assert line.segments[0].start == pytest.approx(60.0)
     assert line.segments[0].end == pytest.approx(63.0)
 
 
 def test_incomplete_pass_draws_only_an_x_at_the_line_of_scrimmage() -> None:
-    event = _snap(2, OffensivePlayAction.DEEP_PASS, A, 30.0, 0.0, incomplete=True)
+    event = _snap(2, OffensivePlayAction.DEEP_PASS_QB, A, 30.0, 0.0, incomplete=True)
     line = play_line(event, _scheme(1, A, 30.0))
     assert line is not None
     assert line.segments == ()
@@ -139,7 +139,7 @@ def test_interception_with_return_draws_turnover_then_grey_return() -> None:
     before = _scheme(1, A, 40.0)
     # Ball-Hawk: the defense takes over 10 yards beyond the line of scrimmage.
     event = _snap(
-        2, OffensivePlayAction.DEEP_PASS, B, 70.0, 0.0,
+        2, OffensivePlayAction.DEEP_PASS_QB, B, 70.0, 0.0,
         turnover=True, possession_changed=True, down=1,
         turnover_type=FootballTurnoverType.INTERCEPTION,
         perk_effects=("Ball-Hawk: +10 interception return yards",),
@@ -157,7 +157,7 @@ def test_interception_with_return_draws_turnover_then_grey_return() -> None:
 def test_fumble_draws_the_run_to_the_turnover_spot() -> None:
     before = _scheme(1, A, 40.0)
     event = _snap(
-        2, OffensivePlayAction.RB_RUN, B, 62.0, -2.0,
+        2, OffensivePlayAction.INSIDE_RUN_RB, B, 62.0, -2.0,
         turnover=True, possession_changed=True, down=1,
         turnover_type=FootballTurnoverType.FUMBLE,
     )
@@ -173,7 +173,7 @@ def test_fumble_draws_the_run_to_the_turnover_spot() -> None:
 def test_touchdown_and_field_goal_flash_the_scoring_end_zone() -> None:
     before = _scheme(1, A, 90.0)
     touchdown = _snap(
-        2, OffensivePlayAction.SCREEN_PASS, A, 98.0, 12.0,
+        2, OffensivePlayAction.SHORT_PASS_WR, A, 98.0, 12.0,
         points=6, scoring_team=A, possession_changed=True, score=(6, 0), down=1,
     )
     line = play_line(touchdown, before)
@@ -238,7 +238,7 @@ def test_punt_kickoff_and_blocked_kick_lines_are_grey() -> None:
 
 def test_challenge_clears_the_line_and_non_snaps_keep_the_previous_line() -> None:
     before = _scheme(1, A, 30.0)
-    snap = _snap(2, OffensivePlayAction.RB_RUN, A, 34.0, 4.0)
+    snap = _snap(2, OffensivePlayAction.INSIDE_RUN_RB, A, 34.0, 4.0)
     go = _event(3, FootballFourthDownAction.GO_FOR_IT, A, 34.0, down=4)
     assert play_line(go, snap) is None
     assert latest_play_line((before, snap, go))[0] == 1
@@ -254,16 +254,16 @@ def test_challenge_clears_the_line_and_non_snaps_keep_the_previous_line() -> Non
 
 def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     before = _scheme(1, A, 30.0)
-    first = _snap(2, OffensivePlayAction.HURRY_UP_SCREEN, A, 42.0, 12.0, down=1)
+    first = _snap(2, OffensivePlayAction.SHORT_PASS_WR_TWO_MINUTE, A, 42.0, 12.0, down=1)
     result = outcome(first, before, "Molly", "Local AI")
     assert result.headline == "+12 YARDS · FIRST DOWN"
-    assert result.detail == "SCREEN PASS · LAST 2:00 · MOLLY"
+    assert result.detail == "SHORT PASS · LAST 2:00 · MOLLY"
     assert result.kind is PlayLineKind.PASS
-    assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 31.0, 1.0), before, "M", "L").headline == "+1 YARD"
-    assert outcome(_snap(2, OffensivePlayAction.RB_RUN, A, 30.0, 0.0), before, "M", "L").headline == "NO GAIN"
+    assert outcome(_snap(2, OffensivePlayAction.INSIDE_RUN_RB, A, 31.0, 1.0), before, "M", "L").headline == "+1 YARD"
+    assert outcome(_snap(2, OffensivePlayAction.INSIDE_RUN_RB, A, 30.0, 0.0), before, "M", "L").headline == "NO GAIN"
     assert format_yards(-3.2) == "-3 YARDS"
     downs = _snap(
-        2, OffensivePlayAction.RB_RUN, B, 67.0, 3.0,
+        2, OffensivePlayAction.INSIDE_RUN_RB, B, 67.0, 3.0,
         possession_changed=True, turnover_on_downs=True, down=1,
     )
     assert outcome(downs, before, "Home", "Away").headline == "+3 YARDS · TURNOVER ON DOWNS"
@@ -271,7 +271,7 @@ def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     assert "HOME" in outcome(downs, None, "Home", "Away").detail
 
     conversion_before = _snap(
-        2, OffensivePlayAction.SCREEN_PASS, A, 98.0, 5.0,
+        2, OffensivePlayAction.SHORT_PASS_WR, A, 98.0, 5.0,
         points=6, scoring_team=A, possession_changed=True, score=(6, 0), down=1,
     )
     extra = _event(3, FootballConversionAction.EXTRA_POINT, B, 25.0, score=(7, 0),
@@ -279,7 +279,7 @@ def test_outcome_wording_for_yards_first_downs_and_conversions() -> None:
     assert outcome(extra, conversion_before, "Home", "Away").headline == "EXTRA POINT GOOD"
     two = _event(3, FootballConversionAction.TWO_POINT, B, 25.0, score=(8, 0),
                  points_scored=2, scoring_team=A, description="Two-point rb run successful",
-                 card_id="rb_run", gross_yards=3.0)
+                 card_id="inside_run_rb", gross_yards=3.0)
     result = outcome(two, conversion_before, "Home", "Away")
     assert result.headline == "2-PT GOOD" and result.kind is PlayLineKind.RUN
     line = play_line(two, conversion_before)
@@ -296,16 +296,16 @@ def test_scheme_events_and_period_banners() -> None:
     assert "STOPS" not in result.headline + result.detail
     assert result.kind is PlayLineKind.OTHER
     own = outcome(_scheme(1, B, 25.0), None, "Home", "Away")
-    assert own.headline == "DEFENSE SET · RUN FIT"
+    assert own.headline == "DEFENSE SET · STOP INSIDE RUN"
     assert own.detail == "HOME · STOPS INSIDE RUN"
-    assert active_scheme((scheme,)) is DefensiveSchemeAction.RB_RUN
+    assert active_scheme((scheme,)) is DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     punt = _event(2, FootballFourthDownAction.PUNT, B, 30.0, gross_yards=40.0,
                   return_yards=0.0, clock_seconds_used=10)
     assert active_scheme((scheme, punt)) is None
     half = _event(2, FootballAutomaticAction.KICKOFF, A, 25.0, period=2,
                   gross_yards=65.0, return_yards=0.0)
     assert period_banner(half, scheme) == "HALFTIME"
-    overtime = _event(3, DefensiveSchemeAction.RB_RUN, A, 25.0, period=3)
+    overtime = _event(3, DefensiveSchemeAction.STOP_INSIDE_RUN_DL, A, 25.0, period=3)
     assert period_banner(overtime, half) == "OVERTIME"
 
 
@@ -411,7 +411,7 @@ def test_replay_snapshot_after_a_draw_card_keeps_live_hand_and_pile_counts() -> 
 
     bonus = FootballCardCopy("human:draw", FootballBonusCardAction.OFFENSIVE_DRAW.value)
     plays = tuple(
-        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.RB_RUN.value)
+        FootballCardCopy(f"human:play:{index}", OffensivePlayAction.INSIDE_RUN_RB.value)
         for index in range(5)
     )
     simulator = FootballMatchSimulator(

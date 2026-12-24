@@ -17,14 +17,11 @@ from src.engine.football_decks import (
 )
 from src.ui import football_match_popups, pixel
 from src.ui.football_card_faces import (
-    ROW_STEP,
-    STOPS_SHORT,
     FACT,
     draw_card_face,
     scheme_face,
     shop_face,
 )
-from src.ui.football_card_variants import SIDE
 from src.ui.football_coin_toss import COIN_RADIUS, SPIN_MS, SPIN_STEPS, coin_sprite, draw_coin
 from src.ui.football_match_field import END_ZONE_NAME_MARGIN, _end_zone, end_zone_name, field_geometry
 from src.ui.football_match_hand import MIN_CARD_WIDTH, MAX_CARD_WIDTH, layout_groups
@@ -78,52 +75,27 @@ def test_end_zone_names_use_big_letters_when_they_fit() -> None:
 
 # -- STOPS labels ---------------------------------------------------------------------------
 
-def _stops_heights(records, family_lines: list[str]) -> set[int]:
-    """Heights of STOPS and the family lines under it (not the card's name)."""
-    stops = next(drawn for text, drawn, _container in records if text == "STOPS")
-    return {drawn.height for text, drawn, _container in records
-            if drawn.top >= stops.top and (text == "STOPS" or text in family_lines)}
 
-
-def _family_words(family: str) -> list[str]:
-    """Every piece a family may wrap into (words, and PLAY- / ACTION at its hyphen)."""
-    pieces = {family, *family.split(" ")}
-    for word in family.split(" "):
-        if "-" in word:
-            head, tail = word.split("-", 1)
-            pieces |= {f"{head}-", tail, f"{head}-{tail}"}
-    words = family.replace("-", "- ").split(" ")
-    pieces |= {" ".join(words[i:j]).replace("- ", "-") for i in range(len(words))
-               for j in range(i + 1, len(words) + 1)}
-    return sorted(pieces)
-
-
-def test_stops_labels_are_one_size_on_every_defense_face() -> None:
-    expected = plain_font(FACT).get_height()
+def test_stops_titles_are_one_size_on_every_defense_face() -> None:
     height = _hand_height()
-    for definition in DEFENSIVE_SCHEME_CATALOG.values():
-        family = definition.family.label.upper()
-        pieces = _family_words(family)
-        faces = []
-        for width in WIDTHS:
-            for selected in (False, True):
-                faces.append((pygame.Rect(10, 10, width, height), selected, 0))
-        for width, card_height, gap in ((196, 194, 40), (198, 243, 44)):
-            faces.append((pygame.Rect(10, 10, width, card_height), False, gap))
-        for rect, selected, gap in faces:
-            surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
-            with text_audit() as records:
-                bars = {position: 4.0 for position in definition.contributors}
-                draw_card_face(surface, rect, shop_face(definition) if gap else scheme_face(definition, bars=bars),
-                               edge=pygame.Color("white"), selected=selected, bottom_gap=gap)
-            drawn = [text for text, _rect, _container in records]
-            if gap:  # one line on a wide card
-                assert any(text in (f"STOPS {family}", "STOPS PLAY-ACTION") for text in drawn), (definition.name, drawn)
-                continue
-            assert "STOPS" in drawn, (definition.name, rect.size)
-            assert any(text in pieces for text in drawn), (definition.name, rect.size, drawn)
-            assert _stops_heights(records, pieces) == {expected}, (definition.name, rect.size)
-            assert not any("..." in text for text in drawn)
+    for width, card_height, gap in (*((width, height, 0) for width in WIDTHS), (196, 194, 40), (198, 243, 44)):
+        sizes = set()
+        for definition in DEFENSIVE_SCHEME_CATALOG.values():
+            for selected in ((False,) if gap else (False, True)):
+                rect = pygame.Rect(10, 10, width, card_height)
+                surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
+                bars = {definition.lead: 4.0}
+                with text_audit() as records:
+                    draw_card_face(surface, rect,
+                                   shop_face(definition) if gap else scheme_face(definition, bars=bars),
+                                   edge=pygame.Color("white"), selected=selected, bottom_gap=gap)
+                title = f"STOPS {definition.family.label.upper()}"
+                pieces = [(text, drawn) for text, drawn, _box in records if text in title and len(text) > 2]
+                assert " ".join(text for text, _drawn in pieces) == title, (definition.name, rect.size)
+                sizes |= {drawn.height for _text, drawn in pieces}
+                assert not any("..." in text for text, _rect, _box in records)
+        # A shop card has room for bigger letters, where the title fits on one line.
+        assert len(sizes) == 1 or gap, (width, sizes)
 
 
 def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[str, tuple]:
@@ -177,38 +149,28 @@ def test_pile_popups_never_repeat_a_plays_name(monkeypatch, pile_id: str) -> Non
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
-def test_pile_popups_keep_every_stops_line(monkeypatch, pile_id: str) -> None:
+def test_pile_popups_keep_every_stops_title(monkeypatch, pile_id: str) -> None:
     cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
     tiles = _pile_tiles(monkeypatch, pile_id, cards)
     for card_id, scheme in DEFENSIVE_SCHEME_CATALOG.items():
-        family = scheme.family.label.upper()
-        after = " ".join(tiles[card_id]).split("STOPS ", 1)[1]
-        assert after == STOPS_SHORT.get(family, family), (card_id, tiles[card_id])
+        assert f"STOPS {scheme.family.label.upper()}" in " ".join(tiles[card_id]), tiles[card_id]
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
-def test_pile_popup_stops_lines_are_close_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
+def test_pile_popup_stops_titles_are_one_size_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
     both = tuple(FootballCardUpgrade)
     cards = tuple(FootballCardCopy(card_id, card_id, both) for card_id in DEFENSIVE_SCHEME_CATALOG)
     records = _pile_records(monkeypatch, pile_id, cards)
     assert set(records) == set(DEFENSIVE_SCHEME_CATALOG)
+    sizes = set()
     for card_id, (box, texts) in records.items():
-        start = next(i for i, (text, _rect) in enumerate(texts) if text.startswith("STOPS"))
-        under = [rect for text, rect in texts[start:] if not text.startswith("+")]
-        steps = {below.top - above.top for above, below in zip(under, under[1:])}
-        assert steps <= {ROW_STEP}, (card_id, texts)
-        # Clear of the variants under them, which are clear of the frame.
-        assert under[-1].bottom <= box.bottom - SIDE - 2 * STROKE_2, (card_id, box, texts)
-
-
-def test_pile_popup_says_stops_in_the_one_stops_size(monkeypatch) -> None:
-    cards = tuple(FootballCardCopy(f"d{index}", card_id)
-                  for index, card_id in enumerate(DEFENSIVE_SCHEME_CATALOG))
-    expected = plain_font(FACT).get_height()
-    for copy_id, (_box, texts) in _pile_records(monkeypatch, "defense_draw", cards).items():
+        title = f"STOPS {DEFENSIVE_SCHEME_CATALOG[card_id].family.label.upper()}"
+        lines = [rect for text, rect in texts if text in title and len(text) > 2]
+        sizes |= {rect.height for rect in lines}
         assert not any(text.startswith("VS ") for text, _rect in texts)
-        start = next(i for i, (text, _rect) in enumerate(texts) if text.startswith("STOPS"))
-        assert {rect.height for _text, rect in texts[start:]} == {expected}, (copy_id, texts)
+        for _text, rect in texts:  # clear of the frame
+            assert box.inflate(-2 * STROKE_2, -2 * STROKE_2).contains(rect.inflate(0, -7)), (card_id, texts)
+    assert len(sizes) == 1, sizes
 
 
 # -- hand cards -----------------------------------------------------------------------------
@@ -234,15 +196,16 @@ def test_hand_card_rows_show_the_position_beside_its_pips() -> None:
 
     rect = pygame.Rect(10, 10, MIN_CARD_WIDTH, _hand_height())
     for face in _hand_faces():
-        if not face.rows:
+        if face.lead is None:
             continue
         surface = pygame.Surface((rect.right + 20, rect.bottom + 20))
         with text_audit() as records:
             layout = draw_card_face(surface, rect, face, edge=pygame.Color("white"))
-        for row, box in zip(face.rows, layout.rows):
-            code = next(drawn for text, drawn, _c in records if text == row.code and box.inflate(0, 6).contains(drawn))
-            assert code.height == plain_font(FACT).get_height()
-            assert box.left < code.left and code.right < box.centerx
+        box = layout.lead
+        code = next(drawn for text, drawn, _c in records
+                    if text == face.lead.code and box.inflate(0, 6).contains(drawn))
+        assert code.height == plain_font(FACT).get_height()
+        assert box.left < code.left and code.right < box.centerx
 
 
 # -- shop position names --------------------------------------------------------------------

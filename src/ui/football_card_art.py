@@ -1,5 +1,5 @@
 """Card pictures (plan step 22J, ported from docs/mockups/balatro/chalk_mockup.py):
-the twelve X's and O's play diagrams, the nine bonus card objects, and the shop
+the eight X's and O's play diagrams, the nine bonus card objects, and the shop
 services' pictures.
 
 Everything is drawn from coordinates as whole pixels and cached; the surfaces
@@ -37,31 +37,25 @@ FOLD = 0.5
 MIN_PLAY_ROWS, MIN_CALL_ROWS = 21, 20  # fewer rows than this: no diagram
 
 PLAY_KINDS = {
-    FootballCardFamily.TOSS_RUN: "toss",
-    FootballCardFamily.OPTION: "option",
     FootballCardFamily.INSIDE_RUN: "inside",
-    FootballCardFamily.SCREEN_PASS: "screen",
-    FootballCardFamily.PA_PASS: "pa",
+    FootballCardFamily.OUTSIDE_RUN: "outside",
+    FootballCardFamily.SHORT_PASS: "short",
     FootballCardFamily.DEEP_PASS: "deep",
 }
 DIAGRAMS = tuple(PLAY_KINDS.values()) + tuple(f"d_{kind}" for kind in PLAY_KINDS.values())
-_MIRRORED = frozenset({"toss", "pa", "deep", "d_toss", "d_pa"})
+_MIRRORED = frozenset({"outside", "deep", "d_outside"})
 
 # Each diagram's X's (the defense): on a full card, a narrow one, and a tiny one.
 _ROW = ((14, 14), (24, 14), (34, 14))
 _TWO = ((15, 14), (33, 14))
 X_MARKS = {
-    "toss": (_ROW, _TWO, _TWO),
-    "option": (_ROW, _TWO, _TWO),
+    "outside": (_ROW, _TWO, _TWO),
     "inside": (((14, 14), (34, 14)), ((13, 14), (35, 14)), ((13, 14), (35, 14))),
-    "screen": (_ROW, _TWO, _TWO),
-    "pa": (_ROW, _TWO, _TWO),
+    "short": (_ROW, _TWO, _TWO),
     "deep": (_ROW, _TWO, _TWO),
-    "d_toss": (((45, 5), (30, 13), (16, 13)), ((45, 5), (30, 13), (16, 13)), ((45, 5), (16, 13))),
-    "d_option": (((24, 5), (8, 13), (40, 13)),) * 3,
+    "d_outside": (((45, 5), (30, 13), (16, 13)), ((45, 5), (30, 13), (16, 13)), ((45, 5), (16, 13))),
     "d_inside": (((9, 6), (19, 6), (29, 6), (39, 6)), ((10, 6), (24, 6), (38, 6)), ((10, 6), (38, 6))),
-    "d_screen": (((17, 5), (30, 13), (42, 9)), ((17, 5), (34, 13)), ((17, 5), (36, 13))),
-    "d_pa": (((7, 14), (21, 14), (35, 14)),) * 2 + (((7, 14), (35, 14)),),
+    "d_short": (((17, 5), (30, 13), (42, 9)), ((17, 5), (34, 13)), ((17, 5), (36, 13))),
     "d_deep": (((10, 15), (38, 15), (24, 11)),) * 2 + (((10, 15), (38, 15)),),
 }
 
@@ -171,32 +165,20 @@ def _draw(kind: str, background, width: int, rows: int) -> _Chalk:
         crosses = X_MARKS[kind][tier]
     backfield = tier < 2 and not cropped  # room for the other team's faded backfield
     if not defense:
-        if kind == "pa" and tier < 2:  # the fake handoff, faded, goes under the line
-            path([(16, 34), (16, 8)], faint)
-            player(16, 34, faint, ball=True)
         for spot in crosses:
             chalk.cross(*spot)
         chalk.linemen()
-    if kind == "toss":
+    if kind == "outside":
         path([(22, 35), (40, 35), (45, 30), (45, 4)])
         player(20, 34, ball=True)
-    elif kind == "option":
-        path([(24, 32), (40, 32), (45, 27), (45, 4)])
-        path([(24, 32), (8, 32), (3, 27), (3, 4)])
-        player(24, 32, ball=True)
     elif kind == "inside":
         path([(21, 34), (21, 3)])
         player(21, 34, ball=True)
-    elif kind == "screen":
+    elif kind == "short":
         path([(26, 33), (10, 33)], dash=True)
         path([(3, 31), (3, 4)])
         player(3, 33, ball=True)
         player(28, 33)
-    elif kind == "pa":
-        path([(45, 22), (45, 5), (30, 5)])
-        player(45, 24, ball=True)
-        player(27, 33)
-        path([(28, 29), (28, 9)], dash=True, head=False)
     elif kind == "deep":
         path([(45, 22), (45, 2)])
         player(45, 24, ball=True)
@@ -205,35 +187,23 @@ def _draw(kind: str, background, width: int, rows: int) -> _Chalk:
     if not defense:
         return chalk
     chalk.linemen(faint)
-    if kind == "d_toss":
+    if kind == "d_outside":
         if backfield:
             path([(20, 34), (45, 34), (45, 28)], faint)
             player(20, 34, faint, ball=True)
         path([(45, 9), (45, 21)])
-    elif kind == "d_option":
-        if not cropped:
-            player(24, 33, ball=True)
-        path([(24, 9), (24, 24 if cropped else 28)])
     elif kind == "d_inside":
         for x, _y in crosses:
             path([(x, 10), (x, 19)])
         if backfield:
             player(24, 34, faint)
-    elif kind == "d_screen":
+    elif kind == "d_short":
         if backfield:
             path([(26, 33), (10, 33)], faint, dash=True)
             player(28, 33, faint)
         path([(14, 8), (3, 19), (3, 24 if cropped else 28)])
         if not cropped:
             player(3, 34, ball=True)
-    elif kind == "d_pa":
-        if tier < 2:
-            path([(45, 22), (45, 5), (34, 5)], faint)
-            player(45, 24, faint)
-        if backfield:
-            player(14, 34, faint, ball=True)
-            player(26, 33, faint)
-        path([(10, 13), (18, 5), (28, 5)])
     elif kind == "d_deep":
         path([(10, 12), (10, 3)])
         path([(38, 12), (38, 3)])

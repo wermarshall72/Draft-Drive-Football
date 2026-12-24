@@ -20,6 +20,9 @@ from src.engine.football_player_catalog import (
     player_type_offer,
 )
 
+# Player perks are paused in the game until step 25; their code is kept working here.
+pytestmark = pytest.mark.usefixtures("player_perks_on")
+
 
 def test_catalog_has_six_specialists_and_one_basic_per_position() -> None:
     assert len(PLAYER_TYPES) == 56
@@ -38,9 +41,9 @@ def test_specialist_marker_must_match_the_perk() -> None:
     specialist = PLAYER_TYPES_BY_POSITION[FootballPosition.QB][0]
     basic = BASIC_PLAYER_TYPES[0]
     with pytest.raises(ValueError, match="Basic player types cannot have perks"):
-        replace(basic, perk=specialist.perk)
+        replace(basic, own_perk=specialist.own_perk)
     with pytest.raises(ValueError, match="Specialist player types require a typed perk"):
-        replace(specialist, perk=None)
+        replace(specialist, own_perk=None)
     with pytest.raises(ValueError, match="specialist marker must be a boolean"):
         replace(specialist, specialist=1)
 
@@ -97,8 +100,8 @@ def test_contribution_modifier_is_the_coach_alone_with_an_upper_only_cap() -> No
 
 
 def test_play_power_has_no_partnership_term() -> None:
-    """A Toss Run's QB and RB contribute the same power whether or not either is a
-    specialist whose old partner was the other (the old +10%)."""
+    """A play's lead contributes the same power whether or not they are a specialist
+    whose old partner is also on the team (the old +10%)."""
     from src.engine.football_enums import DefensiveSchemeAction, OffensivePlayAction
     from src.engine.football_matchup import calculate_matchup_power
     from src.engine.football_roster import FootballCoach, FootballRoster, FootballSpecialTeams
@@ -114,9 +117,9 @@ def test_play_power_has_no_partnership_term() -> None:
     basic = roster({})
     paired = roster({FootballPosition.QB: by_id["qb_rb_mesh_reader"],
                      FootballPosition.RB: by_id["rb_qb_checkdown_back"]})
-    play, scheme = OffensivePlayAction.TOSS_RUN, DefensiveSchemeAction.RB_RUN
+    play, scheme = OffensivePlayAction.OUTSIDE_RUN_QB, DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     assert calculate_matchup_power(paired, basic, play, scheme) == calculate_matchup_power(basic, basic, play, scheme)
-    assert calculate_matchup_power(paired, basic, play, scheme).offense == pytest.approx(100.0)
+    assert calculate_matchup_power(paired, basic, play, scheme).offense == pytest.approx(50.0)  # the lead alone
 
 
 BASIC_BY_POSITION = {item.position: item for item in BASIC_PLAYER_TYPES}

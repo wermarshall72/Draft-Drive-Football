@@ -84,11 +84,11 @@ def _shop_with_copies():
     offensive_deck = (
         *shop.offensive_deck,
         *bonus_copies,
-        FootballCardCopy("purchased:rb-run", "rb_run"),
+        FootballCardCopy("purchased:rb-run", "inside_run_rb"),
     )
     defensive_deck = (
         *shop.defensive_deck,
-        FootballCardCopy("purchased:scheme-rb-run", "rb_run"),
+        FootballCardCopy("purchased:scheme-rb-run", "stop_inside_run_dl"),
     )
     owned_plays = {card.card_id for card in offensive_deck}
     owned_schemes = {card.card_id for card in defensive_deck}
@@ -208,7 +208,7 @@ def test_card_border_matches_rarity_label_color_and_rare_is_blue(rarity: Footbal
 
 def test_purchased_copies_of_starter_play_and_scheme_remain_common() -> None:
     shop = _shop_with_copies()
-    assert PLAYBOOK_CARD_RARITIES["rb_run"] is FootballShopRarity.COMMON
+    assert PLAYBOOK_CARD_RARITIES["inside_run_rb"] is FootballShopRarity.COMMON
     interaction = ShopReviewInteraction(mode="playbook", playbook_rarity=FootballShopRarity.COMMON)
     view = _view(_theme(), interaction)
     ids = _all_ids(view, shop, interaction)
@@ -256,10 +256,10 @@ def test_filters_cycle_by_mouse_and_keyboard_and_combine_correctly() -> None:
     expected = {
         copy.copy_id for copy in shop.offensive_deck
         if copy.card_id in OFFENSIVE_PLAY_CATALOG and copy.card_id not in BONUS_CARD_CATALOG
-        and FootballPosition.QB in OFFENSIVE_PLAY_CATALOG[copy.card_id].contributors
+        and FootballPosition.QB in (OFFENSIVE_PLAY_CATALOG[copy.card_id].lead,)
     } | {
         copy.copy_id for copy in shop.defensive_deck
-        if FootballPosition.QB in DEFENSIVE_SCHEME_CATALOG[copy.card_id].contributors
+        if FootballPosition.QB in (DEFENSIVE_SCHEME_CATALOG[copy.card_id].lead,)
     }
     assert qb == expected
 
@@ -305,7 +305,7 @@ def test_removal_mode_targets_exact_copies_and_respects_the_deck_minimum() -> No
     base = FootballShop(_roster(), 17).state
     shop = replace(
         base,
-        offensive_deck=(*base.offensive_deck, FootballCardCopy("purchased:rb-run", "rb_run")),
+        offensive_deck=(*base.offensive_deck, FootballCardCopy("purchased:rb-run", "inside_run_rb")),
         defensive_deck=base.defensive_deck[:4],
         pending_removal=FootballShopCard(
             card_id="remove", name="Remove One Card", description="Remove one card.",

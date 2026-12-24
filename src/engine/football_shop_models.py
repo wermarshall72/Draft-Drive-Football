@@ -107,7 +107,8 @@ class FootballShopRarity(str, Enum):
 # of the section's unlocked, eligible items. All 1: every item is equally likely.
 # This table is the only place the odds live: 0.5 for Very Rare makes each Very
 # Rare item half as likely as a weight-1 item. Remove One Card and the card
-# upgrades are ordinary items; one position's Transfers of one rarity are one item.
+# upgrades are ordinary items; one position's Transfers of one rarity are one item, and
+# so are the four leads of one play or call version.
 SHOP_ITEM_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType(
     {
         FootballShopRarity.COMMON: 1.0,
@@ -118,8 +119,14 @@ SHOP_ITEM_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType(
 )
 
 
-def shop_item_weight(rarity: FootballShopRarity) -> float:
-    return SHOP_ITEM_WEIGHTS[rarity]
+# Extra weight on every play and call item (plan step 24A). There are four plays where
+# there were six, so 1.5 keeps plays, calls, bonus cards, services, and Payday cards
+# exactly as common as they were.
+PLAY_CALL_ITEM_WEIGHT = 1.5
+
+
+def shop_item_weight(rarity: FootballShopRarity, *, play_or_call: bool = False) -> float:
+    return SHOP_ITEM_WEIGHTS[rarity] * (PLAY_CALL_ITEM_WEIGHT if play_or_call else 1.0)
 
 
 # Each rarity is offered from the shop before this week on (plan step 10),

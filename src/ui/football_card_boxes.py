@@ -75,16 +75,17 @@ def card_boxes(
     yards and clock; ``extra`` lines follow in the quiet color ("Copy 1 of 2")."""
     lines = [(definition.description, TEXT)]
     if not isinstance(definition, FootballBonusCardDefinition):
-        players = " + ".join(position_code(position) for position in definition.contributors)
+        lead = position_code(definition.lead)
         if isinstance(definition, FootballPlayDefinition):
+            lines.insert(0, (f"{definition.football_name}, led by your {lead}", TEXT))
             if estimate:
                 lines += [(line, TEXT) for line in estimate[:-1]]
                 lines.append((estimate[-1], QUIET))
             else:
                 yards = calculate_standardized_play_estimate(definition.action).expected_yards
-                lines.append((f"{players} · about {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
+                lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
         else:
-            lines.append((f"{players} · stops {definition.family.label}", TEXT))
+            lines.insert(0, (f"Led by your {lead}", TEXT))
     lines += [(line, QUIET) for line in extra]
     return (CardBox(definition.name.upper(), tuple(lines), rarity=rarity), *variant_boxes(variants))
 

@@ -60,9 +60,9 @@ def _fonts() -> None:
     pygame.font.init()
 
 
-def _tired(offense=A, hand=("breather", "rb_run", "pa_pass"), snaps=("rb_run", "rb_run")):
-    """A drive two snaps in: the played pair is down two bars, the call's
-    defenders a little; then ``hand`` replaces the offense's hand."""
+def _tired(offense=A, hand=("breather", "inside_run_rb", "deep_pass_ol"), snaps=("inside_run_rb", "inside_run_rb")):
+    """A drive two snaps in: the play's lead is down two bars, the call's lead a
+    little; then ``hand`` replaces the offense's hand."""
     sim = simulator(offense=offense)
     for play in snaps:
         snap(sim, play, yards=4.0)  # three snaps make a first down
@@ -86,9 +86,9 @@ def _gain(action: BA, side, owner) -> int:
 @pytest.mark.parametrize("side", (A, B))
 def test_every_bonus_card_gives_both_teams_a_bar_and_energy_cards_more_to_their_team(
         action, side) -> None:
-    sim = _tired(offense=side, hand=(action.value, "rb_run", "pa_pass"))
+    sim = _tired(offense=side, hand=(action.value, "inside_run_rb", "deep_pass_ol"))
     before = dict(match_energy(sim.state))
-    assert before[(side, RB)] == before[(side, OL)] == 2.0  # two snaps in
+    assert before[(side, RB)] == 2.0 and before[(side, OL)] == FULL_BARS  # two snaps in
     assert any(bars < FULL_BARS for (owner, _p), bars in before.items() if owner is not side)
     sim.resolve_bonus_card(_copy(sim, side, action.value))
     after = match_energy(sim.state)
@@ -97,7 +97,7 @@ def test_every_bonus_card_gives_both_teams_a_bar_and_energy_cards_more_to_their_
 
 
 def test_bars_stop_at_four() -> None:
-    sim = _tired(hand=("second_wind", "offensive_draw", "rb_run"))
+    sim = _tired(hand=("second_wind", "offensive_draw", "inside_run_rb"))
     sim.resolve_bonus_card(_copy(sim, A, "second_wind"))
     energy = team_energy(sim.state, A)
     assert all(energy[position] == FULL_BARS for position in OFFENSIVE_POSITIONS)
@@ -106,16 +106,16 @@ def test_bars_stop_at_four() -> None:
 
 @pytest.mark.parametrize("action", ENERGY)
 def test_each_energy_card_gives_its_team_its_bars_and_the_rival_one(action) -> None:
-    # The human's played pair is down to 1 bar, the others rested at 4; the
-    # rival's call defenders are a little down.
-    sim = _tired(hand=(action.value, "rb_run", "pa_pass"), snaps=("rb_run",) * 3)
+    # The human's RB is down to 1 bar, the others rested at 4; the
+    # rival's call lead is a little down.
+    sim = _tired(hand=(action.value, "inside_run_rb", "deep_pass_ol"), snaps=("inside_run_rb",) * 3)
     before = team_energy(sim.state, A)
     rival_before = team_energy(sim.state, B)
-    assert before[RB] == before[OL] == 1.0 and before[QB] == FULL_BARS
+    assert before[RB] == 1.0 and before[OL] == before[QB] == FULL_BARS
     sim.resolve_bonus_card(_copy(sim, A, action.value))
     after = team_energy(sim.state, A)
     rival_after = team_energy(sim.state, B)
-    assert after[RB] == after[OL] == min(FULL_BARS, 1.0 + 1 + OWN_BARS[action])
+    assert after[RB] == min(FULL_BARS, 1.0 + 1 + OWN_BARS[action])
     assert all(after[p] == min(FULL_BARS, before[p] + 1 + OWN_BARS[action]) for p in FootballPosition)
     assert all(rival_after[p] == min(FULL_BARS, rival_before[p] + 1) for p in FootballPosition)
     assert BONUS_CARD_CATALOG[action.value].offense_bars == OWN_BARS[action]
@@ -125,7 +125,7 @@ def test_each_energy_card_gives_its_team_its_bars_and_the_rival_one(action) -> N
 @pytest.mark.parametrize("action", ENERGY)
 def test_an_energy_card_costs_10_seconds_replaces_itself_and_is_once_per_half(action) -> None:
     second = f"extra:team_a_offense_deck:9:{action.value}"
-    sim = _tired(hand=(action.value, "rb_run", "pa_pass"))
+    sim = _tired(hand=(action.value, "inside_run_rb", "deep_pass_ol"))
     from src.engine.football import FootballCardCopy, FootballDeckState
 
     deck = sim.state.team_a_offense_deck
@@ -151,7 +151,7 @@ def test_an_energy_card_costs_10_seconds_replaces_itself_and_is_once_per_half(ac
 
 def test_playing_an_energy_card_with_a_full_offense_is_allowed_and_changes_nothing() -> None:
     sim = simulator()
-    with_hand(sim, A, ("water_break", "rb_run", "pa_pass"))
+    with_hand(sim, A, ("water_break", "inside_run_rb", "deep_pass_ol"))
     before = dict(match_energy(sim.state))
     assert set(before.values()) == {FULL_BARS}
     sim.resolve_bonus_card(_copy(sim, A, "water_break"))
@@ -160,9 +160,9 @@ def test_playing_an_energy_card_with_a_full_offense_is_allowed_and_changes_nothi
 
 
 def test_a_restored_match_rebuilds_the_same_energy() -> None:
-    sim = _tired(hand=("breather", "offensive_draw", "rb_run"))
+    sim = _tired(hand=("breather", "offensive_draw", "inside_run_rb"))
     sim.resolve_bonus_card(_copy(sim, A, "breather"))
-    snap(sim, "rb_run", yards=4.0)
+    snap(sim, "inside_run_rb", yards=4.0)
     restored = match_state_from_save_data(match_state_to_save_data(sim.state))
     assert dict(match_energy(restored)) == dict(match_energy(sim.state))
     # ...and the rebuilt copy plays on identically.
@@ -229,7 +229,7 @@ def test_energy_card_values_come_from_the_energy_model_and_owned_ones_diminish()
 
 def test_the_ai_never_plays_an_energy_card_at_a_drives_first_snap() -> None:
     sim = simulator(offense=B)
-    with_hand(sim, B, ("second_wind", "breather", "rb_run"))
+    with_hand(sim, B, ("second_wind", "breather", "inside_run_rb"))
     ai = FootballAI(B, D.STANDARD, 3)
     assert ai.choose_bonus_card(sim.state) is None
     late = replace(sim.state, game_clock_seconds=AI_BONUS_HOLD_UNTIL_SECONDS)
@@ -238,17 +238,19 @@ def test_the_ai_never_plays_an_energy_card_at_a_drives_first_snap() -> None:
 
 def test_the_ai_plays_an_energy_card_when_it_would_restore_enough() -> None:
     ai = FootballAI(B, D.STANDARD, 3)
-    # One snap: RB and OL down a bar. Breather (+2 each) restores 2 >= 1 + 1.
-    sim = _tired(offense=B, hand=("water_break", "breather", "rb_run"), snaps=("rb_run",))
+    # One snap: only its lead (RB) is down, one bar. Breather waits: 1 < 1 + 1.
+    sim = _tired(offense=B, hand=("water_break", "breather", "inside_run_rb"), snaps=("inside_run_rb",))
     energy = team_energy(sim.state, B)
-    assert energy_card_restores(energy, 2) == 2 and energy_card_restores(energy, 3) == 2
-    assert ai.choose_bonus_card(sim.state).endswith("breather")
-    # Water Break alone (+3 each) restores 2 < 2 + 1: it waits.
-    sim = _tired(offense=B, hand=("water_break", "rb_run", "pa_pass"), snaps=("rb_run",))
+    assert energy_card_restores(energy, 2) == energy_card_restores(energy, 3) == 1
     assert ai.choose_bonus_card(sim.state) is None
-    # Two snaps of the same pair: RB and OL down two bars each.
-    sim = _tired(offense=B, hand=("water_break", "breather", "rb_run"))
-    # Both qualify; the bigger card goes first.
+    # Two snaps of the same lead: down two bars. Breather restores 2 >= 1 + 1 ...
+    sim = _tired(offense=B, hand=("water_break", "breather", "inside_run_rb"))
+    assert ai.choose_bonus_card(sim.state).endswith("breather")
+    # ... and Water Break alone restores 2 < 2 + 1: it waits.
+    sim = _tired(offense=B, hand=("water_break", "inside_run_rb", "deep_pass_ol"))
+    assert ai.choose_bonus_card(sim.state) is None
+    # Three snaps of the same lead: both qualify; the bigger card goes first.
+    sim = _tired(offense=B, hand=("water_break", "breather", "inside_run_rb"), snaps=("inside_run_rb",) * 3)
     assert ai.choose_bonus_card(sim.state).endswith("water_break")
     copy_id = ai.choose_bonus_card(sim.state)
     sim.resolve_bonus_card(copy_id)
@@ -257,8 +259,8 @@ def test_the_ai_plays_an_energy_card_when_it_would_restore_enough() -> None:
 
 def test_the_ai_spends_a_held_energy_card_in_the_late_window() -> None:
     ai = FootballAI(B, D.STANDARD, 3)
-    sim = _tired(offense=B, hand=("second_wind", "rb_run", "pa_pass"), snaps=("rb_run",))
-    assert ai.choose_bonus_card(sim.state) is None  # restores 2 < 3 + 1
+    sim = _tired(offense=B, hand=("second_wind", "inside_run_rb", "deep_pass_ol"), snaps=("inside_run_rb",))
+    assert ai.choose_bonus_card(sim.state) is None  # restores 1 < 3 + 1
     late = replace(sim.state, game_clock_seconds=AI_BONUS_HOLD_UNTIL_SECONDS)
     assert ai.choose_bonus_card(late).endswith("second_wind")
     overtime = replace(sim.state, period=3, game_clock_seconds=240)
@@ -267,7 +269,7 @@ def test_the_ai_spends_a_held_energy_card_in_the_late_window() -> None:
 
 def test_a_discard_still_goes_before_an_energy_card() -> None:
     ai = FootballAI(B, D.STANDARD, 3)
-    sim = _tired(offense=B, hand=("breather", "opponent_discard", "rb_run"))
+    sim = _tired(offense=B, hand=("breather", "opponent_discard", "inside_run_rb"))
     assert ai.choose_bonus_card(sim.state).endswith("opponent_discard")
 
 
@@ -279,7 +281,7 @@ def test_the_strip_and_play_log_add_stamina_only_on_the_humans_lines(action) -> 
     expected = {BA.BREATHER: "+2 STA", BA.WATER_BREAK: "+3 STA", BA.SECOND_WIND: "+4 STA"}.get(
         action, "+1 STA")
     for side in (A, B):
-        sim = _tired(offense=side, hand=(action.value, "rb_run", "pa_pass"))
+        sim = _tired(offense=side, hand=(action.value, "inside_run_rb", "deep_pass_ol"))
         sim.resolve_bonus_card(_copy(sim, side, action.value))
         events = sim.state.match_events
         result = outcome(events[-1], events[-2], "Owls", "Herons")
@@ -295,14 +297,14 @@ def test_the_strip_and_play_log_add_stamina_only_on_the_humans_lines(action) -> 
 
 def test_the_nominal_bars_show_even_when_capped() -> None:
     sim = simulator()  # everyone fresh
-    with_hand(sim, A, ("second_wind", "rb_run", "pa_pass"))
+    with_hand(sim, A, ("second_wind", "inside_run_rb", "deep_pass_ol"))
     sim.resolve_bonus_card(_copy(sim, A, "second_wind"))
     events = sim.state.match_events
     assert "+4 STA" in outcome(events[-1], events[-2], "Owls", "Herons").detail
 
 
 def test_refilled_segments_flash_green_then_fade() -> None:
-    sim = _tired(hand=("breather", "rb_run", "pa_pass"))
+    sim = _tired(hand=("breather", "inside_run_rb", "deep_pass_ol"))
     view = HandView()
     view._update_flash(sim.state, 1000)  # the first frame never flashes
     assert view._flash is None
@@ -320,7 +322,7 @@ def test_refilled_segments_flash_green_then_fade() -> None:
     view._update_flash(sim.state, 2000 + REFILL_FLASH_MS)
     assert view._flash is None
     # A rival's bonus card gives the human's players a bar too: those flash.
-    rival = _tired(offense=B, hand=("breather", "rb_run", "pa_pass"))
+    rival = _tired(offense=B, hand=("breather", "inside_run_rb", "deep_pass_ol"))
     view = HandView()
     view._update_flash(rival.state, 0)
     before = team_energy(rival.state, A)
@@ -331,7 +333,7 @@ def test_refilled_segments_flash_green_then_fade() -> None:
                for p, (bars, _s) in view._flash.items())
     # Nothing to refill: no flash.
     fresh = simulator()
-    with_hand(fresh, A, ("offensive_draw", "rb_run", "pa_pass"))
+    with_hand(fresh, A, ("offensive_draw", "inside_run_rb", "deep_pass_ol"))
     view = HandView()
     view._update_flash(fresh.state, 0)
     fresh.resolve_bonus_card(_copy(fresh, A, "offensive_draw"))

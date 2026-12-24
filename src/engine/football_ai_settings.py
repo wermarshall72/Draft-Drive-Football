@@ -15,29 +15,27 @@ class FootballAIDifficulty(str, Enum):
     HARD = "hard"
 
 
-# How strongly a defense leans on the offense's last 6 calls rather than the
-# situation (docs/strategy-proposal.md §2.2): Easy barely, Hard strongly.
-HABIT_WEIGHTS = {
+# How far a defense's random call leans toward the offense's last 6 plays
+# (``football_habits.call_weights``); the rest of it is even.
+HABIT_LEANS = {
     FootballAIDifficulty.EASY: 0.25,
-    FootballAIDifficulty.STANDARD: 0.60,
-    FootballAIDifficulty.HARD: 0.90,
+    FootballAIDifficulty.STANDARD: 0.50,
+    FootballAIDifficulty.HARD: 0.75,
 }
-# Easy picks at random, weighted by its guess plus this floor.
-EASY_GUESS_FLOOR = 0.15
-# Hard's defense knows the setup chains: this much guess goes to the families the
-# offense's previous snap sets up (docs/strategy-proposal.md §2.2, §5).
-HARD_CHAIN_GUESS = 0.15
-# Standard's offense nudges its play score toward set-up plays (and away from
-# repeats) by this much per yard-equivalent of setup (Hard sees it in its estimate).
-STANDARD_SETUP_WEIGHT = 0.35
-# Easy and Standard's nudge toward a plan step 22D play whose effect helps this
-# snap (and away from one whose effect hurts): this times the yards the effect
-# adds to the blind estimate, plus a two-minute play's saved clock when it matters.
-STANDARD_CARD_EFFECT_WEIGHT = 0.35
-# Standard's offense steers away from a card whose most tired contributor has lost
-# bars: 0.35 x (-3 x bars lost) (docs/card-energy-redesign-proposal.md §2.3).
-STANDARD_FATIGUE_WEIGHT = 0.35
-FATIGUE_NUDGE_PER_BAR = 3.0
+
+# How an offense picks a card, in bars of its lead's energy (plan step 24A;
+# ``AIOffenseMixin._sensible_play_score``): it wants a safe play when little is needed
+# and a risky one when a lot is, and otherwise the freshest lead.
+THIRD_DOWN_SHORT = 5.0  # 3rd or 4th down, this many yards or fewer: wants a safe play
+THIRD_DOWN_LONG = 7.0  # 3rd or 4th down, this many yards or more: wants a risky play
+SECOND_DOWN_LONG = 12.0  # 2nd down, this many yards or more: wants a risky play
+RIGHT_KIND_BARS = 3.0
+CLOCK_KIND_BARS = 1.5  # late: a pass when behind, a run when ahead
+# A card effect's or upgrade's expected yards this snap, as bars: about what a bar costs
+# an average lead (50 power, 50 stamina: 2 yards).
+BARS_PER_YARD = 0.5
+# Easy is looser: a random amount up to this many bars on every card.
+EASY_PLAY_NOISE_BARS = 3.0
 
 
 # Additive power offsets applied to every rival player after its shopping
@@ -117,7 +115,7 @@ def energy_card_restores(energy, card_bars: float) -> float:
 
 # Plan step 22D card effects, as the AI values them: the share of a team's snaps
 # where each situation holds (first guesses; step 23 tunes them). Shopping values
-# a card as its family's value plus share x the effect's yards per snap there;
+# a card as its plain card's value plus share x the effect's yards per snap there;
 # an effect that hurts off its situation (later downs' -5) counts at
 # AI_OFF_SITUATION_WEIGHT, because the AI's play choice (the blind estimate, which
 # includes the effect) mostly calls another card then.
@@ -129,26 +127,18 @@ AI_BEHIND_MARGIN = 7.0  # the average deficit then
 AI_OFF_SITUATION_WEIGHT = 0.5
 # Yards one saved second of clock is worth (a two-minute play saves half its clock).
 AI_CLOCK_SECOND_YARDS = 0.05
-# Standard's defense call breaks near-ties toward a call whose effect helps: this
-# times the effect's expected power per snap of the drive
-# (``expected_call_effect_power``) is added to its guess.
-STANDARD_CALL_EFFECT_WEIGHT = 0.01
 
 
 # Plan step 22E, the same way (first guesses for step 23): the share of rival
-# snaps that convert a first down, and that repeat the family of their previous
-# snap this drive; the count a Grows copy (its own, plan step 22H) averages when
+# snaps that convert a first down, and that repeat the play of their previous snap
+# this drive; the count a Grows copy (its own, plan step 22H) averages when
 # it is called; and
-# the typical rival contributor a Tires call drains.
+# the typical rival lead a Tires call drains.
 AI_FIRST_DOWN_SHARE = 0.30
-AI_REPEAT_SHARE = 0.10
+AI_REPEAT_SHARE = 0.25
 AI_GROWS_RUNS = 1.0
 AI_TYPICAL_POWER = 50.0
 AI_TYPICAL_STAMINA = 0.5
-# Hard's defense adds this x the yards a drive-long 22E call effect is expected to
-# save per snap (``expected_call_effect_power`` as yards), which its one-snap
-# matchup estimate can't see at the drive's start.
-HARD_CALL_EFFECT_YARDS_WEIGHT = 1.2
 
 
 def _drive_snaps():
@@ -174,24 +164,20 @@ def expected_first_down_count() -> float:
     return sum(counts) / len(counts)
 
 
-def tires_drive_bars() -> tuple[tuple[float, float], ...]:
-    """(normal, drained) bars of the average rival contributor (called on every
-    other snap of an average drive) at each snap they play, without and with a
-    Tires call's extra drain."""
+def tires_extra_bars_lost() -> float:
+    """How many more bars the average rival lead is down, on the snaps they lead,
+    under a Tires call."""
     from src.engine.football_fatigue import OFFENSE_BAR_COST, TIRES_EXTRA_BARS, average_drive_bars
 
-    return tuple(
-        (average_drive_bars(snap), average_drive_bars(snap, OFFENSE_BAR_COST + TIRES_EXTRA_BARS))
-        for snap in _drive_snaps() if snap % 2 == 0
-    )
+    return average_drive_bars() - average_drive_bars(cost=OFFENSE_BAR_COST + TIRES_EXTRA_BARS)
 
 
 def expected_call_effect_power(effect) -> float:
-    """The power a defense call's effect adds to each of its players per rival snap,
+    """The power a defense call's effect adds to its lead per rival snap,
     on average over a drive (or its power equivalent): strong early on the first 3
     of about ``AVERAGE_DRIVE_SNAPS`` snaps, 3rd down on the late-down share; stays
     up and stronger when they convert by their expected counts; punishes repeats'
-    yards on the repeat share; tires the rival's typical contributors' lost power."""
+    yards on the repeat share; tires the rival's typical lead's lost power."""
     from src.engine.football_card_effects import (
         FIRST_DOWN_POWER,
         REPEAT_YARDS,
@@ -201,7 +187,7 @@ def expected_call_effect_power(effect) -> float:
         THIRD_DOWN_POWER,
     )
     from src.engine.football_enums import FootballCardEffect
-    from src.engine.football_fatigue import AVERAGE_DRIVE_SNAPS, power_kept
+    from src.engine.football_fatigue import AVERAGE_DRIVE_SNAPS, BAR_POWER_STEP
     from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
     if effect is FootballCardEffect.STRONG_EARLY:
@@ -213,12 +199,8 @@ def expected_call_effect_power(effect) -> float:
     if effect is FootballCardEffect.FIRST_DOWNS:
         return FIRST_DOWN_POWER * expected_first_down_count()
     if effect is FootballCardEffect.PUNISHES_REPEATS:
-        # Yards on both players' worth of power (yards = power gap x 0.16).
-        return AI_REPEAT_SHARE * -REPEAT_YARDS / (2 * POWER_YARDAGE_MULTIPLIER)
+        # Yards as power (yards = power gap x 0.16).
+        return AI_REPEAT_SHARE * -REPEAT_YARDS / POWER_YARDAGE_MULTIPLIER
     if effect is FootballCardEffect.TIRES:
-        bars = tires_drive_bars()
-        return AI_TYPICAL_POWER * sum(
-            power_kept(normal, AI_TYPICAL_STAMINA) - power_kept(drained, AI_TYPICAL_STAMINA)
-            for normal, drained in bars
-        ) / len(bars)
+        return AI_TYPICAL_POWER * tires_extra_bars_lost() * BAR_POWER_STEP * (1.0 - AI_TYPICAL_STAMINA)
     return 0.0

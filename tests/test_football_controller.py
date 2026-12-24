@@ -235,7 +235,7 @@ def _force_match_result(monkeypatch, controller, winner: FootballTeamSide) -> No
 def _complete_forced_match(controller: FootballGameController) -> None:
     receive_opening_kickoff(controller)
     assert controller.state.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
-    controller.choose_offensive_play(OffensivePlayAction.RB_RUN)
+    controller.choose_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
 
 
 def test_temporary_upgrades_survive_bye_and_expire_only_after_completed_match(monkeypatch) -> None:
@@ -465,8 +465,8 @@ def test_full_draft_shop_and_match_lifecycle_starts_team_a_against_local_ai() ->
 
 
 def test_controller_carries_bought_special_play_and_scheme_into_match_decks() -> None:
-    play = OFFENSIVE_PLAY_CATALOG["third_down_screen"]
-    scheme = DEFENSIVE_SCHEME_CATALOG["opening_shell"]
+    play = OFFENSIVE_PLAY_CATALOG["short_pass_wr_later_downs"]
+    scheme = DEFENSIVE_SCHEME_CATALOG["stop_deep_pass_s_strong_early"]
     cards = (
         FootballShopCard(
             card_id=f"play:{play.card_id}",
@@ -640,7 +640,7 @@ def test_human_go_for_it_transitions_to_a_legal_offensive_card() -> None:
         down=4,
         yards_to_go=1.0,
         awaited_action=FootballAwaitedAction.FOURTH_DOWN_DECISION,
-        current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+        current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
     )
     assert controller.state.human_decision is FootballHumanDecision.FOURTH_DOWN
     before_events = len(simulator.state.match_events)
@@ -650,7 +650,7 @@ def test_human_go_for_it_transitions_to_a_legal_offensive_card() -> None:
     assert pending.human_decision is FootballHumanDecision.OFFENSIVE_PLAY
     assert pending.match is not None
     assert pending.match.awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY
-    assert pending.match.current_drive_defensive_scheme is DefensiveSchemeAction.RB_RUN
+    assert pending.match.current_drive_defensive_scheme is DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     assert pending.match.match_events[before_events].action is (
         FootballFourthDownAction.GO_FOR_IT
     )
@@ -668,7 +668,7 @@ def test_human_go_for_it_transitions_to_a_legal_offensive_card() -> None:
     )
     assert play_event.action is OFFENSIVE_PLAY_CATALOG[card.card_id].action
     assert play_event.play_result is not None
-    assert play_event.play_result.defensive_scheme is DefensiveSchemeAction.RB_RUN
+    assert play_event.play_result.defensive_scheme is DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     event_possession = play_event.possession
     if play_event.play_result.possession_changed:
         event_possession = (
@@ -730,9 +730,9 @@ def test_invalid_and_out_of_turn_actions_preserve_state_and_all_random_streams()
     ai_rng = controller._ai._rng.getstate()
     match_seed_rng = controller._match_seed_rng.getstate()
     with pytest.raises(ValueError, match="not currently required"):
-        controller.choose_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+        controller.choose_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     with pytest.raises(ValueError, match="OffensivePlayAction"):
-        controller.choose_offensive_play(DefensiveSchemeAction.RB_RUN)  # type: ignore[arg-type]
+        controller.choose_offensive_play(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)  # type: ignore[arg-type]
     assert controller.state == before
     assert simulator.rng.getstate() == sim_rng
     assert controller._ai._rng.getstate() == ai_rng

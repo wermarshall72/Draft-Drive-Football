@@ -32,7 +32,7 @@ from src.engine.football_decks import (
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
 )
-from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face, family_subtitle
+from src.ui.football_card_faces import card_edge, copy_face, draw_mini_face, position_code
 from src.ui.football_card_tags import CardTag, plain_tag
 from src.ui.football_ui_kit import blit_text, fitting_font, match_font, mix, plain_font
 from src.ui.widgets import Button
@@ -57,15 +57,14 @@ def pile_counts(deck: FootballDeckState) -> PileCounts:
 
 
 def card_label(card: FootballCardCopy, offensive: bool) -> tuple[str, str]:
-    """(name, family/kind label) for one owned copy; a play's family is empty when its name
-    already says it."""
+    """(name, who leads it or its kind) for one owned copy."""
     if offensive and card.card_id in BONUS_CARD_CATALOG:
         return BONUS_CARD_CATALOG[card.card_id].name, "BONUS CARD"
     if offensive:
         play = OFFENSIVE_PLAY_CATALOG[card.card_id]
-        return play.name, family_subtitle(play.name, play.family) or ""
+        return play.name, f"LED BY {position_code(play.lead)}"
     scheme = DEFENSIVE_SCHEME_CATALOG[card.card_id]
-    return scheme.name, f"STOPS {scheme.family.label.upper()}"
+    return scheme.name, f"LED BY {position_code(scheme.lead)}"
 
 
 def card_tag(card: FootballCardCopy, offensive: bool) -> CardTag | None:

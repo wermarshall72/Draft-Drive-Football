@@ -14,6 +14,9 @@ from enum import Enum
 
 from src.engine.football import FootballMatchEvent, FootballMatchState, FootballPerkActivation
 from src.engine.football_enums import (
+    FALLBACK_PLAY,
+    FootballStopResult,
+    stop_result,
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballBonusCardAction,
@@ -148,7 +151,7 @@ def offense_side(
 
 
 def _play_name(action: OffensivePlayAction) -> str:
-    """The play with its tag ("TOSS RUN · LAST 2:00"): both teams' plays are public."""
+    """The play with its tag ("OUTSIDE RUN · LAST 2:00"): both teams' plays are public."""
     return card_title(OFFENSIVE_PLAY_CATALOG[action.value]).upper()
 
 
@@ -202,6 +205,10 @@ def bonus_owner(match: FootballMatchState, index: int) -> FootballTeamSide | Non
 _WHY_CACHE: dict[tuple[int, int], tuple[tuple, str]] = {}
 
 
+# What your own defense call did to the rival's play.
+STOP_WORDS = {FootballStopResult.BIG_STOP: "STOPPED", FootballStopResult.SMALL_STOP: "SLOWED"}
+
+
 def why_line(match: FootballMatchState, index: int) -> str:
     events = match.match_events
     key = (id(events), index)
@@ -220,8 +227,8 @@ def _why_line(match: FootballMatchState, index: int) -> str:
 
     The game never judges matchups for you, and whether the rival's call stopped
     your play stays secret, so your snaps get no reason. On the rival's snaps you
-    know your own call, so a stop is named first ("RAN INTO YOUR CALL"); else a
-    rival contributor who was TIRED at the snap ("THEIR RB TIRED"). Two-point
+    know your own call, so what it did is named first ("STOPPED" for a big
+    stop, "SLOWED" for a small one); else a rival lead who was TIRED at the snap ("THEIR RB TIRED"). Two-point
     tries get no reason.
     """
     events = match.match_events
@@ -239,17 +246,16 @@ def _why_line(match: FootballMatchState, index: int) -> str:
     if offense_side(event, previous) is not RIVAL_SIDE:
         return ""
     kinds = {activation.kind for activation in event.perk_activations}
-    stopped = (
-        result.defensive_scheme is not None
-        and result.offensive_play in DEFENSIVE_SCHEME_CATALOG[result.defensive_scheme.value].counters
-    ) or FootballPlayerPerkKind.FILM_STUDY in kinds
-    if stopped:
-        return "RAN INTO YOUR CALL"
-    # A tired rival ball carrier or receiver (their offense only: a defender's
-    # energy would reveal their past calls). Energy as it was at the snap.
+    if FootballPlayerPerkKind.FILM_STUDY in kinds:
+        return STOP_WORDS[FootballStopResult.BIG_STOP]
+    if result.defensive_scheme is not None:
+        stop = stop_result(result.defensive_scheme, result.offensive_play)
+        if stop in STOP_WORDS:
+            return STOP_WORDS[stop]
+    # A tired rival lead (their offense only: a defender's energy would reveal
+    # their past calls). Energy as it was at the snap.
     energy = team_energy(replace(match, match_events=events[:index]), RIVAL_SIDE)
-    contributors = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].contributors
-    position = min(contributors, key=lambda item: (energy[item], contributors.index(item)))
+    position = OFFENSIVE_PLAY_CATALOG[result.offensive_play.value].lead
     if is_tired(energy[position]):
         return f"THEIR {POSITION_SHORT[position]} TIRED"
     return ""
@@ -715,7 +721,7 @@ def _conversion_outcome(
     play = (
         OffensivePlayAction(event.card_id)
         if event.card_id in OFFENSIVE_PLAY_CATALOG
-        else OffensivePlayAction.RB_RUN
+        else FALLBACK_PLAY
     )
     kind = play_kind(play)
     detail = f"{_play_name(play)} · {name}"

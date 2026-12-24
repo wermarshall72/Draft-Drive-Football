@@ -44,9 +44,9 @@ FOURTH = FootballAwaitedAction.FOURTH_DOWN_DECISION
 DIFFICULTIES = list(FootballAIDifficulty)
 
 # Plays of 20-30 s (the week-6 hand): Inside Run 21, Screen Pass 23, Play-Action Pass 30.
-WEEK_SIX_HAND = ("rb_run", "screen_pass", "pa_pass")
-SHORT_HAND = ("toss_run", "read_option", "rb_run")  # 21-22 s
-PASS_HAND = ("screen_pass", "pa_pass", "deep_pass")  # 23-32 s
+WEEK_SIX_HAND = ("inside_run_rb", "short_pass_wr", "deep_pass_ol")
+SHORT_HAND = ("outside_run_qb", "outside_run_wr", "inside_run_rb")  # 21-22 s
+PASS_HAND = ("short_pass_wr", "deep_pass_ol", "deep_pass_qb")  # 23-32 s
 
 # Field positions by try distance (distance = 100 - spot + 10).
 SPOT_35_YARDS = 75.0  # 77% (reliable)
@@ -109,12 +109,12 @@ def test_week_six_case_kicks_with_25_seconds_and_plays_with_3_minutes(difficulty
 
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
 def test_the_two_minute_stop_is_not_a_last_chance(difficulty) -> None:
-    # 2:10 left and a 30 s play: the snap stops at 2:00, so the half cannot end.
+    # 2:10 left and a 24 s play: the snap stops at 2:00, so the half cannot end.
     assert isinstance(_decide(difficulty, _state(clock=130, score=(10, 9)))[0], OffensivePlayAction)
     assert isinstance(
         _decide(difficulty, _state(clock=130, period=1, score=(10, 9)))[0], OffensivePlayAction)
     # At 2:00 the next snap can run the clock out.
-    assert _decide(difficulty, _state(clock=29, score=(10, 9)))[0] is FG
+    assert _decide(difficulty, _state(clock=24, score=(10, 9)))[0] is FG
 
 
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
@@ -153,6 +153,7 @@ def test_trailing_by_more_than_3_late_goes_for_it_on_fourth_down(difficulty) -> 
     assert _decide(difficulty, _state(score=(14, 7), fourth=True))[0] is GO
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_hurry_up_captain_shortens_the_longest_pass_clock() -> None:
     ai = FootballAI(B, FootballAIDifficulty.STANDARD, 11)
     plain = _state(clock=25, hand=PASS_HAND, score=(10, 9))
@@ -208,6 +209,7 @@ def test_overtime_first_team(difficulty) -> None:
     assert not _decide(difficulty, _ot_state(second=False, down=3))[1]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("difficulty", DIFFICULTIES)
 def test_overtime_second_team(difficulty) -> None:
     tied, down_two, down_five = (7, 7), (9, 7), (12, 7)

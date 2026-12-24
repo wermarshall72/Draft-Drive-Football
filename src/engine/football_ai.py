@@ -8,6 +8,8 @@ from typing import Any
 from src.engine.save_data import build, enum_value, required, rng_from_data, rng_to_data
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import (
+    FALLBACK_CALL,
+    FALLBACK_PLAY,
     DefensiveSchemeAction,
     FootballAwaitedAction,
     FootballCoinTossAction,
@@ -139,7 +141,7 @@ class FootballAI(AIOffenseMixin, AIDefenseMixin, AIKickingMixin):
                 raise ValueError("AI cannot choose a defensive scheme while on offense.")
             schemes = self._hand_schemes(state)
             if not schemes:
-                return DefensiveSchemeAction.RB_RUN
+                return FALLBACK_CALL
             return self._choose_defensive_scheme(state, schemes)
 
         if awaited_action is FootballAwaitedAction.OFFENSIVE_PLAY:
@@ -149,9 +151,7 @@ class FootballAI(AIOffenseMixin, AIDefenseMixin, AIKickingMixin):
                 return FootballFourthDownAction.FIELD_GOAL
             plays = self._hand_plays(state)
             if not plays:
-                return OffensivePlayAction.RB_RUN
-            if self.difficulty is FootballAIDifficulty.EASY:
-                return self._rng.choice(plays)
+                return FALLBACK_PLAY
             return self._choose_offensive_play(state, plays)
 
         if awaited_action is FootballAwaitedAction.FOURTH_DOWN_DECISION:

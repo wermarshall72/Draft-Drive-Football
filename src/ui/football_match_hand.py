@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import pygame
 
@@ -33,6 +33,8 @@ from src.ui.style import (
 from src.ui import frame_clock
 from src.engine.football import FootballCardCopy, FootballMatchState
 from src.engine.football_enums import (
+    FALLBACK_CALL,
+    FALLBACK_PLAY,
     DefensiveSchemeAction,
     FootballBonusCardAction,
     FootballTeamSide,
@@ -48,8 +50,10 @@ from src.ui.football_player_perks import activation_preview_note
 from src.engine.football_bonus_cards import bonus_card_required
 from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_card_upgrades import active_call_copy
-from src.engine.football_estimates import calculate_blind_play_estimate
-from src.engine.football_player_catalog import PLAYER_TYPES_BY_PERK
+from src.engine.football_estimates import (
+    calculate_blind_play_estimate,
+    calculate_standardized_play_estimate,
+)
 from src.ui.football_card_boxes import CardBox, card_boxes
 from src.ui.football_card_faces import (
     bonus_face,
@@ -77,9 +81,7 @@ MAX_CARD_WIDTH = 116
 MIN_CARD_WIDTH = 72
 OFFENSE = "offense"
 DEFENSE = "defense"
-# The fallback resolves OffensivePlayAction.RB_RUN / DefensiveSchemeAction.RB_RUN, whose
-# catalog ids are both "rb_run"; it is drawn from that definition but never enters a deck.
-FALLBACK_CARD_ID = "rb_run"
+# The fallback plays the engine's fallback card, drawn from its definition; it never enters a deck.
 FALLBACK_DISPLAY_ID = "basic-fallback-display"
 # The tooltip's last line: the rival's defense call is secret, so previews
 # average over every call the rival owns.
@@ -95,7 +97,7 @@ class CardPreview:
     # Compact tooltip lines: expected yards, miss/fumble chance, clock, energy, perk,
     # secret call.
     tooltip: tuple[str, ...] = ()
-    # Your contributors whose perk is in the estimate: a gold star on their row.
+    # The lead, when one of your perks is in the estimate: a gold star on their row.
     perk_positions: frozenset = frozenset()
 
 
@@ -121,8 +123,8 @@ def tooltip_lines(
     match: FootballMatchState, estimate, seconds: int | None, energy_line: str | None = None,
     perk_line: str | None = None,
 ) -> tuple[str, ...]:
-    """One short line each: expected yards, miss or fumble chance, clock, then a tired
-    contributor (under 75% energy) when there is one, then the secret call.
+    """One short line each: expected yards, miss or fumble chance, clock, then the
+    lead's energy when they have lost any, then the secret call.
 
     ``estimate`` is the blind estimate: it never says whether the rival's call
     stops the card.
@@ -355,7 +357,7 @@ class HandView:
                 )
                 if fallback:
                     index = button_offset + len(buttons)
-                    label = "FALLBACK / INSIDE RUN" if layout.name == OFFENSE else "FALLBACK / RUN FIT"
+                    label = "FALLBACK / INSIDE RUN" if layout.name == OFFENSE else "FALLBACK / STOP INSIDE RUN"
                     button = Button(
                         label,
                         lambda offensive=layout.name == OFFENSE: choose_fallback(offensive),
@@ -406,7 +408,7 @@ class HandView:
             if layout.fallback_slot is not None:
                 index = button_offset + len(buttons)
                 hover_cards.append(HoverCard(
-                    FALLBACK_DISPLAY_ID, FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID),
+                    FALLBACK_DISPLAY_ID, FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_PLAY.value),
                     OFFENSE, layout.fallback_slot, index, fallback=True))
                 buttons.append(
                     Button(
@@ -565,7 +567,8 @@ class HandView:
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
         if not preview_is_live(match):
             clock = "—" if match.period >= 3 else f"{definition.clock_seconds}s"  # no clock in OT
-            return CardPreview(f"{whole_yards(definition.base_yards)}", clock, False)
+            base = calculate_standardized_play_estimate(definition.action).expected_yards
+            return CardPreview(str(whole_yards(base)), clock, False)
         upgrades = copy.upgrades if copy is not None else ()
         key = (id(match), match.match_events[-1].sequence if match.match_events else 0, card_id,
                upgrades, copy.copy_id if copy is not None else None)
@@ -594,24 +597,18 @@ class HandView:
                 key=lambda activation: activation.team is not FootballTeamSide.TEAM_A,
             )
             notes = tuple(activation_preview_note(activation) for activation in ordered)
-            own = {
-                PLAYER_TYPES_BY_PERK[activation.kind].position
-                for activation in estimate.player_perks
-                if activation.team is FootballTeamSide.TEAM_A and activation.kind in PLAYER_TYPES_BY_PERK
-            }
-            # A perk held by a non-contributor (for example a coach-like team effect)
-            # stars the card's first player.
-            perk_positions = frozenset(
-                position if position in definition.contributors else definition.contributors[0]
-                for position in own
+            own = any(
+                activation.team is FootballTeamSide.TEAM_A for activation in estimate.player_perks
             )
+            # Any of your perks in the estimate stars the card's lead.
+            perk_positions = frozenset((definition.lead,)) if own else frozenset()
             perk_line = notes[0] + (f" (+{len(notes) - 1})" if len(notes) > 1 else "") if notes else None
             cached = (match, CardPreview(
                 f"{whole_yards(estimate.expected_yards)}",
                 "—" if match.period >= 3 else f"{seconds or 0}s", True, notes,
                 tooltip=tooltip_lines(
                     match, estimate, seconds,
-                    tooltip_energy_line(match, definition.contributors), perk_line,
+                    tooltip_energy_line(match, definition.lead), perk_line,
                 ),
                 perk_positions=perk_positions,
             ))
@@ -662,7 +659,7 @@ class HandView:
 
     def card_face(self, match: FootballMatchState, card: FootballCardCopy, group: str, *,
                   in_force: bool = False, fallback: bool = False):
-        """The hand face of one of the human's cards: its players' energy, a play's clock,
+        """The hand face of one of the human's cards: its lead's energy, a play's clock,
         and its variants as they stand on this snap. Expected yards are only in the hover
         box."""
         bonus = BONUS_CARD_CATALOG.get(card.card_id) if group == OFFENSE else None
@@ -671,7 +668,7 @@ class HandView:
         energy = human_energy(match)
         definition = card_definition(card.card_id, group == OFFENSE)
         shared = dict(
-            bars={position: energy[position] for position in definition.contributors},
+            bars={definition.lead: energy[definition.lead]},
             flash=self._flash,
             tag=None if fallback else self._tag(match, card, group, in_force),
             upgrades=() if fallback else card.upgrades,
@@ -763,7 +760,8 @@ class HandView:
         pressed: bool,
     ) -> None:
         """The engine's basic action, drawn as a playable card that is not in the deck."""
-        card = FootballCardCopy(FALLBACK_DISPLAY_ID, FALLBACK_CARD_ID)
+        card = FootballCardCopy(
+            FALLBACK_DISPLAY_ID, (FALLBACK_PLAY if group == OFFENSE else FALLBACK_CALL).value)
         face = self._place(slot, FALLBACK_DISPLAY_ID, (focused or hovered) and not pressed)
         self._draw_card(
             surface, face, card, group, match, selectable=True, enabled=True, reason=None,

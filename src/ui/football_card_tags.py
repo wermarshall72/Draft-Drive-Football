@@ -53,33 +53,32 @@ COUNTED_TAGS = frozenset((
 # One plain sentence each, for the hand tooltip and the inspect panels.
 EFFECT_TEXT = {
     FootballCardEffect.LATER_DOWNS: (
-        "On 3rd and 4th down both its players get +5 power; on 1st and 2nd down they get -5."
+        "Its lead gets +5 power on 3rd and 4th down, -5 before."
     ),
     FootballCardEffect.TWO_MINUTE: "In the last 2:00 of either half it uses half its clock time.",
     FootballCardEffect.RED_ZONE: (
-        "Inside the rival's 20 its players' volatility is halved; anywhere else it is 25% higher."
+        "Its lead is steadier inside the rival's 20, wilder everywhere else."
     ),
-    FootballCardEffect.COMEBACK: "Both its players get +1 power for every point your team trails by.",
+    FootballCardEffect.COMEBACK: "Its lead gets +1 power for every point you trail by.",
     FootballCardEffect.STRONG_EARLY: (
-        "Both its players get +3 power on the rival's first three snaps of the drive."
+        "Its lead gets +3 power on the drive's first three snaps."
     ),
-    FootballCardEffect.THIRD_DOWN: "Both its players get +3 power on 3rd and 4th down.",
+    FootballCardEffect.THIRD_DOWN: "Its lead gets +3 power on 3rd and 4th down.",
     FootballCardEffect.GROWS: (
         "This copy gains +1 yard for each earlier time you ran it this game (other copies count "
         "on their own); a run of it that gains 0 yards or less resets that to 0."
     ),
     FootballCardEffect.PUNISHES_REPEATS: (
-        "The rival loses 4 yards on any play of the same kind as their previous snap this drive."
+        "The rival loses 4 yards when they run the same play twice in a row."
     ),
     FootballCardEffect.STAYS_UP: (
-        "Both its players get +1 power for each rival snap this drive since their last first "
-        "down, up to +5."
+        "Its lead gets +1 power each rival snap without a first down, up to +5."
     ),
     FootballCardEffect.FIRST_DOWNS: (
-        "Both its players get +1 power for each first down the rival makes this drive."
+        "Its lead gets +1 power for each rival first down this drive."
     ),
     FootballCardEffect.TIRES: (
-        "While it is your defense call, the rival's two players lose an extra half bar each snap."
+        "The rival's lead loses an extra half bar each snap."
     ),
 }
 
@@ -113,7 +112,7 @@ def plain_tag(definition: FootballPlayDefinition | FootballSchemeDefinition | No
 
 
 def card_title(definition) -> str:
-    """A card's name on one line, with its tag: "Toss Run · LAST 2:00" (a plain card
+    """A card's name on one line, with its tag: "Inside Run · LAST 2:00" (a plain card
     or a bonus card is just its name)."""
     tag = plain_tag(definition)
     return definition.name if tag is None else f"{definition.name} · {tag.text}"

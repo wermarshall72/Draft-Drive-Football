@@ -23,9 +23,18 @@ steps).
 | 14 | plan step 22G: a card copy may carry `upgrades` (`[copy id, card id, [upgrades]]`), a player `games_played`, and the shop's `pending_removal` may be a card upgrade. `_migrate_13_to_14` renames players still named Mesh Reader / Green-Dog Blitzer (Hot Hand QB / Late Bloomer), drops Mesh Read and Green Dog activations from match events (live match and Challenge snapshot), turns a pending Green Dog decision into the rival's next play (the load plays on to the human's next choice), and gives each Late Bloomer on the run's roster (and both teams of a live match) a games-played count equal to the games the run has played, keeping its saved power |
 | 15 | plan step 22H's one card per play type: `_migrate_14_to_15` turns the 30 removed plays and 18 removed calls into their family's plain card wherever stored (both teams' decks, hands, and piles, shop offers and purchases, pending picks, match events, the active call, and the Challenge snapshot), keeping copy ids and their upgrades; special cards keep their ids. Result text already written in old events stays |
 | 16 | plan step 22K's TEAM and PLAYBOOK shop: `_migrate_15_to_16` moves the offers and slots into the two sections (at least 4, at most 6; an offer that is gone becomes an empty slot), adds the shop's `sponsors`, `bye_week`, `team_offer_purchased`, and `paydays_offered` and the match's `team_a_coach_power` / `team_b_coach_power` (0 for a match in progress). Removed coaches are refunded at the price paid, except the four kicking ones, which become one Special Teams Coach with anything paid above 3 AP back; past 5 coaches the first 5 bought stay and the rest are refunded in full; the old next-shop AP bonus ends; Bye Week moves out of the coaches, pending or used |
+| 17 | plan step 24A's four plays with one lead each: new play and call ids, 8-card starting decks, no setups. Older runs are **not converted** (below) |
 
-Plan step 22I (saving AP) changed nothing saved: the AP left and the day, which gives the
-Next Day price, were already there, so an older save plays on under the new rules.
+## Runs from before format 17
+
+A run with the six old plays can't be turned into the new ones fairly, so
+`OLDEST_PLAYABLE_VERSION` is 17 and the older migration steps are gone.
+
+* When the game finds one (in `run.json` or its backup), it moves the files aside whole, beside
+  the save, as `run.old-rules-<stamp>.json` and `run.backup.old-rules-<stamp>.json`. Nothing is
+  ever deleted or overwritten: if a file can't be moved, saving is refused.
+* The menu says why once, in a short friendly message; the next start says nothing.
+* The profile, record, and settings are separate files and are not touched.
 
 ## Playtest log
 

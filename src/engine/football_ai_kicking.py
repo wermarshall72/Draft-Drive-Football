@@ -19,7 +19,7 @@ from src.engine.football_enums import (
     FootballMatchStatus,
     FootballPlayerPerkKind,
     FootballTeamSide,
-    OffensivePlayAction,
+    FALLBACK_PLAY,
 )
 from src.engine.football_kicking import (
     field_goal_distance_for_position,
@@ -118,7 +118,7 @@ class AIKickingMixin:
         )
         hurry = team_perks(state, self.team_side).get(FootballPlayerPerkKind.HURRY_UP_CAPTAIN)
         hurry_perk = hurry[1] if hurry is not None else None
-        plays = self._hand_plays(state) or (OffensivePlayAction.RB_RUN,)
+        plays = self._hand_plays(state) or (FALLBACK_PLAY,)
         situation = snap_situation(state, self.team_side)
         longest = 0
         for play in plays:

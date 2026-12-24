@@ -26,7 +26,7 @@ from src.ui.football_coach_upgrade_details import (
     coach_upgrade_status,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
-from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, modifier_text
+from src.ui.football_coach_perks import coach_modifier_rows, coach_perk_short, coach_text_title, modifier_text
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_draft_view import (
     VOLATILITY_BAR_FULL,
@@ -70,7 +70,6 @@ from src.ui.style import (
     MODIFIER_NEUTRAL as _NEUTRAL,
     MODIFIER_POSITIVE as _POSITIVE,
     CYAN,
-    DIM,
     GREEN,
     RED_TEXT,
     YELLOW,
@@ -170,7 +169,7 @@ def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, th
                   MATCH_MUTED, mods, topleft=(mods.left, y + 2))
         blit_text(surface, row_font, modifier_text(value), color, mods, topright=(mods.right, y))
     pixel.inset(surface, perk)
-    blit_text(surface, plain_font(TEXT_10), "COACH PERK", MATCH_MUTED, perk, topleft=(perk.left + 8, perk.top + 5))
+    blit_text(surface, plain_font(TEXT_10), coach_text_title(), MATCH_MUTED, perk, topleft=(perk.left + 8, perk.top + 5))
     box = pygame.Rect(perk.left + 8, perk.top + 20, perk.width - 16, perk.height - 24)
     font, lines = fit_wrapped(coach_perk_short(coach), box.width, (TEXT_13, TEXT_12, TEXT_11), 1)
     blit_text(surface, font, lines[0], MATCH_TEXT, perk, topleft=(box.left, box.top))
@@ -280,10 +279,11 @@ def _heading_extra(state: FootballGameControllerState, position: FootballPositio
 
 def perk_block_height(state: FootballGameControllerState, position: FootballPosition, in_match: bool,
                       width: int) -> int:
-    """The perk heading and its whole card line (never cut), as a card front draws them."""
+    """The perk heading and its whole card line (never cut), as a card front draws them;
+    nothing for a player with no perk."""
     perk = _card_perk(state, position)
     if perk is None:
-        return PERK_HEADING
+        return 0
     _font, lines = fit_wrapped(perk_card_line(perk), width - 4, (TEXT_11,), 99)
     heading = width - pixel.icon("star").get_width() - 6
     return PERK_HEADING + _heading_extra(state, position, in_match, heading) + len(lines) * CARD_LINE_STEP
@@ -408,9 +408,6 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     _stat_rows(surface, stats, start, values, interaction.modified_stats)
     perk_row = pygame.Rect(inner.left, stats.bottom + CARD_GAP, inner.width, PERK_HEADING)
     if perk is None:
-        star = pixel.draw_icon(surface, "star", DIM, midleft=(perk_row.left, perk_row.centery))
-        blit_text(surface, plain_font(TEXT_16), "NO PERK", MATCH_MUTED, perk_row,
-                  midleft=(star.right + 6, perk_row.centery + 1))
         return
     star = pixel.draw_icon(surface, "star", midleft=(perk_row.left, perk_row.centery))
     heading_bottom = draw_perk_heading(
@@ -740,10 +737,8 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
         rows.append(("small", "No upgrades yet."))
     player_type = player_type_for_id(player.player_type_id) if player.player_type_id else None
     perk = player_type.perk if player_type is not None else None
-    rows.append(("head", "PERK"))
-    if perk is None:
-        rows.append(("text", "None"))
-    else:
+    if perk is not None:
+        rows.append(("head", "PERK"))
         limit = limit_label(perk)
         rows.append(("name", f"{perk.name} · {limit}" if limit else perk.name))
         rows.append(("text", perk_card_line(perk)))
@@ -764,7 +759,7 @@ def _roster_back(surface: pygame.Surface, card: pygame.Rect, position: FootballP
 
 
 def coach_back_rows(side: str, coach, shop) -> list[tuple]:
-    rows: list[tuple] = [("head", "COACH PERK"), ("text", coach_perk_short(coach))]
+    rows: list[tuple] = [("head", coach_text_title()), ("text", coach_perk_short(coach))]
     rows.append(("head", f"{side} COACHES YOU BOUGHT"))
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
@@ -944,7 +939,7 @@ def draw_depth_chart(
         *(button for button in flips if body.contains(button.rect)),
     ]
     hint = ("WHEEL / PAGE UP / PAGE DOWN TO SCROLL" if interaction.depth_max_scroll else
-            "FLIP A CARD FOR ITS UPGRADES AND PERKS  ·  MODIFIED POWER EXCLUDES ENERGY AND SCHEME")
+            "FLIP A CARD FOR ITS UPGRADES  ·  MODIFIED POWER LEAVES OUT TIREDNESS")
     hint_font = plain_font(TEXT_11)
     hint_box = pygame.Rect(content.left + 340, footer_y, content.right - back_width - 10 - content.left - 340, 42)
     if error:

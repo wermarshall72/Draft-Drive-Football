@@ -60,12 +60,11 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "can be played once per half, then sits out until halftime.",
     )),
     ("Offense vs defense", (
-        "There are three kinds of runs and three kinds of passes. Any play can break "
-        "loose; deep passes do it most. Players tire when you call them and rest when "
-        "you don't. Bonus cards give both teams 1 stamina back; Breather, Water "
-        "Break, and Second Wind restore more for your team.",
-        "Your defense picks one kind of play to stop. If the offense calls that kind, "
-        "it's stopped and often loses yards; guess right and it gains a little extra.",
+        "There are two runs and two passes. Inside Run and Short Pass are safe; Outside "
+        "Run and Deep Pass gain more but miss more. One player leads each card, and only "
+        "their power counts. Leading tires them; everyone else rests.",
+        "Your defense picks one play to stop. Call it exactly and the play is stopped. Get "
+        "only run or pass right and it's slowed. Get neither and it's wide open.",
         "On defense you pick one defense call per drive. It stays until they score, "
         "punt, or turn it over. The rival's call is secret: learn what works from "
         "the yards you gain.",
@@ -78,12 +77,13 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("Players", (
         "Power is strength. Volatility is how swingy results are; lower is steadier.",
-        "Stamina is how much power a tired player keeps. Most players also carry a perk "
-        "that works on its own whenever its moment comes.",
+        "Stamina is how much power a tired player keeps. Bonus cards give both teams 1 "
+        "stamina back; Breather, Water Break, and Second Wind give your team more.",
     )),
     ("Coaches", (
-        "Your offense and defense coaches boost certain positions, for example QB +20%.",
-        "Each coach also has one perk, such as extra yards on the first run of a drive.",
+        "Each of your two head coaches gives two positions +10% power. A balanced coach "
+        "gives all four positions +5%.",
+        "Coaches from the shop add bonuses of their own.",
     )),
 )
 

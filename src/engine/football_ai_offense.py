@@ -9,10 +9,13 @@ from src.engine.football_ai_settings import (
     AI_DISCARD_ACTIONS,
     AI_OFFENSIVE_DRAW_ACTIONS,
     AI_OFFENSIVE_DRAW_FIELD_POSITION,
-    FATIGUE_NUDGE_PER_BAR,
-    STANDARD_FATIGUE_WEIGHT,
-    STANDARD_CARD_EFFECT_WEIGHT,
-    STANDARD_SETUP_WEIGHT,
+    BARS_PER_YARD,
+    CLOCK_KIND_BARS,
+    EASY_PLAY_NOISE_BARS,
+    RIGHT_KIND_BARS,
+    SECOND_DOWN_LONG,
+    THIRD_DOWN_LONG,
+    THIRD_DOWN_SHORT,
     FootballAIDifficulty,
     energy_card_restores,
 )
@@ -30,9 +33,9 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
 )
 from src.engine.football_enums import (
+    SAFE_FAMILIES,
     FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballCardFamily,
     FootballMatchStatus,
     FootballPlayerPerkKind,
     OffensivePlayAction,
@@ -40,12 +43,10 @@ from src.engine.football_enums import (
 from src.engine.football_estimates import (
     blind_player_perks,
     calculate_blind_play_estimate,
-    current_drive_events,
 )
 from src.engine.football_fatigue import FULL_BARS, team_energy
 from src.engine.football_perk_context import team_perks
 from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
-from src.engine.football_setups import drive_snap_families, setup_effect
 
 
 class AIOffenseMixin:
@@ -68,12 +69,7 @@ class AIOffenseMixin:
         plays = self._hand_plays(state)
         if not plays:
             return None
-        play = (
-            self._rng.choice(plays)
-            if self.difficulty is FootballAIDifficulty.EASY
-            else self._choose_offensive_play(state, plays)
-        )
-        return self._own_copy(state, play).copy_id
+        return self._own_copy(state, self._choose_offensive_play(state, plays)).copy_id
 
     def choose_bonus_card(self, state: FootballMatchState) -> str | None:
         """A bonus card to play before this AI's offensive play, or None.
@@ -145,7 +141,7 @@ class AIOffenseMixin:
         defense_short = len(own_defense.hand) < 2
         energy = team_energy(state, self.team_side)
         tired = any(energy[position] < FULL_BARS for position in OFFENSIVE_POSITIONS)
-        first_snap = not drive_snap_families(current_drive_events(state, self.team_side))
+        first_snap = snap_situation(state, self.team_side).drive_snap == 1
 
         def priority(card) -> tuple[int, int] | None:
             definition = BONUS_CARD_CATALOG[card.card_id]
@@ -221,37 +217,36 @@ class AIOffenseMixin:
         state: FootballMatchState,
         plays: tuple[OffensivePlayAction, ...],
     ) -> OffensivePlayAction:
+        """The best-scoring card for the down and distance, rested leads, and card
+        effects. Easy adds a random amount to every score. Always blind: nothing here
+        reads the rival's defense call."""
         if self.difficulty is FootballAIDifficulty.HARD:
-            return max(
-                plays,
-                key=lambda play: self._hard_play_score(state, play),
-            )
-        return max(
-            plays,
-            key=lambda play: self._situational_play_score(state, play)
-            + self._perk_play_bonus(state, play)
-            + self._setup_play_bonus(state, play)
-            + self._fatigue_play_bonus(state, play)
-            + self._card_effect_play_bonus(state, play)
-            + self._upgrade_play_bonus(state, play),
-        )
+            return max(plays, key=lambda play: self._hard_play_score(state, play))
+        noise = EASY_PLAY_NOISE_BARS if self.difficulty is FootballAIDifficulty.EASY else 0.0
+        return max(plays, key=lambda play: self._sensible_play_score(state, play) + (
+            self._rng.uniform(0.0, noise) if noise else 0.0
+        ))
 
     def _own_copy(self, state: FootballMatchState, play: OffensivePlayAction):
         """The hand copy the AI would play for ``play``: the one the engine picks."""
         return hand_play_copy(state, play, self.team_side)
 
-    def _upgrade_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Easy and Standard's nudge for a copy with card upgrades (plan step 22G):
-        the yards its players' extra power is worth this snap (a No-Tire copy's
-        saved bars counted as power). Only the AI's own cards."""
+    def _sensible_play_score(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """Easy and Standard's score for a card, in bars of energy: its lead's bars, the
+        right kind of play for the snap, and its effect, upgrades, and perks."""
+        lead = OFFENSIVE_PLAY_CATALOG[play.value].lead
         power = copy_upgrade_power(self._own_copy(state, play), offensive=True)
-        return STANDARD_CARD_EFFECT_WEIGHT * 2 * POWER_YARDAGE_MULTIPLIER * power if power else 0.0
+        return (
+            team_energy(state, self.team_side)[lead]
+            + self._situational_play_score(state, play)
+            + BARS_PER_YARD * (self._card_effect_yards(state, play) + POWER_YARDAGE_MULTIPLIER * power)
+            + self._perk_play_bonus(state, play)
+        )
 
-    def _card_effect_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Easy and Standard's nudge for a plan step 22D play: the yards its effect
-        adds to (or takes from) the blind estimate this snap, plus the late-game
-        clock value of a two-minute play's saved seconds (Hard's clock term). Blind
-        like every AI offensive choice; Hard sees the effect in its estimate."""
+    def _card_effect_yards(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """The yards a special play's effect adds to (or takes from) the blind estimate
+        this snap, plus the late-game value of a two-minute play's saved seconds. Hard
+        sees the effect in its estimate."""
         definition = OFFENSIVE_PLAY_CATALOG[play.value]
         if definition.effect is None:
             return 0.0
@@ -272,26 +267,11 @@ class AIOffenseMixin:
             )
             if margin:
                 gain += 0.03 * saved * (1 if margin < 0 else -1)
-        return STANDARD_CARD_EFFECT_WEIGHT * gain
-
-    def _fatigue_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Standard's nudge away from a card whose most tired contributor lost bars."""
-        energy = team_energy(state, self.team_side)
-        lowest = min(energy[position] for position in OFFENSIVE_PLAY_CATALOG[play.value].contributors)
-        return STANDARD_FATIGUE_WEIGHT * -FATIGUE_NUDGE_PER_BAR * (FULL_BARS - lowest)
-
-    def _setup_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Standard's nudge toward a play its previous snap set up (and away from a
-        repeat), in yard-equivalents: yards, -8 per point of incompletion, +2 per
-        extra breakaway multiple. No setups on a two-point try."""
-        if state.awaited_action is FootballAwaitedAction.CONVERSION:
-            return 0.0
-        effect = setup_effect(current_drive_events(state, self.team_side), play)
-        value = effect.yards - 8.0 * effect.incomplete + 2.0 * (effect.breakaway - 1.0)
-        return STANDARD_SETUP_WEIGHT * value
+        return gain
 
     def _perk_play_bonus(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
-        """Standard's nudge toward plays its own perks improve (Hard sees them in the estimate).
+        """Easy and Standard's nudge toward plays its own perks improve (Hard sees them
+        in the estimate).
 
         Blind like every AI offensive choice: only perks that fire whatever the
         rival's secret defense call is count.
@@ -313,46 +293,23 @@ class AIOffenseMixin:
     def _situational_play_score(
         self, state: FootballMatchState, play: OffensivePlayAction
     ) -> float:
-        F = FootballCardFamily
+        """What the snap asks for, in bars: a safe or a risky play by down and distance,
+        and late in the game a play that saves or burns clock."""
         family = OFFENSIVE_PLAY_CATALOG[play.value].family
-        scores = {
-            F.INSIDE_RUN: 0.9,
-            F.TOSS_RUN: 0.7,
-            F.OPTION: 0.4,
-            F.SCREEN_PASS: 0.7,
-            F.PA_PASS: 0.5,
-            F.DEEP_PASS: 0.2,
-        }
-        if state.yards_to_go >= 8:
-            scores[F.PA_PASS] += 1.2
-            scores[F.DEEP_PASS] += 1.2
-            scores[F.OPTION] += 0.3
-            scores[F.INSIDE_RUN] -= 0.8
-            scores[F.TOSS_RUN] -= 0.4
-        elif state.yards_to_go <= 2:
-            scores[F.INSIDE_RUN] += 1.0
-            scores[F.OPTION] += 0.8
-            scores[F.TOSS_RUN] += 0.3
-            scores[F.DEEP_PASS] -= 1.0
-
-        if state.down >= 3 and state.yards_to_go >= 6:
-            scores[F.PA_PASS] += 0.8
-            scores[F.DEEP_PASS] += 0.8
-        if 100.0 - state.offense_field_position <= 10:
-            scores[F.INSIDE_RUN] += 0.8
-            scores[F.OPTION] += 0.6
-            scores[F.SCREEN_PASS] += 0.3
-            scores[F.DEEP_PASS] -= 0.8
-
-        score_margin = self._score_margin(state)
-        if self._is_late_game(state) and score_margin < 0:
-            scores[F.DEEP_PASS] += 1.8
-            scores[F.PA_PASS] += 1.0
-        elif self._is_late_game(state) and score_margin > 0:
-            scores[F.INSIDE_RUN] += 1.0
-            scores[F.TOSS_RUN] += 0.6
-            scores[F.DEEP_PASS] -= 0.8
-        return scores[family]
+        if state.awaited_action is FootballAwaitedAction.CONVERSION:
+            return RIGHT_KIND_BARS if family in SAFE_FAMILIES else 0.0
+        wants_safe = state.down >= 3 and state.yards_to_go <= THIRD_DOWN_SHORT
+        wants_risky = (
+            (state.down >= 3 and state.yards_to_go >= THIRD_DOWN_LONG)
+            or (state.down == 2 and state.yards_to_go >= SECOND_DOWN_LONG)
+        )
+        score = 0.0
+        if wants_safe if family in SAFE_FAMILIES else wants_risky:
+            score += RIGHT_KIND_BARS
+        margin = self._score_margin(state)
+        if self._is_late_game(state) and margin and family.is_run is (margin > 0):
+            score += CLOCK_KIND_BARS
+        return score
 
     def _hard_play_score(
         self, state: FootballMatchState, play: OffensivePlayAction
@@ -370,7 +327,7 @@ class AIOffenseMixin:
             offense_copy=copy,
         )
         no_tire_yards = (
-            2 * POWER_YARDAGE_MULTIPLIER * NO_TIRE_POWER_EQUIVALENT if copy_no_tire(copy) else 0.0
+            POWER_YARDAGE_MULTIPLIER * NO_TIRE_POWER_EQUIVALENT if copy_no_tire(copy) else 0.0
         )
         clock_value = 0.0
         if (

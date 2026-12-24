@@ -163,3 +163,15 @@ def fonts_ready():
 
     if not pygame.font.get_init():
         pygame.font.init()
+
+
+@pytest.fixture
+def player_perks_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Player perks as they will be from plan step 25 (``football_pauses``)."""
+    monkeypatch.setattr("src.engine.football_pauses.PLAYER_PERKS_ON", True)
+
+
+@pytest.fixture
+def coach_perks_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Head coach perks as they will be from plan step 26 (``football_pauses``)."""
+    monkeypatch.setattr("src.engine.football_pauses.HEAD_COACH_PERKS_ON", True)

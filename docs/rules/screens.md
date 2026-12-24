@@ -81,18 +81,20 @@ sample text, RISK/STAM, or pair style tags.
   card.
 * **Coach pick:** CHOOSE YOUR STAFF, "<TEAM> · PICK 1 PAIR FOR THE RUN". Each coach shows
   the sword OFFENSE or shield DEFENSE label, then the name in the 5x7 font (the same size
-  for every coach, at most two lines), then four position rows: one pip per 5% (green up,
-  red down) and the value with its % sign. PERKS has one box per coach with its sword or
-  shield and `coach_perk_short` (two lines at most). The HOW IT WORKS panel explains stat
-  boosts, the coach perk, that the staff is locked in, the pip legend, and the keys (TAB
+  for every coach, at most two lines), then four position rows: one green pip per 5%
+  and the value with its % sign. BONUS has one box per coach with its sword or shield and
+  what it gives ("QB AND OL: +10% POWER"); it becomes PERKS again when head coach perks are
+  back ([perks.md](perks.md)). The HOW IT WORKS panel explains stat
+  boosts, balanced coaches, that the staff is locked in, the pip legend, and the keys (TAB
   next pair, ENTER hire, arrow keys browse). Hovering a coach still opens the inspect
   panel with the full rules.
 * **Draft roster rows:** an open pick shows its position, UP NEXT or PICKING NOW, the coach
   pips, and the coach bonus. A drafted pick shows a short position tag and the player's
   whole name, then PWR, with the bonus on the right.
 * **Candidate cards:** the name and short position tag in the title strip, the portrait, a
-  stat box, and the perk box, which starts right under the stat box (every perk's card
-  line and full rules fit at the largest size). The stat box has three evenly spaced rows,
+  stat box, and a box right under it with the plays or calls the player leads in the
+  starting decks. While perks are paused ([perks.md](perks.md)) no card shows one; the box
+  is where the perk goes when they return. The stat box has three evenly spaced rows,
   each an icon and its full word: POWER with the "+N% COACH" tag and base → coached power,
   then VOLATILITY and STAMINA with a bar as long as the box allows and the whole %
   (volatility's bar is full at 20%). Labels, tag, numbers, and bars keep clear gaps.
@@ -143,8 +145,8 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 * The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
   on it; a card's back keeps it top right), the POWER / VOLATILITY / STAMINA box with
-  bars, and perk. All eight share one name size; the perk text is never cut, the
-  portrait gives up the room instead.
+  bars, and perk (none while perks are paused). All eight share one name size; the perk
+  text is never cut, the portrait gives up the room instead.
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
   longest real names (`tests/test_whole_text.py`).
 

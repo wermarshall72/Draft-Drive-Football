@@ -9,7 +9,6 @@ gives the hand tooltip's line and the in-match Depth Chart row.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Iterable
 
 import pygame
 
@@ -54,19 +53,13 @@ def refill_flash_start(match: FootballMatchState) -> dict[FootballPosition, floa
     return {position: before[position] for position in after if after[position] > before[position]}
 
 
-def tooltip_energy_line(match: FootballMatchState, positions: Iterable[FootballPosition]) -> str | None:
-    """'QB 2 bars: 50% power' for the contributor keeping the least power, when
-    anyone has lost energy; None when both are fresh."""
-    ordered = tuple(positions)
-    energy = human_energy(match)
-    if all(is_fresh(energy[position]) for position in ordered):
+def tooltip_energy_line(match: FootballMatchState, lead: FootballPosition) -> str | None:
+    """'QB 2 bars: 50% power' once the card's lead has lost energy; None while fresh."""
+    bars = human_energy(match)[lead]
+    if is_fresh(bars):
         return None
-    position = min(
-        ordered,
-        key=lambda item: (player_power_kept(match, HUMAN_SIDE, item), ordered.index(item)),
-    )
-    kept = round(player_power_kept(match, HUMAN_SIDE, position) * 100)
-    return f"{POSITION_SHORT[position]} {bars_text(energy[position])}: {kept}% power"
+    kept = round(player_power_kept(match, HUMAN_SIDE, lead) * 100)
+    return f"{POSITION_SHORT[lead]} {bars_text(bars)}: {kept}% power"
 
 
 def draw_energy_row(surface: pygame.Surface, row: pygame.Rect, bars: float) -> None:

@@ -50,8 +50,8 @@ from perk_helpers import A, B, K, ScriptedRNG, match, simulator, snap
 from test_bonus_card_half_limit import _bonus, _force_into_hand
 
 WARNING = TWO_MINUTE_WARNING_SECONDS
-RUN = OffensivePlayAction.RB_RUN
-PASS = OffensivePlayAction.SCREEN_PASS
+RUN = OffensivePlayAction.INSIDE_RUN_RB
+PASS = OffensivePlayAction.SHORT_PASS_WR
 
 
 # -- the clock rule ---------------------------------------------------------------------
@@ -113,7 +113,7 @@ def _snap_sim(period, position=40.0, down=1):
         sim = FootballMatchSimulator(match(
             period=period, game_clock_seconds=clock, offense_field_position=position,
         ))
-        sim.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
+        sim.select_defensive_scheme(DefensiveSchemeAction.STOP_DEEP_PASS_S)
         sim.state = replace(sim.state, down=down)
         return sim
     return build
@@ -200,20 +200,20 @@ def test_fourth_down_kicks_and_the_kickoff_after_a_field_goal_stop_at_two_minute
 
 def test_once_per_half_never_in_overtime_or_on_conversions() -> None:
     sim = simulator(game_clock_seconds=WARNING + 5)
-    snap(sim, "rb_run", yards=3.0)
-    snap(sim, "rb_run", yards=3.0)
+    snap(sim, "inside_run_rb", yards=3.0)
+    snap(sim, "inside_run_rb", yards=3.0)
     first, second = sim.state.match_events[-2:]
     assert is_two_minute_warning(first) and not is_two_minute_warning(second)
-    assert second.game_clock_seconds == WARNING - 21
+    assert second.game_clock_seconds == WARNING - 22
 
     overtime = simulator(period=3, game_clock_seconds=WARNING + 5)
-    snap(overtime, "rb_run", yards=3.0)
+    snap(overtime, "inside_run_rb", yards=3.0)
     assert _last(overtime.state).game_clock_seconds == WARNING + 5  # no clock in overtime
     assert not is_two_minute_warning(_last(overtime.state))
 
     # A touchdown from 2:05 stops at 2:00; the untimed conversion leaves it there.
     scoring = simulator(game_clock_seconds=WARNING + 5, offense_field_position=97.0)
-    snap(scoring, "rb_run", yards=5.0)
+    snap(scoring, "inside_run_rb", yards=5.0)
     assert scoring.state.awaited_action is FootballAwaitedAction.CONVERSION
     scoring.rng = ScriptedRNG()
     scoring.resolve_conversion(FootballConversionAction.EXTRA_POINT)
@@ -222,9 +222,10 @@ def test_once_per_half_never_in_overtime_or_on_conversions() -> None:
     assert conversion.clock_seconds_used == 0 and not is_two_minute_warning(conversion)
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_hurry_up_and_clock_upgrades_apply_before_the_stop() -> None:
     sim = simulator((K.HURRY_UP_CAPTAIN,), game_clock_seconds=WARNING + 5)
-    snap(sim, "screen_pass", yards=4.0)
+    snap(sim, "short_pass_wr", yards=4.0)
     event = _last(sim.state)
     hurry = [a for a in event.perk_activations if a.kind is FootballPlayerPerkKind.HURRY_UP_CAPTAIN]
     assert hurry and event.clock_seconds_used == 5 and event.game_clock_seconds == WARNING
@@ -242,7 +243,7 @@ def test_a_restored_match_continues_identically_after_a_warning() -> None:
             hand = each.state.team_a_offense_deck.hand
             each.resolve_offensive_play(next(
                 card.copy_id for card in hand if card.card_id in {
-                    "rb_run", "screen_pass", "pa_pass", "toss_run", "deep_pass", "read_option",
+                    "inside_run_rb", "short_pass_wr", "deep_pass_ol", "outside_run_qb", "deep_pass_qb", "outside_run_wr",
                 }
             ))
     assert restored.state == sim.state
@@ -262,9 +263,9 @@ class _Match:
 def _rival_drive_events():
     """The human sets a defense; the rival snaps four times, the second hitting 2:00."""
     sim = simulator(offense=B, scheme=None, game_clock_seconds=WARNING + 30)
-    sim.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_DEEP_PASS_S)
     for _ in range(4):
-        snap(sim, "rb_run", yards=11.0)
+        snap(sim, "inside_run_rb", yards=11.0)
     return sim.state.match_events
 
 
@@ -299,9 +300,9 @@ def test_the_replay_pauses_at_the_warning_and_skip_stops_there_first() -> None:
 
 def test_skip_stops_at_the_warning_then_at_the_drive_result_box() -> None:
     sim = simulator(offense=B, scheme=None, game_clock_seconds=WARNING + 30)
-    sim.select_defensive_scheme(DefensiveSchemeAction.DEEP_PASS)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_DEEP_PASS_S)
     for _ in range(3):
-        snap(sim, "rb_run", yards=1.0)
+        snap(sim, "inside_run_rb", yards=1.0)
     sim.rng = ScriptedRNG()
     sim.resolve_fourth_down(FootballFourthDownAction.PUNT)
     events = sim.state.match_events
@@ -450,9 +451,10 @@ def test_the_popup_pauses_a_rival_drive_and_reshows_after_a_restart(tmp_path: Pa
 # -- part C: why a snap took little time --------------------------------------------------
 
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_incomplete_and_hurry_up_reasons() -> None:
     sim = simulator()
-    snap(sim, "screen_pass", randoms=(0.0,))
+    snap(sim, "short_pass_wr", randoms=("incomplete",))
     events = sim.state.match_events
     assert events[-1].play_result.incomplete
     assert clock_note(sim.state, len(events) - 1) == "5 S · INCOMPLETE"
@@ -460,30 +462,30 @@ def test_incomplete_and_hurry_up_reasons() -> None:
     assert told.detail.endswith(" · 5 S · INCOMPLETE")
 
     hurry = simulator((K.HURRY_UP_CAPTAIN,), game_clock_seconds=170)
-    snap(hurry, "screen_pass", yards=4.0)
+    snap(hurry, "short_pass_wr", yards=4.0)
     assert clock_note(hurry.state, len(hurry.state.match_events) - 1) == "8 S · HURRY-UP"
 
     normal = simulator()
-    snap(normal, "rb_run", yards=4.0)
+    snap(normal, "inside_run_rb", yards=4.0)
     assert clock_note(normal.state, len(normal.state.match_events) - 1) == ""
 
 
 def test_two_minute_stop_and_clock_ran_out_reasons() -> None:
     stopped = simulator(game_clock_seconds=WARNING + 5)
-    snap(stopped, "rb_run", yards=4.0)
+    snap(stopped, "inside_run_rb", yards=4.0)
     index = len(stopped.state.match_events) - 1
     assert clock_note(stopped.state, index) == CLOCK_STOPPED_NOTE
     # An incomplete pass cut short by the stop names the stop, not "5 S".
     short = simulator(game_clock_seconds=WARNING + 3)
-    snap(short, "screen_pass", randoms=(0.0,))
+    snap(short, "short_pass_wr", randoms=("incomplete",))
     assert clock_note(short.state, len(short.state.match_events) - 1) == CLOCK_STOPPED_NOTE
     # Exactly 5 s down to 2:00 is a normal incomplete pass.
     exact = simulator(game_clock_seconds=WARNING + 5)
-    snap(exact, "screen_pass", randoms=(0.0,))
+    snap(exact, "short_pass_wr", randoms=("incomplete",))
     assert clock_note(exact.state, len(exact.state.match_events) - 1) == "5 S · INCOMPLETE"
 
     ran_out = simulator(game_clock_seconds=9)
-    snap(ran_out, "rb_run", yards=4.0)
+    snap(ran_out, "inside_run_rb", yards=4.0)
     events = ran_out.state.match_events
     index = next(i for i, e in enumerate(events) if e.action is RUN)
     assert clock_note(ran_out.state, index) == CLOCK_RAN_OUT_NOTE
@@ -493,7 +495,7 @@ def test_two_minute_stop_and_clock_ran_out_reasons() -> None:
 
     # A rival snap gets the same reasons; none of them names a defense call.
     rival = simulator(offense=B, game_clock_seconds=WARNING + 5)
-    snap(rival, "rb_run", yards=4.0)
+    snap(rival, "inside_run_rb", yards=4.0)
     assert clock_note(rival.state, len(rival.state.match_events) - 1) == CLOCK_STOPPED_NOTE
     secret = {scheme.name.upper() for scheme in DEFENSIVE_SCHEME_CATALOG.values()}
     for note in (CLOCK_STOPPED_NOTE, CLOCK_RAN_OUT_NOTE, "5 S · INCOMPLETE", "8 S · HURRY-UP"):

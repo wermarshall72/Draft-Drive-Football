@@ -134,12 +134,12 @@ def _play_scheme_catalog() -> tuple[FootballShopCard, ...]:
     for upgrade, card_id, rarity, description in (
         (FootballCardUpgrade.POWER, "power-upgrade", FootballShopRarity.RARE,
          "Rare shop-only service: choose one owned play or defense call. Whenever "
-         "that copy is played or is your call in force, both of its players get "
+         "that copy is played or is your call in force, its lead gets "
          f"+{CARD_UPGRADE_POWER:g} power. Once per copy. Costs "
          f"{CARD_UPGRADE_COSTS[FootballCardUpgrade.POWER]} AP."),
         (FootballCardUpgrade.NO_TIRE, "no-tire-upgrade", FootballShopRarity.VERY_RARE,
          "Very Rare shop-only service: choose one owned play or defense call. Its "
-         "players lose no energy bars when that copy is played, or while it is your "
+         "lead loses no energy bars when that copy is played, or while it is your "
          "call in force. Once per copy. Costs "
          f"{CARD_UPGRADE_COSTS[FootballCardUpgrade.NO_TIRE]} AP."),
     ):
@@ -263,7 +263,7 @@ _TRANSFER_POSITION_NAMES = {
 def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
     position = transfer.position
     player_type = player_type_for_id(transfer.type_id)
-    assert player_type.perk is not None
+    perk = f" ({player_type.perk.name})" if player_type.perk is not None else ""
     tier_name = "Rare" if transfer.tier is FootballTransferTier.RARE else "Very Rare"
     power, volatility, stamina = TRANSFER_BASE_STATS[position][transfer.tier]
     position_name = _TRANSFER_POSITION_NAMES[position]
@@ -271,7 +271,7 @@ def _transfer_card(transfer: FootballTransfer) -> FootballShopCard:
         card_id=transfer.card_id,
         name=f"{tier_name} {position_name} Transfer: {player_type.name}",
         description=(
-            f"{position_name}: {player_type.name} ({player_type.perk.name}) joins for the rest "
+            f"{position_name}: {player_type.name}{perk} joins for the rest "
             f"of the run with {tier_name} Transfer stats (about {power} Power, {volatility}% "
             f"Volatility, {stamina}% Stamina). The current {position_name} leaves with every "
             f"upgrade bought for that player. One Transfer per position. {transfer.cost} AP."
@@ -437,9 +437,9 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "vertical_threat",
             "Vertical Threat",
-            "Deep Pass-family result-calculation yards improve by 10% after "
+            "Deep Pass result-calculation yards improve by 10% after "
             "additive perks and before the -5 to 25 yard cap. Negative gains "
-            "become 10% less negative; zero stays zero. Opposing family effects "
+            "become 10% less negative; zero stays zero. Opposing effects "
             "combine additively before the direction is applied. Incomplete "
             "passes and interceptions remain zero; play risks and breakaway gains are unchanged.",
             FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
@@ -476,7 +476,7 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
             "go_for_it_coach",
             "Go-For-It Coach",
             "When your offense runs a play on 4th down, it gains +2 yards (added with "
-            "the perks' yards, before the -5 to 25 yard cap), and its two players lose "
+            "the perks' yards, before the -5 to 25 yard cap), and its lead loses "
             "no energy bars that snap. Punts, field goals, and tries are not plays.",
             FootballCoachUpgradeKind.FOURTH_DOWN_PLAY,
             2,
@@ -508,8 +508,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "multiple_looks",
             "Multiple Looks",
-            "Each of your plays gains +1 yard for every different play family your "
-            "offense has already run this drive, up to +5 (added with the perks' "
+            "Each of your plays gains +1 yard for every different play your "
+            "offense has already run this drive, up to +4 (added with the perks' "
             "yards, before the -5 to 25 yard cap). Tries and snaps a Challenge "
             "overturned do not count.",
             FootballCoachUpgradeKind.FAMILY_VARIETY_YARDS,
@@ -520,9 +520,9 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "identity_offense",
             "Identity Offense",
-            "If your offensive playbook holds 6 or more run plays (Toss Run, Option, "
-            "Inside Run), your run plays gain +2 yards. If it holds 6 or more pass "
-            "plays (Screen, Play-Action, Deep), your pass plays gain +2 yards. Every "
+            "If your offensive playbook holds 6 or more run plays (Inside Run, Outside "
+            "Run), your run plays gain +2 yards. If it holds 6 or more pass "
+            "plays (Short Pass, Deep Pass), your pass plays gain +2 yards. Every "
             "owned copy counts; bonus and energy cards do not. Both can be on.",
             FootballCoachUpgradeKind.OFFENSIVE_IDENTITY_YARDS,
             2,
@@ -532,8 +532,8 @@ def _coach_upgrade_catalog() -> tuple[FootballShopCard, ...]:
         _coach_upgrade_card(
             "identity_defense",
             "Identity Defense",
-            "If you own 6 or more defense calls that stop a run family, rival run "
-            "plays gain 2 fewer yards. If you own 6 or more that stop a pass family, "
+            "If you own 6 or more defense calls that stop a run, rival run "
+            "plays gain 2 fewer yards. If you own 6 or more that stop a pass, "
             "rival pass plays gain 2 fewer yards. It works whatever your current "
             "defense call is. Both can be on.",
             FootballCoachUpgradeKind.DEFENSIVE_IDENTITY_YARDS,

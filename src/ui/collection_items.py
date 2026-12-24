@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 
+from src.engine import football_pauses
 from src.engine.football_coaches import (
     DEFENSIVE_COACHES,
     OFFENSIVE_COACHES,
@@ -127,26 +128,24 @@ class CollectionItem:
     rarity_rows: tuple[RarityRow, ...] = ()
     perk: str | None = None  # a player's perk, with its limit
     limit: str | None = None
+    # Said instead of the item's own sentence while its perk is paused (``football_pauses``).
+    paused_sentence: str | None = None
 
     @property
     def sentence(self) -> str:
         """The plain sentence, or the game's own text where that is short and plain."""
-        return SENTENCES[self.key] or self.rules
+        return self.paused_sentence or SENTENCES[self.key] or self.rules
 
     @property
     def shown_rules(self) -> str | None:
         """The exact rules under the sentence; None when they are the sentence."""
-        return self.rules if SENTENCES[self.key] else None
+        return self.rules if SENTENCES[self.key] and not self.paused_sentence else None
 
 
 def first_week(card: FootballShopCard) -> int:
     """The first week whose shop can offer ``card``. Remove One Card ignores the rarity
     unlocks (``ShopOffersMixin``)."""
     return 1 if card.is_removal else RARITY_UNLOCK_WEEKS[card.rarity]
-
-
-def _players(positions) -> str:
-    return " and ".join(POSITION_SHORT[position] for position in positions)
 
 
 def _shop_fields(card: FootballShopCard) -> dict:
@@ -157,7 +156,9 @@ def _shop_fields(card: FootballShopCard) -> dict:
 
 
 def _play_items() -> list[CollectionItem]:
-    plays, calls = {}, {}
+    # One entry per play and call, standing for its four leads.
+    plays: dict[object, list[FootballShopCard]] = {}
+    calls: dict[object, list[FootballShopCard]] = {}
     versions: dict[object, list[FootballShopCard]] = {}
     for card in PLAYBOOK_CATALOG:
         definition = card.football_card
@@ -165,20 +166,26 @@ def _play_items() -> list[CollectionItem]:
             continue
         if definition.effect is not None:
             versions.setdefault(definition.effect, []).append(card)
-        elif isinstance(definition, FootballPlayDefinition):
-            plays[definition.family] = card
         else:
-            calls[definition.family] = card
+            group = plays if isinstance(definition, FootballPlayDefinition) else calls
+            group.setdefault(definition.family, []).append(card)
     items = []
-    for group, cards, others in ((PLAY_GROUP, plays, calls), (CALL_GROUP, calls, plays)):
-        for family, card in cards.items():
-            definition = card.football_card
-            other = others[family].name
+    for group, prefix, by_family in ((PLAY_GROUP, "play", plays), (CALL_GROUP, "scheme", calls)):
+        for family, cards in by_family.items():
+            partner = next(f for f in by_family if f is not family and f.is_run is family.is_run)
+            leads = [POSITION_SHORT[card.football_card.lead] for card in cards]
+            facts = (
+                (", ".join(f"{card.football_card.football_name} ({lead})"
+                           for card, lead in zip(cards, leads)) + ".",
+                 f"Stopped by Stop {family.label}, slowed by Stop {partner.label}.")
+                if prefix == "play" else
+                (f"Led by {', '.join(leads[:-1])}, or {leads[-1]}.",
+                 f"Stops {family.label}, slows {partner.label}.")
+            )
             items.append(CollectionItem(
-                card.card_id, PLAYS, group, card.name, definition, (card.card_id,), card.description,
-                facts=(f"Uses your {_players(definition.contributors)}.",
-                       f"Stopped by {other}." if group == PLAY_GROUP else f"Stops {other}."),
-                **_shop_fields(card),
+                f"{prefix}:{family.value}", PLAYS, group, cards[0].name, cards[0].football_card,
+                tuple(card.card_id for card in cards), cards[0].description,
+                facts=facts, **_shop_fields(cards[0]),
             ))
     # Plays' effects first, then defense calls', each in the catalog's order.
     for effect, cards in sorted(versions.items(), key=lambda entry: entry[0].defensive):
@@ -187,7 +194,7 @@ def _play_items() -> list[CollectionItem]:
             f"effect:{effect.value}", PLAYS, SPECIAL_GROUP, TAG_TEXT[effect], effect,
             tuple(card.card_id for card in cards), EFFECT_TEXT[effect],
             kind="SPECIAL DEFENSE CALL" if effect.defensive else "SPECIAL PLAY",
-            facts=(f"Comes on any of the {len(cards)} {what}s.",),
+            facts=(f"Comes on any {what}, with any lead.",),
             **_shop_fields(cards[0]),
         ))
     return items
@@ -238,13 +245,17 @@ def _player_items() -> list[CollectionItem]:
                 stats.append(StatLine(TIER_LABELS[card.transfer.tier],
                                       *TRANSFER_BASE_STATS[position][card.transfer.tier], **_shop_fields(card)))
             how = "DRAFT OR TRANSFER" if in_draft and cards else "DRAFT" if in_draft else "TRANSFER ONLY"
-            assert player.perk is not None
+            perk = player.perk
             items.append(CollectionItem(
                 player.type_id, PLAYERS, POSITION_SHORT[position], player.name, player,
                 (*((player.type_id,) if in_draft else ()), *(card.card_id for card in cards)),
-                perk_rules(player.perk), kind=f"{POSITION_NAMES[position].upper()} · {how}",
+                perk_rules(perk) if perk is not None else "", kind=f"{POSITION_NAMES[position].upper()} · {how}",
                 rarity=None if in_draft else cards[0].rarity, stats=tuple(stats),
-                perk=player.perk.name, limit=limit_label(player.perk),
+                perk=perk.name if perk is not None else None,
+                limit=limit_label(perk) if perk is not None else None,
+                paused_sentence=None if perk is not None else (
+                    "Starts with more power than a Basic player." if in_draft
+                    else "Joins with better stats than any drafted player."),
             ))
     return items
 
@@ -259,6 +270,7 @@ def _coach_items() -> list[CollectionItem]:
             head_coach_key(coach), COACHES, HEAD_GROUP, coach.name, coach, (head_coach_key(coach),),
             coach_perk_rules(coach),
             kind=f"HEAD COACH · {'OFFENSE' if coach.side is FootballCoachSide.OFFENSE else 'DEFENSE'}",
+            paused_sentence=None if coach.perk is not None or coach.balanced else coach_perk_rules(coach),
             facts=("Power: " + ", ".join(
                 f"{POSITION_SHORT[position]} {modifier_text(value)}" for position in COACH_POSITION_ORDER
                 if (value := coach.position_modifiers.get(position))) + ".",
@@ -270,6 +282,7 @@ def _coach_items() -> list[CollectionItem]:
         CollectionItem(card.card_id, COACHES, SHOP_COACH_GROUP, card.name, card, (card.card_id,),
                        card.description, kind="SHOP COACH", **_shop_fields(card))
         for card in COACH_UPGRADE_CATALOG
+        if card.coach_upgrade_effect.kind not in football_pauses.PAUSED_SHOP_COACHES
     )
     return items
 
@@ -347,7 +360,7 @@ def tab_count(tab: str) -> str:
 
 
 BASIC_NOTE = (
-    "The draft can also offer a Basic player: no perk, and about "
+    "The draft can also offer a Basic player with about "
     f"{BASIC_BASE_STATS[0]} power."
 )
 
@@ -392,7 +405,7 @@ def owned_marks(state: FootballGameControllerState | None) -> dict[str, Owned]:
                 copies[f"bonus:{card.card_id}"] += 1
                 continue
             effect = catalog[card.card_id].effect
-            copies[f"{prefix}:{card.card_id}" if effect is None else f"effect:{effect.value}"] += 1
+            copies[f"{prefix}:{catalog[card.card_id].family.value}" if effect is None else f"effect:{effect.value}"] += 1
     for key, count in copies.items():
         marks[key] = Owned(f"IN YOUR PLAYBOOK: {count}", str(count))
     for card in PLAYBOOK_CATALOG:

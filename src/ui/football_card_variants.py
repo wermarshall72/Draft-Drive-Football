@@ -68,8 +68,8 @@ UPGRADE_NAMES = {
     FootballCardUpgrade.NO_TIRE: "NO-TIRE UPGRADE",
 }
 UPGRADE_TEXT = {
-    FootballCardUpgrade.POWER: f"Both its players get +{CARD_UPGRADE_POWER:g} power.",
-    FootballCardUpgrade.NO_TIRE: "Its players lose no bars.",
+    FootballCardUpgrade.POWER: f"Its lead gets +{CARD_UPGRADE_POWER:g} power.",
+    FootballCardUpgrade.NO_TIRE: "Its lead loses no bars.",
 }
 
 DISC_COLORS = {

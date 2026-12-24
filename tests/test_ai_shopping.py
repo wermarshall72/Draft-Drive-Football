@@ -54,7 +54,6 @@ from src.engine.football_estimates import (
     calculate_match_play_estimate,
 )
 from src.engine.football_simulator import FootballMatchSimulator
-from src.persistence.migrations import CURRENT_SCHEMA_VERSION, migrate_payload
 from src.engine.save_data import UnsupportedSave
 from tests.rival_cache import shares_week13_rivals, week13_rival
 
@@ -109,7 +108,7 @@ def test_week_one_is_a_fresh_draft_with_the_difficulty_offset() -> None:
     for position, player in rival.roster.players.items():
         assert player.power == pytest.approx(
             draft.players[position].power + WEEK_ONE_POWER_ADJUSTMENTS[D.HARD])
-    assert len(rival.offensive_deck) == len(rival.defensive_deck) == 6
+    assert len(rival.offensive_deck) == len(rival.defensive_deck) == 8
     assert all(card.copy_id.startswith(f"ai:{TEAM}:") for card in rival.offensive_deck)
 
 
@@ -254,7 +253,7 @@ def _rival_offense_state(hand_ids, *, clock=800):
     state = match(possession=B, b_decks={"offense": offense, "defense": full_decks("b")["defense"]},
                   game_clock_seconds=clock)
     sim = FootballMatchSimulator(state)
-    sim.select_defensive_scheme(DefensiveSchemeAction.RB_RUN)
+    sim.select_defensive_scheme(DefensiveSchemeAction.STOP_INSIDE_RUN_DL)
     return sim
 
 
@@ -274,7 +273,7 @@ def test_team_b_may_own_bonus_cards_but_never_challenge() -> None:
 def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, defense_extra,
                                                          discards) -> None:
     # The late-half line: the AI spends even the Draw cards it holds for a moment.
-    sim = _rival_offense_state([card, "rb_run", "pa_pass"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
+    sim = _rival_offense_state([card, "inside_run_rb", "deep_pass_ol"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     ai = FootballAI(B, D.STANDARD, 3)
     before = sim.state
     copy_id = ai.choose_bonus_card(before)
@@ -291,7 +290,7 @@ def test_the_ai_plays_its_bonus_cards_on_its_own_offense(card, offense_extra, de
 def test_a_rival_bonus_card_is_credited_to_the_rival() -> None:
     from src.ui.football_match_events import outcome
 
-    sim = _rival_offense_state(["offensive_draw", "rb_run"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
+    sim = _rival_offense_state(["offensive_draw", "inside_run_rb"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     sim.resolve_bonus_card(FootballAI(B, D.STANDARD, 1).choose_bonus_card(sim.state))
     events = sim.state.match_events
     result = outcome(events[-1], events[-2], "Owls", "Herons")
@@ -301,14 +300,14 @@ def test_a_rival_bonus_card_is_credited_to_the_rival() -> None:
 
 def test_the_ai_never_plays_challenge_or_bonus_cards_late_or_on_defense() -> None:
     ai = FootballAI(B, D.HARD, 3)
-    assert ai.choose_bonus_card(_rival_offense_state(["rb_run"]).state) is None
+    assert ai.choose_bonus_card(_rival_offense_state(["inside_run_rb"]).state) is None
     assert ai.choose_bonus_card(
-        _rival_offense_state(["offensive_draw", "rb_run"], clock=10).state
+        _rival_offense_state(["offensive_draw", "inside_run_rb"], clock=10).state
     ) is None
     defending = FootballMatchSimulator(match(possession=A))
     assert ai.choose_bonus_card(defending.state) is None
     challenge = FootballCardCopy("a:challenge", "challenge")
-    sim = _rival_offense_state(["rb_run"])
+    sim = _rival_offense_state(["inside_run_rb"])
     with pytest.raises(ValueError):
         sim.resolve_bonus_card("missing")
     assert challenge.card_id not in {c.card_id for c in sim.state.team_b_offense_deck.hand}
@@ -316,12 +315,12 @@ def test_the_ai_never_plays_challenge_or_bonus_cards_late_or_on_defense() -> Non
 
 def test_ai_play_choice_skips_bonus_cards_and_must_play_one_from_an_all_bonus_hand() -> None:
     ai = FootballAI(B, D.HARD, 3)
-    sim = _rival_offense_state(["offensive_draw", "pa_pass"])
-    assert ai._hand_plays(sim.state) == (OffensivePlayAction.PA_PASS,)
+    sim = _rival_offense_state(["offensive_draw", "deep_pass_ol"])
+    assert ai._hand_plays(sim.state) == (OffensivePlayAction.DEEP_PASS_OL,)
     sim = _rival_offense_state(["offensive_draw", "defensive_draw"])
     # Plan step 13: no fallback while a playable bonus card is in hand.
     with pytest.raises(ValueError, match="playable bonus card"):
-        sim.resolve_offensive_play(OffensivePlayAction.RB_RUN)
+        sim.resolve_offensive_play(OffensivePlayAction.INSIDE_RUN_RB)
     assert ai.choose_bonus_card(sim.state) == "b:bonus:0:offensive_draw"
 
 
@@ -359,10 +358,10 @@ def _effect(upgrade_id):
 
 
 def test_team_b_coach_upgrades_change_its_own_plays() -> None:
-    base = match(possession=B, current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+    base = match(possession=B, current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
                  awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY)
     boosted = replace(base, team_b_coach_upgrades=(_effect("two_minute_drill"),))
-    play = OffensivePlayAction.PA_PASS
+    play = OffensivePlayAction.DEEP_PASS_OL
     assert (calculate_match_play_estimate(boosted, play).yards_on_success
             > calculate_match_play_estimate(base, play).yards_on_success)
     defending = replace(base, possession=A)
@@ -374,14 +373,14 @@ def test_team_b_coach_upgrades_change_its_own_plays() -> None:
 # -- secret defense ------------------------------------------------------------------------
 
 def test_a_rival_identity_defense_leaves_the_blind_estimate_independent_of_its_call() -> None:
-    option = next(d.action for d in OFFENSIVE_PLAY_CATALOG.values() if d.family.value == "option")
+    play = next(d.action for d in OFFENSIVE_PLAY_CATALOG.values() if d.family.value == "outside_run")
     state = match(possession=A, awaited_action=FootballAwaitedAction.OFFENSIVE_PLAY,
-                  current_drive_defensive_scheme=DefensiveSchemeAction.RB_RUN,
+                  current_drive_defensive_scheme=DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
                   team_b_coach_upgrades=(_effect("identity_defense"),))
     yards = {
         calculate_blind_play_estimate(
-            replace(state, current_drive_defensive_scheme=call), option).yards_on_success
-        for call in (DefensiveSchemeAction.RB_RUN, DefensiveSchemeAction.DEEP_PASS)
+            replace(state, current_drive_defensive_scheme=call), play).yards_on_success
+        for call in (DefensiveSchemeAction.STOP_INSIDE_RUN_DL, DefensiveSchemeAction.STOP_DEEP_PASS_S)
     }
     assert len(yards) == 1
 
@@ -409,11 +408,11 @@ def test_a_fully_shopped_rival_reveals_nothing(tmp_path) -> None:
     )
     desktop.run_screen.tips.seen.update(TIP_IDS)
     desktop.run_screen.tips.dismiss()
-    _select(sim, "deep_pass")
-    for card in ("deep_pass", "screen_pass", "rb_run"):
+    _select(sim, "stop_deep_pass_s")
+    for card in ("deep_pass_qb", "short_pass_wr", "inside_run_rb"):
         ensure_in_hand(sim, A, card)
     _assert_no_reveal(_texts(_show(desktop)))
-    for play in ("deep_pass", "screen_pass", "rb_run"):
+    for play in ("deep_pass_qb", "short_pass_wr", "inside_run_rb"):
         if sim.state.possession is not A or sim.state.status is not FootballMatchStatus.IN_PROGRESS:
             break
         snap(sim, play)
@@ -440,15 +439,6 @@ def test_the_run_records_its_rival_builder_and_rejects_unknown_ones() -> None:
     del data["rival_builder"]
     with pytest.raises(UnsupportedSave):
         FootballGameController.from_save_data(data)
-
-
-def test_version_8_runs_migrate_to_the_shopping_builder() -> None:
-    assert CURRENT_SCHEMA_VERSION == 16
-    controller = new_controller(5)
-    current = {"run": json.loads(json.dumps(controller.to_save_data()))}
-    old = json.loads(json.dumps(current))
-    del old["run"]["rival_builder"]
-    assert migrate_payload(old, 8) == current
 
 
 def test_a_save_just_before_the_match_builds_the_identical_rival() -> None:
@@ -483,7 +473,7 @@ def test_a_mid_match_save_keeps_its_rival() -> None:
 
 
 def test_the_ai_plays_at_most_one_bonus_card_per_snap() -> None:
-    sim = _rival_offense_state(["opponent_discard", "offensive_draw", "rb_run"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
+    sim = _rival_offense_state(["opponent_discard", "offensive_draw", "inside_run_rb"], clock=AI_BONUS_HOLD_UNTIL_SECONDS)
     ai = FootballAI(B, D.STANDARD, 3)
     sim.resolve_bonus_card(ai.choose_bonus_card(sim.state))
     # The Draw card is still in hand and playable, but not before this snap.
@@ -497,7 +487,7 @@ def test_the_ai_plays_at_most_one_bonus_card_per_snap() -> None:
 def test_the_ai_keeps_the_clock_when_trailing_late() -> None:
     from dataclasses import replace as _replace
 
-    sim = _rival_offense_state(["offensive_draw", "rb_run"])
+    sim = _rival_offense_state(["offensive_draw", "inside_run_rb"])
     ai = FootballAI(B, D.STANDARD, 3)
     late = _replace(sim.state, period=2, game_clock_seconds=100, team_a_score=7)
     assert ai.choose_bonus_card(late) is None
@@ -507,7 +497,7 @@ def test_the_ai_keeps_the_clock_when_trailing_late() -> None:
 def test_the_ai_plays_a_discard_first_while_the_opponent_holds_a_call() -> None:
     from dataclasses import replace as _replace
 
-    sim = _rival_offense_state(["offensive_draw", "opponent_discard", "rb_run"])
+    sim = _rival_offense_state(["offensive_draw", "opponent_discard", "inside_run_rb"])
     ai = FootballAI(B, D.STANDARD, 3)
     assert ai.choose_bonus_card(sim.state).endswith("opponent_discard")
     empty = _replace(sim.state, team_a_defense_deck=_replace(

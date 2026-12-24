@@ -21,7 +21,7 @@ from src.engine.football_enums import (
 )
 from src.ui import football_card_art as art
 from src.ui.football_card_boxes import card_boxes, place_boxes
-from src.ui.football_card_faces import copy_face, draw_card_face, play_face, shop_face, stops_lines
+from src.ui.football_card_faces import copy_face, draw_card_face, play_face, shop_face
 from src.ui.football_card_tags import EFFECT_TEXT, OFF, ON, TAG_TEXT, CardTag, plain_tag
 from src.ui.football_card_variants import (
     DISC_COLORS,
@@ -152,8 +152,8 @@ def test_team_colors_show_only_on_the_users_players_in_the_shop_and_reviews(tmp_
 
 def test_team_colors_stay_out_of_the_deck_boxes_and_cards_in_a_match(tmp_path: Path) -> None:
     desktop, _controller, simulator = _scenario(tmp_path)
-    _select(simulator, "rb_run")
-    with_hand(simulator, A, ("deep_pass", "breather", "third_down_toss"))
+    _select(simulator, "stop_inside_run_dl")
+    with_hand(simulator, A, ("deep_pass_qb", "breather", "outside_run_qb_later_downs"))
     _show(desktop)
     screen = desktop.run_screen.match_screen
     changed = _changed(desktop, _screen(desktop))
@@ -204,14 +204,14 @@ def test_dark_or_alike_team_colors_stay_readable_on_a_uniform(colors) -> None:
 
 # -- card art -----------------------------------------------------------------------------
 
-def test_there_are_twelve_different_diagrams_and_nine_bonus_pictures() -> None:
-    assert len(art.DIAGRAMS) == 12
+def test_there_are_eight_different_diagrams_and_nine_bonus_pictures() -> None:
+    assert len(art.DIAGRAMS) == 8
     assert {art.play_kind(family, defense=defense) for family in FootballCardFamily
             for defense in (False, True)} == set(art.DIAGRAMS)
     for width, rows in ((art.GRID_WIDTH, art.GRID_HEIGHT), (31, 34)):
         images = {pygame.image.tobytes(art.diagram(kind, CARD_RUN_ART, width, rows), "RGBA")
                   for kind in art.DIAGRAMS}
-        assert len(images) == 12
+        assert len(images) == 8
     pictures = {pygame.image.tobytes(art.bonus_picture(action, 100, 100), "RGBA")
                 for action in FootballBonusCardAction}
     assert len(pictures) == len(BONUS_CARD_CATALOG) == 9
@@ -236,7 +236,7 @@ def test_diagrams_are_sharp_cached_and_their_xs_never_touch(kind: str) -> None:
 
 
 def test_art_is_red_for_runs_blue_for_passes_and_teal_for_bonus_cards() -> None:
-    runs = {FootballCardFamily.TOSS_RUN, FootballCardFamily.OPTION, FootballCardFamily.INSIDE_RUN}
+    runs = {FootballCardFamily.OUTSIDE_RUN, FootballCardFamily.OUTSIDE_RUN, FootballCardFamily.INSIDE_RUN}
     for definition in (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values()):
         assert shop_face(definition).art == (CARD_RUN_ART if definition.family in runs else CARD_PASS_ART)
     assert {tuple(shop_face(card).art) for card in BONUS_CARD_CATALOG.values()} == {tuple(CARD_BONUS_ART)}
@@ -257,16 +257,6 @@ def test_a_title_never_overlaps_its_diagram() -> None:
                     assert surface.get_at((x, y))[:3] not in (tuple(DIAGRAM_X[:3]), tuple(DIAGRAM_O[:3]))
             if width in (84, 100):
                 break
-
-
-def test_stops_wording_is_whole_or_play_action() -> None:
-    for definition in DEFENSIVE_SCHEME_CATALOG.values():
-        label = definition.family.label.upper()
-        for width in range(62, 120):
-            lines = stops_lines(label, width)
-            assert lines[0] == "STOPS"
-            whole = " ".join(lines[1:]).replace("- ", "-")
-            assert whole == label or (label, whole) == ("PLAY-ACTION PASS", "PLAY-ACTION")
 
 
 # -- variants -----------------------------------------------------------------------------
@@ -310,21 +300,21 @@ def test_the_gold_ring_and_counts_follow_the_snap() -> None:
 
 
 def test_effect_comes_first_then_upgrades_in_every_face() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["third_down_toss"]
+    definition = OFFENSIVE_PLAY_CATALOG["outside_run_qb_later_downs"]
     names = [variant.name for variant in shop_face(definition, upgrades=BOTH).variants]
     assert names == ["3RD & 4TH DOWN", "POWER UPGRADE", "NO-TIRE UPGRADE"]
     assert all(not variant.live for variant in shop_face(definition, upgrades=BOTH).variants)
-    face = copy_face(FootballCardCopy("copy", "third_down_toss", BOTH), True)
+    face = copy_face(FootballCardCopy("copy", "outside_run_qb_later_downs", BOTH), True)
     assert [variant.name for variant in face.variants] == names and all(v.live for v in face.variants)
 
 
 # -- hover boxes --------------------------------------------------------------------------
 
 def test_hover_boxes_hold_the_card_then_each_variant() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["third_down_toss"]
+    definition = OFFENSIVE_PLAY_CATALOG["outside_run_qb_later_downs"]
     tag = replace(plain_tag(definition), effect=FootballCardEffect.GROWS, count=3, state=ON)
     boxes = card_boxes(definition, card_variants(tag, BOTH))
-    assert [box.title for box in boxes] == ["TOSS RUN", "GROWS +3", "POWER UPGRADE", "NO-TIRE UPGRADE"]
+    assert [box.title for box in boxes] == ["OUTSIDE RUN", "GROWS +3", "POWER UPGRADE", "NO-TIRE UPGRADE"]
     assert [box.symbol for box in boxes] == [None, "sprout", "arm", "full"]
     assert [box.active for box in boxes] == [False, True, False, False]
     assert all(len(box.lines) == 1 for box in boxes[1:])
@@ -368,8 +358,8 @@ def _hover(desktop, screen, rect: pygame.Rect, now: list[int]):
 
 def test_every_hand_card_opens_its_boxes_even_when_it_cannot_be_played(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "deep_pass")
-    with_hand(simulator, A, ("deep_pass", "third_down_toss", "breather"))
+    _select(simulator, "stop_deep_pass_s")
+    with_hand(simulator, A, ("deep_pass_qb", "outside_run_qb_later_downs", "breather"))
     now = [50_000]
     screen = desktop.run_screen.match_screen
     screen.clock = lambda: now[0]
@@ -390,11 +380,11 @@ def test_the_active_call_slot_opens_its_boxes(tmp_path: Path) -> None:
     screen = desktop.run_screen.match_screen
     now = [50_000]
     screen.clock = lambda: now[0]
-    _select(simulator, "deep_pass")
+    _select(simulator, "stop_deep_pass_s")
     _show(desktop)
     slot = next(card for card in screen.hand.hover_cards if card.in_force)
     texts = _hover(desktop, screen, slot.rect, now)
-    assert "DEEP COVERAGE" in texts and "COMMON" in texts
+    assert "STOP DEEP PASS" in texts and "COMMON" in texts
     assert not any(rect.colliderect(slot.rect) for rect in screen.card_tip_rects)
 
 
@@ -402,7 +392,7 @@ def test_pile_popup_cards_open_their_boxes_and_clicks_do_nothing(tmp_path: Path)
     from src.ui.football_match_popups import PILE_CARD_VARIANT
 
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "rb_run")
+    _select(simulator, "stop_inside_run_dl")
     screen = desktop.run_screen.match_screen
     now = [50_000]
     screen.popup.inspect.clock = lambda: now[0]
@@ -428,17 +418,18 @@ def test_pile_popup_cards_open_their_boxes_and_clicks_do_nothing(tmp_path: Path)
 # -- the hand -----------------------------------------------------------------------------
 
 def test_hand_cards_leave_yards_to_the_hover_box() -> None:
-    definition = OFFENSIVE_PLAY_CATALOG["deep_pass"]
-    face = play_face(definition, clock="32S", bars={p: 4.0 for p in definition.contributors}, live=True)
+    definition = OFFENSIVE_PLAY_CATALOG["deep_pass_qb"]
+    face = play_face(definition, clock="32S", bars={p: 4.0 for p in (definition.lead,)}, live=True)
     with text_audit() as records:
         draw_card_face(pygame.Surface((140, 230)), pygame.Rect(10, 10, 116, 202), face, edge=WHITE)
-    assert [text for text, _r, _c in records] == ["DEEP PASS", "QB", "WR", "32S"]
+    assert [text for text, _r, _c in records] == ["DEEP PASS", "QB", "32S"]
     shop = shop_face(definition)
-    assert shop.yards and shop.clock == "32S"
+    assert shop.yards and shop.clock == "28S"
 
 
 # -- secrets ------------------------------------------------------------------------------
 
+@pytest.mark.usefixtures("player_perks_on")
 def test_read_keys_shows_the_rivals_effects_but_never_its_upgrades(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(
         tmp_path, (FootballPlayerPerkKind.READ_KEYS,), (), possession=B)
@@ -446,14 +437,14 @@ def test_read_keys_shows_the_rivals_effects_but_never_its_upgrades(tmp_path: Pat
     shots = []
     for upgrades in ((), BOTH):
         hand = tuple(FootballCardCopy(f"rival-{index}", card_id, upgrades)
-                     for index, card_id in enumerate(("third_down_toss", "deep_pass", "rb_run")))
+                     for index, card_id in enumerate(("outside_run_qb_later_downs", "deep_pass_qb", "inside_run_rb")))
         simulator.state = replace(simulator.state, team_b_offense_deck=FootballDeckState(hand, hand=hand))
         desktop.run_screen.state = controller.state
         surface = _surface()
         desktop.router.draw(surface)
         shots.append(pygame.image.tobytes(surface, "RGB"))
     assert shots[0] == shots[1]
-    plain = tuple(replace(card, card_id="toss_run") if card.card_id == "third_down_toss" else card
+    plain = tuple(replace(card, card_id="outside_run_qb") if card.card_id == "outside_run_qb_later_downs" else card
                   for card in simulator.state.team_b_offense_deck.hand)
     simulator.state = replace(simulator.state, team_b_offense_deck=FootballDeckState(plain, hand=plain))
     desktop.run_screen.state = controller.state
@@ -466,15 +457,15 @@ def test_the_rivals_call_changes_nothing_on_the_screen_or_in_the_boxes(tmp_path:
     """The match screen with a card's boxes open is the same pixel for pixel whatever
     the rival called, special or not."""
     desktop, controller, simulator = _scenario(tmp_path)
-    _select(simulator, "deep_pass")
-    with_hand(simulator, A, ("deep_pass", "third_down_toss", "rb_run"))
+    _select(simulator, "stop_deep_pass_s")
+    with_hand(simulator, A, ("deep_pass_qb", "outside_run_qb_later_downs", "inside_run_rb"))
     now = [50_000]
     screen = desktop.run_screen.match_screen
     screen.clock = lambda: now[0]
     _show(desktop)
     _hover(desktop, screen, screen.hand.hover_cards[0].rect, now)
     shots = set()
-    for call in ("deep_pass", "opening_shell", "rb_run", "grind_edge"):
+    for call in ("stop_deep_pass_s", "stop_deep_pass_s_strong_early", "stop_inside_run_dl", "stop_short_pass_lb", "stop_outside_run_cb_tires"):
         simulator.state = replace(
             simulator.state, current_drive_defensive_scheme=DEFENSIVE_SCHEME_CATALOG[call].action)
         desktop.run_screen.state = controller.state
