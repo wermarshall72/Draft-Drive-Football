@@ -32,13 +32,20 @@ Always blind: nothing reads the human's defense call.
 * Its own offense perks count when choosing: Easy and Standard add their yards as bars, at least
   `PERK_PLAY_BARS` (0.3) for any that would work now (`_perk_play_bonus`); Hard has them in its
   estimate. No choice reads the human's call or defense perks.
+* Its offense head coach counts the same way: Easy and Standard add its yards as bars, Hard has them in
+  its estimate. A rival with a **4th Down** coach goes for it on 4th and 5 or less from its own 40 on
+  (`COACH_GO_FOR_IT_YARDS`, `COACH_GO_FOR_IT_FROM`; 4th and 2 otherwise). Easy's 4th-down choice stays random.
+* With **Same Call** or **Many Calls** a rival is twice as likely (`COACH_CALL_LEAN`) to pick each call
+  the coach rewards, at every difficulty, Hard's mid-drive change included. Never certain, so the
+  human can't read it.
+* It picks from whatever hand it has, so a Big Hand or a Hand Raid needs no special case.
 * A two-point try prefers a safe play.
 
 ## Drafting
 
 By the human's rules ([perks.md](perks.md#drafting)): three choices with different perks, never a
 perk it already has. It picks one of the three evenly at every difficulty; building toward a plan
-is step 32. Its two head coaches are random too, one a side from the human's four
+is step 32. Its two head coaches are random too, one a side from all eight
 ([shop.md](shop.md#head-coaches)). Drafts and rosters stay deterministic from their seeds.
 
 ## Building a rival (save format 9)

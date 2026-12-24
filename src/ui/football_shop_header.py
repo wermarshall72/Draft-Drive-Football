@@ -24,6 +24,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     record_ap,
 )
+from src.ui.football_rival_coaches import staff_coaches
 from src.ui.football_shop_opening import OpeningStep
 from src.ui.football_shop_sign import SIGN_RECT, draw_sign
 from src.ui.motion import blit_flipped
@@ -121,6 +122,7 @@ def _draw_rival(surface: pygame.Surface, state: FootballGameControllerState,
     if rival is None:
         return
     pixel.panel(surface, card)
+    coaches = " · ".join(coach.name for coach in staff_coaches(state.opponent_staff))
     colors = opponent_colors(rival)
     helmet = pygame.Rect(card.left + 10, card.top + 8, 68, card.height - 16)
     box = pygame.Rect(helmet.right + 8, card.top, card.right - 10 - helmet.right - 8, card.height)
@@ -135,18 +137,21 @@ def _draw_rival(surface: pygame.Surface, state: FootballGameControllerState,
             pygame.draw.ellipse(surface, colors.primary, place.inflate(-14, -16))
         surface.set_clip(clip)
     if opening is None or opening.name >= 1:
-        _write_rival(surface, rival.name.upper(), box)
+        _write_rival(surface, rival.name.upper(), box, coaches)
     elif opening.name > 0:
         words = pygame.Surface(card.size, pygame.SRCALPHA)
-        _write_rival(words, rival.name.upper(), box.move(-card.left, -card.top))
+        _write_rival(words, rival.name.upper(), box.move(-card.left, -card.top), coaches)
         words.set_alpha(round(255 * opening.name))
         surface.blit(words, card)
 
 
-def _write_rival(surface: pygame.Surface, name: str, box: pygame.Rect) -> None:
-    blit_text(surface, narrow_font(), "NEXT OPPONENT", MATCH_MUTED, box, topleft=(box.left, box.top + 11))
+def _write_rival(surface: pygame.Surface, name: str, box: pygame.Rect, coaches: str = "") -> None:
+    """The rival's name over its two coaches; pointing at the box tells what they do."""
+    blit_text(surface, narrow_font(), "NEXT OPPONENT", MATCH_MUTED, box, topleft=(box.left, box.top + 6))
     blit_text(surface, fitting_font(name, box.width, TEXT_27, TEXT_16), name, MATCH_TEXT, box,
-              midleft=(box.left, box.top + 47))
+              midleft=(box.left, box.top + 37))
+    if coaches:
+        blit_text(surface, narrow_font(), coaches, YELLOW, box, midleft=(box.left, box.top + 59))
 
 
 def draw_ap_box(surface: pygame.Surface, box: pygame.Rect, amount: int, bonus: int) -> pygame.Rect:

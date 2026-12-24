@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from src.engine.football import FootballCardCopy, FootballMatchState
-from src.engine.football_ai_settings import HABIT_LEANS, FootballAIDifficulty
+from src.engine.football_ai_settings import COACH_CALL_LEAN, HABIT_LEANS, FootballAIDifficulty
+from src.engine.football_coaches import FootballCoachKind
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG
 from src.engine.football_enums import (
     DEFENSIVE_SCHEME_FAMILIES,
@@ -11,7 +12,9 @@ from src.engine.football_enums import (
     FootballCardFamily,
 )
 from src.engine.football_habits import call_weights, recent_families
+from src.engine.football_head_coaches import head_coaches
 from src.engine.football_match_flow import defense_reset_allowed
+from src.engine.football_perk_context import perk_history
 
 
 class AIDefenseMixin:
@@ -29,13 +32,27 @@ class AIDefenseMixin:
         plays = recent_families(state.match_events, self._opponent(self.team_side))
         return call_weights(plays, HABIT_LEANS[self.difficulty])
 
+    def _coach_likes(self, state: FootballMatchState) -> dict[FootballCardFamily, float]:
+        """The habit lean, with the calls its own Same Call or Many Calls coach would
+        strengthen ``COACH_CALL_LEAN`` times as likely. Every call keeps a real chance."""
+        likes = self.call_likes(state)
+        coach = head_coaches(state, self.team_side)[1]
+        last = perk_history(state).last_call(self.team_side)
+        if coach is None or not coach.secret or last is None:
+            return likes
+        wants_same = coach.kind is FootballCoachKind.SAME_CALL
+        return {
+            family: weight * (COACH_CALL_LEAN if (family is last) is wants_same else 1.0)
+            for family, weight in likes.items()
+        }
+
     def _choose_defensive_scheme(
         self,
         state: FootballMatchState,
         schemes: tuple[DefensiveSchemeAction, ...],
     ) -> DefensiveSchemeAction:
         """The drive's call, one weighted draw on this AI's own stream."""
-        likes = self.call_likes(state)
+        likes = self._coach_likes(state)
         return self._rng.choices(
             schemes, weights=[likes[DEFENSIVE_SCHEME_FAMILIES[scheme]] for scheme in schemes],
         )[0]
@@ -53,7 +70,7 @@ class AIDefenseMixin:
             or not defense_reset_allowed(state)
         ):
             return None
-        likes = self.call_likes(state)
+        likes = self._coach_likes(state)
         hand = self._deck_for_state(state, offensive=False).hand
         options: tuple[FootballCardCopy | None, ...] = (None, *hand)
         weights = [likes[DEFENSIVE_SCHEME_FAMILIES[state.current_drive_defensive_scheme]]] + [

@@ -3,7 +3,7 @@ from dataclasses import replace
 import pygame
 import pytest
 
-from tests.football_run_driver import receive_opening_kickoff
+from tests.football_run_driver import hire, receive_opening_kickoff
 
 from src.engine.football import FootballMatchResult
 from src.engine.football_enums import FootballMatchStatus, FootballTeamSide
@@ -48,7 +48,7 @@ def finished() -> FootballGameControllerState:
         "Test Owls", difficulty=FootballAIDifficulty.EASY,
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

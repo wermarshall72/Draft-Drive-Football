@@ -15,13 +15,14 @@ from src.engine.football_team_builder import (
 )
 from src.engine.football_coaches import DEFENSIVE_COACHES, OFFENSIVE_COACHES, FootballCoachOffer
 from src.engine.football_player_catalog import DRAFT_BASE_STATS
+from tests.football_run_driver import hire
 
 
 def _draft(
     seed: int,
 ) -> tuple[FootballTeamBuilder, tuple[tuple[FootballPlayerCandidate, ...], ...]]:
     builder = FootballTeamBuilder("Draft Team", seed)
-    builder.hire_staff("run_heavy", "takeaways")
+    hire(builder)
     offers = []
     for position in PLAYER_DRAFT_ORDER:
         offers.append(builder.current_offer)
@@ -34,8 +35,10 @@ def test_draft_order_offers_three_valid_distinct_players_per_position() -> None:
 
     assert builder.required_position is None
     assert builder.current_offer == ()  # no player yet: the staff comes first
-    assert builder.coach_offer == FootballCoachOffer(OFFENSIVE_COACHES, DEFENSIVE_COACHES)
-    builder.hire_staff("many_plays", "same_call")
+    offer = builder.coach_offer
+    assert len(offer.offense) == len(offer.defense) == 3 and len(set(offer.coaches)) == 6
+    assert set(offer.offense) < set(OFFENSIVE_COACHES) and set(offer.defense) < set(DEFENSIVE_COACHES)
+    hire(builder, "many_plays", "same_call")
 
     for position in PLAYER_DRAFT_ORDER:
         assert builder.required_position is position
@@ -91,7 +94,7 @@ def test_invalid_actions_preserve_state_and_random_stream() -> None:
     assert builder.state == state
     assert builder._rng.getstate() == rng_state
 
-    builder.hire_staff("run_heavy", "takeaways")
+    hire(builder)
     state = builder.state
     rng_state = builder._rng.getstate()
     qb_offer = builder.current_offer
@@ -125,7 +128,7 @@ def test_completion_rejects_more_draft_actions_without_mutation() -> None:
     with pytest.raises(ValueError, match="already complete"):
         builder.choose_player(FootballPosition.SAFETIES, 0)
     with pytest.raises(ValueError, match="already complete"):
-        builder.hire_staff("run_heavy", "takeaways")
+        hire(builder)
 
     assert builder.state == state
     assert builder.build_roster() is roster

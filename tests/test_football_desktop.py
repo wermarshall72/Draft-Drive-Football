@@ -22,6 +22,7 @@ from src.engine.football import (
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_appearance import POSITION_ART
 from src.engine.football_clock import adjusted_offensive_play_clock_seconds
+from src.engine.football_coaches import HEAD_COACHES
 from src.engine.football_controller import FootballGameController
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
@@ -102,7 +103,7 @@ from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.style import CARD_LIFT_MS, SKIN_TONES, TEXT_16, TEXT_28
-from tests.football_run_driver import settle_desktop_toss
+from tests.football_run_driver import offer_staff, settle_desktop_toss
 
 def _new_desktop(
     tmp_path: Path,
@@ -159,6 +160,9 @@ def _surface() -> pygame.Surface:
 def _hire_staff(
     desktop: DesktopApplication, offense: str = "RUN HEAVY", defense: str = "TAKEAWAYS", *, keyboard: bool = False,
 ) -> None:
+    offer_staff(desktop.football_controller, *(
+        coach.coach_id for coach in HEAD_COACHES if coach.name.upper() in (offense, defense)))
+    desktop.run_screen.state = desktop.football_controller.state
     for label in (offense, defense, "HIRE STAFF"):
         _activate(desktop, label, keyboard=keyboard)
 
@@ -341,7 +345,7 @@ def test_menu_uses_selected_difficulty_and_four_independent_seeds(
     assert desktop.router.current_id == "football_run"
     assert desktop.football_controller is not None
     state = desktop.football_controller.state
-    assert state.team_builder.current_offer == () and len(state.team_builder.coach_offer.coaches) == 4
+    assert state.team_builder.current_offer == () and len(state.team_builder.coach_offer.coaches) == 6
     assert state.opponent_difficulty is FootballAIDifficulty.HARD
     assert calls == 4
     with pytest.raises(ValueError, match="Unknown desktop screen"):
@@ -725,6 +729,7 @@ def test_player_draft_error_preserves_state_and_is_visible(
     screen = desktop.run_screen
     controller = desktop.football_controller
     assert controller is not None
+    offer_staff(controller, "run_heavy", "takeaways")
     before = controller.state
 
     def reject_choice(*_args, **_kwargs):
@@ -748,6 +753,7 @@ def test_coach_selection_error_preserves_offer_and_is_displayed(tmp_path: Path, 
     _start_run(desktop)
     controller = desktop.football_controller
     assert controller is not None
+    offer_staff(controller, "run_heavy", "takeaways")
     before = controller.state
 
     def reject_choice(_offense, _defense):
@@ -772,9 +778,11 @@ def test_coach_view_navigation_resets_inspection_and_uses_updated_profile(
     desktop = _new_desktop(tmp_path, seeds=(17, 29, 4, 1, 18, 30, 5, 2))
     _start_run(desktop)
     screen = desktop.run_screen
-    desktop.router.draw(_surface())
     first_controller = desktop.football_controller
     assert first_controller is not None
+    offer_staff(first_controller, "many_plays", "same_call")
+    screen.state = first_controller.state
+    desktop.router.draw(_surface())
     before = first_controller.state
     _activate(desktop, "SAME CALL")
     row = screen.staff_picks.card_rects[1]
@@ -1198,6 +1206,8 @@ def test_invalid_action_is_visible_and_does_not_change_controller_state(
 ) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
+    offer_staff(desktop.football_controller, "run_heavy", "takeaways")
+    desktop.run_screen.state = desktop.football_controller.state
     _activate(desktop, "RUN HEAVY")
     _activate(desktop, "TAKEAWAYS")
     desktop.router.draw(_surface())

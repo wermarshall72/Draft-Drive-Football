@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import random
 
-from tests.football_run_driver import receive_opening_kickoff
+from tests.football_run_driver import hire, receive_opening_kickoff
 from dataclasses import replace
 
 import pytest
@@ -250,7 +250,7 @@ def _controller_with_two_challenges():
         "Home", difficulty=FootballAIDifficulty.EASY,
         builder_seed=11, shop_seed=12, ai_seed=13, match_seed=14,
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

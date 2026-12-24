@@ -23,6 +23,15 @@ HABIT_LEANS = {
     FootballAIDifficulty.HARD: 0.75,
 }
 
+# A rival with a Same Call or Many Calls head coach makes the calls it rewards this many
+# times as likely, at every difficulty.
+COACH_CALL_LEAN = 2.0
+# 4th down: go for it with this many yards to go or fewer. A 4th Down head coach goes for it
+# with more to go, once past its own ``COACH_GO_FOR_IT_FROM``.
+GO_FOR_IT_YARDS = 2.0
+COACH_GO_FOR_IT_YARDS = 5.0
+COACH_GO_FOR_IT_FROM = 40.0
+
 # How an offense picks a card, in bars of its lead's energy (plan step 24A;
 # ``AIOffenseMixin._sensible_play_score``): it wants a safe play when little is needed
 # and a risky one when a lot is, and otherwise the freshest lead.

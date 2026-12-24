@@ -460,6 +460,7 @@ def test_a_challenged_play_gives_back_the_bars_it_cost() -> None:
 
     controller, run, _challenges = _controller_with_two_challenges()
     simulator = controller._simulator
+    simulator.state = replace(simulator.state, team_b=replace(simulator.state.team_b, coach_assignment=None))
     # A real drive: the rival's defense call is on record before the human's snaps.
     events = simulator.state.match_events
     assert simulator.state.possession is A

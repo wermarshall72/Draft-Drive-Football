@@ -108,5 +108,6 @@ def pairs():
     pygame.image.save(s, OUT / "b-pairs.png")
 
 
-each()
-pairs()
+if __name__ == "__main__":
+    each()
+    pairs()

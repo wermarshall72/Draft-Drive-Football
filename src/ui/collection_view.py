@@ -128,8 +128,8 @@ _GRIDS: dict[str, tuple[tuple[_Grid, tuple[str, ...]], ...]] = {
         (_Grid(412, 5, (154, 108), (164, 116)), (DEFENSE_PERK_GROUP,)),
     ),
     COACHES: (
-        (_Grid(140, 10, (75, 108), (82, 0)), (HEAD_GROUP,)),
-        (_Grid(290, 7, (110, 118), (117, 127)), ("SHOP COACHES",)),
+        (_Grid(140, 8, (96, 92), (102, 98)), (HEAD_GROUP,)),
+        (_Grid(360, 7, (110, 100), (117, 106)), ("SHOP COACHES",)),
     ),
     UPGRADES: (
         (_Grid(140, **_UPGRADE_ROW), ("NEXT GAME",)),

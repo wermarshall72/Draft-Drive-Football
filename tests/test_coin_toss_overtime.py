@@ -36,7 +36,7 @@ from src.engine.football_match_flow import (
 )
 from src.engine.football_rules import OVERTIME_PERIOD_SECONDS
 from src.engine.football_simulator import FootballMatchSimulator
-from tests.football_run_driver import new_controller
+from tests.football_run_driver import hire, new_controller
 from tests.overtime_helpers import settle_toss
 from tests.test_football_simulator import SequenceRNG, _match_state
 
@@ -186,7 +186,7 @@ def test_the_ai_chooses_50_50_on_its_own_stream_and_defense_first_in_overtime() 
 
 def _controller_at_toss(seed: int) -> FootballGameController:
     controller = new_controller(seed)
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     while controller.state.human_decision is FootballHumanDecision.DRAFT_PLAYER:
         controller.choose_player(controller.state.team_builder.required_position, 0)
     controller.finish_shop()

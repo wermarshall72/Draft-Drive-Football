@@ -11,16 +11,20 @@ from src.ui.theme import readable_ink, relative_luminance
 
 EXPECTED_PORTRAITS = {
     "run_heavy": "ground_and_pound", "many_plays": "option_spread",
+    "pass_heavy": "air_raid", "same_play": "pro_style",
     "takeaways": "ball_hawk", "same_call": "run_stop",
+    "run_wall": "pressure_blitz", "pass_wall": "coverage", "many_calls": "balanced",
+    # Plan step 28's own pictures.
+    **{name: name for name in ("star_player", "big_hand", "big_saver", "fourth_down",
+                               "hand_raid", "wear_down", "last_line")},
 }
-# Kept for the coaches of plan step 28.
-UNUSED_PORTRAITS = ("air_raid", "pro_style", "pressure_blitz", "coverage", "balanced")
-PORTRAITS = (*EXPECTED_PORTRAITS, *UNUSED_PORTRAITS)
+PORTRAITS = tuple(EXPECTED_PORTRAITS)
 
 
 @pytest.mark.slow
 def test_portrait_mapping_assets_and_color_isolation():
-    assert coach_art.COACH_PORTRAITS == EXPECTED_PORTRAITS
+    assert {coach.coach_id: coach_art.COACH_PORTRAITS.get(coach.coach_id, coach.coach_id)
+            for coach in HEAD_COACHES} == EXPECTED_PORTRAITS
     assert set(EXPECTED_PORTRAITS) == {coach.coach_id for coach in HEAD_COACHES}
     for coach_id in PORTRAITS:
         base, mask = coach_art.coach_portrait_layers(coach_id)

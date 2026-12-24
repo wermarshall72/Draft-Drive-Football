@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from tests.football_run_driver import receive_opening_kickoff
+from tests.football_run_driver import hire, receive_opening_kickoff
 
 
 from src.engine.football import FootballMatchResult
@@ -71,8 +71,8 @@ def _controller(
 
 def test_appearance_is_run_local_and_does_not_change_gameplay_streams() -> None:
     first, second = _controller(), _controller()
-    first.hire_staff("run_heavy", "takeaways")
-    second.hire_staff("run_heavy", "takeaways")
+    hire(first)
+    hire(second)
     saved = {}
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
         assert first.state.team_builder.current_offer == second.state.team_builder.current_offer
@@ -98,7 +98,7 @@ def test_appearance_is_run_local_and_does_not_change_gameplay_streams() -> None:
 
 def test_invalid_appearance_and_choice_do_not_change_run() -> None:
     controller = _controller()
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     before = controller.state
     wrong = FootballPlayerAppearance("lineman", (1, 2, 3), (4, 5, 6), (7, 8, 9))
     with pytest.raises(ValueError, match="match the draft position"):
@@ -111,7 +111,7 @@ def test_invalid_appearance_and_choice_do_not_change_run() -> None:
 
 def test_draft_stats_and_appearance_survive_upgrades_and_later_shops(monkeypatch) -> None:
     controller = _controller()
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     drafted = {}
     appearances = {}
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
@@ -152,7 +152,7 @@ def test_draft_stats_and_appearance_survive_upgrades_and_later_shops(monkeypatch
 
 def _draft_to_shop(controller: FootballGameController) -> None:
     assert controller.state.human_decision is FootballHumanDecision.CHOOSE_COACH
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         assert controller.state.human_decision is FootballHumanDecision.DRAFT_PLAYER
         assert controller.state.team_builder.required_position is position
@@ -321,7 +321,7 @@ def test_stacked_capped_temporary_projections_survive_bye(monkeypatch) -> None:
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
         shop_catalogs={FootballShopSection.TEAM: (temp, bye)},
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         if position is FootballPosition.QB:
             candidate = controller.state.team_builder.current_offer[0]
@@ -368,7 +368,7 @@ def test_coached_pending_projection_survives_bye_until_match_completes(monkeypat
         builder_seed=17, shop_seed=29, ai_seed=41, match_seed=53,
         shop_catalogs={FootballShopSection.TEAM: (temp, conditioning, bye)},
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         if position is FootballPosition.QB:
             candidate = controller.state.team_builder.current_offer[0]
@@ -689,7 +689,7 @@ def test_invalid_and_out_of_turn_actions_preserve_state_and_all_random_streams()
     assert controller.state == initial
     assert controller._builder._rng.getstate() == builder_rng
 
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     player_state = controller.state
     player_rng = controller._builder._rng.getstate()
     with pytest.raises(ValueError, match="next required position"):
@@ -953,7 +953,7 @@ def test_public_state_is_immutable_and_contains_ui_rendering_data() -> None:
     controller = _controller(difficulty=FootballAIDifficulty.HARD)
     coach_state = controller.state
     assert coach_state.human_decision is FootballHumanDecision.CHOOSE_COACH
-    assert len(coach_state.team_builder.coach_offer.coaches) == 4
+    assert len(coach_state.team_builder.coach_offer.coaches) == 6
     with pytest.raises(FrozenInstanceError):
         coach_state.phase = FootballRunPhase.MATCH  # type: ignore[misc]
 

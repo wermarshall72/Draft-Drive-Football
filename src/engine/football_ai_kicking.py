@@ -8,6 +8,9 @@ from src.engine.football_ai_settings import (
     AI_OVERTIME_FIELD_GOAL_CHANCE,
     AI_OVERTIME_GO_FOR_IT_YARDS,
     AI_REAL_FIELD_GOAL_CHANCE,
+    COACH_GO_FOR_IT_FROM,
+    COACH_GO_FOR_IT_YARDS,
+    GO_FOR_IT_YARDS,
 )
 from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_clock import run_clock
@@ -19,6 +22,7 @@ from src.engine.football_enums import (
     FootballTeamSide,
     FALLBACK_PLAY,
 )
+from src.engine.football_head_coaches import kicking_coach
 from src.engine.football_kicking import (
     field_goal_distance_for_position,
     field_goal_success_probability_for_team,
@@ -133,6 +137,12 @@ class AIKickingMixin:
             field_goal_distance_for_position(state.offense_field_position),
         )
 
+    def _go_for_it_yards(self, state: FootballMatchState) -> float:
+        """The most yards to go this AI goes for it with: more with a 4th Down coach."""
+        if kicking_coach(state, self.team_side) and state.offense_field_position >= COACH_GO_FOR_IT_FROM:
+            return COACH_GO_FOR_IT_YARDS
+        return GO_FOR_IT_YARDS
+
     def _choose_fourth_down(
         self, state: FootballMatchState
     ) -> FootballFourthDownAction:
@@ -152,7 +162,7 @@ class AIKickingMixin:
             if score_margin >= -3 and field_goal_is_reliable:
                 return FootballFourthDownAction.FIELD_GOAL
             return FootballFourthDownAction.GO_FOR_IT
-        if state.yards_to_go <= 2:
+        if state.yards_to_go <= self._go_for_it_yards(state):
             return FootballFourthDownAction.GO_FOR_IT
         if (
             field_goal_is_reliable

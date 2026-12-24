@@ -13,12 +13,12 @@ from src.engine.football_player_catalog import DRAFT_BASE_STATS, STAT_SPREAD, pe
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
 from src.engine.save_data import UnsupportedSave
-from tests.football_run_driver import new_controller
+from tests.football_run_driver import hire, new_controller
 
 
 def _draft(seed: int, coach: int = 0):
     builder = FootballTeamBuilder("Owls", seed)
-    builder.hire_staff("run_heavy", "takeaways")
+    hire(builder)
     offers = []
     for index, position in enumerate(PLAYER_DRAFT_ORDER):
         offers.append(tuple(candidate.player for candidate in builder.current_offer))
@@ -65,7 +65,7 @@ def test_rivals_draft_by_the_same_rules() -> None:
 
 def _mid_draft_controller(seed: int = 4) -> FootballGameController:
     controller = new_controller(seed)
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER[:3]:
         controller.choose_player(position, 0)
     assert controller.state.phase is FootballRunPhase.PLAYER_DRAFT

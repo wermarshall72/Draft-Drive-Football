@@ -118,6 +118,9 @@ class FootballGameControllerState:
     # is scheduled game n, including a game later skipped by Bye Week).
     opponent_team: FootballAITeam | None = None
     regular_season_teams: tuple[FootballAITeam, ...] = ()
+    # That rival's head coaches. A screen names them only through
+    # ``football_head_coaches.rival_coach_name``, which keeps a secret one secret.
+    opponent_staff: FootballCoachPair | None = None
 
     @property
     def win_streak(self) -> int:

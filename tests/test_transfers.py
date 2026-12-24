@@ -33,6 +33,7 @@ from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG, TRANSFER_CA
 from src.engine.football_shop_models import FootballShopRarity, FootballShopSection, FootballUpgradeDuration
 from src.engine.save_data import UnsupportedSave
 from src.ui.football_transfer_view import confirm_detail, confirm_question, leaves_strip, perk_lines
+from tests.football_run_driver import hire
 
 A = FootballTeamSide.TEAM_A
 P = FootballPosition
@@ -212,7 +213,7 @@ def test_controller_records_the_signed_transfer_as_the_starting_player(tmp_path)
         "Human Team", difficulty=FootballAIDifficulty.STANDARD,
         builder_seed=1, shop_seed=2, ai_seed=3, match_seed=4,
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     shop = controller._shop

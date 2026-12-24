@@ -165,9 +165,9 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 
 * Added right after the player perks, by the same rules, whoever leads the card
   (`add_head_coaches`; [shop.md](shop.md#head-coaches)). Never on a two-point try.
-* Estimates count both teams' coaches except a rival's Same Call: YDS LIVE and every AI choice
-  leave it out, and only the real play uses it. A rival's Takeaways works on every play, so its
-  turnover chance is shown.
+* A defense coach's yards come off a gain only.
+* Estimates count both teams' coaches except a rival's Same Call or Many Calls: YDS LIVE and every AI
+  choice leave those out, and only the real play uses them.
 
 ## Estimates are blind for the offense
 

@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from tests.football_run_driver import receive_opening_kickoff
+from tests.football_run_driver import hire, receive_opening_kickoff
 
 from src.engine.football import (
     FootballCardCopy,
@@ -944,7 +944,7 @@ def _controller_with_bye(shop_catalogs=None) -> FootballGameController:
 
 
 def _draft_to_shop(controller: FootballGameController) -> None:
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
 

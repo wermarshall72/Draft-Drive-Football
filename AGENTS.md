@@ -8,7 +8,7 @@ The short core: rules that apply to every change. Detailed rules live in
 * An offline-first football roguelike against local AI. Asynchronous player snapshots
   are a later goal. The desktop app (`python -m src.desktop`) is the main experience and
   the only client; Steam and a possible Apple app are long-term goals.
-* A run: pick two head coaches, draft eight players, then shop before each of ten weekly
+* A run: pick two head coaches (three random ones offered a side), draft eight players, then shop before each of ten weekly
   games and up to three playoff rounds. Three losses end it.
 * Matches are interactive card games with real downs: the user chooses each offensive
   play, and one defensive scheme at the start of each defensive drive that stays active
@@ -53,7 +53,9 @@ records finished steps (read only when you need the past).
   `current_drive_defensive_scheme`. Only resolution uses the real call.
 * `scheme_keyed_defense` in `football_perk_context.py` classifies the perks whose firing
   would reveal the call: every rival defense perk, since each works only for the player leading
-  the call. Never name or hint at one, nor at a rival's Same Call head coach. Two effects can't be hidden and are deliberate exceptions:
+  the call. Never name or hint at one, nor at a rival's Same Call or Many Calls head
+  coach: both show only as "SECRET" ("Their defense coach is secret."), exactly alike, and only the real
+  play uses them. A rival's other head coaches are named and count in previews. Two effects can't be hidden and are deliberate exceptions:
   Bruiser drains the human's energy bars, and Pickpocket shows only "YOU DISCARD A CARD".
 * Nothing about rival habits or Hard's mid-drive change is shown. Details:
   [docs/rules/defense.md](docs/rules/defense.md).

@@ -1,4 +1,4 @@
-"""The head coaches (plan step 26): each rule, whoever leads the card, for both teams; how
+"""The first four head coaches (plan step 26; the other twelve: test_football_new_coaches.py): each rule, whoever leads the card, for both teams; how
 they stack; what never counts; and what a rival's coach must never give away."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from src.engine.football import FootballCardCopy
 from src.engine.football_ai_settings import FootballAIDifficulty
-from src.engine.football_ai_shop import build_rival
+from src.engine.football_ai_shop import build_rival, rival_staff
 from src.engine.football_coaches import (
     COACHES_BY_ID,
     DEFENSIVE_COACHES,
@@ -41,7 +41,7 @@ from src.engine.football_head_coaches import MAX_TAKEAWAY_BONUS, add_head_coache
 from src.engine.football_perk_context import estimate_perk_inputs, opponent, perk_history
 from src.engine.football_player_catalog import PLAYER_PERKS
 from src.engine.football_roster import FootballCoachAssignment
-from tests.football_run_driver import new_controller, step
+from tests.football_run_driver import hire, new_controller, step
 from tests.perk_helpers import A, B, K, ScriptedRNG, ensure_in_hand, last_play, simulator, snap
 
 P, S, Pos = OffensivePlayAction, DefensiveSchemeAction, FootballPosition
@@ -97,9 +97,12 @@ def _drive(sim, defense, *calls: str) -> None:
 # -- the catalog ----------------------------------------------------------------------------
 
 
-def test_the_four_coaches_two_a_side() -> None:
-    assert [coach.coach_id for coach in OFFENSIVE_COACHES] == [RUN, MANY]
-    assert [coach.coach_id for coach in DEFENSIVE_COACHES] == [TAKE, SAME]
+def test_the_sixteen_coaches_eight_a_side() -> None:
+    assert [coach.coach_id for coach in OFFENSIVE_COACHES] == [
+        RUN, MANY, "pass_heavy", "same_play", "star_player", "big_hand", "big_saver", "fourth_down"]
+    assert [coach.coach_id for coach in DEFENSIVE_COACHES] == [
+        TAKE, SAME, "run_wall", "pass_wall", "many_calls", "hand_raid", "wear_down", "last_line"]
+    assert [_value(coach) for coach in (RUN, MANY, TAKE, SAME)] == [2, 2, 0.01, 2]  # step 26's, unchanged
     assert {coach.coach_id for coach in HEAD_COACHES} == set(COACHES_BY_ID) == {k.value for k in FootballCoachKind}
     assert all(coach.side is FootballCoachSide.OFFENSE for coach in OFFENSIVE_COACHES)
     assert all(coach.side is FootballCoachSide.DEFENSE for coach in DEFENSIVE_COACHES)
@@ -346,16 +349,19 @@ def test_every_rival_gets_a_seeded_coach_a_side() -> None:
     from src.engine.football_ai_teams import AI_TEAM_CATALOG
 
     offense, defense = Counter(), Counter()
-    for number, team in enumerate(AI_TEAM_CATALOG[:8]):
-        first, again = (build_rival(5, team.team_id, 1, FootballAIDifficulty.STANDARD) for _ in range(2))
-        later = build_rival(5, team.team_id, 3, FootballAIDifficulty.STANDARD)
-        staff = first.roster.coach_assignment
-        assert staff == again.roster.coach_assignment == later.roster.coach_assignment
-        assert staff.offensive_coach_id in (RUN, MANY) and staff.defensive_coach_id in (TAKE, SAME)
-        assert all(name not in first.roster.coach.name for name in ("Same Call", "Takeaways"))
-        offense[staff.offensive_coach_id] += 1
-        defense[staff.defensive_coach_id] += 1
-    assert len(offense) == len(defense) == 2
+    for team in AI_TEAM_CATALOG[:3]:
+        built = [build_rival(5, team.team_id, week, FootballAIDifficulty.STANDARD).roster for week in (1, 1, 3)]
+        assert {roster.coach_assignment for roster in built} == {rival_staff(5, team.team_id).assignment}
+        assert not any(coach.name in built[0].coach.name for coach in HEAD_COACHES)
+    for seed in range(20):
+        for team in AI_TEAM_CATALOG:
+            staff = rival_staff(seed, team.team_id)
+            offense[staff.offense] += 1
+            defense[staff.defense] += 1
+    # Each of the eight about as often as the others (4 standard deviations of room).
+    share = sum(offense.values()) / 8
+    for counts in (offense, defense):
+        assert len(counts) == 8 and all(abs(count - share) < 4 * share ** 0.5 for count in counts.values())
 
 
 def test_the_rivals_staff_stream_leaves_its_players_alone(monkeypatch) -> None:
@@ -373,10 +379,12 @@ def test_the_rivals_staff_stream_leaves_its_players_alone(monkeypatch) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("staff", ((MANY, SAME), (RUN, TAKE)))
+@pytest.mark.parametrize("staff", (
+    (MANY, SAME), ("pass_heavy", "run_wall"), ("same_play", "pass_wall"), ("star_player", "many_calls"),
+    ("big_hand", "hand_raid"), ("big_saver", "wear_down"), ("fourth_down", "last_line"), (RUN, TAKE)))
 def test_a_run_saved_mid_drive_continues_exactly(staff) -> None:
     controller, rng = new_controller(26), random.Random(26)
-    controller.hire_staff(*staff)
+    hire(controller, *staff)
     saved = 0
     while saved < 4:
         assert step(controller, rng)

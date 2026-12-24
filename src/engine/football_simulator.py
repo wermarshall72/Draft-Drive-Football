@@ -140,7 +140,8 @@ class FootballMatchSimulator(HandsMixin, BonusCardsMixin, KickingMixin, Conversi
         redeal: bool,
         challengeable: bool = False,
     ) -> None:
-        """End-of-drive card work: both hands trimmed to 3 and 2.
+        """End-of-drive card work: both hands trimmed to their size (3 and 2, before head
+        coaches).
 
         Halftime and overtime redeal every hand instead, so they skip it. When
         the human's own drive ended on a play it may Challenge (a turnover, a

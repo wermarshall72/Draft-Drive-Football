@@ -175,6 +175,7 @@ KICK_MENU_PAD = 8
 
 TRAY_CHIP_GAP = 5
 TRAY_ROW_GAP = 4
+RIVAL_COACH_GAP = 6  # between the rival's coach chips on the scoreboard
 
 
 # -- Pause menu ------------------------------------------------------------------

@@ -239,6 +239,15 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   edge) and bobs by whole dots, never smooth-scaled, and asks for frames only while
   spinning. The coin toss and 2:00 WARNING use the popups' kit panel, like the pause menu, kick confirm, and Play Log.
 
+## The rival's coaches
+
+* Two chips under the rival's name on the scoreboard, offense then defense (`football_rival_coaches.py`):
+  the coach's name, or SECRET for Same Call and Many Calls. Hover, Tab, or a click shows what it does to
+  you in one sentence ("Your passes gain less, whatever their call.").
+* Hand Raid adds "That is why your offense hand is smaller." and Wear Down "That is why your players
+  tire faster."; both boxes also show beside any of your play cards you hover.
+* The rival's face-down hand counts and the football sit under the chips.
+
 ## Perk tray
 
 * One chip per player, with the position: offense on the top row and defense below.

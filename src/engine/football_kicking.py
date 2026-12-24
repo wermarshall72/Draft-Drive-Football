@@ -19,6 +19,7 @@ from src.engine.football_enums import (
     FootballMatchStatus,
     FootballTeamSide,
 )
+from src.engine.football_head_coaches import kicking_coach
 from src.engine.football_match_flow import (
     _add_score,
     _advance_period_if_expired,
@@ -152,6 +153,9 @@ def field_goal_success_probability_for_team(
         else state.team_b_coach_upgrades
     )
     bonus = SPECIAL_TEAMS_FIELD_GOAL_BONUS if has_special_teams_coach(upgrades) else 0.0
+    coach = kicking_coach(state, team)
+    if coach is not None:
+        bonus += coach.extra["field_goal"]
     return field_goal_success_probability(distance, bonus)
 
 
@@ -408,6 +412,9 @@ class KickingMixin:
                     15.0,
                     70.0,
                 )
+                coach = kicking_coach(state, kicking_team)
+                if coach is not None:
+                    gross_yards += coach.extra["punt"]
                 return_yards = (
                     _clamp(
                         self.rng.gauss(

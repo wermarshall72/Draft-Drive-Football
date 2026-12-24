@@ -16,6 +16,7 @@ import random
 from collections import Counter
 from collections.abc import Generator
 from dataclasses import dataclass
+from functools import lru_cache
 from math import comb
 from types import MappingProxyType
 
@@ -71,7 +72,7 @@ from src.engine.football_card_effects import (
     TWO_MINUTE_CLOCK_SCALE,
 )
 from src.engine.football_ai_teams import ai_team
-from src.engine.football_coaches import random_staff
+from src.engine.football_coaches import FootballCoachPair, random_staff
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     BONUS_CARD_TEAM_BARS,
@@ -300,6 +301,12 @@ def stable_seed(*parts: object) -> int:
     return int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
 
 
+@lru_cache(maxsize=64)
+def rival_staff(ai_seed: int, team_id: str) -> FootballCoachPair:
+    """A rival's two head coaches: the same all run, known before the rest is built."""
+    return random_staff(random.Random(stable_seed(ai_seed, team_id, "coaches")))
+
+
 @dataclass(frozen=True)
 class FootballRivalTeam:
     """One built rival: what it brings to the match, plus its shopping record."""
@@ -385,7 +392,7 @@ def _build_steps(
     team = ai_team(team_id)
     roster = draft_roster(
         random.Random(stable_seed(ai_seed, team_id, "draft")), team.name,
-        random_staff(random.Random(stable_seed(ai_seed, team_id, "coaches"))),
+        rival_staff(ai_seed, team_id),
     )
     shop = FootballShop(
         roster,

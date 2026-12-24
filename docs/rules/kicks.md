@@ -26,6 +26,12 @@ that doesn't score stops a yard short of the goal line), +5 percentage points on
 (up to 100%; extra points unchanged), and its punts and field goals are blocked 25% less
 often.
 
+## 4th Down head coach
+
++5 percentage points on its team's field goals within the normal distance limit (never past 77 yards,
+extra points unchanged) and 5 yards on its punts, early kicks included. It stacks with the Special
+Teams Coach.
+
 ## Early kicks (downs 1-3)
 
 * While the human chooses an offensive play, a small KICK button on the outcome strip

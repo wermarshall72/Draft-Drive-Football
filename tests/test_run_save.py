@@ -667,12 +667,38 @@ def test_a_run_with_the_old_head_coaches_is_set_aside_whole(tmp_path: Path, wher
     """A real run.json from the build before, in week 2: its staff had other rules, and power
     bonuses that no longer exist, so it can't be converted fairly."""
     old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_19_{where}.json.gz").read_bytes())
-    assert json.loads(old)["schema_version"] == 19 < OLDEST_PLAYABLE_VERSION == CURRENT_SCHEMA_VERSION == 20
+    assert json.loads(old)["schema_version"] == 19 < OLDEST_PLAYABLE_VERSION == 20
     (tmp_path / RUN_FILE_NAME).write_bytes(old)
     result = _store(tmp_path).load()
     assert result.status is LoadStatus.OLD_RULES and result.controller is None and not result.blocked
     assert [path.read_bytes() for path in result.moved_aside] == [old]
     assert not (tmp_path / RUN_FILE_NAME).exists()
+
+
+# -- runs from before the 16 head coaches (plan step 28) -----------------------------------
+
+
+@pytest.mark.parametrize("where", ("staff", "shop", "match"))
+def test_a_run_with_the_first_four_head_coaches_carries_on(tmp_path: Path, where: str) -> None:
+    """Real saves from the build before: none of the first four coaches changed."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_20_{where}.json.gz").read_bytes())
+    envelope = json.loads(old)
+    assert envelope["schema_version"] == 20
+    before = envelope["payload"]["run"]
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK and not result.moved_aside
+    run = json.loads(json.dumps(result.controller.to_save_data()))
+    offer = result.controller.state.team_builder.coach_offer
+    if where == "staff":  # nobody hired yet: three a side, the same three every time
+        assert [len(offer.offense), len(offer.defense)] == [3, 3]
+        again = migrate_payload(envelope["payload"], 20)["run"]
+        assert FootballGameController.from_save_data(again).state.team_builder.coach_offer == offer
+        before["builder"]["coach_offer"] = run["builder"]["coach_offer"]
+    assert run == before
+    rng = random.Random(1)
+    for _ in range(12):
+        assert step(result.controller, rng)
 
 
 def _mid_match_controller() -> FootballGameController:

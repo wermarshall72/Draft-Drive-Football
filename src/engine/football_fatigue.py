@@ -19,7 +19,8 @@ and cached; nothing is saved. Kicks, two-point tries, and snaps a Challenge
 overturned neither cost energy nor count as rest. A 4th-down play of a team with
 Go-For-It Coach (plan step 22F) costs its lead nothing, and so does a card
 copy with a No-Tire Upgrade (plan step 22G): its lead loses nothing when it is
-played, or on each rival snap while it is the call in force.
+played, or on each rival snap while it is the call in force. A Wear Down head coach
+(plan step 28) takes half a bar more from the lead of every rival play.
 """
 
 from __future__ import annotations
@@ -161,8 +162,8 @@ def free_fourth_down_sides(state: FootballMatchState) -> frozenset:
     )
 
 
-def energy_perks(state: FootballMatchState) -> tuple[frozenset, frozenset]:
-    """The (side, position) of every Iron Man and of every Bruiser."""
+def energy_perks(state: FootballMatchState) -> tuple:
+    """The (side, position) of every Iron Man and of every Bruiser, then ``wear_down_sides``."""
     slots = [
         (side, position, player.perks)
         for side, roster in ((FootballTeamSide.TEAM_A, state.team_a), (FootballTeamSide.TEAM_B, state.team_b))
@@ -171,6 +172,15 @@ def energy_perks(state: FootballMatchState) -> tuple[frozenset, frozenset]:
     return tuple(
         frozenset((side, position) for side, position, kinds in slots if kind in kinds)
         for kind in (FootballPlayerPerkKind.IRON_MAN, FootballPlayerPerkKind.BRUISER)
+    ) + (wear_down_sides(state),)
+
+
+def wear_down_sides(state: FootballMatchState) -> tuple[tuple[FootballTeamSide, float], ...]:
+    """Each defense whose Wear Down coach takes extra bars from every rival play's lead."""
+    from src.engine.football_head_coaches import wear_down_bars
+
+    return tuple(
+        (side, bars) for side in FootballTeamSide if (bars := wear_down_bars(state, side))
     )
 
 
@@ -188,7 +198,7 @@ def _apply(
     event, energy: dict, drive_offense, previous_period, overturned, owners,
     pre_down: int = 1, free_fourth: frozenset = frozenset(),
     no_tire: frozenset = frozenset(), call_copy: str | None = None,
-    perks: tuple = ((), ()),
+    perks: tuple = ((), (), ()),
 ) -> tuple:
     """One event's effect on everyone's bars; returns (drive offense, period, the
     call in force's copy id after it). ``pre_down`` is the down before the event
@@ -196,7 +206,8 @@ def _apply(
     lead nothing; so does a played copy in ``no_tire`` (No-Tire
     Upgrade), and the call in force (``call_copy``) in ``no_tire`` costs its
     lead nothing. ``perks`` is ``energy_perks``: an Iron Man leading the play loses
-    nothing, and a Bruiser leading the call takes its extra bars from the play's lead."""
+    nothing, a Bruiser leading the call takes its extra bars from the play's lead, and a
+    Wear Down head coach takes its own from every rival lead."""
     action_period = previous_period if previous_period is not None else event.period
     result = event.play_result
     if isinstance(event.action, FootballBonusCardAction):
@@ -222,7 +233,8 @@ def _apply(
             and DEFENSIVE_SCHEME_CATALOG[scheme.value].effect is FootballCardEffect.TIRES
             else 0.0
         )
-        iron_men, bruisers = perks
+        iron_men, bruisers, wear_down = perks
+        offense_cost += sum(bars for side, bars in wear_down if side is defense)
         if (defense, called) in bruisers:
             offense_cost += PLAYER_PERKS[FootballPlayerPerkKind.BRUISER].value("bars")
         if (drive_offense, played) in iron_men:

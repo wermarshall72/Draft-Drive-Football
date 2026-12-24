@@ -13,6 +13,7 @@ from src.ui.football_ai_team_colors import (
     opponent_colors,
 )
 from src.ui.style import MATCH_OPPONENT
+from tests.football_run_driver import hire
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -60,7 +61,7 @@ def test_match_field_and_scoreboard_wear_the_rivals_colors() -> None:
         "Test Owls", difficulty=FootballAIDifficulty.EASY,
         builder_seed=1, shop_seed=2, ai_seed=3, match_seed=4,
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     state = controller.finish_shop()

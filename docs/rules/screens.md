@@ -99,16 +99,15 @@ sample text, RISK/STAM, or pair style tags.
   shows no card selected, and on to the first again. Enter drafts the selected
   card.
 * **Coach pick (plan step 26):** CHOOSE YOUR STAFF, after
-  [a-pick-each.png](../mockups/balatro/step26/a-pick-each.png): every offense coach, then every defense
-  coach, one card each with the portrait in the team's color, the name, and the sentence. One of each
+  [a-pick-each.png](../mockups/balatro/step26/a-pick-each.png): the three offense coaches offered, then the
+  three defense coaches, one card each with the portrait in the team's color, the name, and the sentence. One of each
   is picked on its own; picking another on that side switches. A picked card has the yellow frame,
   yellow name, and PICKED; the highlighted one is raised with a white frame. YOUR STAFF says who is
   picked ("RUN HEAVY + ?"), and HIRE STAFF is off until one of each is.
   * Nothing is picked or highlighted at first. The first key only shows the highlight. Left/Right go
     round the cards, Enter or Space picks, Down goes to HIRE STAFF once it is on, Up to PAUSE, Tab
     visits everything. The pause menu and Collection keep the picks.
-  * The cards size themselves for any number a side; `tests/test_coach_selection_screen.py` checks
-    three for plan step 28.
+  * Three random coaches a side (plan step 28, [shop.md](shop.md#head-coaches)). Names are one size, whoever is offered.
 * **Draft roster rows:** an open pick shows its position and UP NEXT or PICKING NOW. A drafted
   pick shows a short position tag and the player's whole name, then PWR.
 * **Candidate cards:** the name in the title strip, the portrait, a
@@ -131,7 +130,9 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 
 * **Header:** SHOP in scoreboard bulbs, a ball flying across now and then
   ([Movement](#movement)), over "WEEK N · DAY N"; the last result, the
-  week, and the big run tracker; NEXT OPPONENT with a helmet; the AP box; PAUSE. While a Bye
+  week, and the big run tracker; NEXT OPPONENT with a helmet and the names of its two
+  head coaches in yellow (SECRET for Same Call and Many Calls; hover or focus the box for what they do);
+  the AP box; PAUSE. While a Bye
   Week is pending the opponent box has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK
   08" ("NEXT: PLAYOFFS" in week 10).
 * **AP box** (`draw_ap_box`): the AP on hand and, with Sponsors, "+N NEXT SHOP". Icon and

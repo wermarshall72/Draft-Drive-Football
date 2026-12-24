@@ -21,6 +21,8 @@ saved (no format bump).
 * Perks (plan step 25): an **Iron Man** leading the play loses nothing, whatever else is in force.
   A **Bruiser** leading the call takes 1 more bar from the lead of each rival play (it adds to
   Tires).
+* A **Wear Down** head coach (plan step 28) takes 1 more bar from the lead of every rival play. It adds to
+  Bruiser and Tires; Iron Man, a No-Tire card, and Go-For-It Coach still lose nothing.
 * No-Tire Upgrade (plan step 22G): a play copy with it costs its lead
   nothing when played (no Tires or Bruiser extra either); a call copy with it costs its
   lead nothing on each rival snap while it is in force (`no_tire_copy_ids`, read
@@ -59,7 +61,7 @@ Labels: FRESH at 4 bars, TIRED at 1½ bars or fewer. The human sees only their o
 players' energy; a rival defender's is never shown.
 
 The human's bars are always real, so they show the extra drain of a rival's secret Tires call
-(½ bar) or Bruiser (1 bar): deliberate exceptions to the secret call
+(½ bar) or Bruiser (1 bar) as well as their Wear Down coach's (1 bar, and named): deliberate exceptions to the secret call
 ([defense.md](defense.md)). Nothing else hints at either, and neither ever reveals which play
 the call stops.
 

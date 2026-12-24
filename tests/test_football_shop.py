@@ -52,6 +52,7 @@ from src.engine.football_estimates import calculate_play_estimate
 from src.engine.football_matchup import calculate_matchup_power
 from src.engine.football_simulator import FootballMatchSimulator
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER, FootballTeamBuilder
+from tests.football_run_driver import hire
 
 # Every rarity is offered from the shop before week 7 (plan step 10).
 ALL_RARITIES_WEEK = 7
@@ -82,7 +83,7 @@ def _roster(
 
 def _drafted_roster(seed: int = 17) -> FootballRoster:
     builder = FootballTeamBuilder("Built Team", seed)
-    builder.hire_staff("run_heavy", "takeaways")
+    hire(builder)
     for position in PLAYER_DRAFT_ORDER:
         builder.choose_player(position, 0)
     return builder.build_roster()
@@ -618,7 +619,7 @@ def test_builder_and_shop_do_not_consume_ai_match_or_global_random_streams() -> 
     global_rng = random.getstate()
 
     builder = FootballTeamBuilder("Independent", 19)
-    builder.hire_staff("run_heavy", "takeaways")
+    hire(builder)
     for position in PLAYER_DRAFT_ORDER:
         builder.choose_player(position, 0)
     shop = FootballShop(builder.build_roster(), 23)

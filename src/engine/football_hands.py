@@ -24,6 +24,7 @@ from src.engine.football_enums import (
 )
 from src.engine.football_card_effects import hand_play_copy
 from src.engine.football_card_upgrades import best_copy
+from src.engine.football_head_coaches import DEFENSE_HAND_SIZE, offense_hand_size
 from src.engine.football_rules import _opponent
 
 
@@ -65,11 +66,15 @@ class HandsMixin:
                     deck = self._deal_deck(
                         deck.owned,
                         self._deck_rngs[f"{side.value}_{group}"],
-                        3 if offensive else 2,
+                        self._hand_size(side, offensive=offensive),
                     )
                 changes[field_name] = deck
         if any(getattr(self.state, field) != deck for field, deck in changes.items()):
             self.state = replace(self.state, **changes)
+
+    def _hand_size(self, side: FootballTeamSide, *, offensive: bool) -> int:
+        """The cards a deal gives and a drive's end trims to (Big Hand, Hand Raid)."""
+        return offense_hand_size(self.state, side) if offensive else DEFENSE_HAND_SIZE
 
     @staticmethod
     def _deck_field(side: FootballTeamSide, *, offensive: bool) -> str:
@@ -321,7 +326,7 @@ class HandsMixin:
         ``keep_challenge`` keeps one Challenge card out of the trim, so a drive
         the human just lost to a challengeable play still offers the Challenge.
         """
-        size = 3 if offensive else 2
+        size = self._hand_size(side, offensive=offensive)
         deck = self._deck_for(side, offensive=offensive)
         if len(deck.hand) > size:
             rng = self._deck_rngs[f"{side.value}_{'offense' if offensive else 'defense'}"]
@@ -350,6 +355,6 @@ class HandsMixin:
                 changes[field_name] = self._deal_deck(
                     current.owned,
                     self._deck_rngs[f"{side.value}_{group}"],
-                    3 if offensive else 2,
+                    self._hand_size(side, offensive=offensive),
                 )
         self.state = replace(self.state, **changes)

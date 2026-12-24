@@ -2,7 +2,7 @@ from dataclasses import replace
 import random
 from types import SimpleNamespace
 
-from tests.football_run_driver import receive_opening_kickoff
+from tests.football_run_driver import hire, receive_opening_kickoff
 
 import pygame
 import pytest
@@ -706,7 +706,7 @@ def _controller_with_challenge_in_hand() -> tuple[
         ai_seed=13,
         match_seed=14,
     )
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     for position in PLAYER_DRAFT_ORDER:
         controller.choose_player(position, 0)
     controller.finish_shop()

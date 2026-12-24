@@ -24,6 +24,7 @@ import pygame
 import pytest
 
 from src.engine.football import FootballPerkActivation
+from src.engine.football_coaches import FootballCoachPair, coach_for_id
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     CALL_KEYS,
@@ -34,12 +35,13 @@ from src.engine.football_enums import (
     FootballTransferTier,
 )
 from src.engine.football_estimates import calculate_match_play_estimate
-from src.engine.football_head_coaches import defense_coach_yards
+from src.engine.football_head_coaches import secret_coach_yards
 from src.engine.football_perk_context import perk_history
 from src.engine.football_roster import FootballCoachAssignment
-from src.engine.football_run_state import FootballHumanDecision
-from src.ui import football_match_field
+from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
+from src.ui import football_match_field, frame_clock
 from src.ui.football_player_perks import POSITION_SHORT
+from src.ui.football_shop_header import RIVAL_RECT
 from tests.football_run_driver import new_controller, step
 from tests.test_football_desktop import _new_desktop, _start_run, _surface
 
@@ -71,7 +73,8 @@ def _a_human_snap(ready=lambda state: True):
             return controller, before, after, count
 
 
-def _frames(folder: Path, monkeypatch, controller, before, after) -> list[bytes]:
+def _frames(folder: Path, monkeypatch, controller, before, after, *, chip: bool = False) -> list[bytes]:
+    """``chip`` also points at the rival's defense coach."""
     now = [100_000]
     monkeypatch.setattr(pygame.time, "get_ticks", lambda: now[0])
     desktop = _new_desktop(folder)
@@ -95,6 +98,12 @@ def _frames(folder: Path, monkeypatch, controller, before, after) -> list[bytes]
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=card.rect.center))
     draw(3, 400)  # its hover box: the estimate, my lead's perk, and "Rival call: secret"
     assert run.match_screen.card_tip_rect is not None
+    if chip:
+        run.match_screen.perk_tip.clock = lambda: now[0]
+        spot = next(rect for item, rect in run.match_screen._tray if item.key == ("rival-coach", "defense"))
+        desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=spot.center))
+        draw(3, 400)
+        assert run.match_screen.perk_tip_rect is not None
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(2, 2)))
     run.state = after
     draw(20, 250)
@@ -153,13 +162,16 @@ def test_a_snap_draws_the_same_pictures_whatever_the_rival_called(tmp_path, monk
 
 
 @pytest.mark.slow
-def test_a_snap_draws_the_same_pictures_with_the_rivals_same_call_coach_on_or_off(tmp_path, monkeypatch) -> None:
-    """Plan step 26: the coach works only when the rival repeats its secret call. The same
-    snap is drawn with no such coach, with one whose rule is off, and with one at work, for
-    two different calls: not a pixel may differ."""
+def test_a_snap_draws_the_same_pictures_with_either_secret_coach_on_or_off(tmp_path, monkeypatch) -> None:
+    """Plan steps 26 and 28: the rival's Same Call works when it repeats its secret call, its
+    Many Calls when it changes it. The same snap is drawn with each, with its rule off and at
+    work, for different calls: not a pixel may differ, the "SECRET" chip and its hover box
+    included."""
     rival = FootballTeamSide.TEAM_B
     controller, before, after, index = _a_human_snap(
-        lambda state: perk_history(state.match).last_call(rival) is not None)
+        # Not a drive's first snap: a finished rival drive's result box would cover the hand.
+        lambda state: perk_history(state.match).last_call(rival) is not None
+        and perk_history(state.match).drive_snaps(FootballTeamSide.TEAM_A))
     # Where the rival made the call of this drive and of its defensive drive before.
     *_, last, drive = [at for at, event in enumerate(before.match.match_events)
                        if isinstance(event.action, DefensiveSchemeAction) and event.possession is not rival]
@@ -173,7 +185,7 @@ def test_a_snap_draws_the_same_pictures_with_the_rivals_same_call_coach_on_or_of
             events[index] = replace(events[index], play_result=replace(
                 events[index].play_result, defensive_scheme=call))
         scheme = call if state.match.current_drive_defensive_scheme is not None else None
-        staff = None if coach is None else FootballCoachAssignment("run_heavy", coach)
+        staff = FootballCoachAssignment("run_heavy", coach)
         return replace(state, match=replace(
             state.match, match_events=tuple(events), current_drive_defensive_scheme=scheme,
             team_b=replace(state.match.team_b, coach_assignment=staff)))
@@ -182,15 +194,45 @@ def test_a_snap_draws_the_same_pictures_with_the_rivals_same_call_coach_on_or_of
         "stop_deep_pass_cb", "stop_deep_pass_dl", "stop_inside_run_s"))
     shown, worked = [], []
     for coach, previous, call in (
-        (None, deep, other_lead), ("same_call", inside, other_lead), ("same_call", deep, other_lead),
-        ("same_call", inside, inside),
+        ("same_call", inside, other_lead), ("same_call", deep, other_lead), ("same_call", inside, inside),
+        ("many_calls", inside, other_lead), ("many_calls", deep, other_lead),
     ):
         first, then = (staffed(state, coach, previous, call) for state in (before, after))
-        worked.append(defense_coach_yards(first.match, rival, call) > 0)
+        worked.append(secret_coach_yards(first.match, rival, call) > 0)
         real, plain = (calculate_match_play_estimate(match, play).yards_on_success for match in (
             first.match, replace(first.match, team_b=replace(first.match.team_b, coach_assignment=None))))
         assert (real < plain) is worked[-1]  # the play itself really changes
-        shown.append(_frames(tmp_path / str(len(shown)), monkeypatch, controller, first, then))
-    assert worked == [False, False, True, True]
+        shown.append(_frames(tmp_path / str(len(shown)), monkeypatch, controller, first, then, chip=True))
+    assert worked == [False, True, True, True, False]
     assert len(set(shown[0])) > 5
     assert all(frames == shown[0] for frames in shown[1:])
+
+
+@pytest.mark.slow
+def test_the_shop_draws_the_same_pictures_with_either_secret_coach(tmp_path, monkeypatch) -> None:
+    now = [100_000]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: now[0])
+    monkeypatch.setattr(frame_clock, "now", lambda: now[0])
+    controller, rng = new_controller(1), random.Random(1)
+    while controller.state.phase is not FootballRunPhase.PRE_MATCH_SHOP:
+        assert step(controller, rng)
+    shown = {}
+    for coach in ("same_call", "many_calls", "takeaways"):
+        now[0] = 100_000
+        desktop = _new_desktop(tmp_path / coach)
+        _start_run(desktop)
+        run = desktop.run_screen
+        run.controller, run.buttons = controller, []
+        run.state = replace(controller.state, opponent_staff=FootballCoachPair(
+            coach_for_id("run_heavy"), coach_for_id(coach)))
+        frames = shown.setdefault(coach, [])
+        run._shop_view().inspect.clock = lambda: now[0]
+        for at in ((2, 2), RIVAL_RECT.center):
+            desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=at))
+            for _ in range(8):
+                surface = _surface()
+                desktop.router.draw(surface)
+                frames.append(pygame.image.tobytes(surface, "RGB"))
+                now[0] += 1000
+        assert run._shop_view().inspect.shown_key is not None  # its hover boxes are in the pictures
+    assert shown["same_call"] == shown["many_calls"] != shown["takeaways"]

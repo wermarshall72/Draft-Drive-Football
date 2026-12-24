@@ -343,6 +343,28 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 28 (2026-12-24)
+
+Twelve more head coaches (16 in all), three offered a side each run, and the rival's coaches on screen.
+Rules: [shop.md](rules/shop.md#head-coaches), [match-screen.md](rules/match-screen.md#the-rivals-coaches),
+[defense.md](rules/defense.md), [ai.md](rules/ai.md). Measurements:
+[head-coach-balance.md](head-coach-balance.md). Screenshots from a real macOS window in a dark and a light
+team color: `docs/mockups/balatro/step28/`.
+
+* **Offer:** three different coaches a side from the run's seed, on a stream of its own, saved; no rerolls.
+* **Rivals** pick from all eight a side, lean toward the plays and calls their coaches reward, and go for
+  it more often with 4th Down. So an older run's later rivals can have other coaches than before.
+* **On screen:** the rival's coaches are named in the shop's NEXT OPPONENT box and on the scoreboard, where
+  the rival's hand counts moved down to make room. Same Call and Many Calls show only as SECRET.
+* **Changed after measuring:** Same Play 3 to 4 yards, Star Player 3 to 5, Big Saver 1 yard a step (cap 4)
+  to a half (cap 2), Run Wall 2 to 1, Many Calls 2 to 1, Wear Down half a bar to a whole one.
+* **Pictures:** seven new portraits; the originals are in `docs/art-sources/head-coaches/`. Five of the older
+  unused ones (now Pass Heavy, Same Play, Run Wall, Pass Wall, Many Calls) lost stray pink and green edges.
+* **Collection:** 16 head coaches in two rows of eight; shop coach tiles are a little smaller.
+* **Saves:** format 21; format 20 runs carry on.
+* **Checked:** 24 seeded seasons with a strong team (all 16 coaches on both sides, every difficulty; 9
+  titles), saved and reloaded 612 times, 588 of them during a game, matched uninterrupted ones exactly.
+
 ## Plan step 26 (2026-12-24)
 
 The first four head coaches. Rules: [shop.md](rules/shop.md#head-coaches),

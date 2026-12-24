@@ -27,6 +27,7 @@ steps).
 | 18 | plan step 24B's player pictures: `_migrate_17_to_18` renames the saved picture of the D-line (`lineman` to `defensive_line`) and cornerbacks (`defensive_back` to `cornerback`); nothing else changes |
 | 19 | plan step 25's perks: a player is `position`, stats, `perks` (stable perk ids), and `transfer`; the shop's `transfer_offers` holds each offered Transfer whole (replacing `transfer_offer_stats`); a match has `team_a_saved_ap` / `team_b_saved_ap`; an event's perk activation is `[perk, team, position, amount]` (no amount when 0). Older runs are **not converted** (below) |
 | 20 | plan step 26's head coaches: new coach ids; the builder's `coach_offer` is `[[offense ids], [defense ids]]` instead of pairs; plays and events no longer hold `perk_effects`. Older runs are **not converted** (below) |
+| 21 | plan step 28's 16 head coaches, three offered a side: `_migrate_20_to_21` leaves a hired staff alone and gives a run that hasn't hired yet a fresh offer from its seed (`coach_offer` null) |
 
 ## Runs from before format 20
 

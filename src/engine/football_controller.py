@@ -22,7 +22,7 @@ from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
-from src.engine.football_ai_shop import RivalBuild, build_rival, stable_seed
+from src.engine.football_ai_shop import RivalBuild, build_rival, rival_staff, stable_seed
 from src.engine.football_ai_teams import (
     SCHEDULED_AI_TEAMS,
     FootballAITeam,
@@ -192,6 +192,7 @@ class FootballGameController(ControllerSaveMixin):
             playoffs=self._playoffs.state if self._playoffs is not None else None,
             playoff_round=playoff_round,
             opponent_team=self._current_opponent(),
+            opponent_staff=rival_staff(self._ai.seed, self._current_opponent().team_id),
             regular_season_teams=tuple(
                 ai_team(team_id) for team_id in self._ai_teams[:SCHEDULED_AI_TEAMS]
             ),

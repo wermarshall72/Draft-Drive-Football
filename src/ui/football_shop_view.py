@@ -9,6 +9,7 @@ hover boxes (``football_inspect``, ``football_card_boxes``).
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import pygame
 
@@ -40,6 +41,7 @@ from src.engine.football_shop_models import (
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_card_boxes import (
+    CARD_GAP,
     CardBox,
     card_boxes,
     coach_lines,
@@ -61,6 +63,7 @@ from src.ui.football_inspect import (
     transfer_inspect,
 )
 from src.ui.football_player_popup import PlayerPopup, draw_player_popup
+from src.ui.football_rival_coaches import staff_coaches
 from src.ui.football_shop_card_paint import (
     RAISE,
     ShopCardButton,
@@ -69,7 +72,7 @@ from src.ui.football_shop_card_paint import (
     hit_rect,
     price_rect,
 )
-from src.ui.football_shop_header import OPENING_AREA, draw_shop_header
+from src.ui.football_shop_header import OPENING_AREA, RIVAL_RECT, draw_shop_header
 from src.ui.football_shop_opening import ShopOpening
 from src.ui.football_shop_roster import (
     COACHES_TITLE_TOP,
@@ -168,12 +171,20 @@ def section_card_rects() -> dict[FootballShopSection, list[pygame.Rect]]:
 
 # Focus order: the offers, the player tiles, the coaches, then the bottom bar.
 FIRST_TILE = 2 * MAX_SHOP_SLOTS
+RIVAL_LABEL = "NEXT OPPONENT"
 
 
 def _paint_panel(surface: pygame.Surface, panel: pygame.Rect, title: str, note: str) -> None:
     pixel.panel(surface, panel)
     blit_text(surface, plain_font(TEXT_16), title, MATCH_TEXT, panel, topleft=(panel.left + 14, panel.top + 9))
     blit_text(surface, narrow_font(), note, MATCH_MUTED, panel, topright=(panel.right - 14, panel.top + 9))
+
+
+@dataclass
+class RivalBoxButton(PaintedButton):
+    """The header's rival box: it does nothing, but Tab reaches it to open its hover boxes."""
+
+    inspect_key: str | None = None
 
 
 class FootballShopView(ShopCardPaintMixin):
@@ -616,6 +627,7 @@ class FootballShopView(ShopCardPaintMixin):
             kit_button("PLAYBOOK", self.open_playbook, PLAYBOOK_RECT),
             kit_button("DEPTH CHART", self.open_depth_chart, DEPTH_RECT),
             main_button(finish, self.finish, FINISH_RECT),
+            *self._rival_button(),
         ]
         if message:
             draw_message_banner(surface, NOTE_RECT, message, danger=error)
@@ -625,6 +637,23 @@ class FootballShopView(ShopCardPaintMixin):
                 y = NOTE_RECT.centery - 9 * (len(lines) - 1) + 18 * index
                 blit_text(surface, narrow_font(), line, TURF_BACK_TEXT, NOTE_RECT, center=(NOTE_RECT.centerx, y))
         return buttons
+
+    def _rival_button(self) -> list[Button]:
+        """The rival box: pointing at it (or Tab) tells what the rival's coaches do."""
+        state = self._run_state
+        coaches = staff_coaches(state.opponent_staff) if state is not None else ()
+        if not coaches or self._bye_pending():
+            return []
+        self._inspect_contents[RIVAL_LABEL] = (
+            tuple(coach.box for coach in coaches),
+            pygame.Rect(RIVAL_RECT.left - CARD_GAP - 1, RIVAL_RECT.bottom + 8, 1, 1))  # they hang under it
+
+        def paint(surface, button, _hovered, _pressed):
+            if button.focused and self.inspect.keyboard:
+                pixel.focus_ring(surface, button.rect)
+
+        return [RivalBoxButton(RIVAL_LABEL, lambda: None, pygame.Rect(RIVAL_RECT), variant="shop-rival",
+                                painter=paint, inspect_key=RIVAL_LABEL)]
 
     def _paint_next_day(self, surface: pygame.Surface, button: PaintedButton, amount: int,
                         hovered: bool, pressed: bool) -> None:

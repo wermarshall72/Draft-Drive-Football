@@ -36,7 +36,9 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 
 ## Hands
 
-* Each deal gives every team three offensive cards and two defensive schemes. The two
+* Each deal gives every team three offensive cards and two defensive schemes. A **Big Hand** head
+  coach makes its team's offensive hand one bigger, a rival's **Hand Raid** one smaller (never below 1;
+  `offense_hand_size`): the size dealt, and the size trimmed to after a drive. The two
   hands are independent and never share space. Only the human's current hand is
   selectable on the match screen.
 * Every played card (plays, schemes, bonus cards) goes to discard and replaces itself
@@ -45,7 +47,7 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 * There is no hand-size cap during a drive.
 * A drive ends on a score, turnover, punt, field goal attempt, turnover on downs,
   safety, or a period ending; a two-point try belongs to its scoring drive. Then the
-  offense's offensive hand is trimmed to three and the defense's defensive hand to
+  offense's offensive hand is trimmed to its size (three) and the defense's defensive hand to
   two. Extras are discarded at random with that deck's own RNG.
 * Exception: when the human's own drive ends on a play it may Challenge (a turnover, a
   turnover on downs, a missed or blocked kick), the trim keeps one Challenge card, so
@@ -54,7 +56,7 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
   Discard, the discard half of the Draw & Discard cards) or a card lost without
   replacement (Pickpocket) stays gone until the redeal. The strip says only "<TEAM>
   DISCARDED A DEFENSE CALL", never which.
-* All four decks are reshuffled and redealt to three and two at halftime and at the
+* All four decks are reshuffled and redealt to their sizes at halftime and at the
   start of every overtime round.
 * Draw bonus cards and Spark Plug help for the rest of that drive only.
 

@@ -19,6 +19,7 @@ from src.engine.football_coaches import (
     FootballCoachOffer,
     FootballCoachPair,
     coach_for_id,
+    random_offer,
 )
 from src.engine.football_player_catalog import (
     draft_offer,
@@ -45,6 +46,10 @@ PLAYER_DRAFT_ORDER = (
     FootballPosition.CORNERBACKS,
     FootballPosition.SAFETIES,
 )
+
+# The offered coaches have their own stream from the run's seed, so they change no draft.
+COACH_OFFER_SEED_SALT = 0xC0AC_0FFE
+
 
 @dataclass(frozen=True)
 class FootballPlayerCandidate:
@@ -97,7 +102,7 @@ class FootballTeamBuilder:
             special_teams if special_teams is not None else FootballSpecialTeams()
         )
         self._rng = random.Random(seed)
-        self._coach_offer = FootballCoachOffer()  # every coach there is, for now
+        self._coach_offer = random_offer(random.Random(seed ^ COACH_OFFER_SEED_SALT))
         self._selected_coach_pair: FootballCoachPair | None = None
         self._selected_players: dict[FootballPosition, FootballPlayer] = {}
         self._required_position: FootballPosition | None = None
@@ -242,7 +247,9 @@ class FootballTeamBuilder:
             FootballSpecialTeams(required(data, "special_teams", str, what)),
         ))
         builder._rng = rng_from_data(required(data, "rng", list, what), "draft RNG")
-        builder._coach_offer = _coach_offer_from_save_data(required(data, "coach_offer", list, what))
+        offer = optional(data, "coach_offer", list, what)
+        if offer is not None:  # null: the offer just rolled from the seed (an upgraded save)
+            builder._coach_offer = _coach_offer_from_save_data(offer)
         selected = optional(data, "selected_coach_pair", list, what)
         builder._selected_coach_pair = (
             _coach_pair_from_save_data(selected) if selected is not None else None

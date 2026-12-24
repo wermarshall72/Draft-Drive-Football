@@ -362,9 +362,11 @@ its rules files, and leaves a game that can be played from start to finish.
     for rivals; new save format (older runs set aside). Measured:
     [docs/head-coach-balance.md](docs/head-coach-balance.md). Details in
     [plan-history.md](docs/plan-history.md#plan-step-26-2026-12-24).
-27. [ ] Playtest checkpoint. The user and a friend play several runs. Do the builds differ, and
-    do they want another run? Fix or rethink here before making more content.
-28. [ ] The rest of the head coaches, up to eight per side; each must support three builds.
+27. Moved: the playtest checkpoint now comes after step 32 (decided 2026-12-24).
+28. [x] The rest of the head coaches (done 2026-12-24): eight a side, three random ones offered a side
+    each run, and the rival's coaches shown in the shop and the match (Same Call and Many Calls
+    only as SECRET). Measured: [docs/head-coach-balance.md](docs/head-coach-balance.md). Details in
+    [plan-history.md](docs/plan-history.md#plan-step-28-2026-12-24).
 29. [ ] Shop for builds: shop coaches that fit a strategy, special plays and calls that reward
     one, overlapping items removed ([docs/shop-review-23.md](docs/shop-review-23.md)).
 30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
@@ -372,7 +374,9 @@ its rules files, and leaves a game that can be played from start to finish.
     Collection.
 32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
     drafts evenly, values all 20 perks the same (`PERK_POWER`), gets random head coaches, and
-    doesn't repeat calls on purpose for Same Call.
+    only leans toward the calls Same Call and Many Calls reward. It never saves AP for Big Saver.
+    **Then the playtest (was step 27).** The user and a friend play several whole runs once steps
+    28-32 show what the game is meant to be. Do the builds differ, and do they want another run?
 33. [ ] Difficulty retune and playtests (was step 23). Known from 24A: Easy is hardly
     easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
     one-play decks to 31-38%. Set every number from steps 23-32,

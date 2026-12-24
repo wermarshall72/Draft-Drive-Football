@@ -62,6 +62,10 @@ class TrayPerk:
         return " + ".join(perk.name.upper() for perk in self.perks)
 
     @property
+    def label(self) -> str:
+        return f"PERKS {self.title}"
+
+    @property
     def key(self) -> tuple[str, str]:
         return ("perk-chip", self.position.value)
 

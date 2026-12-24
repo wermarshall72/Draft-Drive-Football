@@ -100,7 +100,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Snaps:** [football_play_resolution.py](src/engine/football_play_resolution.py) (`resolve_offensive_play`), [football_rules.py](src/engine/football_rules.py)
   (`FAMILY_PROFILES`, constants), [football_snap_roll.py](src/engine/football_snap_roll.py) (`roll_snap`). Tests: [test_four_plays.py](tests/test_four_plays.py)
   (the plays, leads, three results, WHY line).
-- **Head coaches:** [football_coaches.py](src/engine/football_coaches.py) (catalog), [football_head_coaches.py](src/engine/football_head_coaches.py) (their rules, `add_head_coaches`). Tests: [test_football_coaches.py](tests/test_football_coaches.py), [test_secret_pictures.py](tests/test_secret_pictures.py).
+- **Head coaches:** [football_coaches.py](src/engine/football_coaches.py) (catalog), [football_head_coaches.py](src/engine/football_head_coaches.py) (their rules, `add_head_coaches`), [football_rival_coaches.py](src/ui/football_rival_coaches.py) (the rival's, in the shop and match). Tests: [test_football_coaches.py](tests/test_football_coaches.py), [test_football_new_coaches.py](tests/test_football_new_coaches.py) (step 28's 12, whole seasons), [test_secret_pictures.py](tests/test_secret_pictures.py).
 - **Paused:** [football_pauses.py](src/engine/football_pauses.py) (Small Playbook). Tests: [test_pauses.py](tests/test_pauses.py).
 - **Estimates:** [football_estimates.py](src/engine/football_estimates.py) (`calculate_match_play_estimate`,
   `calculate_blind_play_estimate`), [football_matchup.py](src/engine/football_matchup.py)
@@ -177,12 +177,12 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
-  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it). [backtest_football_models.py](scripts/backtest_football_models.py)
+  `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
   [test_four_play_prototype.py](tests/test_four_play_prototype.py).
-- **Art:** [process_player_art.py](scripts/process_player_art.py) (sources in `docs/mockups/balatro/step24b/`), [process_coach_portraits.py](scripts/process_coach_portraits.py), [process_stat_icons.py](scripts/process_stat_icons.py),
+- **Art:** [process_player_art.py](scripts/process_player_art.py) (sources in `docs/mockups/balatro/step24b/`), [process_coach_portraits.py](scripts/process_coach_portraits.py) (originals in `docs/art-sources/head-coaches/`), [process_stat_icons.py](scripts/process_stat_icons.py),
   [process_ui_icons.py](scripts/process_ui_icons.py), [process_upgrade_icons.py](scripts/process_upgrade_icons.py).
 - **Test helpers:** [conftest.py](tests/conftest.py) (isolated folders, `--find-slow`, `--shuffle`),
   [football_run_driver.py](tests/football_run_driver.py) (seeded driver, `seeds_first`, `settle_desktop_toss`).

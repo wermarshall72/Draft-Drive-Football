@@ -43,6 +43,7 @@ SCOREBOARD_HEIGHT = 96
 CENTER_WIDTH = 368  # the clock panel and its gaps
 SCORE_SIZE = TEXT_66  # the mockup's 3x scores, doubled
 CLOCK_SIZE = TEXT_56  # 5x: the 6x clock would run under PAUSE [ESC]
+HAND_COUNTS_Y = 74  # the rival's, under its coaches
 PAUSE_LEFT = 640 + 88  # where the clock panel's PAUSE [ESC] starts (football_match_layout)
 
 
@@ -196,9 +197,9 @@ def _draw_opponent_block(
                            topright=(right + 2, rect.top + 30))
     cursor = score_rect.left - 16
     if match.possession is FootballTeamSide.TEAM_B:
-        draw_football_icon(surface, (cursor - 11, rect.top + 60), 22, pygame.Color(SCOREBOARD_OPPONENT_FOOTBALL))
+        draw_football_icon(surface, (cursor - 11, rect.top + HAND_COUNTS_Y), 22, pygame.Color(SCOREBOARD_OPPONENT_FOOTBALL))
         cursor -= 34
-    return draw_opponent_hand(surface, match, right_edge=cursor, center_y=rect.top + 60,
+    return draw_opponent_hand(surface, match, right_edge=cursor, center_y=rect.top + HAND_COUNTS_Y,
                               colors=opponent)
 
 

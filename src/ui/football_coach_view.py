@@ -10,7 +10,12 @@ from collections.abc import Callable
 
 import pygame
 
-from src.engine.football_coaches import FootballCoachOffer, FootballCoachProfile, coach_for_id
+from src.engine.football_coaches import (
+    HEAD_COACHES,
+    FootballCoachOffer,
+    FootballCoachProfile,
+    coach_for_id,
+)
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
@@ -93,16 +98,15 @@ def _text_width(card: pygame.Rect) -> int:
 
 
 def name_layout(coaches: tuple[FootballCoachProfile, ...], width: int):
-    """(font, each coach's name lines): one size for the whole row, the largest that keeps
-    every name to two lines (one, where there is room)."""
+    """(font, each coach's name lines): one size for every offer, the largest that keeps
+    all 16 names to two lines."""
     for size in (TEXT_30, TEXT_24, TEXT_16):
         font = plain_font(size)
-        lines = [fit_wrapped(coach.name.upper(), width, (size,), 2)[1] for coach in coaches]
-        if all(" ".join(words) == coach.name.upper() for words, coach in zip(lines, coaches)) and all(
-            font.size(line)[0] <= width for words in lines for line in words
-        ):
+        names = {coach: fit_wrapped(coach.name.upper(), width, (size,), 2)[1] for coach in HEAD_COACHES}
+        if all(" ".join(lines) == coach.name.upper() and all(font.size(line)[0] <= width for line in lines)
+               for coach, lines in names.items()):
             break
-    return font, lines
+    return font, [names[coach] for coach in coaches]
 
 
 class FootballCoachView:

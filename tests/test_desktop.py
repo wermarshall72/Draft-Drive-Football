@@ -13,6 +13,7 @@ from src.ui.application import DesktopApplication
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.style import WHITE
 from src.ui.theme import Theme
+from tests.football_run_driver import hire
 
 
 def test_desktop_startup_uses_saved_profile(
@@ -278,7 +279,7 @@ def test_edit_profile_preserves_id_updates_theme_and_reloads(tmp_path: Path) -> 
     _click(desktop, "START RUN")
     assert desktop.football_controller is not None
     controller = desktop.football_controller
-    controller.hire_staff("run_heavy", "takeaways")
+    hire(controller)
     while controller.state.phase is FootballRunPhase.PLAYER_DRAFT:
         controller.choose_player(controller.state.team_builder.required_position, 0)
     assert controller.state.shop is not None

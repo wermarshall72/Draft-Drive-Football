@@ -16,6 +16,9 @@ forward; the player is then offered to abandon it.
 Format 20 (plan step 26) replaced every head coach, as format 19 (step 25) had replaced
 every player and perk, so a run from before it can't be converted fairly: ``migrate_payload`` raises ``OldRulesSave`` and the store moves the files
 aside, kept. The steps up to format 19 are in git history.
+
+Format 21 (plan step 28) offers three head coaches a side instead of two, out of 16. No old
+coach changed, so an older run carries on with its staff.
 """
 
 from __future__ import annotations
@@ -26,14 +29,24 @@ from typing import Any
 
 from src.engine.save_data import UnsupportedSave
 
-CURRENT_SCHEMA_VERSION = 20
+CURRENT_SCHEMA_VERSION = 21
 # The first format with today's players, perks, and head coaches; older runs are set aside.
 OLDEST_PLAYABLE_VERSION = 20
 
 Migration = Callable[[dict[str, Any]], dict[str, Any]]
 
+
+def _migrate_20_to_21(payload: dict[str, Any]) -> dict[str, Any]:
+    """A run that has not hired its staff yet gets today's three a side, rolled from its
+    seed (a null offer). A run with a staff keeps it, and the offer it was picked from."""
+    builder = payload["run"]["builder"]
+    if builder["selected_coach_pair"] is None:
+        builder["coach_offer"] = None
+    return payload
+
+
 # schema_version N -> function returning the payload at N + 1.
-MIGRATIONS: MutableMapping[int, Migration] = {}
+MIGRATIONS: MutableMapping[int, Migration] = {20: _migrate_20_to_21}
 
 
 class NewerSaveVersion(UnsupportedSave):

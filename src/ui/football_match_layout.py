@@ -36,6 +36,8 @@ PAUSE_RECT = pygame.Rect(SCOREBOARD_RECT.centerx + 88, SCOREBOARD_RECT.top + 8, 
 # Every perk the human's roster carries, in the team block between the score and the
 # clock panel: offense chips on the top row, defense chips below.
 PERK_TRAY_RECT = pygame.Rect(SCOREBOARD_RECT.left + 192, SCOREBOARD_RECT.top + 33, 250, 48)
+# The rival's coaches, over its hand counts and left of the widest score and its football.
+RIVAL_COACHES_RECT = pygame.Rect(SCOREBOARD_RECT.right - 424, SCOREBOARD_RECT.top + 33, 246, 22)
 # The tray's hover tooltip and click popup sit just under the scoreboard, over the field.
 PERK_OVERLAY_TOP = SCOREBOARD_RECT.bottom + 4
 PERK_CHIP_VARIANT = "perk-chip"

@@ -116,7 +116,7 @@ def test_the_shop_is_walked_offers_then_players_then_the_footer(tmp_path: Path) 
     assert all(PANELS[b.section].contains(b.card_rect) for b in offers)
     assert [b.position for b in tiles] == list(PLAYER_DRAFT_ORDER)
     assert all(SQUAD_PANEL.contains(b.rect) for b in tiles)
-    assert [b.label for b in rest] == ["NEXT DAY · 1 AP", "PLAYBOOK", "DEPTH CHART", "START MATCH", "PAUSE"]
+    assert [b.label for b in rest] == ["NEXT DAY · 1 AP", "PLAYBOOK", "DEPTH CHART", "START MATCH", "NEXT OPPONENT", "PAUSE"]
     assert all(b.rect.top >= FOOTER_TOP for b in rest[:4])
     rects = [b.rect for b in buttons]
     assert all(pygame.Rect(0, 0, 1280, 720).contains(rect) for rect in rects)

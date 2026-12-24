@@ -108,18 +108,34 @@ button; Enter, Esc, or a click outside closes it.
 
 ## Head coaches
 
-The strategy a run is built around (plan step 26). Two are hired when the run starts, one a side,
+The strategy a run is built around (plan steps 26 and 28). Two are hired when the run starts, one a side,
 each picked on its own ([screens.md](screens.md#coach-pick-and-player-draft)), and stay all run. Each has
 one rule and nothing else: no power bonus, no weakness. Code: `football_coaches.py` (the catalog:
 one line a coach), `football_head_coaches.py` (the rules). Wording, in one place:
 `src/ui/football_head_coaches.py`. Measured values: [head-coach-balance.md](../head-coach-balance.md).
 
+* **The offer:** three different coaches a side, from all eight, by the run's seed on a stream of its own
+  (`random_offer`). All 16 are there from the first run, there are no rerolls, and the offer is saved.
+* **Rivals** get one random coach a side from all eight, on their `"coaches"` stream ([ai.md](ai.md)).
+
 | Coach | Side | Sentence | Exact rule |
 |---|---|---|---|
 | Run Heavy | Offense | Every run gains more yards. | +2 yards on a run |
 | Many Plays | Offense | A play you haven't run this drive gains more yards. | +2 yards on a play type not run yet this drive; the first play of a drive always counts |
+| Pass Heavy | Offense | Every pass gains more yards. | +2 yards on a completed pass |
+| Same Play | Offense | Running the same play again gains more yards. | +4 yards when the team's last play this drive was the same type |
+| Star Player | Offense | Leading two plays in a row gains more yards. | +5 yards when the same position led the team's last play this drive |
+| Big Hand | Offense | You start every offensive drive with more cards. | The offensive hand is 1 card bigger ([cards-and-hands.md](cards-and-hands.md#hands)) |
+| Big Saver | Offense | Unspent AP makes every play gain more yards. | +½ yard for each 3 AP left when the shop closed, up to +2 (12 AP); rivals use their real leftover AP |
+| 4th Down | Offense | 4th-down plays gain more, and kicks go farther. | +4 yards on a 4th-down play, +5 points on field goals in range, punts 5 yards longer ([kicks.md](kicks.md#4th-down-head-coach)) |
 | Takeaways | Defense | Your defense takes the ball away more often. | +1 percentage point of turnover chance on every rival play, whatever the call |
 | Same Call | Defense | Repeating your last defense call makes it stronger. | Rival plays gain 2 fewer yards while the call stops the same play as the team's call on its previous defensive drive this game |
+| Run Wall | Defense | Rival runs gain less, whatever your call. | Rival runs gain 1 yard less |
+| Pass Wall | Defense | Rival passes gain less, whatever your call. | Completed rival passes gain 2 fewer yards |
+| Many Calls | Defense | Changing your defense call each drive makes it stronger. | Rival plays gain 1 yard less while the call stops a different play than the team's call on its previous defensive drive this game; the first drive doesn't count |
+| Hand Raid | Defense | Rivals start every drive with fewer cards. | The rival's offensive hand is 1 card smaller, never below 1 |
+| Wear Down | Defense | Every rival play tires its lead more. | The lead of a rival play loses 1 more bar ([energy.md](energy.md#bars)) |
+| Last Line | Defense | Rival plays near your end zone gain less. | Rival plays that start inside your 30 gain 3 fewer yards |
 
 * **Any lead.** They work whoever leads the card, unlike a player's perk. A "play" is one of the
   four play types; a call repeats when it stops the same type, whoever leads either.
@@ -131,10 +147,10 @@ one line a coach), `football_head_coaches.py` (the rules). Wording, in one place
 * **Challenge:** a play a Challenge overturned was never run (`perk_history`).
 * The last defensive drive carries over halftime and into overtime, not into the next game. A
   drive's own list of plays starts empty after halftime like any drive's.
-* **Only the hover box, Depth Chart, player popup, and Collection name a coach.** No badge, Play
-  Log line, or event record, so a rival's Same Call has nowhere to leak
-  ([defense.md](defense.md#the-call-is-secret-from-the-offense)). A coach never turns a card's
-  title gold.
+* **Where a coach is named:** the hover box, Depth Chart, player popup, and Collection for yours; the
+  shop's NEXT OPPONENT box and the scoreboard for the rival's. A rival's Same Call or Many Calls is only
+  "SECRET" ([defense.md](defense.md#the-call-is-secret-from-the-offense)). No badge, Play Log line, or
+  event records that a coach worked. A coach never turns a card's title gold.
 
 ## Paused
 

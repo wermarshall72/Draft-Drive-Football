@@ -19,6 +19,7 @@ from src.engine.football_enums import (
 )
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearance
+from src.engine.football_coaches import FootballCoachOffer, FootballCoachSide, coach_for_id
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_card_upgrades import upgradable
@@ -65,6 +66,26 @@ def new_controller(seed: int, difficulty: FootballAIDifficulty = FootballAIDiffi
         ai_seed=rng.getrandbits(64),
         match_seed=rng.getrandbits(64),
     )
+
+
+def offer_staff(owner, *coach_ids: str) -> None:
+    """Make sure a controller's (or team builder's) offer has these head coaches: a run offers
+    only three a side, and most tests need two particular ones."""
+    builder = getattr(owner, "_builder", owner)
+    offer = builder.coach_offer
+    sides = [list(offer.offense), list(offer.defense)]
+    for coach_id in coach_ids:
+        coach = coach_for_id(coach_id)
+        side = sides[coach.side is FootballCoachSide.DEFENSE]
+        if coach not in side:
+            side[0 if side[0].coach_id not in coach_ids else 1] = coach
+    builder._coach_offer = FootballCoachOffer(*map(tuple, sides))
+
+
+def hire(owner, offense: str = "run_heavy", defense: str = "takeaways"):
+    """Hire these two coaches, offered this run or not."""
+    offer_staff(owner, offense, defense)
+    return owner.hire_staff(offense, defense)
 
 
 def _appearance(position: FootballPosition, rng: random.Random) -> FootballPlayerAppearance:

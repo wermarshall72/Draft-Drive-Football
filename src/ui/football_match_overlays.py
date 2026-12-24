@@ -24,6 +24,7 @@ from src.ui.football_match_layout import (
     PERK_CHIP_VARIANT,
     PERK_OVERLAY_TOP,
     PERK_TRAY_RECT,
+    RIVAL_COACHES_RECT,
     HAND_RECT,
     STRIP_RECT,
     MatchActions,
@@ -52,6 +53,7 @@ from src.ui.football_pause_menu import (
     draw_pause_audio,
     draw_pause_menu,
 )
+from src.ui.football_rival_coaches import RivalCoach, draw_boxes_below, draw_rival_chips, match_coaches
 from src.ui.football_ui_kit import draw_popup_button
 from src.ui.widgets import Button
 
@@ -276,11 +278,14 @@ class MatchOverlaysMixin:
         self, surface: pygame.Surface, display: FootballMatchState, offset: int,
         focus_index: int, hover_index: int | None,
     ) -> list[Button]:
-        """The perk chips, focusable right after the hand; each opens its perks' popup."""
+        """The perk chips, then the rival's coaches, focusable right after the hand; each
+        opens its rules."""
         def local(index: int | None) -> int | None:
             return index - offset if index is not None and index >= offset else None
 
         keys = [item.key for item in tray_perks(display)]
+        coaches = match_coaches(display)
+        keys += [coach.key for coach in coaches]
         badges = [badge.key for badge, _rect in self._badges]
         if self.perk_popup_key is not None and self.perk_popup_key not in (*keys, *badges):
             self.close_perk_popup()
@@ -289,8 +294,15 @@ class MatchOverlaysMixin:
             surface, PERK_TRAY_RECT, display,
             focused=local(focus_index), hovered=local(hover_index), open_index=open_index,
         )
+        def coach_at(index: int | None) -> int | None:
+            return index - len(self._tray) if index is not None and index >= len(self._tray) else None
+
+        self._tray += draw_rival_chips(
+            surface, RIVAL_COACHES_RECT, coaches, focused=coach_at(local(focus_index)),
+            hovered=coach_at(local(hover_index)), open_index=coach_at(open_index),
+        )
         return [
-            Button(f"PERKS {item.title}", lambda key=item.key: self.toggle_perk_popup(key),
+            Button(item.label, lambda key=item.key: self.toggle_perk_popup(key),
                    rect, variant=PERK_CHIP_VARIANT)
             for item, rect in self._tray
         ]
@@ -328,6 +340,9 @@ class MatchOverlaysMixin:
                 self.perk_popup_rect = self._draw_badge_rules(surface, display, *badges[self.perk_popup_key])
                 return
             item, rect = by_key[self.perk_popup_key]
+            if isinstance(item, RivalCoach):
+                self.perk_popup_rect = draw_boxes_below(surface, (item.box,), rect, PERK_OVERLAY_TOP)
+                return
             self.perk_popup_rect = draw_perk_popup(
                 surface, item, (rect.left - 12, PERK_OVERLAY_TOP),
             )
@@ -353,6 +368,9 @@ class MatchOverlaysMixin:
             self.perk_tip_rect = self._draw_badge_rules(surface, display, *badges[shown])
             return
         item, rect = by_key[shown]
+        if isinstance(item, RivalCoach):
+            self.perk_tip_rect = draw_boxes_below(surface, (item.box,), rect, PERK_OVERLAY_TOP)
+            return
         self.perk_tip_rect = draw_tray_tooltip(surface, item, rect, PERK_OVERLAY_TOP)
 
     @staticmethod
