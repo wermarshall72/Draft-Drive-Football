@@ -315,6 +315,21 @@ show the final game. Each step is its own prompt, playtested before the next.
       FUTURE_WORK.md 52 -> 14 KB. A check that every old AGENTS.md statement, code name,
       and quoted phrase is in the new files passed.
 
+## Plan step 23 (2026-12-23)
+
+A simulation outside the game (`scripts/prototype_four_plays.py`) of the redesign's four plays,
+single leads, and three stop results. Nothing in the game changed. Report:
+[four-play-fairness.md](four-play-fairness.md).
+
+* Goal met on two seeds not used for tuning (36,000 games a deck): every deck in groups 1-4 wins
+  47.5-51.8% against the balanced deck and an even defense.
+* The first settings were far off (Only Inside Run 76%, All risky plays 38%). Two causes: a steady
+  play is worth more than a wild one with the same average, and a one-play deck gains from drives
+  where the one call misses it completely. Fixed with about 1.5 more yards on risky plays and a
+  scoring level near today's (16-17 points).
+* Reported, not tuned: one-play decks win 46-49% against a light learner and 34-38% against a
+  strong one; star decks win 6%.
+
 ## Plan step 22N (2026-12-23)
 
 - [x] The Collection, a full-screen, read-only reference with five tabs, from the approved

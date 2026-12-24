@@ -319,8 +319,50 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - Display only; no save change. Rules in [screens.md](docs/rules/screens.md#the-collection);
       details in [plan-history.md](docs/plan-history.md#plan-step-22n-2026-12-23).
 
-23. [ ] Difficulty retune and playtests (the old step 7 items). Re-measure
-    after steps 9-16 and 22A-22N, retune the rival offsets toward the greedy stand-in
+Strategy redesign (agreed 2026-12-23): coaches and players point to a build, and the shop
+completes it. Everything that changes is in
+[docs/strategy-redesign.md](docs/strategy-redesign.md). Steps are whole numbers again; a letter
+only splits one step into parts. **Old step numbers:** the retune was 23 (now 33), and old
+24-30 are now 34-40. The finished steps above, code comments, and older docs still say
+"step 23" for the retune.
+
+Until step 33, numbers only need to be reasonable. Every step uses 5-10 word effects, updates
+its rules files, and leaves a game that can be played from start to finish.
+
+23. [x] Prove the four plays are fair, outside the game (done 2026-12-23). In a small
+    simulation with no perks or coaches, all-run, all-pass, one-play, all-safe, all-risky, and
+    mixed decks win 47.5-51.8% against a defense that calls evenly. Settings, tables, and what to
+    carry over: [docs/four-play-fairness.md](docs/four-play-fairness.md).
+    - Risky plays must gain about 1.5 yards more than safe ones; with equal averages, safe decks
+      win 60%.
+    - Decided: rivals learn more as difficulty rises. They pick their call at random, leaning
+      toward the offense's habits by 25% on Easy, 50% on Standard, and 75% on Hard, and never
+      always take the best guess (that costs one-play decks 12-16 points).
+    - **(open)** One player leading every card wins 6%: how much steps 25-29 should help stars.
+24. [ ] Put the new plays in the game.
+    - 24A. Rules: 16 play cards and 16 call cards with leads, 8-card starting decks, lead-only
+      power and energy, the three results; play setups and the repeat penalty removed; rivals
+      play by the new rules; new save format. Old perks, coach rules, and shop items that no
+      longer fit are paused until steps 25-28.
+    - 24B. Player stances: new pictures for D-line, linebackers, and cornerbacks, so all eight
+      positions look different everywhere players appear.
+    - 24C. Card look: the full-player card face (idea C) everywhere, field replays, defense
+      strip, Playbook, and Collection.
+25. [ ] Player perks: 10 offense and 10 defense perks paired with positions at random, the new
+    draft, perk + position names, and Transfers with one or two perks. Today's art for now.
+26. [ ] Head coaches, first four: the +10% bonus with no penalties, plus two offense and two
+    defense coaches with new rules (suggested: Run Heavy, Many Plays, Takeaways, Same Call).
+27. [ ] Playtest checkpoint. The user and a friend play several runs. Do the builds differ, and
+    do they want another run? Fix or rethink here before making more content.
+28. [ ] The rest of the head coaches, up to eight per side; each must support three builds.
+29. [ ] Shop for builds: shop coaches that fit a strategy, special plays and calls that reward
+    one, overlapping items removed ([docs/shop-review-23.md](docs/shop-review-23.md)).
+30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
+31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
+    Collection.
+32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own.
+33. [ ] Difficulty retune and playtests (was step 23). Set every number from steps 23-32,
+    re-measure, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
     with the playtest log on ([docs/playtest-checklist.md](docs/playtest-checklist.md)).
     The second playtest won the title on Standard, so Standard likely needs
@@ -337,8 +379,8 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
       70 active minutes for a 10-week run.
     - Easy's early weeks play about as hard as Standard's; slow Easy's ramp
       rather than lowering its held +3.75.
-    - Mixing barely pays (the mixer stand-in does no better than greedy);
-      look at the habit read or setup sizes before the power offsets.
+    - Mixing plays and sticking to one should both be able to win; look at the habit read
+      before the power offsets.
     - Rivals have no fatigue logic on defense; revisit only if a rival
       visibly wilts. Since step 9 every team plays many bonus cards (about
       6-9 a game, mostly energy cards); decide whether that is too many
@@ -353,25 +395,25 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
     - Card faces: the tooltip keeps "~" on its yards; long names on 72 px
       cards are squeezed to 75% width. Bracket (C4) lasts until halftime but
       docs/player-perks-proposal.md still says "until its drive ends".
-24. [ ] How to Play walkthrough, mockups first: pages with a picture of each
+34. [ ] How to Play walkthrough, mockups first: pages with a picture of each
     screen, highlights, and NEXT buttons: coach pick, player draft, three
     shop pages (player upgrades, plays and schemes, coach upgrades), offense
     plays, bonus cards, defense calls, and special teams.
-25. [ ] First-run coach tips: one-time tips in the first match, each at its
-    moment (first repeat call, first tired player, first rival drive, first
+35. [ ] First-run coach tips: one-time tips in the first match, each at its
+    moment (first tired player, first rival drive, first
     energy card, first rarity unlock...), dismissed once and remembered in
     the profile; they can point to the How to Play walkthrough. Covers
-    habits, secret stops, setups and repeats, tired players, and energy cards.
-26. [ ] Audio: the looping song and sound effects, once the files exist.
-27. [ ] Visual polish: halftime moment, temporary vs permanent
+    habits, secret stops, lead players, tired players, and energy cards.
+36. [ ] Audio: the looping song and sound effects, once the files exist.
+37. [ ] Visual polish: halftime moment, temporary vs permanent
     upgrade look, coach pairs sharing a coach
     (whatever the reskin, steps 18-22, did not already cover).
-28. [ ] More content: plays and schemes, coach upgrades, group upgrades
+38. [ ] More content: plays and schemes, coach upgrades, group upgrades
     (the brainstormed cards moved to steps 22A-22G, saving AP to 22I).
-29. [ ] Release prep: Steam Cloud and the remaining small decisions.
-30. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
+39. [ ] Release prep: Steam Cloud and the remaining small decisions.
+40. [ ] Player-vs-player: saved team snapshots played by the AI, a shared
     store, and matching by week and strength (needs the final AI from steps
-    13-23).
+    24-33).
 
 ## Player redesign
 
@@ -381,7 +423,7 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
 - [ ] Playtest the end-of-drive hand reset with Draw bonus cards, Hold the
   Front, Outlet Repeat, and Fit & Shed, whose extra cards now last one drive.
 - [ ] Revisit shop upgrade balance (stat upgrade sizes and costs) in Project
-  plan step 23. The AI offsets were retuned with AI shopping (see Planned
+  plan step 33. The AI offsets were retuned with AI shopping (see Planned
   features).
 
 ## Later game systems
@@ -414,10 +456,10 @@ shop: [docs/mockups/balatro/](docs/mockups/balatro/). Values are first guesses f
 - [ ] Expand the coach-upgrade catalog and tune its provisional costs and
   effect magnitudes through balance measurement and playtesting.
 - [ ] Expand the play/scheme catalog toward 100+ named ideas without changing
-  the six-family invariants.
+  the four-play design (step 24).
 - [ ] Design future player synergies and AP-saving actions (unspent AP carries
   over since step 22I).
-- [ ] Tune playoff difficulty (Project plan step 23). Each round adds +0.25
+- [ ] Tune playoff difficulty (Project plan step 33). Each round adds +0.25
   rival power; the old extra deck card per round is gone, since playoff rivals
   have now shopped for 10-12 weeks. With AI shopping, the Standard-shopping
   proxy wins about 88% / 66% / 41% of playoff games against Easy / Standard /
@@ -440,7 +482,7 @@ A fresh playthrough of the desktop app plus 360 simulated runs (random,
 "biggest number", and Hard-AI-logic players; shop choices were random). Goal:
 one run should take 15-30 minutes, so defense stays light.
 
-- [ ] Difficulty (Project plan step 23): a human playtester reached the
+- [ ] Difficulty (Project plan step 33): a human playtester reached the
   playoffs on the first try while the old random-shopping sims rarely did, so
   sims understate real players. The current reference is the season-long
   Standard-shopping proxy (`measure_football_balance.py --season`): about 79% /
@@ -457,7 +499,7 @@ one run should take 15-30 minutes, so defense stays light.
   menu's "FOCUS" tag is gone; card pictures were replaced by one text card
   face everywhere, 2026-12-05).
 - [ ] Measure real run length against the 15-30 minute goal (Project plan
-  step 23). A match now has about 64-72 offensive snaps between both teams
+  step 33). A match now has about 64-72 offensive snaps between both teams
   (`--season`), so roughly 32-36 human calls, about 6 defensive calls, and
   the rival drive replays with their result boxes.
 
@@ -473,8 +515,8 @@ one run should take 15-30 minutes, so defense stays light.
   Pile is the weakest Very Rare perk with AI-style decks (try 5 yards if
   playtests find it invisible); Second Gear's 8 yards, Push the Pile's 4, and
   Angle Tackle's 10 are provisional; three Transfers swing a Standard game
-  strongly, so revisit +10% / +20% in difficulty tuning (step 23).
-- [ ] AI shopping follow-ups for difficulty tuning (step 23): the dials are the
+  strongly, so revisit +10% / +20% in difficulty tuning (step 33).
+- [ ] AI shopping follow-ups for difficulty tuning (step 33): the dials are the
   power offsets and their week-1 values and ramp (`football_ai.py`), the policy thresholds, horizons, Next Day
   caps, Easy's random-pick and stop chances, and `BONUS_CARD_VALUE_WEIGHT`
   (`football_ai_shop.py`); Easy never opens coach slots; snaps drop a few per game because rivals play bonus

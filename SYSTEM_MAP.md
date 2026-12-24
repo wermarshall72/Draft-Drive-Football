@@ -172,6 +172,8 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
   `--transfers`, `--skip-plays` shape single-game samples. [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
+- **Four-play fairness (step 23, not used by the game):** [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
+  [test_four_play_prototype.py](tests/test_four_play_prototype.py).
 - **Art:** [process_player_art.py](scripts/process_player_art.py), [process_coach_portraits.py](scripts/process_coach_portraits.py), [process_stat_icons.py](scripts/process_stat_icons.py),
   [process_ui_icons.py](scripts/process_ui_icons.py), [process_upgrade_icons.py](scripts/process_upgrade_icons.py).
 - **Test helpers:** [conftest.py](tests/conftest.py) (isolated folders, `--find-slow`, `--shuffle`),
