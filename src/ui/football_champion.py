@@ -1,7 +1,7 @@
 """The national-championship celebration: a full screen reached from the title result.
 
 Presentation only (no engine or save change). It shows NATIONAL CHAMPIONS, the
-team's name and helmet in its profile colors, the pixel trophy, pixel confetti and
+team's name, helmet, and eight players' heads in its profile colors, the pixel trophy, pixel confetti and
 streamers that move in whole-dot steps (an injectable clock; ``None`` draws one
 still frame), the final
 regular-season record, the playoff seed, and the playoff path (QF / SF / FINAL with
@@ -15,7 +15,6 @@ import math
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
 
 import pygame
 
@@ -44,6 +43,7 @@ from src.ui import frame_clock
 from src.engine.football_ai_teams import FootballAITeam
 from src.engine.football_run_state import FootballGameControllerState
 from src.engine.football_playoffs import FootballPlayoffBracketState, FootballPlayoffRound
+from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.football_ai_team_colors import draw_team_chip, opponent_colors
 from src.ui.football_ui_kit import (
     CARD_STRIP,
@@ -59,6 +59,8 @@ from src.ui.football_ui_kit import (
     turf_field,
     team_accent,
 )
+from src.ui.player_art import player_head, worn_by
+from src.ui.surfaces import blit_shrunk
 from src.ui.team_helmet import draw_team_helmet
 from src.ui.theme import Theme
 from src.ui.widgets import Button
@@ -70,6 +72,7 @@ VIEW_BRACKET = "VIEW BRACKET"
 
 TITLE_RECT = pygame.Rect(40, 30, 1200, 112)
 TEAM_PANEL = pygame.Rect(40, 170, 380, 440)
+CHAMPION_HELMET, CHAMPION_HEAD = 74, 44  # the team's helmet over its eight players' heads
 TROPHY_RECT = pygame.Rect(440, 160, 400, 460)
 PATH_PANEL = pygame.Rect(860, 170, 380, 440)
 FOOTER = pygame.Rect(20, 654, 1240, 48)
@@ -257,6 +260,15 @@ class FootballChampionView:
     # -- panels --------------------------------------------------------------------
 
     @staticmethod
+    def _players(state: FootballGameControllerState) -> list:
+        """The eight champions: each saved look with what he wears."""
+        players = (state.match.team_a.players if state.match is not None
+                   else state.shop.roster.players if state.shop is not None else {})
+        return [(state.player_appearances[position], worn_by(players[position]))
+                for position in PLAYER_DRAFT_ORDER
+                if position in players and position in state.player_appearances]
+
+    @staticmethod
     def _team_name(state: FootballGameControllerState) -> str:
         if state.match is not None:
             return state.match.team_a.team_name
@@ -270,7 +282,14 @@ class FootballChampionView:
         draw_title_panel(surface, rect, "YOUR PROGRAM", sizes=(TEXT_22,))
         name = self._team_name(state)
         helmet_box = pygame.Rect(rect.left, rect.top + CARD_STRIP + 8, rect.width, 132)
-        draw_team_helmet(surface, helmet_box, name, theme.primary, theme.secondary, height=120)
+        team = self._players(state)
+        height = CHAMPION_HELMET if team else 120
+        draw_team_helmet(surface, pygame.Rect(helmet_box.topleft, (rect.width, height + 12)) if team else helmet_box,
+                         name, theme.primary, theme.secondary, height=height)
+        for index, (look, wear) in enumerate(team):
+            head = player_head(look, CHAMPION_HEAD, wear)
+            left = rect.centerx - len(team) * CHAMPION_HEAD // 2 + index * CHAMPION_HEAD
+            blit_shrunk(surface, head, head.get_rect(midbottom=(left + CHAMPION_HEAD // 2, helmet_box.bottom)))
         inner = rect.inflate(-32, 0)
         font, lines = fit_wrapped(name.upper(), inner.width, (TEXT_30, TEXT_22, TEXT_15), 3)
         y = helmet_box.bottom + 8

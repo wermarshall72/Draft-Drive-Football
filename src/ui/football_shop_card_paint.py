@@ -52,7 +52,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     rarity_color,
 )
-from src.ui.player_art import draw_draft_player, faces_left
+from src.ui.player_art import Headwear, draw_draft_player, faces_left, worn_by
 from src.ui.stat_text import format_power
 from src.ui.style import (
     BUTTON_OFF_TEXT,
@@ -213,12 +213,15 @@ STAT_WORDS = {
 }
 
 
+TAG_ROOM = 4  # a Transfer stands this far away from his position tag
+
+
 def transfer_badge_rect(art: pygame.Rect, position: FootballPosition) -> pygame.Rect:
     """The position tag's place on a Transfer's portrait: the top corner behind the
-    player, so it never covers a face."""
-    badge = pygame.Rect(art.left + 3, art.top + 3, plain_font(TEXT_16).size(POSITION_SHORT[position])[0] + 6, 19)
+    player, so it never covers a face or a helmet's star."""
+    badge = pygame.Rect(art.left, art.top, plain_font(TEXT_16).size(POSITION_SHORT[position])[0] + 6, 19)
     if faces_left(POSITION_ART[position]):
-        badge.right = art.right - 3
+        badge.right = art.right
     return badge
 
 
@@ -226,8 +229,7 @@ class ShopCardPaintMixin:
     """Offer-card painters for ``FootballShopView``."""
 
     def _player_art_painter(self, card: FootballShopCard):
-        """The position's pixel player; Transfer gear on a Transfer offer or when the
-        current player already is a Transfer."""
+        """The position's pixel player as they are now, or a Transfer offer's own helmet."""
         run_state = self._run_state
         position = (card.transfer.position if card.transfer is not None
                     else card.upgrade.position if card.upgrade is not None else card.sponsor)
@@ -236,10 +238,15 @@ class ShopCardPaintMixin:
         appearance = run_state.player_appearances.get(position)
         if appearance is None:
             return None
-        gear = card.transfer is not None or (
-            self._shop is not None and self._shop.roster.players[position].transfer is not None
-        )
-        return lambda surface, rect: draw_draft_player(surface, rect, appearance, transfer=gear)
+        if card.transfer is not None:
+            wear = Headwear(transfer=card.transfer.tier)
+            aside = -TAG_ROOM if faces_left(appearance.asset_key) else TAG_ROOM
+            return lambda surface, rect: draw_draft_player(surface, rect.move(aside, 0), appearance, wear=wear)
+        elif self._shop is not None:
+            wear = worn_by(self._shop.roster.players[position])
+        else:
+            return None
+        return lambda surface, rect: draw_draft_player(surface, rect, appearance, wear=wear)
 
     def _highlighted(self, button: ShopCardButton, hovered: bool) -> bool:
         """The hovered or keyboard-focused card is the selected one."""
@@ -373,7 +380,7 @@ class ShopCardPaintMixin:
         blit_text(surface, font, "EVERY SHOP", MATCH_MUTED, text, midtop=(text.centerx, text.bottom - LINE))
 
     def _face_transfer(self, surface: pygame.Surface, body: pygame.Rect, slot: FootballShopSlotState) -> None:
-        """The player in Transfer gear, the name (or both perks of a Very Rare one), the rolled stats (colored against
+        """The player in the Transfer helmet, the name (or both perks of a Very Rare one), the rolled stats (colored against
         the current player), and who leaves."""
         card, shop = slot.card, self._shop
         transfer = card.transfer

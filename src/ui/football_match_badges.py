@@ -19,11 +19,12 @@ from src.engine.football_enums import FootballPosition, FootballTeamSide
 from src.engine.football_player_catalog import PLAYER_PERKS, FootballPlayerPerk
 from src.ui import pixel
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
-from src.ui.football_lead_scene import look_head, own_look, stand_in
+from src.ui.football_lead_scene import look_head, own_look, rival_look, stand_in
 from src.ui.football_match_events import Outcome
 from src.ui.football_player_perks import activation_result
 from src.ui.football_ui_kit import blit_text, plain_font
 from src.ui.motion import share
+from src.ui.player_art import worn_by
 from src.ui.style import (
     BADGE_FILL,
     BADGE_FRAME,
@@ -78,16 +79,16 @@ def _badge(
     position = activation.position
     rival = activation.team is FootballTeamSide.TEAM_B
     player = (match.team_b if rival else match.team_a).players[position]
-    transfer = player.transfer is not None
-    if not rival and position in appearances:
-        look = own_look(appearances[position], transfer)
-    else:  # a rival has no saved look
-        colors = opponent if rival else NEUTRAL_OPPONENT
-        look = stand_in(position, colors.primary, colors.secondary, transfer)
+    if rival:
+        look = rival_look(player, opponent)
+    elif position in appearances:
+        look = own_look(appearances[position], worn_by(player))
+    else:
+        look = stand_in(position, NEUTRAL_OPPONENT.primary, NEUTRAL_OPPONENT.secondary, worn_by(player))
     picture = look_head(look, BADGE_PICTURE[0])
     if picture.get_height() > BADGE_PICTURE[1]:
         picture = look_head(look, BADGE_PICTURE[0] * BADGE_PICTURE[1] // picture.get_height())
-    return Badge(activation.team, position, PLAYER_PERKS[activation.kind], transfer,
+    return Badge(activation.team, position, PLAYER_PERKS[activation.kind], player.transfer is not None,
                  activation_result(activation), picture)
 
 

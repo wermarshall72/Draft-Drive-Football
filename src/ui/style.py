@@ -563,17 +563,14 @@ ROSTER_TILE_SHADOW = (0, 0, 0, 52)
 TRANSFER_STAT_ARROW = "#7ee08f"
 
 
-# -- Player art: skin tones and Transfer gear ------------------------------------
+# -- Player art -------------------------------------------------------------------
+
+# Only seen under a helmet: a drafted player has his perk head's own skin.
 
 SKIN_TONES = (
     (255, 213, 180), (235, 181, 139), (201, 143, 102),
     (165, 108, 73), (126, 76, 48), (91, 52, 33),
 )
-
-# Transfer gear (docs/transfers-proposal.md §6.3), drawn in code over the normal
-# sprite: a gold helmet stripe and outline and a dark visor over the face opening.
-TRANSFER_GOLD = (232, 186, 64)
-TRANSFER_VISOR = (8, 10, 20, 236)
 
 
 # -- Team helmet -----------------------------------------------------------------

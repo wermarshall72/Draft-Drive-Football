@@ -378,7 +378,15 @@ its rules files, and leaves a game that can be played from start to finish.
       NEW CALL, GOAL LINE), and TEAM's first slot is always an assistant coach, clearly marked.
       Measured: [docs/shop-build-balance.md](docs/shop-build-balance.md). Details in
       [plan-history.md](docs/plan-history.md#plan-step-29-second-part-2026-12-24).
-30. [ ] Perk faces: one face for each of the 20 perks, on every body, plus Transfer looks.
+30. [x] Perk faces (decided and done 2026-12-25): drafted players wear no helmet. Each of the 20 perks has its own
+    head, as different as in Guess Who (skin, hair, beard, glasses, jewelry), reused on every body, and its
+    skin tone colors the arms. The user makes the heads from
+    [prompts.md](docs/art-sources/perk-heads/prompts.md). They have the detail of the coach portraits, are big
+    characters, and are all men. Only Transfers wear helmets, in the team's color: a silver stripe for
+    Rare, a gold stripe and a gold star on the side for Very Rare.
+    A rival defender must never show a perk's head: rival defense perks are secret. Every player
+    picture then got the approved arcade look (smooth bodies, necks, and helmets). Details in
+    [plan-history.md](docs/plan-history.md#plan-step-30-2026-12-25).
 31. [ ] Plain wording sweep: every remaining effect in 5-10 words, exact rules only in the
     Collection.
     * [ ] COPIES is misleading. It says "Gains more for each copy of this play you own.", but it

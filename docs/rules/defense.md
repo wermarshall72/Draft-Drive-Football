@@ -53,6 +53,10 @@ hand, the Play Log, or in replays.
   no callout, badge, plate line, Play Log entry, hover box, preview, or replay timing names one or
   hints that it worked, though it still does. `scheme_keyed_defense` classes all ten as call-keyed.
   The human's own defense perks show, and so do a rival's offense perks.
+* **A rival defender never shows a perk's head** (plan step 30): every one, Transfer or not, wears the
+  same plain helmet (`rival_look`), with no star or stripe. The rival's offense shows its heads and
+  helmets. `tests/test_secret_pictures.py` changes the defenders' perks and Transfers and compares every
+  picture of a snap.
 * **A rival's Same Call and Many Calls coaches are secret** (plan steps 26 and 28): seeing one work
   would say whether they repeated or changed their call. Both show only as "SECRET", with "Their
   defense coach is secret."; nothing records that one worked, and every blind estimate leaves them

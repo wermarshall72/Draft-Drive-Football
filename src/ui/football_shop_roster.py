@@ -62,7 +62,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     rarity_color,
 )
-from src.ui.player_art import player_head
+from src.ui.player_art import PLAIN_HELMET, Headwear, player_head
 from src.ui.stat_text import format_power
 
 # Geometry on the 1280x720 canvas (docs/mockups/balatro/shop-22k.png).
@@ -200,7 +200,7 @@ def draw_position_tile(
     power: float,
     appearance,
     *,
-    transfer: bool = False,
+    wear: Headwear = PLAIN_HELMET,
     pending: bool = False,
     sponsor: bool = False,
     flash: tuple[PowerFlash, float] | None = None,
@@ -217,7 +217,7 @@ def draw_position_tile(
     fill = MATCH_PANEL_HIGH if highlighted else MATCH_PANEL
     inner = rect.inflate(-2 * pixel.DOT, -2 * pixel.DOT)
     pixel.bevel(surface, rect, mix(fill, tint, 0.3 * strength), MATCH_PANEL_EDGE, edge=pixel.DOT)
-    head = player_head(appearance, rect.height - 4, transfer)
+    head = player_head(appearance, rect.height - 4, wear)
     clip = surface.get_clip()
     surface.set_clip(inner.clip(clip))
     blit_shrunk(surface, head, head.get_rect(midleft=(rect.left + 5, rect.centery)))

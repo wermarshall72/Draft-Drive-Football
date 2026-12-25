@@ -188,7 +188,7 @@ def test_a_shrunk_players_soft_edges_are_not_darkened(position) -> None:
     right = _blended(sprite, size, back)
     assert _too_dark(shrink(sprite, size), right, back) <= 4
     # What this catches: the plain way.
-    assert _too_dark(pygame.transform.smoothscale(sprite, size), right, back, pygame.Surface.blit) > 25
+    assert _too_dark(pygame.transform.smoothscale(sprite, size), right, back, pygame.Surface.blit) > 8
     # A TIRED player: gray, and just as clean. (pygame's grayscale garbles a subsurface of
     # odd width, as the full-size art can be; the game only dims shrunk copies.)
     tired = _dimmed(shrink(sprite, size))

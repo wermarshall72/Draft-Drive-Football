@@ -16,10 +16,21 @@ from functools import lru_cache
 import pygame
 
 from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearance
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_enums import FootballCardFamily, FootballPosition
 from src.engine.football_roster import FootballPlayer
 from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, OpponentColors
-from src.ui.player_art import helmet_box, jersey_colors, player_head, player_sprite
+from src.ui.player_art import (
+    PLAIN_HELMET,
+    Headwear,
+    face_box,
+    jersey_colors,
+    player_bounds,
+    player_head,
+    player_shape,
+    player_sprite,
+    worn_by,
+)
 from src.ui.style import (
     ARROW_STOP,
     CARD_PASS_ART,
@@ -45,29 +56,29 @@ SMALLEST_LEAD = 0.5  # a player shrinks to this share of the biggest that fits, 
 
 @dataclass(frozen=True)
 class LeadLook:
-    """A player as they are drawn: their pose, colors, and Transfer gear."""
+    """A player as they are drawn: their pose, colors, and head or helmet."""
 
     asset_key: str
     skin: tuple[int, int, int]
     primary: tuple[int, int, int]
     secondary: tuple[int, int, int]
-    transfer: bool = False
+    wear: Headwear = PLAIN_HELMET
 
 
 Looks = Mapping[FootballPosition, LeadLook]
 
 
-def own_look(appearance: FootballPlayerAppearance, transfer: bool = False) -> LeadLook:
+def own_look(appearance: FootballPlayerAppearance, wear: Headwear = PLAIN_HELMET) -> LeadLook:
     """One of the user's players, in the user's team's colors."""
-    return LeadLook(appearance.asset_key, appearance.skin, *jersey_colors(appearance), transfer)
+    return LeadLook(appearance.asset_key, appearance.skin, *jersey_colors(appearance), wear)
 
 
-def stand_in(position: FootballPosition, primary, secondary, transfer: bool = False) -> LeadLook:
+def stand_in(position: FootballPosition, primary, secondary, wear: Headwear = PLAIN_HELMET) -> LeadLook:
     """A player nobody saved a look for (a rival's, the Collection's): their position's
     picture in these team colors, always with the same skin tone."""
     tone = SKIN_TONES[list(FootballPosition).index(position) % len(SKIN_TONES)]
     return LeadLook(POSITION_ART[position], tone,
-                    *uniform_colors(tuple(primary)[:3], tuple(secondary)[:3]), transfer)
+                    *uniform_colors(tuple(primary)[:3], tuple(secondary)[:3]), wear)
 
 
 def generic_look(position: FootballPosition) -> LeadLook:
@@ -79,20 +90,26 @@ def team_looks(players: Mapping[FootballPosition, FootballPlayer],
                appearances: Mapping[FootballPosition, FootballPlayerAppearance],
                ) -> dict[FootballPosition, LeadLook]:
     """The user's players by position: a roster's or a match team's, with their looks."""
-    return {position: own_look(look, position in players and players[position].transfer is not None)
+    return {position: own_look(look, worn_by(players[position]) if position in players else PLAIN_HELMET)
             for position, look in appearances.items()}
 
 
 def rival_looks(players: Mapping[FootballPosition, FootballPlayer], colors: OpponentColors) -> dict[FootballPosition, LeadLook]:
     """The rival's eight players, in the rival's colors (``OpponentColors``)."""
-    return {position: stand_in(position, colors.primary, colors.secondary, player.transfer is not None)
-            for position, player in players.items()}
+    return {position: rival_look(player, colors) for position, player in players.items()}
+
+
+def rival_look(player: FootballPlayer, colors: OpponentColors) -> LeadLook:
+    """One of the rival's players. Every defender wears the same plain helmet, Transfer or
+    not: a rival's defense perks are secret, and a face would give them away."""
+    wear = worn_by(player) if player.position in OFFENSIVE_POSITIONS else PLAIN_HELMET
+    return stand_in(player.position, colors.primary, colors.secondary, wear)
 
 
 def look_head(look: LeadLook, width: int) -> pygame.Surface:
     """Their head and shoulders, ``width`` pixels wide (draw it with ``blit_shrunk``)."""
     person = FootballPlayerAppearance(look.asset_key, look.skin, look.primary, look.secondary)
-    return player_head(person, width, look.transfer, rival=True)  # these colors, as they are
+    return player_head(person, width, look.wear, rival=True)  # these colors, as they are
 
 
 # -- the arrow ---------------------------------------------------------------------------
@@ -263,19 +280,21 @@ def _seen(mask: pygame.Mask, at: tuple[int, int], boxes: tuple[pygame.Rect, ...]
 
 @lru_cache(maxsize=1024)
 def _outline(asset_key: str, size: tuple[int, int]) -> pygame.Mask:
-    sprite = player_sprite(asset_key, (0, 0, 0), (0, 0, 0), (0, 0, 0))
+    # Every head at once: the picture is laid out the same whoever is on it.
+    shape = player_shape(asset_key)
+    sprite = shape.subsurface(player_bounds(asset_key))
     # Only its alpha counts, which ``shrink`` leaves the same (and this is faster).
     return pygame.mask.from_surface(pygame.transform.smoothscale(sprite, size), 90)
 
 
 def _best(family, stopped, size, tag, asset_key, scale) -> ScenePlan | None:
     """The best place for one play's player and arrow at a size."""
-    sprite = player_sprite(asset_key, (0, 0, 0), (0, 0, 0), (0, 0, 0)).get_size()
+    sprite = player_bounds(asset_key).size
     who = pygame.Rect(0, 0, max(1, round(sprite[0] * scale)), max(1, round(sprite[1] * scale)))
     who.bottom = size[1] - ground(size)
     mask = _outline(asset_key, who.size)
     slack = max(0, (size[0] - who.width) // 2 - SIDE_ROOM + 1)
-    face = helmet_box(asset_key, scale)
+    face = face_box(asset_key, scale)
     best = None
     for shift in range(0, slack + 1, 2):
         for side in dict.fromkeys((shift, -shift)):
@@ -301,7 +320,7 @@ def _best(family, stopped, size, tag, asset_key, scale) -> ScenePlan | None:
 def _plans(asset_key: str, stopped: bool, size: tuple[int, int], tag: tuple[int, int, int, int] | None):
     """All four plays with one lead: the player is the same size on each."""
     corner = pygame.Rect(tag) if tag is not None else None
-    sprite = player_sprite(asset_key, (0, 0, 0), (0, 0, 0), (0, 0, 0)).get_size()
+    sprite = player_bounds(asset_key).size
     biggest = min((size[0] - 2 * SIDE_ROOM) / sprite[0], (size[1] - ground(size) - EDGE) / sprite[1])
     fallback = None
     share = 1.0
@@ -359,7 +378,7 @@ def lead_scene(family: FootballCardFamily, look: LeadLook, size: tuple[int, int]
     scene = opaque_surface(size)
     scene.fill(dark)
     _paint_arrow(scene, plan.arrow, bright)
-    sprite = player_sprite(look.asset_key, look.primary, look.secondary, look.skin, look.transfer)
+    sprite = player_sprite(look.asset_key, look.primary, look.secondary, look.skin, look.wear)
     player = shrink(sprite, plan.player.size)
     if tired:
         player = _dimmed(player)

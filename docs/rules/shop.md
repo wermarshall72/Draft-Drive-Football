@@ -331,7 +331,7 @@ YOUR PLAYERS (`football_shop_roster.py`) has eight position tiles, offense left,
 
 * Each tile shows the player's head cropped from their
   [picture](screens.md#player-pictures) (`player_art.player_head`,
-  Transfer gear when signed), the position code, the
+  a helmet when it is a signed Transfer), the position code, the
   coached power the Depth Chart's MODIFIED view shows (`shop.coached_player_stats` on the
   run roster, fresh) to one decimal (`format_power`; the Depth Chart uses it too), and
   the temporary-upgrade hourglass while one is pending.

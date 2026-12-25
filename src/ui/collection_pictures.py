@@ -12,7 +12,7 @@ from src.engine.football_appearance import POSITION_ART, FootballPlayerAppearanc
 from src.engine.football_coaches import FootballCoachProfile
 from src.engine.football_decks import FootballPlayDefinition, FootballSchemeDefinition
 from src.engine.football_enums import FootballCardEffect, FootballPosition
-from src.engine.football_player_catalog import OFFENSIVE_POSITIONS, FootballPlayerPerk
+from src.engine.football_player_catalog import OFFENSIVE_POSITIONS, PLAYER_PERKS, FootballPlayerPerk
 from src.engine.football_shop_models import SPONSOR_AP, FootballShopCard, FootballUpgradeStat
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
@@ -32,7 +32,7 @@ from src.ui.football_ui_kit import (
     plain_font,
     rarity_color,
 )
-from src.ui.player_art import player_head
+from src.ui.player_art import Headwear, player_head
 from src.ui.stat_icons import stat_icon
 from src.ui.style import (
     COLLECTION_HOVER,
@@ -202,9 +202,15 @@ class CollectionArt:
             POSITION_ART[position], SKIN_TONES[index % len(SKIN_TONES)],
             tuple(self.theme.primary)[:3], tuple(self.theme.secondary)[:3])
 
+    @staticmethod
+    def _wear(position: FootballPosition) -> Headwear:
+        """A drafted player for each position, with one of its side's perks."""
+        perks = [perk.kind for perk in PLAYER_PERKS.values() if perk.offense is (position in OFFENSIVE_POSITIONS)]
+        return Headwear(perks[_SIDES[position in OFFENSIVE_POSITIONS].index(position)])
+
     def _looks(self) -> dict:
         """The eight players the plays and calls show."""
-        return {position: own_look(self.appearance(position, index))
+        return {position: own_look(self.appearance(position, index), self._wear(position))
                 for index, position in enumerate(FootballPosition)}
 
     def _leads(self, surface: pygame.Surface, box: pygame.Rect, item: CollectionItem) -> None:
@@ -226,9 +232,9 @@ class CollectionArt:
                           midtop=(frame.centerx, frame.bottom + 3 + row * LINE))
 
     def _head(self, surface: pygame.Surface, box: pygame.Rect, position: FootballPosition, index: int,
-              transfer: bool = False) -> pygame.Rect:
+              wear: Headwear) -> pygame.Rect:
         """A player's head and shoulders resting on the bottom of ``box``."""
-        image = player_head(self.appearance(position, index), min(box.width, box.height), transfer)
+        image = player_head(self.appearance(position, index), min(box.width, box.height), wear)
         return blit_shrunk(surface, image, image.get_rect(midbottom=box.midbottom))
 
     def _player_tile(self, surface: pygame.Surface, rect: pygame.Rect, item: CollectionItem, chosen: bool,
@@ -237,7 +243,7 @@ class CollectionArt:
         name = item.name.upper()
         below = _lines_height(name, inner.width - 8)
         art = pygame.Rect(inner.left + 4, inner.top + 4, inner.width - 8, inner.height - below - 11)
-        self._head(surface, art, self._perk_position(item.subject, index), index)
+        self._head(surface, art, self._perk_position(item.subject, index), index, Headwear(item.subject.kind))
         pixel.rect(surface, PANEL_EDGE, (inner.left + 8, art.bottom, inner.width - 16, pixel.DOT))
         _centered(surface, name, MATCH_GOLD, inner.inflate(-8, 0), art.bottom + 5)
 
@@ -270,7 +276,7 @@ class CollectionArt:
                       chosen: bool) -> None:
         inner = _frame(surface, rect, _edge(item), chosen)
         art = pygame.Rect(inner.left + 6, inner.top + 10, 104, inner.height - 12)
-        self._head(surface, art, item.subject.sponsor, 0)
+        self._head(surface, art, item.subject.sponsor, 0, self._wear(item.subject.sponsor))
         text = pygame.Rect(inner.left + 116, inner.top, inner.width - 122, inner.height)
         blit_text(surface, plain_font(TEXT_16), "SPONSOR", MATCH_TEXT, text, midtop=(text.centerx, text.top + 26))
         draw_ap_amount(surface, plain_font(TEXT_16), f"+{SPONSOR_AP} AP", MATCH_GOLD, text,
@@ -291,7 +297,7 @@ class CollectionArt:
             frame = pygame.Rect(0, 0, box.height, box.height)
             frame.center = box.center
             inner = _frame(surface, frame, _edge(item), False)
-            self._head(surface, inner.inflate(-4, -4), self._perk_position(subject, index), index)
+            self._head(surface, inner.inflate(-4, -4), self._perk_position(subject, index), index, Headwear(subject.kind))
         elif isinstance(subject, FootballCoachProfile):
             draw_coach_portrait(surface, box, subject.coach_id, self.theme.primary)
         elif isinstance(subject, FootballUpgradeStat):
@@ -305,7 +311,7 @@ class CollectionArt:
             image = upgrade_picture(subject.card_id, inner.width - 4)
             surface.blit(image, image.get_rect(center=inner.center))
         elif isinstance(subject, FootballShopCard) and subject.sponsor is not None:
-            head = self._head(surface, box, subject.sponsor, 0)
+            head = self._head(surface, box, subject.sponsor, 0, self._wear(subject.sponsor))
             draw_gold_disc(surface, (head.right - 12, head.top + 20), 16, f"+{SPONSOR_AP}")
         else:
             card = pygame.Rect(0, 0, min(box.width, round(box.height * 0.78)), box.height)

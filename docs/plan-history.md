@@ -343,6 +343,37 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 30, the arcade look (2026-12-25)
+
+Every player picture was redrawn in the look approved in `docs/art-sources/arcade-look/`: smooth
+bodies, real necks, linemen with their heads low, and smooth helmets. Presentation only.
+
+* `scripts/process_perk_heads.py` now draws every picture ahead of time, 220 files (5.4 MB) in
+  `src/ui/assets/players/`. The game adds only the team's colors.
+* Cleaned up on the way: dark dots on jerseys and the D-line's forearm, green edges on Iron Man's bun and
+  Last Stand, and skin under Last Stand's beard.
+* Drawn by the game in the approved colors, all 80 players differ from the approved sheets by 0.3 of 255 on average.
+* Heads stand a little taller than before, so bodies on some small cards are up to 12% smaller.
+* Processor time, before and after: first draft screen 48 and 37 ms, first shop 99 and 89 ms, then per
+  frame: draft 1.4 and 1.3 ms, shop 2.3 and 2.3 ms, match 1.9 and 1.9 ms.
+* Comparison sheets and real-window screenshots: `docs/mockups/balatro/step30/arcade-build/`.
+
+## Plan step 30 (2026-12-25)
+
+Drafted players lost their helmets: each of the 20 perks has its own head, made by the user, on
+all of its side's bodies. Presentation only: no rule, number, or save format changed.
+
+* `scripts/process_perk_heads.py` cuts out the originals, sizes every face alike, turns the magenta
+  cloth into a team-color mask, takes the helmets off the eight bodies and the stiff-arm pose, and
+  makes the Transfer helmets.
+* Transfers alone wear helmets (Rare silver stripe, Very Rare gold stripe and star); the visor and
+  gold rim are gone. Rival defenders all wear one plain helmet. The champion screen gained a row of
+  the eight players' heads.
+* Bodies are 10-15% smaller in most pictures, to leave room for the tallest hair at one size for all.
+* Processor time, before and after: first draft screen 21 and 45 ms, first shop 55 and 99 ms, then per
+  frame: draft 2.4 and 1.4 ms, shop 2.5 and 2.3 ms, match 1.9 and 1.9 ms.
+* Sheets and real-window screenshots: `docs/mockups/balatro/step30/`.
+
 ## Plan step 29, second part (2026-12-24)
 
 A shop you can build a strategy from: 17 more assistant coaches (38 in all), 8 more special versions (19 in all),

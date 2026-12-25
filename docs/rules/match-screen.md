@@ -18,7 +18,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   never hide its tip or its turn. The player gets smaller before the arrow does (`place_scene`).
 * **Position tag:** gold, top left for offense and top right for defense, never over the face.
   It is the only place a hand card names its lead; the shop's wide cards also say "LED BY RB".
-* **Whose player:** the user's own at that position (colors, skin, Transfer gear). Payday cards,
+* **Whose player:** the user's own at that position (colors, [head or Transfer helmet](screens.md#player-pictures)). Payday cards,
   which stand for no one player, show the arrow alone.
 * **TIRED lead** (match only, [energy.md](energy.md)): the player turns gray and dark and the tag
   orange, while the band and arrow stay bright. A card that can't be played is dim all over.

@@ -74,7 +74,7 @@ from src.ui.football_ui_kit import (
     team_accent,
 )
 from src.ui.motion import CardMotion, TitleFlip
-from src.ui.player_art import draw_draft_player
+from src.ui.player_art import draw_draft_player, worn_by
 from src.ui.stat_icons import stat_icon
 from src.ui.stat_text import format_power
 from src.ui.theme import Theme
@@ -343,7 +343,7 @@ class FootballPlayerDraftView:
         portrait = pygame.Rect(inner.left, rect.top + _PORTRAIT_TOP, inner.width, _PORTRAIT_HEIGHT)
         pixel.portrait_box(surface, portrait)
         art = portrait.inflate(-10, -8)
-        draw_draft_player(surface, art, appearance, active)
+        draw_draft_player(surface, art, appearance, active, worn_by(candidate.player))
         self.player_inspection.portraits[index] = (art, appearance, active)
 
         self._draw_perk(surface, _perk_box(rect), candidate.player)

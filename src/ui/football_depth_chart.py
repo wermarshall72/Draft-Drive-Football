@@ -39,7 +39,7 @@ from src.ui.football_player_perks import POSITION_SHORT, perk_progress, perk_sen
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.stat_text import big_play_sentence, format_power, format_power_change
-from src.ui.player_art import draw_draft_player
+from src.ui.player_art import draw_draft_player, worn_by
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.text import fit_text, wrap_text_lines
 from src.ui.theme import Theme
@@ -338,7 +338,7 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     pixel.portrait_box(surface, tile)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
-        draw_draft_player(surface, tile.inflate(-10, -6), appearance, transfer=player.transfer is not None)
+        draw_draft_player(surface, tile.inflate(-10, -6), appearance, wear=worn_by(player))
     else:
         blit_text(surface, plain_font(TEXT_11), "NO ARTWORK", MATCH_MUTED, tile, center=tile.center)
     if player.transfer is not None:

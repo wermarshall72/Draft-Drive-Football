@@ -69,7 +69,7 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
   (`FootballGameController.prepare_rival`), so START MATCH doesn't wait.
 * Nothing new is saved between weeks. The run records `rival_builder` (1), and a match in
   progress keeps its rival.
-* No new screens: a rival's purchases show only on the field (their pictures' Transfer gear,
+* No new screens: a rival's purchases show only on the field (their offense Transfers' helmets,
   Play Log bonus lines), and none reveals its defense call.
 * AI-vs-AI bracket games stay decided by the bracket RNG, not team strength.
 

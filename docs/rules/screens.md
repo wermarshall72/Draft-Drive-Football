@@ -65,18 +65,42 @@ The look (plan step 22J, [mockups](../mockups/balatro/)) is flat pixel art, 1 mo
 
 ## Player pictures
 
-Code: `player_art.py`; names in `football_appearance.py` (`POSITION_ART`, saved with the run).
+Code: `player_art.py` (everything drawn), `perk_heads.py` (skin tones); names in `football_appearance.py`
+(`POSITION_ART`, saved with the run). Pictures: `src/ui/assets/players/`, all made by a script.
 
+* **The look** (approved 2026-12-25): smooth outlines and rounded shading, no blocky pixels. A standing
+  player's head is centered on a short neck that curves under the skull. Both linemen show no neck: the
+  head sits low between the shoulders, a little forward, with a flat back. `docs/art-sources/arcade-look/`
+  is the frozen reference: never change it, and nothing may import from it.
 * Each of the eight positions has its own picture. Offense faces right and defense faces left,
-  on both teams and every screen. The safety's file faces right and is mirrored as it loads
-  (`_MIRRORED`), once; no screen mirrors anything itself.
+  on both teams and every screen. The files already face the right way; no screen mirrors anything.
 * A highlighted draft candidate switches to the stiff-arm pose for every position
   (`highlighted_pose`), facing the same way as the position's own picture.
-* The helmet close-ups and Transfer gear are placed by `_HELMETS`, measured on the picture as
-  drawn. A new or changed picture needs its helmet measured again.
-* All share one size, pixel grid, and ground level. `scripts/process_player_art.py` rebuilds the
-  D-line, linebacker, and cornerback from `docs/mockups/balatro/step24b/`.
-* A tag on a picture goes behind the player, never over the face (`transfer_badge_rect`).
+* **Heads** (plan step 30): a drafted player wears no helmet. Each of the 20 perks has one head,
+  the same on every body, and his neck and arms are his face's skin tone (`HEAD_SKIN`). What a player
+  wears (`worn_by`) is read from his perk each time he is drawn and never saved. The headband of Clutch
+  and the beanie of Pickpocket are the team's color.
+* **Helmets** are only for Transfers, in the team's color, with no visor or gold rim: Rare has a
+  silver stripe over the top, Very Rare a gold stripe and a gold star on the side, each with a dark
+  edge. Under it are the usual face and the saved skin tone. A plain helmet (no stripe) is worn by
+  every rival defender ([defense.md](defense.md)) and a player drawn with no roster.
+* Hands, arms, and the ball stay in front of a head; beards, long hair, and chains go over the jersey.
+* Every head at a position gets the same size of body: pictures are laid out around
+  `player_shape`, everything any head or helmet there may cover, so tall hair is never cut off.
+* Close-ups always use the same plain shoulders, so no hand or ball gets in.
+* **Colors:** no team color is painted into a picture. Beside it, a `_tint` picture says how much of the
+  main color, second color, and skin tone goes where (red, green, blue; 127.5 is the color itself, 255
+  twice as bright), and `_paint` adds them.
+* **Making them:** `scripts/process_perk_heads.py` draws every picture (about 15 seconds) from the heads in
+  `docs/art-sources/perk-heads/` and the uniforms in `src/ui/assets/draft_players/`; never edit those
+  originals. Its parts are the `scripts/arcade_*.py` files. It prints where each face is: copy a changed one
+  to `_FACES`, which places close-ups and tags.
+* They are drawn at about 1.5 times the largest size any screen shows (the player popup and the Collection),
+  so they are always shrunk, never enlarged. Fullscreen enlarges the finished 1280x720 screen.
+* `scripts/process_player_art.py` rebuilds the original D-line, linebacker, and cornerback uniforms from
+  `docs/mockups/balatro/step24b/`.
+* A tag on a picture goes behind the player, never over the face or a helmet's stripe or star
+  (`transfer_badge_rect`; a Transfer stands `TAG_ROOM` pixels away from his).
 * Player art is shrunk smoothly only with `shrink` and drawn with `blit_shrunk` (`surfaces.py`), as
   are the heads from `player_head` and `look_head`. A plain `smoothscale` and `blit` mix the black
   stored in see-through pixels into the edges. The only outline is the one drawn in the art: no

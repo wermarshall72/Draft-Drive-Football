@@ -37,12 +37,16 @@ from src.engine.football_enums import (
 from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football_head_coaches import secret_coach_yards
 from src.engine.football_perk_context import perk_history
-from src.engine.football_roster import FootballCoachAssignment
+from src.engine.football_player_catalog import PLAYER_PERKS
+from src.engine.football_roster import FootballCoachAssignment, FootballPlayer
 from src.engine.football_run_state import FootballHumanDecision, FootballRunPhase
 from src.engine.football_shop_catalog import COACH_UPGRADE_CATALOG
-from src.ui import football_match_field, frame_clock
+from src.ui import football_match_field, frame_clock, player_art
+from src.ui.football_ai_team_colors import NEUTRAL_OPPONENT, opponent_colors
+from src.ui.football_lead_scene import look_head, rival_look
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_shop_header import RIVAL_RECT
+from src.ui.player_art import PLAIN_HELMET, player_sprite
 from tests.football_run_driver import new_controller, step
 from tests.test_football_desktop import _new_desktop, _start_run, _surface
 
@@ -289,6 +293,71 @@ def test_a_snap_draws_the_same_pictures_whatever_the_rival_defenders_big_play(tm
     assert real[0] < real[1] < real[2]  # the play itself really changes
     assert len(set(shown[0])) > 5
     assert all(frames == shown[0] for frames in shown[1:])
+
+
+def _defenders(state, perks, transfer, index: int | None = None):
+    """The state with every rival defender given ``perks`` and ``transfer``; in its snap at
+    ``index``, the first of them fires."""
+    match = state.match
+    rival = replace(match.team_b, players={
+        position: replace(player, perks=perks, transfer=transfer) if position in DEFENDERS else player
+        for position, player in match.team_b.players.items()})
+    events = list(match.match_events)
+    if index is not None:
+        fired = tuple(FootballPerkActivation(perks[0], FootballTeamSide.TEAM_B, position) for position in DEFENDERS[:1])
+        events[index] = replace(events[index], perk_activations=fired,
+                                play_result=replace(events[index].play_result, perk_activations=fired))
+    return replace(state, match=replace(match, team_b=rival, match_events=tuple(events)))
+
+
+@pytest.mark.slow
+def test_a_rival_defenders_head_never_shows(tmp_path, monkeypatch) -> None:
+    """Plan step 30: each perk has its own face and each Transfer his own helmet, so nothing
+    may be drawn from a rival defender's: not before the play, in it, after it, or in the log."""
+    controller, before, after, index = _a_human_snap()
+    looks = [((K.BRICK_WALL,), None), ((K.LAST_STAND,), None), ((K.CLOSER,), FootballTransferTier.RARE),
+             ((K.BALL_HAWK, K.STUBBORN), FootballTransferTier.VERY_RARE)]
+    shown = [_frames(tmp_path / str(at), monkeypatch, controller, _defenders(before, perks, transfer),
+                     _defenders(after, perks, transfer, index))
+             for at, (perks, transfer) in enumerate(looks)]
+    assert len(set(shown[0])) > 5
+    assert all(frames == shown[0] for frames in shown[1:])
+
+
+def test_every_rival_defender_looks_the_same_and_his_offense_does_not() -> None:
+    match = _a_human_snap()[1].match
+    colors = opponent_colors(None)
+    offense = [kind for kind, perk in PLAYER_PERKS.items() if perk.offense]
+    defense = [kind for kind, perk in PLAYER_PERKS.items() if not perk.offense]
+    for position, player in match.team_b.players.items():
+        kinds = defense if position in DEFENDERS else offense
+        looks = [rival_look(replace(player, perks=(kind,), transfer=tier), colors)
+                 for kind in kinds for tier in (None, FootballTransferTier.RARE)]
+        looks.append(rival_look(replace(player, perks=tuple(kinds[:2]), transfer=FootballTransferTier.VERY_RARE), colors))
+        if position in DEFENDERS:
+            assert len(set(looks)) == 1 and looks[0].wear == PLAIN_HELMET
+        else:  # ten heads and two helmets
+            assert len(set(looks)) == 12
+
+
+def test_a_rival_defenders_picture_is_the_same_whatever_his_perk(monkeypatch) -> None:
+    """Whole and in close-up, pixel for pixel, and no perk's picture is even opened."""
+    opened = []
+    load = player_art._load
+    monkeypatch.setattr(player_art, "_load", lambda name: opened.append(name) or load(name))
+    for cached in (player_art._body, player_art._worn, player_art._player, player_art._player_head):
+        cached.cache_clear()
+    defense = [perk.kind for perk in PLAYER_PERKS.values() if not perk.offense]
+    for position in DEFENDERS:
+        pictures = set()
+        for index, kind in enumerate(defense):
+            for tier, perks in ((None, (kind,)), (FootballTransferTier.RARE, (kind,)),
+                                (FootballTransferTier.VERY_RARE, (kind, defense[index - 1]))):
+                look = rival_look(FootballPlayer("Name", position, 53, 0.06, 0.5, perks=perks, transfer=tier), NEUTRAL_OPPONENT)
+                whole = player_sprite(look.asset_key, look.primary, look.secondary, look.skin, look.wear)
+                pictures.add((pygame.image.tobytes(whole, "RGBA"), pygame.image.tobytes(look_head(look, 40), "RGBA")))
+        assert len(pictures) == 1, position
+    assert opened and not [name for name in opened if "-" in name and not name.endswith("-plain")]
 
 
 @pytest.mark.slow

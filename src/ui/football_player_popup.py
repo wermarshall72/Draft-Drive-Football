@@ -67,7 +67,7 @@ from src.ui.style import (
     TEXT_20,
     TEXT_28,
 )
-from src.ui.player_art import draw_draft_player
+from src.ui.player_art import draw_draft_player, worn_by
 from src.ui.text import wrap_text_lines
 
 POPUP_SIZE = (860, 520)
@@ -280,7 +280,7 @@ def draw_player_popup(
     pixel.portrait_box(surface, tile)
     appearance = state.player_appearances.get(position)
     if appearance is not None:
-        draw_draft_player(surface, tile.inflate(-20, -20), appearance, transfer=player.transfer is not None)
+        draw_draft_player(surface, tile.inflate(-20, -20), appearance, wear=worn_by(player))
     if player.transfer is not None:
         draw_transfer_ribbon(surface, tile, player.transfer)
     if position in shop.sponsors:

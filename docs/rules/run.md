@@ -35,7 +35,7 @@ Code: `football_controller.py`, `football_run_state.py`, `football_playoffs.py`,
 ## Champion celebration
 
 The CHAMPION result's primary button is CONTINUE, which opens a full-screen celebration
-(`football_champion.py`): NATIONAL CHAMPIONS, the team's name and helmet, a pixel trophy,
+(`football_champion.py`): NATIONAL CHAMPIONS, the team's name and helmet over the heads of its eight players, a pixel trophy,
 pixel confetti (small squares in team and gold colors, moving in whole-pixel steps from a
 fixed seed) and streamers, the regular-season record, the seed, and the playoff path, with
 RETURN TO MAIN MENU and VIEW BRACKET. It is presentation only, and the only one of these

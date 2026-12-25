@@ -108,6 +108,7 @@ from src.ui.football_ui_kit import (
     turf_field,
 )
 from src.ui.motion import CardMotion, MotionClock
+from src.ui.player_art import worn_by
 from src.ui.theme import Theme
 from src.ui.widgets import Button
 
@@ -554,7 +555,7 @@ class FootballShopView(ShopCardPaintMixin):
             def paint(surface, button, hovered, pressed, position=position, appearance=appearance):
                 draw_position_tile(
                     surface, button.rect, position, powers[position][0], appearance,
-                    transfer=shop.roster.players[position].transfer is not None,
+                    wear=worn_by(shop.roster.players[position]),
                     pending=position in pending, sponsor=position in shop.sponsors,
                     flash=self.power_flash.flash(position),
                     highlighted=hovered or button.focused,

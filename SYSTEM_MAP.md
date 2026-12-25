@@ -52,10 +52,11 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coach and player draft:** [football_team_builder.py](src/engine/football_team_builder.py), [football_coaches.py](src/engine/football_coaches.py),
   [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_prospect`), [football_appearance.py](src/engine/football_appearance.py); screens
   [football_coach_view.py](src/ui/football_coach_view.py), [football_player_draft_view.py](src/ui/football_player_draft_view.py), [football_draft_interaction.py](src/ui/football_draft_interaction.py),
-  [football_head_coaches.py](src/ui/football_head_coaches.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures, mirroring, helmet positions),
+  [football_head_coaches.py](src/ui/football_head_coaches.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures in team colors), [perk_heads.py](src/ui/perk_heads.py) (the 20 heads' skin tones), pictures in `src/ui/assets/players/`,
   [football_display.py](src/ui/football_display.py). Tests: [test_football_team_builder.py](tests/test_football_team_builder.py), [test_football_coaches.py](tests/test_football_coaches.py),
   [test_draft_prospects.py](tests/test_draft_prospects.py), [test_coach_draft_redesign.py](tests/test_coach_draft_redesign.py), [test_coach_selection_screen.py](tests/test_coach_selection_screen.py),
-  [test_player_draft_redesign.py](tests/test_player_draft_redesign.py), [test_football_player_catalog.py](tests/test_football_player_catalog.py), [test_player_art.py](tests/test_player_art.py).
+  [test_player_draft_redesign.py](tests/test_player_draft_redesign.py), [test_football_player_catalog.py](tests/test_football_player_catalog.py), [test_player_art.py](tests/test_player_art.py),
+  [test_perk_heads_on_screens.py](tests/test_perk_heads_on_screens.py) (heads and helmets on every screen).
 - **Playoffs and champion:** [football_playoffs.py](src/engine/football_playoffs.py) (`game_label`), [football_playoff_bracket.py](src/ui/football_playoff_bracket.py),
   [football_champion.py](src/ui/football_champion.py) (`FootballChampionView`). Tests: [test_football_playoffs.py](tests/test_football_playoffs.py),
   [test_football_playoff_bracket_view.py](tests/test_football_playoff_bracket_view.py), [test_champion_screen.py](tests/test_champion_screen.py).
@@ -90,7 +91,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [test_shop_builds.py](tests/test_shop_builds.py) (engine, whole seasons) and [test_shop_builds_ui.py](tests/test_shop_builds_ui.py).
 - **Transfers:** [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_transfer`,
   `TRANSFER_BASE_STATS`), [football_shop_catalog.py](src/engine/football_shop_catalog.py) (`TRANSFER_CATALOG`), `_sign_transfer`,
-  [football_transfer_view.py](src/ui/football_transfer_view.py), `player_art.transfer_gear`. Tests: [test_transfers.py](tests/test_transfers.py).
+  [football_transfer_view.py](src/ui/football_transfer_view.py), `player_art.worn_by`. Tests: [test_transfers.py](tests/test_transfers.py).
 
 ## Match engine
 
@@ -183,7 +184,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play
   decks against each difficulty); step 23's model outside the game is [prototype_four_plays.py](scripts/prototype_four_plays.py). Tests:
   [test_four_play_prototype.py](tests/test_four_play_prototype.py).
-- **Art:** [process_player_art.py](scripts/process_player_art.py) (sources in `docs/mockups/balatro/step24b/`), [process_coach_portraits.py](scripts/process_coach_portraits.py) (originals in `docs/art-sources/head-coaches/`), [process_stat_icons.py](scripts/process_stat_icons.py),
+- **Art:** [process_player_art.py](scripts/process_player_art.py) (sources in `docs/mockups/balatro/step24b/`), [process_perk_heads.py](scripts/process_perk_heads.py) (every player picture; parts in [arcade_paint.py](scripts/arcade_paint.py), [arcade_bodies.py](scripts/arcade_bodies.py), [arcade_heads.py](scripts/arcade_heads.py), [arcade_helmet.py](scripts/arcade_helmet.py); originals in `docs/art-sources/perk-heads/` and `src/ui/assets/draft_players/`), [process_coach_portraits.py](scripts/process_coach_portraits.py) (originals in `docs/art-sources/head-coaches/`), [process_stat_icons.py](scripts/process_stat_icons.py),
   [process_ui_icons.py](scripts/process_ui_icons.py), [process_upgrade_icons.py](scripts/process_upgrade_icons.py).
 - **Test helpers:** [conftest.py](tests/conftest.py) (isolated folders, `--find-slow`, `--shuffle`),
   [football_run_driver.py](tests/football_run_driver.py) (seeded driver, `seeds_first`, `settle_desktop_toss`).

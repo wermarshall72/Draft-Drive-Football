@@ -23,6 +23,7 @@ from src.engine.football_enums import (
     FootballCardUpgrade,
     FootballPosition,
     FootballTeamSide,
+    FootballTransferTier,
 )
 from src.ui import football_match_hand
 from src.ui.football_card_faces import (
@@ -50,7 +51,7 @@ from src.ui.football_lead_scene import (
 )
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import HAND_RECT
-from src.ui.player_art import helmet_box, player_sprite
+from src.ui.player_art import Headwear, face_box, player_sprite
 from src.ui.style import MATCH_GOLD, TIRED_ORANGE
 from src.ui.team_colors import _contrast
 from tests.perk_helpers import with_hand
@@ -129,7 +130,7 @@ def test_the_arrow_the_player_and_the_tag_never_hide_each_other(card) -> None:
         assert not arrow.turn or _seen(outline, at, arrow.turn, tag) >= TURN_SHOWN, where
         assert not arrow.across or _seen(outline, at, arrow.across, tag) >= ACROSS_SHOWN, where
         scale = plan.player.width / sprite.get_width()
-        face = helmet_box(POSITION_ART[card.lead], scale).move(at)
+        face = face_box(POSITION_ART[card.lead], scale).move(at)
         hidden = face.clip(tag)
         assert hidden.width * hidden.height == 0, (where, face, tag)
         # The tag is at the top left for a play and the top right for a defense call.
@@ -240,7 +241,7 @@ def test_a_player_stands_out_from_the_picture_in_any_team_colors(family, colors)
     assert len(colors_seen) > 60
 
 
-def test_the_hand_shows_my_player_with_their_skin_and_transfer_gear(tmp_path: Path) -> None:
+def test_the_hand_shows_my_player_with_their_head_and_transfer_helmet(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
     _select(simulator, "stop_inside_run_dl")
     with_hand(simulator, A, ("inside_run_rb",))
@@ -252,7 +253,7 @@ def test_the_hand_shows_my_player_with_their_skin_and_transfer_gear(tmp_path: Pa
     plain = looks[P.RB]
     size = (90, 110)
     assert pygame.image.tobytes(lead_scene(F.INSIDE_RUN, plain, size), "RGB") != pygame.image.tobytes(
-        lead_scene(F.INSIDE_RUN, replace(plain, transfer=True), size), "RGB")
+        lead_scene(F.INSIDE_RUN, replace(plain, wear=Headwear(transfer=FootballTransferTier.RARE)), size), "RGB")
 
 
 # -- speed --------------------------------------------------------------------------------

@@ -459,9 +459,9 @@ def test_each_card_uses_its_actual_candidate_position(tmp_path: Path, monkeypatc
     drawn = []
     original = football_player_draft_module.draw_draft_player
 
-    def capture(surface, rect, appearance, active=False):
+    def capture(surface, rect, appearance, active=False, wear=None):
         drawn.append(appearance)
-        original(surface, rect, appearance, active)
+        original(surface, rect, appearance, active, wear)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture)
     desktop.router.draw(_surface())
@@ -511,9 +511,9 @@ def test_draft_button_events_activate_correct_card_at_scaled_sizes(
     poses = []
     original = football_player_draft_module.draw_draft_player
 
-    def capture(surface, rect, appearance, active=False):
+    def capture(surface, rect, appearance, active=False, wear=None):
         poses.append((appearance, active))
-        original(surface, rect, appearance, active)
+        original(surface, rect, appearance, active, wear)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture)
     canvas = _surface()
@@ -600,9 +600,9 @@ def test_heisman_pose_tracks_card_hover_and_keyboard_for_every_position(
     seen = []
     original = football_player_draft_module.draw_draft_player
 
-    def capture(surface, rect, appearance, active=False):
+    def capture(surface, rect, appearance, active=False, wear=None):
         seen.append((appearance, active))
-        original(surface, rect, appearance, active)
+        original(surface, rect, appearance, active, wear)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture)
     canvas = _surface()
@@ -647,9 +647,9 @@ def test_heisman_pose_is_drawn_for_the_active_candidate_only(tmp_path: Path, mon
     seen = []
     original = football_player_draft_module.draw_draft_player
 
-    def capture(surface, rect, appearance, active=False):
+    def capture(surface, rect, appearance, active=False, wear=None):
         seen.append(active)
-        original(surface, rect, appearance, active)
+        original(surface, rect, appearance, active, wear)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture)
     desktop.router.draw(canvas)
@@ -1184,9 +1184,9 @@ def test_result_return_then_new_run_uses_updated_profile(
     drawn_colors: list[tuple[pygame.Color, pygame.Color]] = []
     original_art = football_player_draft_module.draw_draft_player
 
-    def capture_art(surface, rect, appearance, active=False):
+    def capture_art(surface, rect, appearance, active=False, wear=None):
         drawn_colors.append((appearance.primary, appearance.secondary))
-        original_art(surface, rect, appearance, active)
+        original_art(surface, rect, appearance, active, wear)
 
     monkeypatch.setattr(football_player_draft_module, "draw_draft_player", capture_art)
     _hire_staff(desktop)
