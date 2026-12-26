@@ -343,6 +343,25 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 31A (2026-12-25)
+
+Which defense stops which play, at a glance. Presentation only: no rule, number, random stream, or
+save format changed. The approved look is in `docs/mockups/balatro/step31/`; screenshots of the
+finished game are in its `build-a/`.
+
+- One symbol per play (hammer, lightning bolt, target, rocket) replaced the arrow on every card, and a
+  defense shows it in a white shield. The position tag is at the top right on every card.
+- "STOPS INSIDE RUN" became "INSIDE RUN DEFENSE" everywhere; ids and code names are unchanged. A
+  defense's foot is a green box (the play it beats) and a red one (the two that beat it), read from the
+  engine's own rule.
+- After a rival play its symbol stands beside the human's shield. The human's own plays show nothing.
+- The strip says only PICK A DEFENSE. The "It stays until..." line and the SCOUTING line are gone.
+- Player upgrades show NEXT GAME (gold hourglass) or WHOLE RUN (blue up arrow) in all five places.
+- The back of Bulldozer's head is round (`square_back` in `scripts/arcade_heads.py`): only his six
+  pictures changed.
+- Drawing time (CPU), before -> after: shop 2.25 -> 2.27 ms, match on defense 1.65 -> 1.68 ms, match on
+  offense 1.75 -> 1.78 ms; the first time each is drawn, 75 -> 79, 72 -> 82, and 91 -> 100 ms.
+
 ## Plan step 30, the arcade look (2026-12-25)
 
 Every player picture was redrawn in the look approved in `docs/art-sources/arcade-look/`: smooth

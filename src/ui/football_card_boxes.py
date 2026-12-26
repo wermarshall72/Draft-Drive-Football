@@ -24,6 +24,7 @@ from src.engine.football_decks import (
 )
 from src.engine.football_enums import (
     FootballCardEffect,
+    FootballCardFamily,
     FootballCardUpgrade,
     FootballPlayerPerkKind,
     FootballPosition,
@@ -39,6 +40,8 @@ from src.ui.football_coach_upgrade_details import call_big_plays
 from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, rarity_color, rarity_label
+from src.ui.play_symbols import card_symbol
+from src.ui.surfaces import blit_shrunk
 from src.ui.style import (
     MATCH_FOCUS,
     MATCH_GOLD,
@@ -54,6 +57,7 @@ from src.ui.text import wrap_without_orphan
 
 BOX_WIDTH = 280
 BOX_PAD = 8
+PLAY_SIDE = 30  # a play's symbol, at its box's top right
 BOX_GAP = 4  # between boxes
 CARD_GAP = 10  # between the card and its boxes
 LINE_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
@@ -75,6 +79,7 @@ class CardBox:
     symbol: str | None = None
     active: bool = False  # the variant applies on this snap (or it is a coach's box): a gold title
     rarity: object | None = None  # the card's, named under its title
+    play: tuple[FootballCardFamily, bool] | None = None  # a play's symbol, or (True) a defense's shield
 
     @property
     def text(self) -> str:
@@ -163,7 +168,9 @@ def card_boxes(
                 lines.insert(0, (f"Led by your {code}{big_play}", TEXT))
                 lines += told
         lines += [(line, QUIET) for line in extra]
-        return CardBox(definition.name.upper(), tuple(lines), rarity=rarity)
+        play = None if isinstance(definition, FootballBonusCardDefinition) else (
+            definition.family, isinstance(definition, FootballSchemeDefinition))
+        return CardBox(definition.name.upper(), tuple(lines), rarity=rarity, play=play)
 
     boxes = (card_box(perks + coach),)
     if coach and _layout(boxes[0])[3] > TALL_BOX:
@@ -231,7 +238,7 @@ def payday_boxes(card: FootballShopCard, shop: FootballShopState, *, bought: boo
 def _layout(box: CardBox) -> tuple[pygame.font.Font, tuple[str, ...], tuple[tuple[str, str], ...], int]:
     """(title font, title lines, (line, tone) rows, height) of a box."""
     width = BOX_WIDTH - 2 * BOX_PAD - (BIG_SIDE + 8 if box.symbol else 0)
-    title_font, title = fit_wrapped(box.title, width, (TEXT_16, TEXT_13), 2)
+    title_font, title = fit_wrapped(box.title, width - (PLAY_SIDE + 4 if box.play else 0), (TEXT_16, TEXT_13), 2)
     font = plain_font(TEXT_13, False)
     rows = tuple((line, tone) for text, tone in box.lines for line in wrap_without_orphan(text, font, width))
     height = (len(title) * TITLE_STEP + (LINE_STEP if box.rarity is not None else 0)
@@ -293,6 +300,9 @@ def draw_card_boxes(
             symbol = big_symbol(box.symbol)
             surface.blit(symbol, (x, rect.centery - symbol.get_height() // 2))
             x += BIG_SIDE + 8
+        if box.play is not None:
+            symbol = card_symbol(*box.play, PLAY_SIDE)
+            blit_shrunk(surface, symbol, symbol.get_rect(topright=(rect.right - BOX_PAD, rect.top + BOX_PAD - 2)))
         inside = pygame.Rect(x - 1, rect.top, rect.right - BOX_PAD - x + 2, rect.height)
         for line in title:
             blit_text(surface, title_font, line, MATCH_GOLD if box.active else MATCH_TEXT, inside,

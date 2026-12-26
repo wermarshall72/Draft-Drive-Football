@@ -1,12 +1,11 @@
-"""The finished card look (plan step 24C): the lead in front of their play's arrow, at every
-size a card is drawn, with the position tag off their face, TIRED leads, and either team's
+"""The finished card look (plan step 24C): the lead beside their play's symbol (plan step 31A), at
+every size a card is drawn, clear of the symbol and the position tag, TIRED leads, and either team's
 colors."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import replace
-from itertools import combinations
 from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -37,22 +36,18 @@ from src.ui.football_card_faces import (
     shop_face,
 )
 from src.ui.football_lead_scene import (
-    ACROSS_SHOWN,
-    TIP_SHOWN,
-    TURN_SHOWN,
-    _seen,
-    arrow_picture,
     generic_look,
     ground,
     lead_scene,
     place_scene,
-    scene_colors,
     stand_in,
 )
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import HAND_RECT
-from src.ui.player_art import Headwear, face_box, player_sprite
+from src.ui.play_symbols import card_symbol, dark_color
+from src.ui.player_art import Headwear, player_sprite
 from src.ui.style import MATCH_GOLD, TIRED_ORANGE
+from src.ui.surfaces import blit_shrunk
 from src.ui.team_colors import _contrast
 from tests.perk_helpers import with_hand
 from tests.test_football_perk_ui import _scenario, _select, _show
@@ -104,12 +99,11 @@ def _plans(card):
     seen = set()
     for where, layout in _pictures(card):
         seen.add((where, layout.scene.size, tuple(layout.tag.move(-layout.scene.x, -layout.scene.y))))
-    tag = pygame.Rect((SHOP_PICTURE[0] - WIDE_TAG[0] if _stopped(card) else 0, 0), WIDE_TAG)
+    tag = pygame.Rect((SHOP_PICTURE[0] - WIDE_TAG[0], 0), WIDE_TAG)
     seen.add(("shop", SHOP_PICTURE, tuple(tag)))
     for where, size, tag in sorted(seen):
         tag = pygame.Rect(tag)
-        yield where, size, tag, place_scene(card.family, POSITION_ART[card.lead], size,
-                                            stopped=_stopped(card), tag=tag)
+        yield where, size, tag, place_scene(POSITION_ART[card.lead], size, defense=_stopped(card), tag=tag)
 
 
 def test_there_are_32_cards() -> None:
@@ -118,50 +112,37 @@ def test_there_are_32_cards() -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("card", CARDS, ids=lambda card: card.card_id)
-def test_the_arrow_the_player_and_the_tag_never_hide_each_other(card) -> None:
+def test_the_symbol_the_player_and_the_tag_never_touch(card) -> None:
     for where, size, tag, plan in _plans(card):
         room = pygame.Rect((0, 0), size)
+        assert room.contains(plan.symbol) and not plan.symbol.colliderect(tag), (where, plan)
+        assert plan.symbol.left < size[0] // 4 and tag.topright == room.topright, where
+        # Readable at the smallest size, and the same place whoever leads.
+        assert plan.symbol.height >= 16, (where, plan)
+        assert plan.symbol == place_scene(POSITION_ART[P.QB], size, defense=_stopped(card), tag=tag).symbol
+        if plan.player is None:  # only a small picture with a row of variants under it
+            assert size[1] < 40, where
+            continue
+        assert room.contains(plan.player) and plan.player.bottom == size[1] - ground(size), where
         sprite = player_sprite(POSITION_ART[card.lead], (1, 1, 1), (2, 2, 2), (3, 3, 3))
         outline = pygame.mask.from_surface(pygame.transform.smoothscale(sprite, plan.player.size), 90)
-        at, arrow = plan.player.topleft, plan.arrow
-        assert room.contains(plan.player) and room.contains(arrow.tip), (where, plan)
-        assert plan.player.bottom == size[1] - ground(size), where  # everyone on the same line
-        assert _seen(outline, at, (arrow.tip,), tag) >= TIP_SHOWN, where
-        assert not arrow.turn or _seen(outline, at, arrow.turn, tag) >= TURN_SHOWN, where
-        assert not arrow.across or _seen(outline, at, arrow.across, tag) >= ACROSS_SHOWN, where
-        scale = plan.player.width / sprite.get_width()
-        face = face_box(POSITION_ART[card.lead], scale).move(at)
-        hidden = face.clip(tag)
-        assert hidden.width * hidden.height == 0, (where, face, tag)
-        # The tag is at the top left for a play and the top right for a defense call.
-        assert tag.top == 0 and (tag.right == size[0] if _stopped(card) else tag.left == 0), where
+        for box in (plan.symbol, tag):
+            hidden = outline.overlap_area(pygame.Mask(box.size, fill=True),
+                                          (box.x - plan.player.x, box.y - plan.player.y))
+            assert hidden == 0, (where, box, plan.player)
 
 
-@pytest.mark.parametrize("stopped", (False, True))
+@pytest.mark.parametrize("defense", (False, True))
 @pytest.mark.parametrize("size", ((66, 111), (65, 26), (65, 38), SHOP_PICTURE, (186, 118)))
-def test_the_four_plays_look_different_with_the_same_lead(size, stopped: bool) -> None:
-    """Even without color: the arrows alone tell them apart."""
-    leads = {card.lead for card in CARDS if _stopped(card) == stopped}
-    for lead in leads:
-        shapes = {}
-        for family in F:
-            scene = lead_scene(family, generic_look(lead), size, stopped)
-            arrow = scene_colors(family)[1]
-            shapes[family] = pygame.mask.from_threshold(scene, arrow, (3, 3, 3, 255))
-            assert shapes[family].count() > 20, (lead, family)
-        for one, two in combinations(F, 2):
-            both = shapes[one].overlap_area(shapes[two], (0, 0))
-            either = shapes[one].count() + shapes[two].count() - both
-            assert both / either < 0.75, (lead, one, two, size)
-
-
-def test_only_a_defense_calls_arrow_has_a_bar() -> None:
+def test_a_picture_shows_its_plays_symbol(size, defense: bool) -> None:
     for family in F:
-        play, call = (arrow_picture(family, stopped, (90, 90)) for stopped in (False, True))
-        assert pygame.image.tobytes(play, "RGB") != pygame.image.tobytes(call, "RGB")
-        plan = place_scene(family, POSITION_ART[P.QB],
-                           (90, 90), stopped=True)
-        assert plan.arrow.tip.contains(plan.arrow.bar)
+        look = generic_look(P.LINEBACKERS if defense else P.RB)
+        plan = place_scene(look.asset_key, size, defense=defense)
+        right = pygame.Surface(plan.symbol.size)
+        right.fill(dark_color(family))
+        blit_shrunk(right, card_symbol(family, defense, plan.symbol.height), (0, 0))
+        shown = lead_scene(family, look, size, defense).subsurface(plan.symbol)
+        assert pygame.image.tobytes(shown, "RGB") == pygame.image.tobytes(right, "RGB"), (family, size)
 
 
 # -- TIRED leads --------------------------------------------------------------------------
@@ -183,14 +164,14 @@ def test_a_lead_is_dimmed_and_tagged_orange_from_one_and_a_half_bars(card) -> No
     assert _tag_color(card, None)[0] == fresh[0]  # never in the shop or Playbook
 
 
-def test_a_tired_player_stays_whole_and_the_arrow_stays_bright() -> None:
+def test_a_tired_player_is_darker_and_the_symbol_stays_bright() -> None:
     look, size = generic_look(P.RB), (90, 110)
     fresh, tired = (lead_scene(F.INSIDE_RUN, look, size, tired=tired) for tired in (False, True))
-    arrow = scene_colors(F.INSIDE_RUN)[1]
-    shapes = [pygame.mask.from_threshold(scene, arrow, (2, 2, 2, 255)).count() for scene in (fresh, tired)]
-    assert abs(shapes[0] - shapes[1]) < 12  # nothing shows through the player
-    player = place_scene(F.INSIDE_RUN, look.asset_key, size).player
-    assert sum(pygame.transform.average_color(tired, player)[:3]) < sum(pygame.transform.average_color(fresh, player)[:3])
+    plan = place_scene(look.asset_key, size)
+    assert pygame.image.tobytes(fresh.subsurface(plan.symbol), "RGB") == pygame.image.tobytes(
+        tired.subsurface(plan.symbol), "RGB")
+    average = pygame.transform.average_color
+    assert sum(average(tired, plan.player)[:3]) < sum(average(fresh, plan.player)[:3])
 
 
 def test_a_lead_tires_on_the_cards_when_the_replay_shows_it(tmp_path: Path, monkeypatch) -> None:
@@ -230,11 +211,11 @@ def test_a_player_stands_out_from_the_picture_in_any_team_colors(family, colors)
     """Very dark, very light, and card-colored uniforms: a dark edge, or a lighter shirt."""
     look = stand_in(P.QB, *colors)
     size = (90, 110)
-    scene, plan = lead_scene(family, look, size), place_scene(family, look.asset_key, size)
-    dark, bright = scene_colors(family)
+    scene, plan = lead_scene(family, look, size), place_scene(look.asset_key, size)
+    dark = dark_color(family)
     for color in {look.primary, look.secondary}:
-        # A shirt like the background still has its own dark outline around it.
-        assert _contrast(color, dark) >= 1.25 or _contrast(color, bright) >= 1.8, (color, family)
+        # A shirt as dark as the background still has its own dark outline and a lit face.
+        assert _contrast(color, dark) >= 1.05, (color, family)
     inside = scene.subsurface(plan.player)
     colors_seen = {tuple(inside.get_at((x, y))[:3]) for x in range(0, inside.get_width(), 2)
                    for y in range(0, inside.get_height(), 2)}

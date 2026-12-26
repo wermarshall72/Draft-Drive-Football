@@ -69,6 +69,7 @@ from src.ui.style import (
 from src.ui.text import wrap_without_orphan
 from src.ui.theme import Theme
 from src.ui.widgets import Button
+from src.ui.upgrade_symbols import draw_duration
 
 TITLE = "COLLECTION"
 BACK_LABEL = "BACK [ESC]"
@@ -140,7 +141,7 @@ _PAGES: dict[str, dict[str, _Groups]] = {
     },
     UPGRADES: {UPGRADES: (
         (_Grid(140, **_UPGRADE_ROW), ("NEXT GAME",)),
-        (_Grid(326, **_UPGRADE_ROW), ("REST OF THE RUN",)),
+        (_Grid(326, **_UPGRADE_ROW), ("WHOLE RUN",)),
         (_Grid(512, **_UPGRADE_ROW), ("SPONSOR",)),
     )},
 }
@@ -424,7 +425,9 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
     blit_text(surface, fitting_font(name, box.width, TEXT_16), name, MATCH_TEXT, box, topleft=(box.left, y))
     y += 26
     if item.kind:
-        blit_text(surface, narrow, item.kind, MATCH_MUTED, box, topleft=(box.left, y))
+        kind = blit_text(surface, narrow, item.kind, MATCH_MUTED, box, topleft=(box.left, y))
+        if item.duration is not None:
+            draw_duration(surface, item.duration, narrow, box, side=20, midleft=(kind.right + 12, kind.centery - 1))
         y += step
     if has_terms:
         _terms(surface, box, y, label=rarity_label(item.rarity), color=rarity_color(item.rarity),

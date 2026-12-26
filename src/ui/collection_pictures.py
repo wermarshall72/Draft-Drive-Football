@@ -20,7 +20,7 @@ from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.collection_items import CollectionItem, Owned
 from src.ui.football_card_faces import WIDE_TAG, draw_card_face, draw_lead_picture, shop_face
 from src.ui.football_card_variants import EFFECT_SYMBOLS, SIDE, big_symbol, symbol_image
-from src.ui.football_lead_scene import arrow_picture, own_look
+from src.ui.football_lead_scene import own_look, symbols_picture
 from src.ui.football_shop_card_paint import PAYDAY_ART, STAT_WORDS
 from src.ui.football_ui_kit import (
     balanced_lines,
@@ -54,6 +54,7 @@ from src.ui.style import (
 )
 from src.ui.surfaces import blit_shrunk
 from src.ui.theme import Theme
+from src.ui.upgrade_symbols import draw_duration, duration_symbol
 
 MARK_RADIUS = 11
 LINE = 17
@@ -180,8 +181,8 @@ class CollectionArt:
             image = upgrade_picture(card.card_id, min(box.size))
             surface.blit(image, image.get_rect(center=box.center))
         else:
-            family, stopped, _color = PAYDAY_ART[card.payday]
-            surface.blit(arrow_picture(family, stopped, box.size), box)
+            plays, defense, _color = PAYDAY_ART[card.payday]
+            surface.blit(symbols_picture(plays, defense, box.size), box)
             draw_gold_disc(surface, (box.right - 17, box.bottom - 17), 14, "AP")
         _centered(surface, name, MATCH_TEXT, inner, box.bottom + 3)
 
@@ -258,7 +259,9 @@ class CollectionArt:
         """The stat's icon, its smallest and largest amount, and its four rarities."""
         inner = _frame(surface, rect, _edge(item), chosen)
         icon = _fitting_icon(item.subject, 84, 64)
-        surface.blit(icon, icon.get_rect(center=(inner.left + 58, inner.centery)))
+        surface.blit(icon, icon.get_rect(center=(inner.left + 58, inner.centery - 14)))
+        draw_duration(surface, item.duration, narrow_font(), inner, side=22,
+                      midbottom=(inner.left + 58, inner.bottom - 10))
         text = pygame.Rect(inner.left + 104, inner.top, inner.width - 112, inner.height)
         blit_text(surface, plain_font(TEXT_16), STAT_WORDS[item.subject], MATCH_TEXT, text,
                   midtop=(text.centerx, text.top + 26))
@@ -301,8 +304,12 @@ class CollectionArt:
         elif isinstance(subject, FootballCoachProfile):
             draw_coach_portrait(surface, box, subject.coach_id, self.theme.primary)
         elif isinstance(subject, FootballUpgradeStat):
-            icon = _fitting_icon(subject, 160, min(96, box.height))
-            surface.blit(icon, icon.get_rect(center=box.center))
+            side = min(96, box.height)  # the stat, and how long it lasts
+            icon = _fitting_icon(subject, 150, side)
+            symbol = duration_symbol(item.duration, side)
+            left = box.centerx - (icon.get_width() + 24 + side) // 2
+            surface.blit(icon, icon.get_rect(midleft=(left, box.centery)))
+            blit_shrunk(surface, symbol, symbol.get_rect(midleft=(left + icon.get_width() + 24, box.centery)))
         elif isinstance(subject, FootballShopCard) and (
                 subject.coach_upgrade_effect is not None or subject.is_bye_week):
             frame = pygame.Rect(0, 0, min(box.size), min(box.size))

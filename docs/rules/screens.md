@@ -288,7 +288,8 @@ call or which card is best. The turf stays still.
   and while the window is minimized or hidden.
 * With an unfinished run the main menu leads with CONTINUE RUN, and START RUN asks before
   replacing it. An unloadable save adds ABANDON SAVE and makes START RUN confirm first.
-* How to Play shows every section whole, in a kit panel, with the
+* How to Play has a short picture section, MATCH THE SYMBOLS: same symbol STOPPED, same color SLOWED,
+  other color WIDE OPEN (`MATCHES`). It shows every section whole, in a kit panel, with the
   sword, shield, and gold whistle icons beside offense, defense, and AP ideas.
 * Profile name and colors change only on SAVE PROFILE. Volumes and the playtest switch
   save at once. A remembered run keeps its own team name.
@@ -315,7 +316,7 @@ call or which card is best. The turf stays still.
   Remove One Card is from week 1, since it ignores the rarity unlocks. It never shows shop
   odds. Draft and Transfer stats are the catalog's base values and say they vary. Every
   player's picture is the same size, so the names stay put from tile to tile.
-* A play's or call's tile shows one lead and its arrow with no position tag; its panel shows all
+* A play's or call's tile shows one lead and its symbol with no position tag; its panel shows all
   four leads, each with its position and, for a play, its football name.
 * Pointing at a tile shows it; clicking it or moving to it by keyboard chooses it, so the
   panel is never empty. No scrolling: PLAYS (PLAYS + CALLS, SPECIAL VERSIONS) and COACHES (HEAD COACHES,

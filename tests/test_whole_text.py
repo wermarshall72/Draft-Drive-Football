@@ -4,7 +4,6 @@ family, and coach name, at every hand card width, never shortened with "..."."""
 from dataclasses import replace
 from pathlib import Path
 
-import re
 import pygame
 import pytest
 
@@ -105,7 +104,7 @@ def _assert_face_whole(face, records, layout, rect) -> None:
         assert rect.left <= drawn.left and drawn.right <= rect.right, (where, text, drawn)
     joined = _whole("".join(texts))
     assert _whole(face.name) in joined, (where, texts)
-    assert face.name.startswith("STOPS ") is (face.kind == "DEFENSE"), where
+    assert face.name.endswith(" DEFENSE") is (face.kind == "DEFENSE"), where
     if face.clock is not None:
         assert face.clock in " ".join(texts), (where, texts)
     for line in face.short:
@@ -204,8 +203,7 @@ def test_every_shop_offer_and_upgrade_is_whole(tmp_path: Path) -> None:
             joined = _whole("".join(texts))
             for slot in slots:
                 if slot.card.upgrade is None and slot.card.sponsor is None:
-                    # A defense call's card says what it STOPS.
-                    name = re.sub("^STOP ", "STOPS ", coach_card_name(slot.card).upper())
+                    name = coach_card_name(slot.card).upper()
                     assert _whole(name) in joined.upper(), (slot.card.name, texts)
             _key(desktop, pygame.K_TAB)
         assert len(_cards(desktop)) == len(slots)

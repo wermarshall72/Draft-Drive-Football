@@ -3,7 +3,8 @@ heading on a title strip in the 5x7 font.
 
 The icons of the run screens stand beside the ideas they name: the sword for
 offense, the shield for defense, the gold whistle for AP, and the power,
-Big Play, and stamina icons inside the text. Opened from the main menu; Esc and
+Big Play, and stamina icons inside the text. MATCH THE SYMBOLS shows in pictures
+what a defense does to a play. Opened from the main menu; Esc and
 BACK return to it. Every line is drawn with the fit-audited ``blit_text`` so
 ``text_audit`` can check it at 1280x720.
 """
@@ -12,7 +13,11 @@ from __future__ import annotations
 
 import pygame
 
+from src.engine.football_enums import FootballCardFamily
 from src.ui.style import (
+    MATCH_DANGER,
+    MATCH_GOLD,
+    MATCH_GOOD,
     MATCH_FOCUS,
     HOW_TO_PLAY_COLUMN_GAP,
     HOW_TO_PLAY_MARGIN,
@@ -33,10 +38,12 @@ from src.ui.football_ui_kit import (
     draw_title_panel,
     kit_button,
     match_font,
+    narrow_font,
     plain_font,
     turf_field,
 )
 from src.ui import pixel
+from src.ui.play_symbols import draw_versus, versus_width
 from src.ui.screens import Navigate, Quit, Screen
 from src.ui.text import wrap_text_lines
 from src.ui.theme import Theme
@@ -63,11 +70,8 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "There are two runs and two passes. Inside Run and Short Pass are safe; Outside "
         "Run and Deep Pass gain more but miss more. One player leads each card, and only "
         "their power counts. Leading tires them; everyone else rests.",
-        "Your defense picks one play to stop. Call it exactly and the play is stopped. Get "
-        "only run or pass right and it's slowed. Get neither and it's wide open.",
-        "On defense you pick one defense call per drive. It stays until they score, "
-        "punt, or turn it over. The rival's call is secret: learn what works from "
-        "the yards you gain.",
+        "Pick one defense call per drive. It stays until they score, punt, or turn it "
+        "over. The rival's call is secret: learn from the yards you gain.",
     )),
     ("Downs and 4th down", (
         "You get four downs to gain 10 yards for a first down.",
@@ -95,11 +99,23 @@ ICONS: dict[tuple[str, int], tuple[str, ...]] = {
     ("The shop", 1): ("whistle",),
     ("Offense vs defense", 0): ("sword",),
     ("Offense vs defense", 1): ("shield",),
-    ("Offense vs defense", 2): ("shield",),
     ("Downs and 4th down", 0): ("sword",),
     ("Coaches", 0): ("sword", "shield"),
 }
 ICON_GAP = 6
+
+# What one defense does to three plays, in pictures: (their play, the result, why).
+MATCH_HEADING = "Match the symbols"
+MATCH_DEFENSE = FootballCardFamily.INSIDE_RUN
+MATCHES = (
+    (FootballCardFamily.INSIDE_RUN, "STOPPED", "SAME SYMBOL", MATCH_GOOD),
+    (FootballCardFamily.OUTSIDE_RUN, "SLOWED", "SAME COLOR", MATCH_GOLD),
+    (FootballCardFamily.DEEP_PASS, "WIDE OPEN", "OTHER COLOR", MATCH_DANGER),
+)
+MATCH_SIDE = 40  # how tall each symbol is
+# The headings down each column.
+COLUMNS = (("The run", "Offense vs defense", MATCH_HEADING, "Coaches"),
+           ("The shop", "Downs and 4th down", "Players"))
 HEADING_SIZES = (TEXT_27, TEXT_17)  # the 5x7 font at 3x, else 2x
 HEADING_STRIP = 44  # taller than CARD_STRIP: the 3x heading and its shadow sit inside
 
@@ -130,21 +146,21 @@ class HowToPlayScreen(Screen):
         blit_text(surface, match_font(TEXT_15, False), SUBTITLE, TURF_BACK_TEXT, page,
                   topleft=(HOW_TO_PLAY_MARGIN + 2, title.bottom + 14))
 
-        columns, rows = 2, (len(SECTIONS) + 1) // 2
-        width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // columns
-        # Each row is as tall as its longer section needs, plus an even share of the rest.
-        needs = [max(section_height(heading, paragraphs, width)
-                     for heading, paragraphs in SECTIONS[row * 2:row * 2 + 2])
-                 for row in range(rows)]
-        spare = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (rows - 1) - sum(needs)) // rows
-        top = PANEL_TOP
-        for index, (heading, paragraphs) in enumerate(SECTIONS):
-            column, row = index % columns, index // columns
-            rect = pygame.Rect(HOW_TO_PLAY_MARGIN + column * (width + HOW_TO_PLAY_COLUMN_GAP),
-                               top, width, needs[row] + spare)
-            draw_section(surface, rect, heading, paragraphs)
-            if column == columns - 1:
-                top = rect.bottom + HOW_TO_PLAY_ROW_GAP
+        width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // len(COLUMNS)
+        texts = dict(SECTIONS)
+        for column, headings in enumerate(COLUMNS):
+            # Each section is as tall as it needs, plus an even share of the column's rest.
+            needs = [match_height() if heading == MATCH_HEADING else section_height(heading, texts[heading], width)
+                     for heading in headings]
+            spare = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (len(needs) - 1) - sum(needs)) // len(needs)
+            rect = pygame.Rect(HOW_TO_PLAY_MARGIN + column * (width + HOW_TO_PLAY_COLUMN_GAP), PANEL_TOP, width, 0)
+            for heading, need in zip(headings, needs):
+                rect.height = need + spare
+                if heading == MATCH_HEADING:
+                    draw_matches(surface, rect)
+                else:
+                    draw_section(surface, rect, heading, texts[heading])
+                rect.top = rect.bottom + HOW_TO_PLAY_ROW_GAP
 
         back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, role="back")
         self._set_buttons([back])
@@ -205,3 +221,24 @@ def draw_section(surface: pygame.Surface, rect: pygame.Rect, heading: str,
             x = body.left
             y += font.get_height()
         y += PARAGRAPH_GAP
+
+
+def match_height() -> int:
+    return HEADING_STRIP + MATCH_SIDE + 22
+
+
+def draw_matches(surface: pygame.Surface, rect: pygame.Rect) -> None:
+    """Three rival plays beside the same defense: what the symbols and colors tell you."""
+    draw_title_panel(surface, rect, MATCH_HEADING.upper(), sizes=HEADING_SIZES, strip=HEADING_STRIP)
+    body = pygame.Rect(rect.left + BODY_LEFT, rect.top + HEADING_STRIP, rect.width - 2 * BODY_LEFT,
+                       rect.height - HEADING_STRIP - 4)
+    big, small = plain_font(TEXT_17), narrow_font()
+    symbols = versus_width(MATCH_SIDE) + 8
+    widths = [symbols + max(big.size(result)[0], small.size(why)[0]) for _play, result, why, _ink in MATCHES]
+    gap = (body.width - sum(widths)) // (len(MATCHES) - 1)
+    x = body.left
+    for (play, result, why, ink), width in zip(MATCHES, widths):
+        draw_versus(surface, play, MATCH_DEFENSE, (x, body.centery), MATCH_SIDE)
+        blit_text(surface, big, result, ink, body, bottomleft=(x + symbols, body.centery + 1))
+        blit_text(surface, small, why, MATCH_TEXT, body, topleft=(x + symbols, body.centery + 2))
+        x += width + gap

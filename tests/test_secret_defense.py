@@ -62,7 +62,7 @@ def _draw(desktop) -> list:
 def _assert_no_reveal(texts: list[str], call: str = DEEP_CALL, family: str = "DEEP PASS") -> None:
     joined = "\n".join(texts)
     assert call not in joined.upper()
-    assert f"STOPS {family}" not in joined.upper()
+    assert f"{family} DEFENSE" not in joined.upper()
     assert "STOPPED" not in joined and "SLOWED" not in joined
     assert "Stopped by" not in joined and "Open" not in texts
 
@@ -214,9 +214,9 @@ def test_human_defense_still_shows_its_own_call_and_stops(tmp_path: Path) -> Non
     _select(sim, "stop_outside_run_s")
     texts = _texts(_show(desktop))
     name = DEFENSIVE_SCHEME_CATALOG["stop_outside_run_s"].name.upper()
-    assert f"YOUR DEFENSE: {name}" in texts
-    assert f"DEFENSE SET · {name}" in texts
-    assert any(text.endswith("· STOPS OUTSIDE RUN") for text in texts)
+    assert f"YOUR {name}" in texts
+    assert name in texts
+    assert any(text.endswith("· DEFENSE SET") for text in texts)
 
 
 # -- the blind estimate -----------------------------------------------------------------------

@@ -60,6 +60,7 @@ from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspec
 from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
 from src.ui.football_transfer_view import TIER_LABELS
 from src.ui.stat_text import BIG_PLAY_DEFENSE, BIG_PLAY_OFFENSE
+from src.ui.upgrade_symbols import DURATION_WORDS
 
 STATS_NOTE = "Every player trades some of one stat for another."
 
@@ -78,7 +79,8 @@ BONUS_GROUP, ENERGY_GROUP, SERVICE_GROUP = "BONUS CARDS", "ENERGY CARDS", "CARD 
 PAYDAY_GROUP, BYE_GROUP = "PAYDAY CARDS", "BYE WEEK"
 OFFENSE_PERK_GROUP, DEFENSE_PERK_GROUP = "OFFENSE PERKS", "DEFENSE PERKS"
 HEAD_GROUP, SHOP_COACH_GROUP = "HEAD COACHES", "SHOP COACHES"
-NEXT_GROUP, RUN_GROUP, SPONSOR_GROUP = "NEXT GAME", "REST OF THE RUN", "SPONSOR"
+NEXT_GROUP, RUN_GROUP = DURATION_WORDS[FootballUpgradeDuration.TEMPORARY], DURATION_WORDS[FootballUpgradeDuration.PERMANENT]
+SPONSOR_GROUP = "SPONSOR"
 
 _DURATION_GROUPS = {
     FootballUpgradeDuration.TEMPORARY: NEXT_GROUP, FootballUpgradeDuration.PERMANENT: RUN_GROUP,
@@ -129,6 +131,7 @@ class CollectionItem:
     facts: tuple[str, ...] = ()
     stats: tuple[StatLine, ...] = ()
     rarity_rows: tuple[RarityRow, ...] = ()
+    duration: FootballUpgradeDuration | None = None  # a player upgrade's
     # A player perk's or head coach's own sentence; the rest are in ``SENTENCES``.
     perk_sentence: str | None = None
 
@@ -174,7 +177,7 @@ def _play_items() -> list[CollectionItem]:
     for group, prefix, by_family in ((PLAY_GROUP, "play", plays), (CALL_GROUP, "scheme", calls)):
         for family, cards in by_family.items():
             partner = next(f for f in by_family if f is not family and f.is_run is family.is_run)
-            fact = (f"Stopped by Stop {family.label}, slowed by Stop {partner.label}." if prefix == "play"
+            fact = (f"Stopped by {family.label} Defense, slowed by {partner.label} Defense." if prefix == "play"
                     else f"Stops {family.label}, slows {partner.label}.")
             items.append(CollectionItem(
                 f"{prefix}:{family.value}", PLAYS, group, cards[0].name, cards[0].football_card,
@@ -276,7 +279,7 @@ def _upgrade_items() -> list[CollectionItem]:
                 upgrade_key(stat, duration), UPGRADES, _DURATION_GROUPS[duration], UPGRADE_STAT_NAMES[stat],
                 stat, tuple(card.card_id for card in cards),
                 " ".join(sections[name] for name in ("Duration", "Limit") if name in sections),
-                kind=f"PLAYER UPGRADE · {_DURATION_GROUPS[duration]}", cost=costs.pop(),
+                kind="PLAYER UPGRADE", duration=duration, cost=costs.pop(),
                 facts=(
                     *((f"Offense: {BIG_PLAY_OFFENSE}", f"Defense: {BIG_PLAY_DEFENSE}")
                       if stat is FootballUpgradeStat.BIG_PLAY else ()),

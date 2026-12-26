@@ -183,7 +183,7 @@ class HandsMixin:
             if deck.hand:
                 raise ValueError("The fallback is available only when the hand is empty.")
             if action not in (None, FALLBACK_CALL):
-                raise ValueError("The empty-hand fallback is Stop Inside Run.")
+                raise ValueError("The empty-hand fallback is Inside Run Defense.")
             return FALLBACK_CALL, None
         return action, selected
 

@@ -7,21 +7,24 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 
 ## Card faces (one look everywhere, `football_card_faces.py`)
 
-* **Title band:** red for RUN, blue for PASS; a defense call uses the color of the play it stops,
-  with STOPS above that play. Bonus cards are teal and services gray, in the same frame.
+* **Title band:** red for RUN, blue for PASS; a defense uses the color of the play it beats
+  ("INSIDE RUN DEFENSE": the play over DEFENSE, or a word a line on a narrow card). Bonus cards are teal and services gray, in the same frame.
 * **Picture** (`football_lead_scene.py`): a darker shade of the band's color with the whole lead on
-  it, as big as fits, everyone's feet on one ground line. Behind them is one thick arrow:
-  Inside Run straight up; Outside Run out to the side, then up; Short Pass up a little, then
-  across; Deep Pass far up, then across. A defense call has the arrow of the play it stops with
-  a white bar across the tip.
-* The arrow is placed for each picture size by looking at the player's outline: the player and tag
-  never hide its tip or its turn. The player gets smaller before the arrow does (`place_scene`).
-* **Position tag:** gold, top left for offense and top right for defense, never over the face.
+  it, as big as fits, everyone's feet on one ground line.
+* **Symbol** (`play_symbols.py`), at the picture's top left: Inside Run a hammer, Outside Run a
+  lightning bolt, Short Pass a target, Deep Pass a rocket. A defense has the symbol of the play it
+  beats in a white shield, in the same place. The symbol, the player, and the tag never touch: the
+  player gets smaller first (`place_scene`), and a picture too low for a player keeps the symbol alone.
+* **A defense's two boxes** (`draw_matchup_boxes`) are its foot: green with a check mark and the play
+  it stops, red with an X and the two plays of the other type. No words, no yards, and the play it
+  only slows is left out. They come from the engine's `family_stop_result`. A pile's top card has no
+  room for them.
+* **Position tag:** gold, top right on every card, never over the face.
   It is the only place a hand card names its lead; the shop's wide cards also say "LED BY RB".
 * **Whose player:** the user's own at that position (colors, [head or Transfer helmet](screens.md#player-pictures)). Payday cards,
-  which stand for no one player, show the arrow alone.
+  which stand for no one player, show the two plays' symbols (in shields when they pay for stops).
 * **TIRED lead** (match only, [energy.md](energy.md)): the player turns gray and dark and the tag
-  orange, while the band and arrow stay bright. A card that can't be played is dim all over.
+  orange, while the band and symbol stay bright. A card that can't be played is dim all over.
 * A bonus card has one of nine object pictures (`football_card_art.py`) with its short text
   (`bonus_short_text`).
 * The same face is used everywhere a card appears: hand, active slot, shop, Playbook, card picks,
@@ -39,8 +42,9 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * **Hand play card:** band, picture, four energy pips (half pips for half bars), then variants at
   the bottom left and the clock at the bottom right.
   No expected yards: they show only in the hover box.
-* **Hand defense call:** the same without a clock. STOPS wording is never cut, and every title in a
-  hand is the same size.
+* **Hand defense call:** the same without a clock: its foot is the two boxes, as tall as a play's
+  foot so every card's energy lines up, and its variants have a row of their own under the picture.
+  Its name is never cut, and every defense's title in a hand is the same size.
 * A play's football name ("Toss Run") is only in the hover box and the Collection.
 * **Hand movement** ([screens.md](screens.md#movement)): the selected card eases up, and the
   hand to choose from ripples every 6 s, only while the game waits for a card: never during a
@@ -53,7 +57,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   upgrades. Each has a round symbol: LAST 2:00, 3RD & 4TH DOWN, RED ZONE, WHEN BEHIND,
   1ST 3 SNAPS, GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES, COPIES, NEW PLAY, SAME LEAD, DRAWS, BALL HUNTER,
   SAME CALL, NEW CALL, GOAL LINE, POWER UPGRADE, NO-TIRE UPGRADE.
-  Up to three sit in a row at the bottom left, the effect first. No effect words are on
+  Up to three sit in a row at the bottom left (over a defense's boxes), the effect first. No effect words are on
   the card. The small symbols are drawn for their size, not shrunk from the big ones.
 * In a match variants are muted at rest and in full color while the card is hovered or
   selected. A gold ring shows, at rest too, while an effect applies on the current snap.
@@ -65,7 +69,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   during the rival's snaps, never on a hand copy or a try.
 * **Hover boxes** (`football_card_boxes.py`): hovering or focusing a card opens one box for
   the card and one per variant, with its symbol, its name and any count, and one plain
-  sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). They never cover the card or leave the window.
+  sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). The card's box has its symbol or shield at the top right. They never cover the card or leave the window.
   This holds in the hand, active slot, shop, Playbook, and pile popups. A version whose yards depend on the
   moment also says what it is worth now ("+3 yards now", `yards_now`).
 * **Big Play** (plan step 29): a play's box in the hand says "14% big play if open", the real chance after
@@ -79,7 +83,7 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * A special card has its plain card's name. Where there is one line and no card to hover
   (strip, Play Log, messages) it reads "OUTSIDE RUN · LAST 2:00" (`card_title`); when the
   strip's detail row can't hold it beside a very long team name, the team name gives way.
-  The field's YOUR DEFENSE tag is the call's red or blue, ends with its lead's position in gold,
+  The field's tag ("YOUR INSIDE RUN DEFENSE") starts with its shield, is the call's red or blue, ends with its lead's position in gold,
   and adds your own call's effect in words, gold while it applies.
   The Playbook groups cards by play, the plain card first, then defense calls the same
   way, then bonus cards. The draw pile lists A-Z by name, effect, upgrades, and copy id, so
@@ -87,6 +91,11 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * Card names are always plain text: a stat word inside one never
   gets its stat icon, wherever the name is drawn. `StatIconFont` skips catalog card names;
   stat descriptions keep their icons.
+* **After a rival play** the box under the field shows the play's symbol on its red or blue tile beside
+  the shield of the human's own defense (`Outcome.matchup`, `draw_versus`), then the name and STOPPED or
+  SLOWED. Only on the rival's snaps, never a try: on the human's own plays `matchup` is always empty,
+  since it would tell the rival's call. The symbols get smaller before any words do.
+* While the human picks a defense, the box's right side says only "PICK A DEFENSE".
 * Rarity outlines stay on every card. A selected card has a yellow frame; a narrow one
   keeps its rarity as the line just inside it.
 

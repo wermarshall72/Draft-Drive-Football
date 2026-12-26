@@ -1,12 +1,13 @@
-"""Card faces for plays, defense calls, bonus cards, and shop services (plan step 24C,
-from row 2 of docs/mockups/balatro/step24c/card-choices.png).
+"""Card faces for plays, defenses, bonus cards, and shop services.
 
-One look everywhere (match hand, active call slot, shop, Playbook, pile popups): the title
-on a band of the card's color - red for a run, blue for a pass (a defense call says STOPS
-over the play it stops), teal for a bonus card - then the picture: the whole lead player in
-front of the play's arrow with their position on a tag (football_lead_scene.py), or a bonus
-card's object. Under it, in a match, the lead's four energy bars; then the card's variants
-at the bottom left (football_card_variants.py) and a play's clock at the bottom right.
+One look everywhere (match hand, active defense, shop, Playbook, pile popups): the title
+on a band of the card's color - red for a run, blue for a pass (a defense is the color of the
+play it beats: "INSIDE RUN DEFENSE"), teal for a bonus card - then the picture: the lead
+player with the play's symbol at the top left and their position on a tag at the top right
+(football_lead_scene.py), or a bonus card's object. Under it, in a match, the lead's four
+energy bars. A play's foot has its variants (football_card_variants.py) and clock; a defense's
+has two boxes, green for the play it beats and red for the two that beat it
+(``play_symbols.draw_matchup_boxes``), with its variants in a row of their own under the picture.
 ``draw_card_face`` draws any size down to a 72-pixel hand card; the pile tops
 use ``draw_mini_face``. The outline is always the card's rarity; a selected card is framed
 in yellow with the rarity just inside. In the hand, a play whose lead's perk works on it as
@@ -58,6 +59,7 @@ from src.ui.football_lead_scene import LeadLook, Looks, generic_look, lead_scene
 from src.ui.football_match_field import PLAY_LINE_COLORS
 from src.ui.football_match_lines import play_family_kind
 from src.ui.football_player_perks import POSITION_SHORT
+from src.ui.play_symbols import draw_matchup_boxes, matchup_boxes
 from src.ui.football_ui_kit import (
     audit_text,
     blit_text,
@@ -105,6 +107,9 @@ TALL_CARD = 175  # a shop or Playbook card with this much room gives variants th
 PIP_GAP = 2
 PIP_HEIGHT = 8
 ENERGY_ROW = 14  # the energy bars and the room around them
+MATCH_FOOT = 42  # a hand card's part under its energy, the same on plays and defenses
+BOXES = 38  # a defense's two boxes ...
+TILE_BOXES = 26  # ... and on the Collection's tiles
 WIDE_TAG, NARROW_TAG, MINI_TAG = (32, 22), (28, 20), (23, 18)  # the position tag
 FACT = TEXT_15  # the narrow font, for everything under the picture
 
@@ -132,7 +137,7 @@ class CardFace:
     kind: str  # RUN, PASS, DEFENSE, BONUS, or SERVICE
     name: str
     art: pygame.Color  # its band's
-    # The play (or the play a call stops), a bonus card's action, or a service's upgrade
+    # The play (or the play a defense beats), a bonus card's action, or a service's upgrade
     # (None: Remove).
     picture: FootballCardFamily | FootballBonusCardAction | FootballCardUpgrade | None
     lead: FaceRow | None = None  # None on a bonus card or service
@@ -161,6 +166,7 @@ class FaceLayout:
     facts: pygame.Rect  # everything under the picture
     scene: pygame.Rect | None = None  # the picture
     tag: pygame.Rect | None = None  # the lead's position tag
+    boxes: tuple[pygame.Rect, ...] = ()  # a defense's green and red boxes
 
     @property
     def middle(self) -> pygame.Rect:
@@ -334,6 +340,11 @@ def fit_title(name: str, width: int) -> tuple[pygame.font.Font, list[str], int]:
     Every play is measured by the longest one, so a hand's titles match. Words stay whole."""
     big, narrow = plain_font(TEXT_16), plain_font(TEXT_15)
     room = width - 2 * TITLE_PAD
+    if name in DEFENSE_TITLES:  # the play over DEFENSE, or a word a line on a narrow card
+        for font, step in ((big, NAME_STEP), (narrow, NARROW_STEP)):
+            if font.size("OUTSIDE RUN")[0] <= room:
+                return font, [name.removesuffix(DEFENSE), DEFENSE.strip()], step
+        return narrow, name.split(), NARROW_STEP
     lines = name.split()
     alike = [*lines, "OUTSIDE"] if name in PLAY_TITLES else lines
     if big.size(max(name, "OUTSIDE RUN" if name in PLAY_TITLES else "", key=len))[0] <= room:
@@ -352,8 +363,9 @@ def fit_title(name: str, width: int) -> tuple[pygame.font.Font, list[str], int]:
 # -- the face -------------------------------------------------------------------------
 
 
-STOPS = "STOPS "
+DEFENSE = " DEFENSE"
 PLAY_TITLES = frozenset(family.label.upper() for family in FootballCardFamily)
+DEFENSE_TITLES = frozenset(title + DEFENSE for title in PLAY_TITLES)
 
 
 def _label(surface: pygame.Surface, text: str, color, container: pygame.Rect, **anchor) -> pygame.Rect:
@@ -364,17 +376,12 @@ def _label(surface: pygame.Surface, text: str, color, container: pygame.Rect, **
 def _draw_band(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tight: bool = False) -> pygame.Rect:
     """The title on the card's color across the top of ``box``; returns the band. A
     ``tight`` one (the smallest cards) sets its lines closer, for a taller picture."""
-    stops = face.kind == "DEFENSE"
-    font, lines, step = fit_title(face.name.removeprefix(STOPS) if stops else face.name, box.width)
+    font, lines, step = fit_title(face.name, box.width)
     tight = tight and step == NARROW_STEP
     if tight:
         step = TIGHT_STEP
     top = box.top + (0 if tight else TITLE_TOP)
-    rows: list[tuple[str, pygame.font.Font, int]] = []
-    if stops:
-        rows.append((STOPS.strip(), plain_font(FACT), top if tight else top - 2))
-        top += TIGHT_STEP if tight else NARROW_STEP - 2
-    rows += [(line, font, top + index * step) for index, line in enumerate(lines)]
+    rows = [(line, font, top + index * step) for index, line in enumerate(lines)]
     # A line of the 5x7 font is as tall as its step; the narrow font's hangs lower.
     below = 5 if step == NAME_STEP else 4
     band = pygame.Rect(box.left, box.top, box.width, rows[-1][2] + step + below - box.top)
@@ -450,16 +457,16 @@ def _draw_art(surface: pygame.Surface, box: pygame.Rect, face: CardFace, tag_siz
 
 def draw_lead_picture(surface: pygame.Surface, room: pygame.Rect, face: CardFace,
                       tag_size: tuple[int, int]) -> pygame.Rect | None:
-    """The lead in front of the play's arrow, filling ``room``, with their position on a
-    tag: top left for offense, top right for defense, so it is behind them. A TIRED lead is
-    dimmed and their tag turns orange. Returns the tag, if any."""
+    """The lead and the play's symbol (in a shield on a defense), filling ``room``, with
+    their position on a tag at the top right. A TIRED lead is dimmed and their tag turns
+    orange. Returns the tag, if any."""
     lead = face.lead
-    stopped = face.kind == "DEFENSE"
+    defense = face.kind == "DEFENSE"
     if not lead.code:  # the Collection's tile, which stands for all four leads
-        surface.blit(lead_scene(face.picture, lead.look, room.size, stopped), room)
+        surface.blit(lead_scene(face.picture, lead.look, room.size, defense), room)
         return None
-    corner = pygame.Rect(room.width - tag_size[0] if stopped else 0, 0, *tag_size)
-    surface.blit(lead_scene(face.picture, lead.look, room.size, stopped, tuple(corner), lead.tired), room)
+    corner = pygame.Rect(room.width - tag_size[0], 0, *tag_size)
+    surface.blit(lead_scene(face.picture, lead.look, room.size, defense, tuple(corner), lead.tired), room)
     tag = corner.move(room.topleft)
     surface.fill(TIRED_ORANGE if lead.tired else MATCH_GOLD, tag)
     font = plain_font(TEXT_16 if tag.width >= NARROW_TAG[0] else FACT)
@@ -537,11 +544,35 @@ def _art_box(content: pygame.Rect, margin: int, below: int, face: CardFace) -> p
                        content.height - margin - below)
 
 
+def _extra_row(face: CardFace, side: int) -> int:
+    """The row a defense's variants (or its note) take under the picture, clear of the player
+    and the boxes."""
+    return NARROW_STEP + 4 if face.note is not None else side + 4 if face.variants else 0
+
+
+def _draw_boxes(surface: pygame.Surface, inner: pygame.Rect, face: CardFace, margin: int,
+                height: int) -> tuple[pygame.Rect, ...]:
+    """A defense's green and red boxes along the card's bottom."""
+    area = pygame.Rect(inner.left + margin, inner.bottom - margin - height, inner.width - 2 * margin, height)
+    draw_matchup_boxes(surface, area, face.picture)
+    return matchup_boxes(area)
+
+
 def _draw_match_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace, margin: int,
                      side: int, narrow: bool, lit: bool) -> FaceLayout:
-    """A hand card: the title, the lead, their energy, then the variants and (a play) the
-    clock. The picture takes whatever the rows under it leave."""
-    foot = side + 5
+    """A hand card: the title, the lead, their energy, then a play's variants and clock, or a
+    defense's two boxes. Every card's energy and foot are at the same height; a defense's
+    variants take a row from its picture."""
+    if face.kind == "DEFENSE":
+        extra = _extra_row(face, side)
+        art = _art_box(inner, margin, extra + ENERGY_ROW + MATCH_FOOT, face)
+        title, scene, tag = _draw_art(surface, art, face, NARROW_TAG if narrow else WIDE_TAG)
+        variants = _draw_foot(surface, inner, art.bottom + extra - 1, face, side, inner.width - 8, lit)
+        lead = pygame.Rect(inner.left + 4, art.bottom + extra, inner.width - 8, ENERGY_ROW)
+        _draw_energy(surface, lead, face.lead)
+        boxes = _draw_boxes(surface, inner, face, margin, BOXES)
+        return FaceLayout(art, title, lead, variants,
+                          pygame.Rect(inner.left, art.bottom, inner.width, inner.bottom - art.bottom), scene, tag, boxes)
     room = inner.width - 8
     clock_row = 0
     if face.clock is not None:
@@ -550,7 +581,7 @@ def _draw_match_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace
             room = beside
         else:
             clock_row = NARROW_STEP  # the clock gets its own line, still at the right
-    art = _art_box(inner, margin, ENERGY_ROW + clock_row + foot, face)
+    art = _art_box(inner, margin, ENERGY_ROW + MATCH_FOOT, face)
     title, scene, tag = _draw_art(surface, art, face, NARROW_TAG if narrow else WIDE_TAG)
     top = art.bottom
     lead = pygame.Rect(inner.left + 4, top, inner.width - 8, ENERGY_ROW)
@@ -567,7 +598,17 @@ def _draw_plain_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFace
                      side: int, lit: bool) -> FaceLayout:
     """A card outside a match (shop, Playbook, pile popups): the title, the lead, then one
     row like a hand card's: its variants at the left, a play's yards and clock at the right.
-    The facts get a row of their own only where the two would meet."""
+    The facts get a row of their own only where the two would meet. A defense has its two
+    boxes at the bottom, and its variants over them."""
+    if face.kind == "DEFENSE":
+        height = BOXES if face.lead.code else TILE_BOXES
+        extra = _extra_row(face, side)
+        art = _art_box(inner, margin, extra + height + 2 * margin, face)
+        title, scene, tag = _draw_art(surface, art, face, WIDE_TAG)
+        variants = _draw_foot(surface, inner, art.bottom + extra - 1, face, side, inner.width - 12, lit)
+        boxes = _draw_boxes(surface, inner, face, margin, height)
+        return FaceLayout(art, title, None, variants,
+                          pygame.Rect(inner.left, art.bottom, inner.width, inner.bottom - art.bottom), scene, tag, boxes)
     font = plain_font(FACT)
     facts = card_facts(face)[-1] if face.yards or face.clock else ""  # the tag says who leads it
     width = inner.width - 12
@@ -614,7 +655,8 @@ def _draw_object_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFac
 
 def draw_mini_face(surface: pygame.Surface, rect: pygame.Rect, face: CardFace, *,
                    edge: pygame.Color, selected: bool = False, lit: bool | None = None) -> FaceLayout:
-    """A small card (a discard pile's top): the title and the lead, and its variants along the bottom."""
+    """A small card (a discard pile's top): the title, the lead, and the symbol, and its variants
+    along the bottom. It has no room for a defense's boxes."""
     lit = selected if lit is None else lit
     pixel.shadow(surface, rect, pixel.DOT)
     pixel.bevel(surface, rect, PANEL_LO, YELLOW if selected else edge, edge=pixel.DOT)
@@ -645,7 +687,7 @@ def position_code(position: FootballPosition) -> str:
 
 
 def family_art(family: FootballCardFamily) -> pygame.Color:
-    """A picture's color: red for a run, blue for a pass (and for the call that stops it)."""
+    """A picture's color: red for a run, blue for a pass (and for the defense that beats it)."""
     return CARD_RUN_ART if run_or_pass(family) == "RUN" else CARD_PASS_ART
 
 
@@ -708,7 +750,7 @@ def scheme_face(
 ) -> CardFace:
     return CardFace(
         kind="DEFENSE",
-        name=f"{STOPS}{definition.family.label.upper()}",
+        name=definition.name.upper(),
         art=family_art(definition.family),
         picture=definition.family,
         lead=_lead(definition, bars, flash, looks),

@@ -61,7 +61,6 @@ from src.ui.football_match_outcome import (
     decision_actions,
     draw_outcome_strip,
     draw_strip_button,
-    prompt_lines,
     status_prompt,
 )
 from src.ui.football_player_perks import POSITION_SHORT
@@ -523,7 +522,6 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
             if self.toss is not None and self.toss.phase is TossPhase.SPIN:
                 prompt = ""  # the prompt would give the result away mid-spin
             playback_label = None
-        sub_lines = () if blocked else prompt_lines(state)
         # A released possession change names itself while it animates, not the
         # scheme call recorded after it.
         told = (
@@ -552,7 +550,7 @@ class FootballMatchScreen(MatchAlertsMixin, MatchOverlaysMixin):
         )
         strip = draw_outcome_strip(
             surface, STRIP_RECT, current_outcome, prompt=prompt, actions=strip_actions,
-            playback_label=playback_label, elapsed_ms=elapsed, sub_lines=sub_lines,
+            playback_label=playback_label, elapsed_ms=elapsed,
             reserve_right=reserve, tip=self.strip_tip_rect, badges=badges,
             badge_turns=self.badge_turns,
             paused=bool(self._holds & {"pause", "perk"}),

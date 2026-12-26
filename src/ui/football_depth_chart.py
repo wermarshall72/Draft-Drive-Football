@@ -46,7 +46,6 @@ from src.ui.theme import Theme
 from src.ui.widgets import Button
 from src.ui.football_ui_kit import (
     fitted,
-    asset_icon,
     blit_text,
     blit_title,
     draw_gold_disc,
@@ -103,6 +102,8 @@ from src.ui.style import (
 )
 from src.ui.stat_icons import stat_icon
 from src.ui.football_match_energy import draw_energy_row, human_energy
+from src.ui.surfaces import blit_shrunk
+from src.ui.upgrade_symbols import DURATION_WORDS, draw_duration, duration_symbol
 
 
 def modified_player_stats(state: FootballGameControllerState, position: FootballPosition) -> tuple[float, float, float]:
@@ -189,8 +190,7 @@ def _match_wording(text: str, in_match: bool) -> str:
     """During a match the pending temporary upgrades are the ones in effect."""
     if not in_match:
         return text
-    return (text.replace("PENDING NEXT MATCH", "ACTIVE THIS MATCH").replace("next match", "this match")
-            .replace("NEXT MATCH", "THIS MATCH"))
+    return text.replace("NEXT GAME", "THIS GAME")
 
 
 def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
@@ -207,6 +207,7 @@ def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
     return badges
 
 
+TEMPORARY, PERMANENT = FootballUpgradeDuration.TEMPORARY, FootballUpgradeDuration.PERMANENT
 CARD_LINE_STEP = 14  # a card's perk lines sit a little closer than the font's own
 CARD_STRIP = 30  # the name strip across a roster card's top
 CARD_INSET = 10
@@ -384,7 +385,7 @@ def _draw_pending_chips(surface: pygame.Surface, tile: pygame.Rect, badges: list
     if not badges:
         return
     font = plain_font(TEXT_13)
-    icon = asset_icon("upgrade_temporary.png", 14)
+    icon = duration_symbol(FootballUpgradeDuration.TEMPORARY, 16)
     widths = [icon.get_width() + stat_icon(stat, 14).get_width() + font.size(value)[0] + 16
               for stat, value in badges]
     plus_width = lambda hidden: font.size(f"+{hidden}")[0] + 14  # noqa: E731
@@ -396,7 +397,7 @@ def _draw_pending_chips(surface: pygame.Surface, tile: pygame.Rect, badges: list
         chip = pygame.Rect(x, tile.top + 4, width, 20)
         pixel.rect(surface, MATCH_INK, chip, border_radius=RADIUS_6)
         pixel.rect(surface, MATCH_GOLD, chip, STROKE_1, border_radius=RADIUS_6)
-        surface.blit(icon, icon.get_rect(midleft=(chip.left + 4, chip.centery)))
+        blit_shrunk(surface, icon, icon.get_rect(midleft=(chip.left + 4, chip.centery)))
         surface.blit(stat_img, stat_img.get_rect(midleft=(chip.left + 8 + icon.get_width(), chip.centery)))
         blit_text(surface, font, value, MATCH_GOLD, chip,
                   midleft=(chip.left + 12 + icon.get_width() + stat_img.get_width(), chip.centery))
@@ -416,7 +417,7 @@ def _draw_roster(surface: pygame.Surface, rect: pygame.Rect, state: FootballGame
         raise RuntimeError("The controller did not provide the active shop state.")
     note = None
     if shop.pending_player_upgrades:
-        note = _match_wording(f"{len(shop.pending_player_upgrades)} PENDING NEXT MATCH", in_match)
+        note = _match_wording(f"{len(shop.pending_player_upgrades)} FOR NEXT GAME", in_match)
     _kit_panel(surface, rect, "ROSTER", note)
     columns = 4 if rect.width >= 760 else 2
     rows = (len(PLAYER_DRAFT_ORDER) + columns - 1) // columns
@@ -585,10 +586,10 @@ def _flow(surface: pygame.Surface, box: pygame.Rect, rows: list[tuple], scroll: 
         height = _line_height(line)
         if y >= box.top and y + height <= visible_bottom:
             if line[0] == "stat":
-                _, stat, value, label, color, _gap = line
+                _, stat, value, label, duration, _gap = line
                 row = pygame.Rect(box.left, y, width, 19)
                 draw_stat_value(surface, stat, value, row, size=TEXT_14, midleft=row.midleft)
-                blit_text(surface, plain_font(TEXT_10), label, color, row, midright=row.midright)
+                draw_duration(surface, duration, plain_font(TEXT_10), row, side=17, words=label, midright=row.midright)
             elif line[0] == "coach":
                 surface.blit(upgrade_picture(line[1], BACK_PICTURE), (box.left, y))
                 text_y = y
@@ -661,7 +662,7 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
     for stat, upgrades in permanent.items():
         key, value = _stat_amount(stat, sum(u.amount for u in upgrades))
         count = f" x{len(upgrades)}" if len(upgrades) > 1 else ""
-        rows.append(("stat", key, value, f"REST OF RUN{count}", _POSITIVE))
+        rows.append(("stat", key, value, f"{DURATION_WORDS[PERMANENT]}{count}", PERMANENT))
         now = player_upgrade_stat_value(player, stat)
         coached = shop.coached_player_stat(shop.roster, position, stat)
         rows.append(("small", f"Run {stat_value(stat, player_upgrade_stat_value(start, stat))} -> "
@@ -670,7 +671,7 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
     for stat, upgrades in pending.items():
         key, value = _stat_amount(stat, sum(u.amount for u in upgrades))
         count = f" x{len(upgrades)}" if len(upgrades) > 1 else ""
-        rows.append(("stat", key, value, ("THIS MATCH" if in_match else "NEXT MATCH") + count, MATCH_GOLD))
+        rows.append(("stat", key, value, _match_wording(DURATION_WORDS[TEMPORARY], in_match) + count, TEMPORARY))
         before = player_upgrade_stat_value(player, stat)
         after = player_upgrade_stat_value(next_roster.players[position], stat)
         coached_before = shop.coached_player_stat(shop.roster, position, stat)

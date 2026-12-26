@@ -560,7 +560,7 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
     expected = {
         "vertical_threat": ("Rule", "Lasts all run", "Selling pays 1 AP"),
         _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA, FootballShopRarity.UNCOMMON,
-                     FootballUpgradeDuration.TEMPORARY).card_id: ("next completed match", "capped at 100%"),
+                     FootballUpgradeDuration.TEMPORARY).card_id: ("next game only", "capped at 100%"),
         _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
                      FootballShopRarity.RARE).card_id: ("rest of the run", "capped at 40%"),
         PLAY_CARDS[0].card_id: ("yards, ", "seconds", PLAY_CARDS[0].description[:20]),
@@ -942,7 +942,7 @@ def test_worst_case_backs_are_complete_in_the_match_popup(tmp_path: Path) -> Non
     interaction = desktop.run_screen.match_screen.popup.review
     _flip_now(interaction, ("player", "QB"), ("coach", "OFFENSE"))
     rows = depth_module.player_back_rows(state, FootballPosition.QB, True)
-    assert sum(row[0] == "stat" and row[3] == "THIS MATCH" for row in rows) == 3
+    assert sum(row[0] == "stat" and row[3] == "THIS GAME" for row in rows) == 3
     _assert_back_complete(desktop, interaction, ("player", "QB"), rows)
     coach = depth_module.coaches_for_assignment(state.shop.roster.coach_assignment)[0]
     _assert_back_complete(desktop, interaction, ("coach", "OFFENSE"),
@@ -1014,14 +1014,14 @@ def test_card_back_rows_cover_upgrades_perk_and_coach_split(tmp_path: Path) -> N
                    pending_player_upgrades=(temp, temp), run_purchased_upgrades=(perm, temp, temp))
     candidate = replace(state, shop=shop)
     rows = depth_module.player_back_rows(candidate, FootballPosition.QB, False)
-    assert ("stat", "stamina", "+20%", "NEXT MATCH x2", depth_module.MATCH_GOLD) in rows
-    assert ("stat", "power", "+1", "REST OF RUN", depth_module._POSITIVE) in rows
+    assert ("stat", "stamina", "+20%", "NEXT GAME x2", FootballUpgradeDuration.TEMPORARY) in rows
+    assert ("stat", "power", "+1", "WHOLE RUN", FootballUpgradeDuration.PERMANENT) in rows
     smalls = [row[1] for row in rows if row[0] == "small"]
     assert "Run 85% -> 100% · coached 95% -> 100% · max 100%" in smalls
     assert ("head", "PERK") in rows and not any("partner" in str(row[1]).lower() for row in rows)
     assert any(row[0] == "small" and row[1].endswith(".") for row in rows)
     in_match = depth_module.player_back_rows(candidate, FootballPosition.QB, True)
-    assert any(row[0] == "stat" and row[3] == "THIS MATCH x2" for row in in_match)
+    assert any(row[0] == "stat" and row[3] == "THIS GAME x2" for row in in_match)
     coaches = depth_module.coaches_for_assignment(shop.roster.coach_assignment)
     offense = depth_module.coach_back_rows("OFFENSE", coaches[0], shop)
     defense = depth_module.coach_back_rows("DEFENSE", coaches[1], shop)
@@ -1110,7 +1110,7 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     texts = _capture_depth_text(monkeypatch)
     _activate(desktop, "DEPTH CHART")
     _draw(desktop)
-    assert "1 PENDING NEXT MATCH" in texts
+    assert "1 FOR NEXT GAME" in texts
     _activate(desktop, "BACK TO SHOP")
     _activate(desktop, "START MATCH")
     settle_desktop_toss(desktop)
@@ -1123,15 +1123,15 @@ def test_temporary_upgrade_is_pending_in_shop_and_active_in_the_match_popup(tmp_
     with text_audit() as records:
         _draw(desktop)
     _assert_text_fits(records)
-    assert "THIS MATCH · READ ONLY" in texts and "1 ACTIVE THIS MATCH" in texts
+    assert "THIS MATCH · READ ONLY" in texts and "1 FOR THIS GAME" in texts
     assert not any("PENDING" in text for text in texts)
     review = desktop.run_screen.match_screen.popup.review
     review.clock = lambda: 10**7
     _activate(desktop, "FLIP QB")
     review.clock = lambda: 10**8
-    texts.clear()
-    _draw(desktop)
-    assert "THIS MATCH" in texts
+    with text_audit() as records:
+        _draw(desktop)
+    assert "THIS GAME" in {text for text, _rect, _box in records}
     _activate(desktop, "TEAM COACHES")
     assert review.team_popup
     _key(desktop, pygame.K_ESCAPE)

@@ -161,7 +161,7 @@ def loss_lines(loss: FootballTransferLoss) -> tuple[str, ...]:
     lines = [player_and_perks(loss.player) + ("" if loss.upgrade_count else ", no upgrades")]
     lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, permanent"
                  for upgrade in loss.permanent_upgrades)
-    lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, next match only (pending)"
+    lines.extend(f"{player_upgrade_effect_text(upgrade.stat, upgrade.amount)}, next game only (pending)"
                  for upgrade in loss.pending_upgrades)
     if loss.sponsor:
         lines.append(SPONSOR_LOSS)

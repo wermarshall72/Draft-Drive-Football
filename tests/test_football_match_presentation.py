@@ -295,8 +295,8 @@ def test_scheme_events_and_period_banners() -> None:
     assert "STOPS" not in result.headline + result.detail
     assert result.kind is PlayLineKind.OTHER
     own = outcome(_scheme(1, B, 25.0), None, "Home", "Away")
-    assert own.headline == "DEFENSE SET · STOP INSIDE RUN"
-    assert own.detail == "HOME · STOPS INSIDE RUN"
+    assert own.headline == "INSIDE RUN DEFENSE"
+    assert own.detail == "HOME · DEFENSE SET"
     assert active_scheme((scheme,)) is DefensiveSchemeAction.STOP_INSIDE_RUN_DL
     punt = _event(2, FootballFourthDownAction.PUNT, B, 30.0, gross_yards=40.0,
                   return_yards=0.0, clock_seconds_used=10)

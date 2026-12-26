@@ -69,6 +69,7 @@ from src.ui.style import (
 )
 from src.ui.player_art import draw_draft_player, worn_by
 from src.ui.text import wrap_text_lines
+from src.ui.upgrade_symbols import draw_duration
 
 POPUP_SIZE = (860, 520)
 POPUP_CENTER = (640, 372)
@@ -193,10 +194,10 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
     last = next((index for index in range(first, len(rows)) if rows[index][0] == "head"), len(rows))
     for row in rows[first:last]:
         if row[0] == "stat":
-            _kind, stat, value, label, color = row
+            _kind, stat, value, label, duration = row
             line = pygame.Rect(x, y, width, 22)
             draw_stat_value(surface, stat, value, line, size=TEXT_16, midleft=line.midleft)
-            blit_text(surface, plain_font(TEXT_12), label, color, line, midleft=(x + 90, line.centery))
+            draw_duration(surface, duration, plain_font(TEXT_12), line, side=20, words=label, midleft=(x + 90, line.centery))
             y += 22
         else:
             y = _paragraph(surface, x, y, width, row[1], match_font(TEXT_12, False), MATCH_MUTED)

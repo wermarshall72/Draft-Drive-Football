@@ -1,5 +1,5 @@
 """First-time player help: "stops" wording, card tooltips (blind to the rival's
-secret defense call), the defense prompt and scouting line, one-time tips, and
+secret defense call), the defense prompt, one-time tips, and
 the How to Play page."""
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import os
 import re
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
@@ -39,11 +38,8 @@ from src.ui.football_card_boxes import coach_lines, perk_lines
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE, _percent
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
-    DEFENSE_SUBLINE,
     SHORT_PROMPTS,
     draw_outcome_strip,
-    prompt_lines,
-    scouting_line,
     status_prompt,
 )
 from src.ui.football_match_layout import FIELD_RECT, HAND_RECT, SCOREBOARD_RECT, STRIP_RECT
@@ -141,21 +137,22 @@ def test_no_player_facing_counters_wording_remains_in_ui_strings() -> None:
     assert offenders == []
 
 
-def test_stops_wording_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
+def test_defense_names_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_run(desktop)
     _draft_to_shop(desktop)
     shop_texts = _texts(_draw(desktop))
     _activate(desktop, "PLAYBOOK")
     playbook_texts = _texts(_draw(desktop))
-    assert "STOPS" in playbook_texts
+    assert "DEFENSE" in playbook_texts
     desktop.run_screen._leave_shop_review()
     _activate(desktop, "START MATCH")
     _drive_to(desktop, FootballHumanDecision.OFFENSIVE_PLAY)
     match_texts = _texts(_draw(desktop))
-    assert "STOPS" in match_texts
+    assert "DEFENSE" in match_texts
     # The rival's defense call is secret: the strip never says what it stops.
     assert not any("· STOPS " in text for text in match_texts)
+    assert "STOPS" not in playbook_texts + match_texts
     for texts in (shop_texts, playbook_texts, match_texts):
         assert not [t for t in texts if "COUNTER" in t.upper() and "COUNTER RUN" not in t.upper()]
 
@@ -306,38 +303,17 @@ def test_two_point_cards_keep_live_yards(tmp_path: Path) -> None:
 
 # -- the defense call -------------------------------------------------------------
 
-def _scouting_match(card_ids: list[str], name: str = "Hounds"):
-    owned = tuple(FootballCardCopy(f"c{i}", card_id) for i, card_id in enumerate(card_ids))
-    return SimpleNamespace(team_b_offense_deck=SimpleNamespace(owned=owned),
-                           team_b=SimpleNamespace(team_name=name))
-
-
-def test_scouting_line_uses_the_whole_owned_deck() -> None:
-    assert scouting_line(_scouting_match(["deep_pass_qb", "deep_pass_qb", "inside_run_rb"])) == \
-        "SCOUTING · HOUNDS LEAN DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb", "inside_run_rb_red_zone", "short_pass_ol"])) == \
-        "SCOUTING · HOUNDS LEAN INSIDE RUN"
-    tie = scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb"]))
-    assert tie == "SCOUTING · HOUNDS LEAN INSIDE RUN OR DEEP PASS"
-    assert scouting_line(_scouting_match(["deep_pass_qb", "inside_run_rb", "short_pass_wr"])) == \
-        "SCOUTING · HOUNDS SHOW NO CLEAR LEAN"
-    assert scouting_line(_scouting_match([])) is None
-    assert scouting_line(SimpleNamespace(team_b_offense_deck=None)) is None
-
-
-def test_defense_prompt_sub_line_and_scouting_render_in_the_strip(tmp_path: Path) -> None:
+def test_the_defense_prompt_is_all_the_strip_says(tmp_path: Path) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     _mark_all_seen(desktop)
     _drive_to(desktop, FootballHumanDecision.DEFENSIVE_SCHEME)
-    state = desktop.football_controller.state
-    assert status_prompt(state) == DEFENSE_PROMPT == "PICK ONE DEFENSE FOR THIS DRIVE"
-    lines = prompt_lines(state)
-    assert lines[0] == DEFENSE_SUBLINE == "It stays until they score, punt, or turn it over"
-    assert lines[1] == scouting_line(state.match) and lines[1].startswith("SCOUTING · ")
+    assert status_prompt(desktop.football_controller.state) == DEFENSE_PROMPT == "PICK A DEFENSE"
     records = _draw(desktop)
-    in_strip = {text for text, rect, _ in records if STRIP_RECT.contains(rect)}
-    assert {DEFENSE_PROMPT, DEFENSE_SUBLINE, lines[1]} <= in_strip
+    right = [text for text, rect, _ in records
+             if STRIP_RECT.contains(rect) and rect.right > STRIP_RECT.centerx + 200]
+    assert right == [DEFENSE_PROMPT]
+    assert not any("SCOUTING" in text or "stays until" in text for text in _texts(records))
     _assert_text_fits(records)
 
 
@@ -505,7 +481,7 @@ def test_nothing_beside_a_strip_tip_is_covered_or_cut(tmp_path: Path, tip_id: st
         labels = [b for b in screen.buttons if b.rect.colliderect(STRIP_RECT)]
         for button in labels:
             assert not button.rect.colliderect(tip) and any(button.label.startswith(w) for w in words)
-        assert prompt in words or SHORT_PROMPTS[prompt] in words or state is not base
+        assert prompt in words or SHORT_PROMPTS.get(prompt) in words or state is not base
         # Closed, the whole prompt is back and the buttons never moved.
         tips.dismiss()
         closed = _texts(_draw(desktop))

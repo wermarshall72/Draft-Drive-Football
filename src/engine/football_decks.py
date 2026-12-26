@@ -104,7 +104,7 @@ class FootballSchemeDefinition(_CardDefinition):
 
     @property
     def name(self) -> str:
-        return f"Stop {self.family.label}"
+        return f"{self.family.label} Defense"
 
     @property
     def description(self) -> str:

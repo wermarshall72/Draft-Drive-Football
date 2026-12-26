@@ -42,6 +42,7 @@ from src.ui.surfaces import blit_shrunk
 from src.ui import frame_clock
 from src.engine.football_enums import FootballPosition
 from src.engine.football_shop_models import (
+    FootballUpgradeDuration,
     MAX_OWNED_COACHES,
     SPONSOR_AP,
     FootballShopCard,
@@ -53,7 +54,6 @@ from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
-    asset_icon,
     blit_text,
     draw_focus_ring,
     draw_gold_disc,
@@ -64,6 +64,7 @@ from src.ui.football_ui_kit import (
 )
 from src.ui.player_art import PLAIN_HELMET, Headwear, player_head
 from src.ui.stat_text import format_power
+from src.ui.upgrade_symbols import duration_symbol
 
 # Geometry on the 1280x720 canvas (docs/mockups/balatro/shop-22k.png).
 SQUAD_PANEL = pygame.Rect(860, 98, 400, 552)
@@ -246,8 +247,8 @@ def draw_position_tile(
         if strength > 0.35:
             blit_text(surface, chip_font, label, MATCH_INK, chip, center=chip.center)
     elif pending:
-        icon = asset_icon("upgrade_temporary.png", 14)
-        surface.blit(icon, icon.get_rect(midleft=(rect.left + rect.height + 8, rect.centery)))
+        icon = duration_symbol(FootballUpgradeDuration.TEMPORARY, 16)
+        blit_shrunk(surface, icon, icon.get_rect(midleft=(rect.left + rect.height + 8, rect.centery)))
 
 
 SELL_ASK = "SURE?"  # the SELL button after its first click

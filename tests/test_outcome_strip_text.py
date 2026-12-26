@@ -15,6 +15,7 @@ from src.engine.football import (
 )
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
+    FootballCardFamily,
     FootballMatchStatus,
     FootballPlayerPerkKind,
     FootballTeamSide,
@@ -35,7 +36,6 @@ from src.ui.football_match_layout import STRIP_RECT
 from src.ui.football_match_lines import PlayLineKind
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
-    DEFENSE_SUBLINE,
     StripAction,
     box_lines,
     draw_outcome_strip,
@@ -48,7 +48,6 @@ HUMAN = "Northern Saskatchewan Polytechnic Huskies"  # 41 characters
 RIVAL = "Northwestern Wildcat Mountaineering Club"  # 40 characters
 REPLAY_LABEL = "REPLAYING · PLAY 24 · [S] SKIP"
 OFFENSE_PROMPT = "YOUR BALL · PLAY AN OFFENSE CARD"
-SCOUTING = f"SCOUTING · {RIVAL.upper()} SHOW NO CLEAR LEAN"
 
 
 def _longest_perks():
@@ -112,6 +111,9 @@ def _outcomes(plays=tuple(OffensivePlayAction), kinds=tuple(KINDS), tails=TAILS,
                     if tail.startswith("5 S") and kind != "incomplete":
                         continue
                     base = outcome(event, None, HUMAN, rival or RIVAL, why=why)
+                    if side is B:  # with the symbols of the play and the human's own defense
+                        base = replace(base, matchup=(OFFENSIVE_PLAY_CATALOG[play.value].family,
+                                                      FootballCardFamily.INSIDE_RUN))
                     shown = replace(base, detail=f"{base.detail} · {tail}", tail=tail) if tail else base
                     yield shown, kind, side, tail
 
@@ -138,8 +140,7 @@ def _modes():
         StripAction("FIELD GOAL · 45 YDS", lambda: None)]}
     yield "offense", {"prompt": OFFENSE_PROMPT, "playback_label": None,
                       "reserve_right": STRIP_RECT.right - kick.left - 10}
-    yield "defense", {"prompt": DEFENSE_PROMPT, "playback_label": None,
-                      "sub_lines": (DEFENSE_SUBLINE, SCOUTING)}
+    yield "defense", {"prompt": DEFENSE_PROMPT, "playback_label": None}
 
 
 def _check(outcomes) -> None:
@@ -179,8 +180,6 @@ def _check(outcomes) -> None:
                 assert ("1/2" in texts or "2/2" in texts) == (view.turns == 2), where
                 label = kwargs["playback_label"] or kwargs["prompt"]
                 assert label in texts, where
-                for line in kwargs.get("sub_lines", ()):
-                    assert line in texts, where
                 # Nothing drawn overlaps anything else on the strip.
                 boxes = [drawn for text, drawn, _c in records
                          if not any(rect.contains(drawn) for _b, rect in view.badges)]

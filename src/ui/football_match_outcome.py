@@ -5,16 +5,13 @@ fourth-down, conversion, and Challenge calls. The result itself is on the field
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import product
 
 import pygame
 
-from collections import Counter
-
 from src.engine.football_enums import (
-    FootballCardFamily,
     FootballConversionAction,
     FootballFourthDownAction,
     FootballTeamSide,
@@ -54,6 +51,7 @@ from src.ui.style import (
     TEXT_28,
     BADGE_GAP,
 )
+from src.ui.play_symbols import draw_versus, versus_width
 from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.widgets import Button
 
@@ -157,7 +155,7 @@ def status_prompt(state: FootballGameControllerState) -> str:
     return ""
 
 
-DEFENSE_PROMPT = "PICK ONE DEFENSE FOR THIS DRIVE"
+DEFENSE_PROMPT = "PICK A DEFENSE"
 # No play card in hand, but a bonus card that can be played (plan step 13).
 BONUS_REQUIRED_PROMPT = "PLAY A BONUS CARD TO DRAW A PLAY"
 # Beside an open one-time tip, when the whole prompt has no room.
@@ -166,45 +164,9 @@ SHORT_PROMPTS = {
     "KICK FOR 1, OR PLAY A CARD TO GO FOR 2": "PLAY A CARD FOR 2",
     "TOUCHDOWN · CHOOSE THE CONVERSION": "CHOOSE ONE",
     "YOUR BALL · PLAY AN OFFENSE CARD": "PLAY AN OFFENSE CARD",
-    DEFENSE_PROMPT: "PICK ONE DEFENSE",
     BONUS_REQUIRED_PROMPT: "PLAY A BONUS CARD",
 }
 TIP_MIN_WIDTH = 420  # an open tip's text is comfortable from here
-DEFENSE_SUBLINE = "It stays until they score, punt, or turn it over"
-
-
-def scouting_line(match) -> str | None:
-    """'SCOUTING · HOUNDS LEAN DEEP PASS' from the rival's whole owned offensive deck.
-
-    Counts every owned play copy (never the current hand alone): the family with the
-    most copies, or the two tied for most. Three or more tied show no lean; an empty
-    deck shows nothing.
-    """
-    deck = match.team_b_offense_deck if match is not None else None
-    if deck is None:
-        return None
-    counts = Counter(
-        OFFENSIVE_PLAY_CATALOG[card.card_id].family
-        for card in deck.owned if card.card_id in OFFENSIVE_PLAY_CATALOG
-    )
-    if not counts:
-        return None
-    rival = match.team_b.team_name.strip().upper()
-    most = max(counts.values())
-    leaders = [family for family in FootballCardFamily if counts.get(family) == most]
-    if len(leaders) > 2:
-        return f"SCOUTING · {rival} SHOW NO CLEAR LEAN"
-    lean = " OR ".join(family.label.upper() for family in leaders)
-    return f"SCOUTING · {rival} LEAN {lean}"
-
-
-def prompt_lines(state: FootballGameControllerState) -> tuple[str, ...]:
-    """Lines stacked under the strip prompt: the defense call's sub-line and scouting."""
-    if state.human_decision is not FootballHumanDecision.DEFENSIVE_SCHEME:
-        return ()
-    scouting = scouting_line(state.match)
-    return (DEFENSE_SUBLINE,) + ((scouting,) if scouting else ())
-
 
 HEADLINE_MIDDLE = 22  # the name row's middle, from the strip's top
 OPENING_NAME, OPENING_DETAIL = "OPENING DRIVE", "Waiting for the first snap"
@@ -235,6 +197,15 @@ def box_lines(told: Outcome | None) -> tuple[str, tuple[tuple[str, str], ...]]:
     return told.play, tuple(dict.fromkeys(choices))
 
 
+MATCHUP_SIDES = (44, 26)  # how tall the two symbols are: smaller only when the words need the room
+MATCHUP_ROOM = 14  # between them and the words
+
+
+def matchup_width(side: int) -> int:
+    """The room the rival's play and the human's own defense take before the words."""
+    return versus_width(side) + MATCHUP_ROOM if side else 0
+
+
 def _joined(detail: tuple[str, str]) -> str:
     return " · ".join(part for part in detail if part)
 
@@ -254,12 +225,13 @@ class _Layout:
     narrow_buttons: bool
     place: str | None  # the prompt's: "column", "top", or None
     label_width: int
+    fits: bool = True
 
 
 @lru_cache(maxsize=512)
 def _layout(
     room: int, name: str, details: tuple[tuple[str, str], ...],
-    badges: tuple[tuple[str, str], ...], label: str, sub_lines: tuple[str, ...],
+    badges: tuple[tuple[str, str], ...], label: str,
     button_labels: tuple[str, ...],
 ) -> _Layout:
     """The nicest layout that keeps every part whole. When room is short the detail gives
@@ -279,12 +251,9 @@ def _layout(
                               cost + (8 if each == 1 and len(badges) > 1 else 0)))
     labels = [(None, 0, 0)]
     if label:
-        big = max([match_font(TEXT_16).size(label)[0],
-                   *(plain_font(TEXT_16).size(line)[0] for line in sub_lines)])
-        narrow = max([match_font(NARROW_HEIGHT).size(label)[0],
-                      *(plain_font(NARROW_HEIGHT).size(line)[0] for line in sub_lines)])
+        big, narrow = (match_font(size).size(label)[0] for size in (TEXT_16, NARROW_HEIGHT))
         labels = [(place, width, cost + extra)
-                  for place, extra in ((("column", 0),) if sub_lines else (("column", 0), ("top", 1)))
+                  for place, extra in (("column", 0), ("top", 1))
                   for width, cost in ((big, 0), (narrow, 2))]
     rights = [("side", False, 0)]
     if button_labels:
@@ -312,7 +281,7 @@ def _layout(
                 name_need <= top and detail_need <= bottom):
             return best
     assert best is not None
-    return best  # the smallest of everything
+    return replace(best, fits=False)  # the smallest of everything
 
 
 @dataclass(frozen=True)
@@ -337,15 +306,13 @@ def draw_outcome_strip(
     badges: tuple[Badge, ...] = (),
     badge_turns: BadgeTurns | None = None,
     paused: bool = False,
-    sub_lines: tuple[str, ...] = (),
     reserve_right: int = 0,
     tip: pygame.Rect | None = None,
 ) -> StripView:
     """Draw the strip.
 
     ``badges`` are the perks to show and ``badge_turns`` their own time (from
-    ``elapsed_ms`` by default). ``paused`` lights the replay label. ``sub_lines`` stack
-    under the prompt (smaller, right-aligned). ``reserve_right`` keeps that many pixels
+    ``elapsed_ms`` by default). ``paused`` lights the replay label. ``reserve_right`` keeps that many pixels
     free at the right end (the KICK button). ``tip`` is the room an open one-time tip may
     take, from its left edge: it takes the place of the name, detail, and badges, and its
     width is set here so it ends before the prompt and buttons.
@@ -372,9 +339,14 @@ def draw_outcome_strip(
     label = playback_label or prompt
     label_color = MATCH_FOCUS if (prompt and not playback_label) or paused else MATCH_MUTED
     name, details = box_lines(outcome)
-    layout = _layout(max(60, right - left), name, details,
-                     tuple((badge.name, badge.effect) for badge in badges), label, sub_lines,
-                     tuple(action.label for action in actions))
+    matchup = outcome.matchup if outcome is not None and tip is None else None
+    for side in MATCHUP_SIDES if matchup is not None else (0,):
+        room = right - left - matchup_width(side)
+        layout = _layout(max(60, room), name, details,
+                         tuple((badge.name, badge.effect) for badge in badges), label,
+                         tuple(action.label for action in actions))
+        if layout.fits:
+            break
 
     # Right side: decision buttons, then the prompt or replay label.
     button_rects: list[pygame.Rect] = []
@@ -388,11 +360,13 @@ def draw_outcome_strip(
             button_rects.append(pygame.Rect(x, top, button_width, height))
             x += button_width + 10
     if tip is not None:
-        tip.width = _draw_beside_tip(surface, rect, label, label_color, sub_lines, tip.left, right) - tip.left
+        tip.width = _draw_beside_tip(surface, rect, label, label_color, tip.left, right) - tip.left
         return StripView(button_rects, [])
+    if matchup is not None:
+        draw_versus(surface, *matchup, (left, rect.centery), side)  # only ever a rival's play
+        left += matchup_width(side)
     if layout.place == "column":
-        right = _draw_column(surface, rect, label, label_color, sub_lines, right,
-                             layout.label_width, bool(playback_label)) - 18
+        right = _draw_column(surface, rect, label, label_color, right, layout.label_width) - 18
     elif layout.place == "top":
         font = fitting_font(label, layout.label_width, TEXT_16, icons=True)
         right = blit_text(surface, font, label, label_color, rect,
@@ -420,54 +394,29 @@ def draw_outcome_strip(
 
 def _draw_beside_tip(
     surface: pygame.Surface, rect: pygame.Rect, prompt: str, color: pygame.Color,
-    sub_lines: tuple[str, ...], left: int, right: int,
+    left: int, right: int,
 ) -> int:
-    """The prompt right of an open tip, whole or not at all: the full prompt with as many
-    sub-lines as fit, then its short version, each in the big font before the narrow
-    one. Returns where the tip ends."""
+    """The prompt right of an open tip, whole or not at all: the full prompt, then its short
+    version, each in the big font before the narrow one. Returns where the tip ends."""
     room = right - left - TIP_MIN_WIDTH - 18
     short = SHORT_PROMPTS.get(prompt)
-    choices = [(prompt, sub_lines[:count]) for count in range(len(sub_lines), -1, -1)]
-    choices += [(short, ())] if short else []
-    for text, lines in choices if prompt else ():
+    for text in filter(None, (prompt, short)) if prompt else ():
         for size in (TEXT_16, NARROW_HEIGHT):
-            width = max([match_font(size).size(text)[0], *(plain_font(size).size(line)[0] for line in lines)])
+            width = match_font(size).size(text)[0]
             if width <= room:
-                return _draw_column(surface, rect, text, color, lines, right, width, False) - 18
+                return _draw_column(surface, rect, text, color, right, width) - 18
     return right
 
 
 def _draw_column(
-    surface: pygame.Surface, rect: pygame.Rect, label: str, color: pygame.Color,
-    sub_lines: tuple[str, ...], right: int, width: int, replaying: bool,
+    surface: pygame.Surface, rect: pygame.Rect, label: str, color: pygame.Color, right: int, width: int,
 ) -> int:
-    """The prompt (or replay label) and its sub-lines, right-aligned at ``right`` in a
-    column ``width`` wide, centred on the strip; returns the column's left edge."""
+    """The prompt (or replay label), right-aligned at ``right`` in a column ``width`` wide,
+    centred on the strip; returns its left edge."""
     font = fitting_font(label, width, TEXT_16, icons=True)
     box = pygame.Rect(right - width, rect.top, width, rect.height)
-    extra = [] if replaying else _sub_lines(sub_lines, width, rect.height - 8 - font.get_height())
-    height = font.get_height() + sum(line_font.get_height() for _line, line_font, _c in extra)
-    y = rect.centery - height // 2
-    drawn = blit_text(surface, font, label, color, box, topright=(right, y))
-    left_edge = drawn.left
-    y = drawn.bottom
-    for line, line_font, line_color in extra:
-        line_rect = blit_text(surface, line_font, line, line_color, box, topright=(right, y))
-        left_edge = min(left_edge, line_rect.left)
-        y = line_rect.bottom
-    return left_edge
-
-
-def _sub_lines(lines: tuple[str, ...], width: int, room: int) -> list[tuple[str, pygame.font.Font, pygame.Color]]:
-    """(text, font, color) for the prompt's sub-lines that fit ``width`` and ``room``."""
-    fitted: list[tuple[str, pygame.font.Font, pygame.Color]] = []
-    for index, line in enumerate(lines):
-        font = fitting_font(line, width, TEXT_16)
-        if font.size(line)[0] > width or font.get_height() > room:
-            continue  # skip rather than truncate (scouting is optional)
-        fitted.append((line, font, MATCH_MUTED if index == 0 else MATCH_TEXT))
-        room -= font.get_height()
-    return fitted
+    return blit_text(surface, font, label, color, box,
+                     topright=(right, rect.centery - font.get_height() // 2)).left
 
 
 SHORT_BUTTON_HEIGHT = 30  # strip buttons moved up to the headline row

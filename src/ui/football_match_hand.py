@@ -373,7 +373,7 @@ class HandView:
                 )
                 if fallback:
                     index = button_offset + len(buttons)
-                    label = "FALLBACK / INSIDE RUN" if layout.name == OFFENSE else "FALLBACK / STOP INSIDE RUN"
+                    label = "FALLBACK / INSIDE RUN" if layout.name == OFFENSE else "FALLBACK / INSIDE RUN DEFENSE"
                     button = Button(
                         label,
                         lambda offensive=layout.name == OFFENSE: choose_fallback(offensive),

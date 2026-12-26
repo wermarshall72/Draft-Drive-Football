@@ -20,8 +20,9 @@ from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_C
 from src.engine.football_enums import FootballCardFamily, FootballPosition
 from src.ui import football_lead_scene, football_match_field, football_match_plate, main_menu_art, pixel, player_art
 from src.ui.football_lead_scene import (
-    _dimmed, _paint_arrow, arrow_picture, lead_scene, place_scene, scene_colors, stand_in,
+    _dimmed, lead_scene, place_scene, stand_in, symbols_picture,
 )
+from src.ui.play_symbols import card_symbol, dark_color, draw_matchup_boxes, family_color
 from src.ui.player_art import player_head, player_sprite
 from src.ui.surfaces import blit_shrunk, opaque_surface, shrink
 from tests.test_present import MAC_MASKS
@@ -75,7 +76,7 @@ def _scenes():
 
 
 @pytest.mark.slow
-def test_only_the_player_covers_a_cards_background_and_arrow_on_macos(mac_format) -> None:
+def test_only_the_player_covers_a_cards_background_and_symbol_on_macos(mac_format) -> None:
     normal = [_pixels(lead_scene(family, look, SIZE, stopped, None, tired))
               for family, look, stopped, tired in _scenes()]
     mac_format()
@@ -84,10 +85,10 @@ def test_only_the_player_covers_a_cards_background_and_arrow_on_macos(mac_format
     for before, (family, look, stopped, tired) in zip(normal, _scenes()):
         where = (family, look.asset_key, tired)
         scene = lead_scene(family, look, SIZE, stopped, None, tired)
-        plan = place_scene(family, look.asset_key, SIZE, stopped=stopped)
+        plan = place_scene(look.asset_key, SIZE, defense=stopped)
         empty = opaque_surface(SIZE)
-        empty.fill(scene_colors(family)[0])
-        _paint_arrow(empty, plan.arrow, scene_colors(family)[1])
+        empty.fill(dark_color(family))
+        blit_shrunk(empty, card_symbol(family, stopped, plan.symbol.height), plan.symbol)
         sprite = player_sprite(look.asset_key, look.primary, look.secondary, look.skin)
         small = shrink(sprite, plan.player.size)
         player = pygame.mask.from_surface(small, 0)
@@ -112,7 +113,10 @@ def _solid_pictures():
     for index, group in enumerate(main_menu_art._crowd_groups((1280, 720), (0, 0, 95), (255, 215, 0), "N")):
         yield f"crowd {index}", group
     for family in F:
-        yield family.value, arrow_picture(family, True, (78, 90))
+        yield family.value, symbols_picture((family,), True, (78, 90))
+        boxes = opaque_surface((96, 42))
+        draw_matchup_boxes(boxes, boxes.get_rect(), family)
+        yield f"{family.value} boxes", boxes
 
 
 @pytest.mark.slow
@@ -183,8 +187,8 @@ def _too_dark(small: pygame.Surface, right: pygame.Surface, back, draw=blit_shru
 def test_a_shrunk_players_soft_edges_are_not_darkened(position) -> None:
     look = stand_in(position, *LIGHT)
     sprite = player_sprite(look.asset_key, look.primary, look.secondary, look.skin)
-    size = place_scene(F.INSIDE_RUN, look.asset_key, SIZE).player.size
-    back = scene_colors(F.INSIDE_RUN)[1]
+    size = place_scene(look.asset_key, SIZE).player.size
+    back = family_color(F.INSIDE_RUN)
     right = _blended(sprite, size, back)
     assert _too_dark(shrink(sprite, size), right, back) <= 4
     # What this catches: the plain way.

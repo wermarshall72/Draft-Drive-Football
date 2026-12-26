@@ -18,18 +18,19 @@ from src.engine.football_shop_models import (
     FootballShopSection,
     FootballShopSlotState,
     FootballShopState,
-    FootballUpgradeDuration,
     FootballUpgradeStat,
 )
 from src.ui import frame_clock, pixel
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_card_art import bonus_picture
-from src.ui.football_card_faces import WIDE_TAG, CardFace, card_facts, draw_lead_picture, shop_face
+from src.ui.football_card_faces import fit_title, WIDE_TAG, CardFace, card_facts, draw_lead_picture, shop_face
 from src.ui.football_card_variants import SIDE, UPGRADE_SYMBOLS, big_symbol, draw_variant_row
 from src.ui.football_coach_upgrade_details import coach_card_name, coach_card_line
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_inspect import player_upgrade_effect
-from src.ui.football_lead_scene import arrow_picture, team_looks
+from src.ui.play_symbols import draw_matchup_boxes
+from src.ui.upgrade_symbols import draw_duration
+from src.ui.football_lead_scene import symbols_picture, team_looks
 from src.ui.football_player_perks import POSITION_SHORT, perk_names
 from src.ui.football_transfer_view import (
     SIGNED_TEXT,
@@ -88,8 +89,10 @@ SLOT_TAB = (138, 18)
 SLOT_LABEL = "ASSISTANT COACH"
 PICTURE = 78  # a card's picture, at the left
 NARROW_PICTURE = 66
+WIDE_BOXES = 42  # a defense's green and red boxes on a shop card
 BAND = 20
 LINE = 18  # one line of text to the next
+DURATION_SIDE = 22  # the hourglass or up arrow on a player upgrade
 BYE_LINE = "Skip this week's game, once a run"
 
 
@@ -199,12 +202,14 @@ def _fit_block(
     return font, balanced_lines(split, font, width)
 
 
-# Whose arrow a Payday card shows, whether it is stopped, and its color: the cards it pays for.
+# The two plays a Payday card pays for, whether it is for their defenses, and its color.
+_RUNS = (FootballCardFamily.INSIDE_RUN, FootballCardFamily.OUTSIDE_RUN)
+_PASSES = (FootballCardFamily.SHORT_PASS, FootballCardFamily.DEEP_PASS)
 PAYDAY_ART = {
-    FootballPayday.RUN: (FootballCardFamily.INSIDE_RUN, False, CARD_RUN_ART),
-    FootballPayday.PASS: (FootballCardFamily.DEEP_PASS, False, CARD_PASS_ART),
-    FootballPayday.RUN_STOP: (FootballCardFamily.INSIDE_RUN, True, CARD_RUN_ART),
-    FootballPayday.PASS_STOP: (FootballCardFamily.DEEP_PASS, True, CARD_PASS_ART),
+    FootballPayday.RUN: (_RUNS, False, CARD_RUN_ART),
+    FootballPayday.PASS: (_PASSES, False, CARD_PASS_ART),
+    FootballPayday.RUN_STOP: (_RUNS, True, CARD_RUN_ART),
+    FootballPayday.PASS_STOP: (_PASSES, True, CARD_PASS_ART),
 }
 BANDS = {"RUN": "RUN", "PASS": "PASS", "DEFENSE": "DEFENSE CALL", "BONUS": "BONUS CARD", "SERVICE": "SERVICE"}
 STAT_WORDS = {
@@ -358,11 +363,10 @@ class ShopCardPaintMixin:
         value = player_upgrade_effect(upgrade)[1]
         blit_text(surface, fitting_font(value, text.width, TEXT_27, TEXT_16), value, MATCH_GOOD, text,
                   center=(text.centerx, text.top + 46))
-        temporary = upgrade.duration is FootballUpgradeDuration.TEMPORARY
         blit_text(surface, narrow_font(), STAT_WORDS[upgrade.stat], MATCH_TEXT, text,
                   midtop=(text.centerx, text.bottom - 2 * LINE))
-        blit_text(surface, narrow_font(), "NEXT GAME" if temporary else "WHOLE RUN",
-                  MATCH_GOLD if temporary else MATCH_MUTED, text, midtop=(text.centerx, text.bottom - LINE))
+        draw_duration(surface, upgrade.duration, narrow_font(), body, side=DURATION_SIDE,
+                      midbottom=(text.centerx, text.bottom + 1))
 
     def _face_sponsor(self, surface: pygame.Surface, body: pygame.Rect, card: FootballShopCard) -> None:
         assert card.sponsor is not None
@@ -442,9 +446,9 @@ class ShopCardPaintMixin:
     def _face_payday(self, surface: pygame.Surface, body: pygame.Rect, slot: FootballShopSlotState) -> None:
         card, shop = slot.card, self._shop
         assert card.payday is not None and shop is not None
-        family, stopped, color = PAYDAY_ART[card.payday]
+        plays, defense, color = PAYDAY_ART[card.payday]
         art, text = self._band(surface, body, "PAYDAY", color)
-        surface.blit(arrow_picture(family, stopped, art.size), art)
+        surface.blit(symbols_picture(plays, defense, art.size), art)
         draw_gold_disc(surface, (art.right - 15, art.bottom - 15), 14, "AP")
         font, lines = fit_block(card.name.upper(), text.width, 3, TEXT_11)
         self._centered(surface, font, lines, MATCH_TEXT, text, top=text.top)
@@ -466,10 +470,17 @@ class ShopCardPaintMixin:
             pixel.rect(surface, MATCH_PANEL_DEEP, art)
             art.height -= SIDE + 5
         self._play_picture(surface, art, face)
-        facts = self._facts(face, text.width)
-        font, lines = fit_block(face.name, text.width, 2 if len(facts) > 1 else 3)
-        self._centered(surface, font, lines, MATCH_TEXT, text, top=text.top)
-        self._centered(surface, narrow_font(), facts, MATCH_MUTED, text)
+        if face.kind == "DEFENSE":  # the name over its two boxes; the tag says who leads it
+            boxes = pygame.Rect(text.left, text.bottom - WIDE_BOXES, text.width, WIDE_BOXES)
+            draw_matchup_boxes(surface, boxes, face.picture)
+            font, lines, step = fit_title(face.name, text.width)
+            self._centered(surface, font, lines, MATCH_TEXT, text,
+                           top=text.top + (boxes.top - text.top - step * len(lines)) // 2, step=step)
+        else:
+            facts = self._facts(face, text.width)
+            font, lines = fit_block(face.name, text.width, 2 if len(facts) > 1 else 3)
+            self._centered(surface, font, lines, MATCH_TEXT, text, top=text.top)
+            self._centered(surface, narrow_font(), facts, MATCH_MUTED, text)
         if face.variants:
             draw_variant_row(surface, face.variants, (art.left + 1, art.bottom + 5), side=SIDE,
                              room=art.width - 6, lit=True)

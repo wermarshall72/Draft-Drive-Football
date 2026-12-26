@@ -336,13 +336,6 @@ def draw_stat_value(
 _ASSET_DIR = Path(__file__).parent / "assets"
 
 
-@lru_cache(maxsize=16)
-def asset_icon(filename: str, height: int) -> pygame.Surface:
-    image = pygame.image.load(_ASSET_DIR / filename)
-    width = max(1, round(image.get_width() * height / image.get_height()))
-    return pygame.transform.scale(image, (width, height))
-
-
 def draw_lock(surface: pygame.Surface, center: tuple[int, int], size: int,
               color: pygame.Color) -> None:
     """The pixel padlock, at the whole-number scale nearest ``size``."""

@@ -2020,7 +2020,7 @@ def test_outcome_strip_holds_decisions_while_hands_stay_visible(tmp_path: Path) 
     assert calls[-1] == ("conversion", FootballConversionAction.TWO_POINT, None)
     for decision, label, offensive in (
         (FootballHumanDecision.OFFENSIVE_PLAY, "FALLBACK / INSIDE RUN", True),
-        (FootballHumanDecision.DEFENSIVE_SCHEME, "FALLBACK / STOP INSIDE RUN", False),
+        (FootballHumanDecision.DEFENSIVE_SCHEME, "FALLBACK / INSIDE RUN DEFENSE", False),
     ):
         buttons = match_screen.draw(_surface(), replace(state, match=empty_match, human_decision=decision),
                                     actions, focus_index=0, hover_index=None, pressed_index=None, error=None)
@@ -2398,7 +2398,7 @@ def test_offense_fallback_is_drawn_as_a_playable_run_card(tmp_path: Path, monkey
     assert match_screen.shortcut_targets()[0].label == "FALLBACK / INSIDE RUN"
 
 
-def test_empty_defense_hand_fallback_is_drawn_as_a_stop_inside_run_card(tmp_path: Path, monkeypatch) -> None:
+def test_empty_defense_hand_fallback_is_drawn_as_an_inside_run_defense_card(tmp_path: Path, monkeypatch) -> None:
     desktop = _new_desktop(tmp_path)
     _start_match(desktop)
     state = desktop.football_controller.state
@@ -2410,11 +2410,11 @@ def test_empty_defense_hand_fallback_is_drawn_as_a_stop_inside_run_card(tmp_path
                                        desktop.run_screen._label_font, clock=lambda: 0)
     buttons, art, records = _draw_hand_capturing_art(match_screen, view, monkeypatch)
     fallback = next(b for b in buttons if b.variant == "hand-fallback")
-    assert fallback.label == "FALLBACK / STOP INSIDE RUN"
+    assert fallback.label == "FALLBACK / INSIDE RUN DEFENSE"
     drawn = [card for card, rect in art if card.note == "FALLBACK" and fallback.rect.contains(rect)]
     assert drawn and drawn[0].lead.code == "DL"
     inside = [text for text, rect, _ in records if fallback.rect.contains(rect)]
-    assert "STOPS INSIDE RUN" in " ".join(inside)
+    assert "INSIDE RUN DEFENSE" in " ".join(inside)
     assert "FALLBACK" in inside
     _assert_text_fits(records)
 

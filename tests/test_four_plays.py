@@ -388,7 +388,7 @@ def test_the_strip_and_play_log_draw_the_why_line() -> None:
         shown = Outcome("+2 YARDS", detail, PlayLineKind.RUN, why="STOPPED")
         with text_audit() as records:
             draw_outcome_strip(surface, rect, shown, prompt="", actions=[], playback_label=None,
-                               elapsed_ms=0, sub_lines=(), reserve_right=0)
+                               elapsed_ms=0, reserve_right=0)
         assert "STOPPED" in " ".join(text for text, _rect, _box in records)
     state, _ = _snap_against(D.STOP_INSIDE_RUN_DL, P.INSIDE_RUN_RB, B)
     draw_log_popup(surface, state, PopupState(), lambda: None)

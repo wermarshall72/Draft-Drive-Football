@@ -349,7 +349,7 @@ def test_the_active_call_slot_opens_its_boxes(tmp_path: Path) -> None:
     _show(desktop)
     slot = next(card for card in screen.hand.hover_cards if card.in_force)
     texts = _hover(desktop, screen, slot.rect, now)
-    assert "STOP DEEP PASS" in texts and "COMMON" in texts
+    assert "DEEP PASS DEFENSE" in " ".join(texts) and "COMMON" in texts
     assert not any(rect.colliderect(slot.rect) for rect in screen.card_tip_rects)
 
 

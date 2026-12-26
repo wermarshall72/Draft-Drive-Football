@@ -1,4 +1,4 @@
-"""The retro match screen (plan step 21): end-zone names, STOPS labels in one size,
+"""The retro match screen (plan step 21): end-zone names, defense titles in one size,
 hand cards that keep every font when selected, shop position names in one size,
 and the stepped pixel coin."""
 
@@ -73,10 +73,10 @@ def test_end_zone_names_use_big_letters_when_they_fit() -> None:
     assert font.get_height() >= 27
 
 
-# -- STOPS labels ---------------------------------------------------------------------------
+# -- defense titles ---------------------------------------------------------------------------
 
 
-def test_stops_titles_are_one_size_on_every_defense_face() -> None:
+def test_defense_titles_are_one_size_on_every_defense_face() -> None:
     height = _hand_height()
     for width, card_height, gap in (*((width, height, 0) for width in WIDTHS), (196, 194, 40), (198, 243, 44)):
         sizes = set()
@@ -89,11 +89,10 @@ def test_stops_titles_are_one_size_on_every_defense_face() -> None:
                     draw_card_face(surface, rect,
                                    shop_face(definition) if gap else scheme_face(definition, bars=bars),
                                    edge=pygame.Color("white"), selected=selected, bottom_gap=gap)
-                title = f"STOPS {definition.family.label.upper()}"
+                title = f"{definition.family.label.upper()} DEFENSE"
                 pieces = [(text, drawn) for text, drawn, _box in records if text in title and len(text) > 2]
                 assert " ".join(text for text, _drawn in pieces) == title, (definition.name, rect.size)
-                # STOPS stands above the play it stops, in the narrow font where the play is big.
-                sizes |= {drawn.height for text, drawn in pieces if text != "STOPS"}
+                sizes |= {drawn.height for _text, drawn in pieces}
                 assert not any("..." in text for text, _rect, _box in records)
         assert len(sizes) == 1, (width, sizes)
 
@@ -149,23 +148,23 @@ def test_pile_popups_never_repeat_a_plays_name(monkeypatch, pile_id: str) -> Non
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
-def test_pile_popups_keep_every_stops_title(monkeypatch, pile_id: str) -> None:
+def test_pile_popups_keep_every_defense_title(monkeypatch, pile_id: str) -> None:
     cards = tuple(FootballCardCopy(card_id, card_id) for card_id in DEFENSIVE_SCHEME_CATALOG)
     tiles = _pile_tiles(monkeypatch, pile_id, cards)
     for card_id, scheme in DEFENSIVE_SCHEME_CATALOG.items():
-        assert f"STOPS {scheme.family.label.upper()}" in " ".join(tiles[card_id]), tiles[card_id]
+        assert f"{scheme.family.label.upper()} DEFENSE" in " ".join(tiles[card_id]), tiles[card_id]
 
 
 @pytest.mark.parametrize("pile_id", ("defense_draw", "defense_discard"))
-def test_pile_popup_stops_titles_are_one_size_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
+def test_pile_popup_defense_titles_are_one_size_and_clear_of_the_border(monkeypatch, pile_id: str) -> None:
     both = tuple(FootballCardUpgrade)
     cards = tuple(FootballCardCopy(card_id, card_id, both) for card_id in DEFENSIVE_SCHEME_CATALOG)
     records = _pile_records(monkeypatch, pile_id, cards)
     assert set(records) == set(DEFENSIVE_SCHEME_CATALOG)
     sizes = set()
     for card_id, (box, texts) in records.items():
-        title = f"STOPS {DEFENSIVE_SCHEME_CATALOG[card_id].family.label.upper()}"
-        lines = [rect for text, rect in texts if text in title and len(text) > 2 and text != "STOPS"]
+        title = f"{DEFENSIVE_SCHEME_CATALOG[card_id].family.label.upper()} DEFENSE"
+        lines = [rect for text, rect in texts if text in title and len(text) > 2]
         sizes |= {rect.height for rect in lines}
         assert not any(text.startswith("VS ") for text, _rect in texts)
         for _text, rect in texts:  # clear of the frame
@@ -204,8 +203,7 @@ def test_hand_cards_show_the_position_on_a_gold_tag_and_their_bars_below() -> No
         code = next(drawn for text, drawn, _c in records if text == face.lead.code)
         assert layout.tag.contains(code.inflate(0, -7)) and layout.scene.contains(layout.tag)
         assert layout.lead.top >= layout.scene.bottom
-        # Top left for a play, top right for a defense call.
-        assert layout.tag.right == layout.scene.right if face.kind == "DEFENSE" else layout.tag.left == layout.scene.left
+        assert layout.tag.topright == layout.scene.topright
 
 
 # -- shop position names --------------------------------------------------------------------

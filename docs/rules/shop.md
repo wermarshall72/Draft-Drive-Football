@@ -334,18 +334,21 @@ YOUR PLAYERS (`football_shop_roster.py`) has eight position tiles, offense left,
   a helmet when it is a signed Transfer), the position code, the
   coached power the Depth Chart's MODIFIED view shows (`shop.coached_player_stats` on the
   run roster, fresh) to one decimal (`format_power`; the Depth Chart uses it too), and
-  the temporary-upgrade hourglass while one is pending.
+  the gold NEXT GAME hourglass while one is pending.
 * A purchase that raises a tile's power flashes it green with a "+N" chip for
   `POWER_FLASH_MS` (800 ms). A temporary power upgrade (next match only) leaves the
   number and flashes gold "+N NEXT". A coach power upgrade flashes its four tiles.
   Nothing else flashes (`PowerFlashTracker`).
 * A player with a Sponsor has a gold "+1" badge on the tile, the player popup, and the Depth
   Chart.
-* Player-upgrade cards show the portrait, position, the change, its stat, and WHOLE RUN or
-  NEXT GAME. Coach cards show the coach's picture, name, and short line (plan step 29's show their whole
+* A player upgrade lasts for the NEXT GAME (a gold hourglass) or the WHOLE RUN (a blue circle with a
+  white up arrow): the same symbol, color, and words (`upgrade_symbols.py`) on the shop card, its
+  hover box, the Depth Chart, the player popup, and the Collection. In a match, the Depth Chart says THIS
+  GAME.
+* Player-upgrade cards show the portrait, position, the change, its stat, and that symbol and words. Coach cards show the coach's picture, name, and short line (plan step 29's show their whole
   sentence, with a smaller picture when it takes three lines). Play and
-  defense-call cards show their art, the positions, the standard yards and clock or the
-  STOPS line, and their variants ([match-screen.md](match-screen.md)).
+  defense-call cards show their art, the positions, the standard yards and clock or a
+  defense's two boxes, and their variants ([match-screen.md](match-screen.md)).
 * Only an offer's price button buys (raised or not). Messages after a decision show in
   the bottom bar's note spot.
 

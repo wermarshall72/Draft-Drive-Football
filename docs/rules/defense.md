@@ -5,14 +5,14 @@ Code: `football_perk_context.py` (`scheme_keyed_defense`), `football_habits.py`,
 
 ## Calls (plan step 24A)
 
-* Four calls: Stop Inside Run, Stop Outside Run, Stop Short Pass, Stop Deep Pass. Each has one
+* Four calls: Inside Run Defense, Outside Run Defense, Short Pass Defense, Deep Pass Defense. Each has one
   lead: D-line, linebackers, cornerbacks, or safeties (16 plain calls, ids like
   `stop_deep_pass_s`). Only the lead's power, Big Play, upgrades, and energy count, against
   the play's lead.
 * The exact play is a big stop, the other play of the same type a small stop, and the other
   type is open ([plays.md](plays.md)).
-* The starting defense: Stop Inside Run (D-line, linebackers), Stop Outside Run (cornerbacks,
-  safeties), Stop Short Pass (linebackers, cornerbacks), Stop Deep Pass (D-line, safeties).
+* The starting defense: Inside Run (D-line, linebackers), Outside Run (cornerbacks,
+  safeties), Short Pass (linebackers, cornerbacks), Deep Pass (D-line, safeties).
 
 ## Calling a defense
 
@@ -83,11 +83,9 @@ hand, the Play Log, or in replays.
 
 The human does see:
 
-* their own call, its "STOPS X" label, every stop the AI runs into, and the scouting
-  line (the rival's most-owned offensive family from its whole deck, never its
-  hand);
+* their own call and every stop the AI runs into;
 * for a rival snap, what their own call did: STOPPED for a big stop, SLOWED for a small
-  one, nothing when it was open (`STOP_WORDS`), at the end of the strip detail and Play Log line (`why_line` in
+  one, nothing when it was open (`STOP_WORDS`), with the play's symbol beside their own shield, at the end of the strip detail and Play Log line (`why_line` in
   `football_match_events.py`);
 * their own bars, which show a rival Bruiser's or Tires call's extra drain, and the card a
   Pickpocket takes (the exceptions above).
@@ -168,4 +166,4 @@ the controller before the human's next choice).
   never as an event of its own.
 
 Nothing about habits or a change is shown to the human: no hints, warnings, or tags;
-YDS LIVE and the scouting line are unchanged. A later tutorial will teach it.
+YDS LIVE is unchanged. A later tutorial will teach it.

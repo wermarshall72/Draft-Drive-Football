@@ -39,7 +39,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `tab_pages`, `owned_marks`), [collection_text.py](src/ui/collection_text.py)
   (plain sentences), [collection_pictures.py](src/ui/collection_pictures.py) (`CollectionArt`). Tests: [test_collection_items.py](tests/test_collection_items.py),
   [test_collection_screen.py](tests/test_collection_screen.py).
-- **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (`SECTIONS`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
+- **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (`SECTIONS`, `MATCHES`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
   `TIP_TEXT`). Tests: [test_first_time_help.py](tests/test_first_time_help.py).
 
 ## Run
@@ -77,7 +77,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Landing screen:** [football_shop_view.py](src/ui/football_shop_view.py), [football_shop_card_paint.py](src/ui/football_shop_card_paint.py) (offer cards),
   [football_shop_header.py](src/ui/football_shop_header.py) (season, rival, AP box; sign and opening: see Movement),
   [football_shop_roster.py](src/ui/football_shop_roster.py) (YOUR PLAYERS, YOUR COACHES, SELL), [football_player_popup.py](src/ui/football_player_popup.py),
-  [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
+  [football_shop_unlock.py](src/ui/football_shop_unlock.py) (unlock popup), [upgrade_symbols.py](src/ui/upgrade_symbols.py) (NEXT GAME and WHOLE RUN), [football_inspect.py](src/ui/football_inspect.py) (`InspectState`, inspect
   panels). Tests: [test_football_shop_screens.py](tests/test_football_shop_screens.py), [test_team_shop_screen.py](tests/test_team_shop_screen.py),
   [test_shop_player_strip.py](tests/test_shop_player_strip.py),
   [test_shop_reskin.py](tests/test_shop_reskin.py) (tip spot, whistle, gray prices, raised card).
@@ -157,16 +157,17 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   `football_match_replay`, and the perks' order (`shown_perks`) and the plate's pick (`main_perk`) in `football_match_events`.
   Tests: [test_match_popups.py](tests/test_match_popups.py), [test_rival_drive_popups.py](tests/test_rival_drive_popups.py), [test_outcome_strip_text.py](tests/test_outcome_strip_text.py) (text fit).
 - **Panels:** [football_match_scoreboard.py](src/ui/football_match_scoreboard.py), [football_match_field.py](src/ui/football_match_field.py),
-  [football_match_outcome.py](src/ui/football_match_outcome.py) (the box under the field, `scouting_line`), [football_match_hand.py](src/ui/football_match_hand.py),
+  [football_match_outcome.py](src/ui/football_match_outcome.py) (the box under the field), [football_match_hand.py](src/ui/football_match_hand.py),
   [football_match_piles.py](src/ui/football_match_piles.py), [football_match_popups.py](src/ui/football_match_popups.py), [football_match_kick.py](src/ui/football_match_kick.py).
 - **Coin toss and 2:00 popups:** [football_match_alerts.py](src/ui/football_match_alerts.py), [football_coin_toss.py](src/ui/football_coin_toss.py),
   [football_two_minute.py](src/ui/football_two_minute.py). Tests: [test_coin_toss_popup.py](tests/test_coin_toss_popup.py), [test_two_minute_warning.py](tests/test_two_minute_warning.py).
 - **Card faces:** [football_card_faces.py](src/ui/football_card_faces.py) (`draw_card_face`), shared by the hand, shop, and
   Playbook; [football_card_art.py](src/ui/football_card_art.py) (bonus pictures),
-  [football_lead_scene.py](src/ui/football_lead_scene.py) (the lead and arrow: `place_scene`, `lead_scene`; `team_looks`, `rival_looks`),
+  [football_lead_scene.py](src/ui/football_lead_scene.py) (the lead and symbol: `place_scene`, `lead_scene`; `team_looks`, `rival_looks`),
+  [play_symbols.py](src/ui/play_symbols.py) (the four symbols and shields, `matchup`, a defense's boxes, `draw_versus`),
   [football_card_variants.py](src/ui/football_card_variants.py) (symbols, ring, count),
   [football_card_boxes.py](src/ui/football_card_boxes.py) (hover boxes). Tests:
-  [test_lead_cards.py](tests/test_lead_cards.py) (all 32 cards at every size, tired leads), [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, STOPS size,
+  [test_play_symbols.py](tests/test_play_symbols.py) (symbols, boxes against the engine, secrecy, upgrade symbols), [test_lead_cards.py](tests/test_lead_cards.py) (all 32 cards at every size, tired leads), [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, defense title size,
   the pixel coin).
 
 ## Saving and tools

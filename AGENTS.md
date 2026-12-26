@@ -62,11 +62,17 @@ records finished steps (read only when you need the past).
 
 ### Player-facing wording
 
-* A defense call "stops" a kind of play: "STOPS DEEP PASS" on scheme cards and the
-  outcome strip, "stopped"/"STOPPED" for a countered play (perk and coach wording too).
+* A defense is named for the play it beats: "DEEP PASS DEFENSE", never "STOPS DEEP PASS" or
+  "STOP DEEP PASS" as a name. In sentences it "stops" that play, and a countered play is
+  "stopped"/"STOPPED" (perk and coach wording too).
   Never show "counters"/"countered". The idea everywhere: your defense picks one play to
   stop. Call it exactly and it's stopped (a big stop, "STOPPED"); get only run or pass right
   and it's slowed (a small stop, "SLOWED"); get neither and it's open.
+* Each play has one symbol everywhere: Inside Run hammer, Outside Run lightning bolt, Short Pass
+  target, Deep Pass rocket; its defense shows the same symbol in a white shield
+  (`play_symbols.py`). Runs are red, passes blue.
+* A player upgrade's length is always its symbol, color, and words: gold hourglass NEXT GAME, blue
+  up arrow WHOLE RUN (`upgrade_symbols.py`).
 * A player's name is perk + position ("BULLDOZER RB"); with two perks, "DUAL-THREAT RB". Each perk
   has one plain sentence of 5-10 words, used everywhere (`football_player_perks.py`); exact numbers
   show only in the Collection. New text calls shop coach upgrades "assistant coaches".

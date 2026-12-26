@@ -155,7 +155,7 @@ def test_a_play_and_its_defense_call_name_each_other() -> None:
     for family in FootballCardFamily:
         other = partner[family.label]
         play, call = ITEMS[f"play:{family.value}"], ITEMS[f"scheme:{family.value}"]
-        assert f"Stopped by Stop {family.label}, slowed by Stop {other}." in play.facts
+        assert f"Stopped by {family.label} Defense, slowed by {other} Defense." in play.facts
         assert f"Stops {family.label}, slows {other}." in call.facts
         # Football names appear here and in the hover box only.
         assert [lead.football_name for lead in play.leads] == list(FOOTBALL_NAMES[family])

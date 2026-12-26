@@ -15,6 +15,7 @@ from enum import Enum
 from src.engine.football import FootballMatchEvent, FootballMatchState, FootballPerkActivation
 from src.engine.football_enums import (
     FALLBACK_PLAY,
+    FootballCardFamily,
     FootballStopResult,
     stop_result,
     DefensiveSchemeAction,
@@ -93,6 +94,9 @@ class Outcome:
     big_play: bool = False  # the human's own play broke for a long gain
     # The human's defender whose Big Play wrecked the rival's play. A rival's is never told.
     wrecker: FootballPosition | None = None
+    # On a rival's snap: its play and the play the human's own defense beats. Never set on the
+    # human's snaps, where it would tell the rival's secret call.
+    matchup: tuple[FootballCardFamily, FootballCardFamily] | None = None
 
 
 def team_name(side: FootballTeamSide | None, team_a: str, team_b: str) -> str:
@@ -381,8 +385,11 @@ def _base_outcome(
         side = offense_side(event, previous)
         result = event.play_result
         mine = side is HUMAN_SIDE
+        own_call = None if mine or result.conversion_attempt or result.defensive_scheme is None else (
+            DEFENSIVE_SCHEME_CATALOG[result.defensive_scheme.value].family)
         told = _offensive_outcome(event, previous, team_a, team_b)
         return replace(told, play=_play_name(action), team=team_name(side, team_a, team_b).upper(),
+                       matchup=(OFFENSIVE_PLAY_CATALOG[action.value].family, own_call) if own_call is not None else None,
                        big_play=mine and result.breakaway,
                        # The human's own is on the plate, so the box doesn't repeat it.
                        notes=tuple(note for note in told.notes if not mine or note != BIG_PLAY_NOTE),
@@ -399,8 +406,8 @@ def _base_outcome(
                 PlayLineKind.OTHER,
             )
         return Outcome(
-            f"DEFENSE SET · {card_title(scheme).upper()}",
-            f"{defense.upper()} · STOPS {scheme.family.label.upper()}",
+            card_title(scheme).upper(),
+            f"{defense.upper()} · DEFENSE SET",
             play_family_kind(scheme.family),  # your own call: the color of its card
         )
     if isinstance(action, FootballBonusCardAction):

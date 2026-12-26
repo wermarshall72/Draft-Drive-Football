@@ -268,7 +268,7 @@ def test_desktop_drive_box_shows_result_score_and_releases_on_enter(tmp_path: Pa
     secret = {scheme.name.upper() for scheme in DEFENSIVE_SCHEME_CATALOG.values()}
     field_texts = [text for text, rect, _ in records if FIELD_RECT.contains(rect)]
     assert not any(name in text for text in field_texts for name in secret
-                   if "YOUR DEFENSE" not in text)
+                   if not text.startswith("YOUR "))
     unchanged = desktop.football_controller.state
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_1}))
     assert desktop.football_controller.state == unchanged and playback.box_open

@@ -48,6 +48,7 @@ from src.ui.football_coach_upgrade_details import coach_upgrade_rows
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_ui_kit import (
+    narrow_font,
     draw_ap_amount,
     blit_text,
     fit_wrapped,
@@ -57,6 +58,7 @@ from src.ui.football_ui_kit import (
     rarity_label,
 )
 from src.ui.text import wrap_without_orphan
+from src.ui.upgrade_symbols import draw_duration
 from src.ui.stat_text import format_power, format_power_change
 
 PANEL_WIDTH = 340
@@ -65,6 +67,7 @@ HOVER_DELAY_MS = 450
 # Keys that move keyboard focus; only these hand panels from the pointer to focus.
 FOCUS_KEYS = frozenset({pygame.K_TAB, pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT})
 _ART = 64
+DURATION_SIDE = 22
 
 
 ArtPainter = Callable[[pygame.Surface, pygame.Rect], None]
@@ -79,6 +82,7 @@ class InspectContent:
     sections: tuple[tuple, ...]
     art: ArtPainter | None = field(default=None, compare=False)
     tag: str | None = None
+    duration: FootballUpgradeDuration | None = None  # a player upgrade's: its symbol and words
 
 
 class InspectState:
@@ -201,7 +205,7 @@ def layout_panel(anchor: pygame.Rect, content: InspectContent,
     title_width = inner_width - (_ART + 12 if content.art else 0)
     title_font, title_lines = fit_wrapped(content.title.upper(), title_width, (TEXT_20, TEXT_18, TEXT_16, TEXT_14), 3)
     header = max(_ART if content.art else 0,
-                 len(title_lines) * title_font.get_height() + (16 if content.tag else 0)
+                 len(title_lines) * title_font.get_height() + (16 if content.tag else 0) + (DURATION_SIDE + 4 if content.duration else 0)
                  + (22 if content.rarity is not None or content.cost is not None else 6))
     for size in (TEXT_14, TEXT_13, TEXT_12, TEXT_11):
         rows = _body_layout(content, inner_width, size)
@@ -248,6 +252,9 @@ def draw_inspect_panel(
         tag_font = plain_font(TEXT_11)
         blit_text(surface, tag_font, content.tag.upper(), MATCH_MUTED, text_box, topleft=(x, ty + 2))
         ty += 16
+    if content.duration is not None:
+        draw_duration(surface, content.duration, narrow_font(), text_box, side=DURATION_SIDE, topleft=(x, ty + 2))
+        ty += DURATION_SIDE + 4
     if content.rarity is not None or content.cost is not None:
         meta_font = plain_font(TEXT_13)
         meta_x = x
@@ -290,8 +297,8 @@ def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | Non
     sections: list[tuple[str, str]] = [
         ("Effect", f"{position}: {value} {stat_name}"
                    + (" (percentage points)" if upgrade.stat is not FootballUpgradeStat.POWER else "")),
-        ("Duration", "Temporary: lasts for the next completed match only. A Bye Week does not use it up."
-         if temporary else "Permanent: lasts for the rest of the run."),
+        ("Duration", "Lasts for your next game only. A Bye Week does not use it up."
+         if temporary else "Lasts for the rest of the run."),
     ]
     cap = {
         FootballUpgradeStat.STAMINA: "Stamina is capped at 100%.",
@@ -302,12 +309,12 @@ def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | Non
     if shop is not None:
         projection = shop.project_player_upgrade(upgrade).next_match
         sections.append((
-            "Next match",
+            "Before and after",
             f"{stat_name} {stat_value(upgrade.stat, projection.before)} -> "
             f"{stat_value(upgrade.stat, projection.after)} (before coach bonuses)",
         ))
     return InspectContent(f"{position} {stat_name} upgrade", card.rarity, card.cost, tuple(sections),
-                          art, tag="Temporary upgrade" if temporary else "Permanent upgrade")
+                          art, duration=upgrade.duration)
 
 
 def transfer_inspect(card: FootballShopCard, shop: FootballShopState,

@@ -62,7 +62,7 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 
 ## Empty hands
 
-* An empty defensive hand uses the basic Stop Inside Run (D-line) fallback, which
+* An empty defensive hand uses the basic Inside Run Defense (D-line) fallback, which
   draws one card into the hand. An empty offensive hand's Inside Run (RB) snap does the
   same.
 * A hand holding bonus cards but no play is not empty. At an offensive play decision

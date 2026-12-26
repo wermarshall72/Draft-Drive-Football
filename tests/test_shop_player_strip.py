@@ -382,7 +382,7 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
         assert "ACTIVE" not in texts and "NOT IN YOUR DECK" not in texts
         assert "TRANSFER" not in joined  # the tier line appears only for a signed Transfer
         if position is FootballPosition.QB:
-            assert "NEXT MATCH" in texts
+            assert "NEXT GAME" in texts
     # A signed Transfer shows the ribbon and its tier.
     _buy(desktop, T, next(card for card in TRANSFER_CATALOG
                           if card.transfer.position is FootballPosition.CORNERBACKS

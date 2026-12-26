@@ -65,7 +65,8 @@ from src.ui.football_match_plate import (
 )
 from src.ui.football_match_playback import EVENT_DURATION_MS
 from src.ui.football_match_scoreboard import down_text
-from src.ui.surfaces import opaque_surface
+from src.ui.play_symbols import shield_symbol
+from src.ui.surfaces import blit_shrunk, opaque_surface
 from src.ui.text import fit_text
 from src.ui.theme import readable_ink
 
@@ -679,7 +680,7 @@ def _scheme_tags(geometry: FieldGeometry, match: FootballMatchState) -> list[tup
         return []
     definition = DEFENSIVE_SCHEME_CATALOG[scheme.value]
     font = match_font(TEXT_13)
-    name = fit_text(f"YOUR DEFENSE: {definition.name.upper()}", font, geometry.playing.width // 2)
+    name = fit_text(f"YOUR {definition.name.upper()}", font, geometry.playing.width // 2)
     effect = scheme_tag(definition, match, in_force=True)  # your own call's tag (steps 22D-E)
     code = POSITION_SHORT[definition.lead]
     code_width = font.size(code)[0] + 10
@@ -693,7 +694,7 @@ def _scheme_tags(geometry: FieldGeometry, match: FootballMatchState) -> list[tup
             rect = pygame.Rect((0, 0), font.size(text)).inflate(12, 4)
             if ink is code:
                 rect.inflate_ip(0, 2)
-                rect.width += code_width
+                rect.width += code_width + SCHEME_SYMBOL
             rect.midright = (right, middle)
             tags.append((text, rect, ink))
             middle = rect.bottom + 12
@@ -702,6 +703,7 @@ def _scheme_tags(geometry: FieldGeometry, match: FootballMatchState) -> list[tup
     return tags
 
 
+SCHEME_SYMBOL = 22  # the shield's room at the front of YOUR DEFENSE
 SCHEME_TAG_GAP = 8  # between YOUR DEFENSE and the down marker
 
 
@@ -730,7 +732,9 @@ def _draw_scheme_tag(
         code = pygame.Rect(0, rect.top, font.size(ink)[0] + 10, rect.height)
         code.right = rect.right
         surface.fill(MATCH_GOLD, code)
-        words = pygame.Rect(rect.left, rect.top, code.left - rect.left, rect.height)
+        words = pygame.Rect(rect.left + SCHEME_SYMBOL, rect.top, code.left - rect.left - SCHEME_SYMBOL, rect.height)
+        shield = shield_symbol(family, rect.height)
+        blit_shrunk(surface, shield, shield.get_rect(center=(rect.left + SCHEME_SYMBOL // 2 + 2, rect.centery)))
         narrow_shadow(surface, font, text, center=words.center)
         blit_text(surface, font, text, MATCH_TEXT, words, center=words.center)
         blit_text(surface, font, ink, MATCH_INK, code, center=code.center)
