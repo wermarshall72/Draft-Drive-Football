@@ -54,7 +54,7 @@ starting points until plan step 33.
 | Bulldozer | Runs gain 2 yards more |
 | Sky High | Completed passes gain 2 yards more |
 | Broken Record | +3 yards for each time in a row this play was just run this drive, up to +6 |
-| Wild Card | +1 yard for each different play already run this drive, up to +3 |
+| Wild Card | +2 yards on a play not run yet this drive (the drive's first play counts) |
 | Spark Plug | A first down draws 1 card (a touchdown doesn't) |
 | Moneybags | +1 yard for every 2 unspent AP, up to +4 |
 | Clock Killer | Uses 12 more seconds while ahead (not on an incompletion or in overtime) |
@@ -66,13 +66,13 @@ starting points until plan step 33.
 |---|---|
 | Brick Wall | Rival runs gain 3 yards less |
 | No-Fly | Rival passes gain 3 yards less when caught |
-| Stubborn | Rival plays gain 2.5 yards less if this call stops the same play as last drive's |
+| Stubborn | Rival plays gain 2 yards less if this call stops the same play as last drive's |
 | Shapeshifter | Rival plays gain 3 yards less if this call stops a different play than last drive's |
 | Pickpocket | A 3rd down that falls short makes the rival discard 1 random card, not replaced |
 | Bounty Hunter | A takeaway earns 3 AP, up to 6 a game for each player |
 | Closer | Rival plays gain 3 yards less while ahead |
-| Last Stand | Rival plays that start inside your 20 gain 5 yards less |
-| Bruiser | The lead of each rival play loses 1 more bar |
+| Last Stand | Rival plays that start inside your 30 gain 3 yards less (the same line as Last Line) |
+| Bruiser | The lead of each rival play loses 1 extra energy |
 | Ball Hawk | Interceptions and fumbles are 3 points more likely |
 
 * "Play" means one of the four plays, whoever leads it (Broken Record, Wild Card). "Last drive"
@@ -80,7 +80,7 @@ starting points until plan step 33.
 * Yard effects are yards, never power. They join a gain only: not an incompletion, a sack, or a
   loss, and like all yards they stay inside the −5 to 25 result range.
 * No perk works on a two-point try.
-* A takeaway is an interception, a lost fumble, or a 4th-down stop. Bounty Hunter's AP is paid
+* A takeaway is an interception or a lost fumble, not a 4th-down stop. Bounty Hunter's AP is paid
   once, after the game (`complete_match`); a play undone by a Challenge pays nothing.
 * Moneybags counts the AP left when the shop closed. It is set for the match
   (`team_a_saved_ap` / `team_b_saved_ap`).
@@ -100,8 +100,9 @@ How they run:
   none, since nothing happens.
 * Every rival defense perk is secret ([defense.md](defense.md)).
 
-Wording: each perk has one plain sentence of 5-10 words, used everywhere. Exact numbers, limits,
-and caps show only in the Collection, filled in from the catalog's values.
+Wording: each perk has one line with its number (`perk_line` in `football_effect_lines.py`), the same on
+every screen ("RUN: +2 yards"). In a match its tag is gold while it counts on this play
+([match-screen.md](match-screen.md#trigger-tags)). A rival's offense perk uses the same line from your side.
 
 ## Transfers
 
@@ -119,7 +120,7 @@ In the shop:
 Signing:
 
 * It asks "Are you sure you want to replace your SKY HIGH QB?" (YES/NO; NO, Esc, or a click
-  outside spends nothing) and shows each new perk with its sentence.
+  outside spends nothing) and shows each new perk with its line.
 * It replaces that position's player and perk for the rest of the run, drops every upgrade
   bought for the old player (permanent and pending), and makes the signed player that
   slot's starting player (`drafted_players`). The old player's Sponsor is lost too, and the

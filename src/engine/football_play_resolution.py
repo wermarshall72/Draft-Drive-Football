@@ -32,7 +32,7 @@ from src.engine.football_match_flow import (
     _record_event,
     _redeals_hands,
 )
-from src.engine.football_perk_context import YARD_PERKS, lead_perks, perk_history
+from src.engine.football_perk_context import YARD_PERKS, defense_result_perk_value, lead_perks
 from src.engine.football_snap_roll import SnapKind, SnapRoll, roll_snap
 from src.engine.football_rules import (
     FIRST_DOWN_YARDS,
@@ -238,25 +238,19 @@ class PlayResolutionMixin:
             # A Draws play: its card on top of Spark Plug's.
             self._draw_cards(offensive_side, offensive=True,
                              count=play_reading(play, snap_situation(pre, offensive_side)).draws)
-        takeaway = turnover or turnover_on_downs
         for perk in lead_perks(pre, defensive_side, defense_lead):
-            if (
-                perk.kind is FootballPlayerPerkKind.PICKPOCKET and pre.down == 3
-                and not (first_down or touchdown or turnover or points_scored)
+            value = defense_result_perk_value(pre, defensive_side, defense_lead, perk.kind)
+            if value and (
+                turnover if perk.kind is FootballPlayerPerkKind.BOUNTY_HUNTER
+                else not (first_down or touchdown or turnover or points_scored)
                 and self._churn_random_card(offensive_side, offensive=True, replace_card=False)
             ):
-                activations.append(FootballPerkActivation(
-                    perk.kind, defensive_side, defense_lead, perk.value("cards")))
-            elif perk.kind is FootballPlayerPerkKind.BOUNTY_HUNTER and takeaway:
-                left = perk.value("cap") - perk_history(pre).bounty(defensive_side, defense_lead)
-                if left > 0:
-                    activations.append(FootballPerkActivation(
-                        perk.kind, defensive_side, defense_lead, min(left, perk.value("ap"))))
+                activations.append(FootballPerkActivation(perk.kind, defensive_side, defense_lead, value))
         if drive_ended:
             self._end_drive(
                 offensive_side,
                 redeal=_redeals_hands(previous_period, next_state.period),
-                challengeable=takeaway,
+                challengeable=turnover or turnover_on_downs,
             )
 
         result = FootballPlayResult(

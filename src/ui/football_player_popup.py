@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 import pygame
 
+from src.engine.football_effect_lines import head_coach_line, perk_line
 from src.engine.football_enums import FootballCoachUpgradeKind as K, FootballPosition
 from src.engine.football_coaches import coaches_for_assignment
 from src.engine.football_run_state import FootballGameControllerState
@@ -21,12 +22,12 @@ from src.engine.football_shop_models import SPONSOR_AP
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
-from src.ui.football_head_coaches import coach_sentence
+from src.ui.effect_tags import draw_effect, effect_layout
 from src.ui.coach_upgrade_art import upgrade_picture
 from src.ui.football_coach_upgrade_details import coach_card_line, coach_upgrade_status
 from src.ui.football_depth_chart import _comparison, player_back_rows
 from src.ui.football_player_draft_view import _draft_percentage
-from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT, perk_sentence
+from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT
 from src.ui.stat_text import format_power
 from src.ui.football_transfer_view import TIER_LABELS, draw_transfer_ribbon
 from src.ui.football_ui_kit import (
@@ -85,7 +86,7 @@ STAT_UPGRADE_KINDS = {
     True: frozenset({K.OFFENSE_POWER_BOOST, K.OFFENSE_STAMINA_BOOST, K.OFFENSE_POWER_FLOOR,
                      K.MAIN_LEAD_POWER, K.RUN_BIG_PLAY, K.PASS_BIG_PLAY}),
     False: frozenset({K.DEFENSE_POWER_BOOST, K.DEFENSE_STAMINA_BOOST, K.DEFENSE_POWER_FLOOR,
-                      K.RIVAL_RUN_BIG_PLAY, K.RIVAL_PASS_BIG_PLAY}),
+                      K.RIVAL_RUN_FUMBLE, K.RIVAL_PASS_SACK}),
 }
 # Power for all 8 players.
 WHOLE_TEAM_KINDS = frozenset({K.HALFTIME_TRAILING_POWER, K.SAVED_AP_POWER, K.WIN_STREAK_POWER,
@@ -185,7 +186,7 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
         y = _heading(surface, 0, 0, width, "PERK" if len(perks) == 1 else "PERKS")
         for perk in perks:
             blit_text(surface, plain_font(TEXT_18), perk.name.upper(), MATCH_GOLD, box, topleft=(x, y))
-            y = _paragraph(surface, x, y + 26, width, perk_sentence(perk), plain_font(TEXT_15)) + 6
+            y = draw_effect(surface, effect_layout(perk_line(perk.kind), plain_font(TEXT_15), width), (x, y + 26)) + 8
         y = _paragraph(surface, x, y, width, LEAD_RULE, match_font(TEXT_14, False), MATCH_MUTED)
 
     y = _heading(surface, x, y + 10, width, "UPGRADES")
@@ -213,17 +214,21 @@ def _right_column(surface: pygame.Surface, width: int, state: FootballGameContro
         room = width - (tx - x)
         blit_text(surface, *fitted(plain_font(TEXT_15), f"{coach.name.upper()} · HEAD COACH", room),
                   MATCH_TEXT, pygame.Rect(tx, y, room, 24), topleft=(tx, y + 2))
-        y = max(y + 50, _paragraph(surface, tx, y + 23, room, coach_sentence(coach), line_font) + 6)
+        y = max(y + 50, draw_effect(surface, effect_layout(head_coach_line(coach), plain_font(TEXT_13), room),
+                                    (tx, y + 26)) + 8)
     side = "offense" if position in OFFENSE_POSITIONS else "defense"
     if owned:
         for card in owned:
             surface.blit(upgrade_picture(card.card_id, COACH_PICTURE), (x, y + 2))
             row = pygame.Rect(tx, y, width - (tx - x), COACH_PICTURE + 4)
+            top = y
             blit_text(surface, plain_font(TEXT_13), card.name, MATCH_TEXT, row, topleft=(tx, y + 3))
             status = coach_upgrade_status(card, shop, state.win_streak)
-            blit_text(surface, line_font, status or coach_card_line(card), MODIFIER_POSITIVE, row,
-                      topleft=(tx, y + 22))
-            y += COACH_PICTURE + 8
+            y = draw_effect(surface, effect_layout(coach_card_line(card), plain_font(TEXT_13), row.width),
+                            (tx, y + 20)) + 4
+            if status:
+                y = _paragraph(surface, tx, y, row.width, status, line_font, MODIFIER_POSITIVE)
+            y = max(top + COACH_PICTURE + 2, y) + 6
     else:
         y = _paragraph(surface, x, y, width, f"No assistant coach helps this {side} player yet.",
                        match_font(TEXT_12, False), MATCH_MUTED)

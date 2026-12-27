@@ -131,8 +131,8 @@ PLAY_CALL_WEIGHTS: Mapping[FootballShopRarity, float] = MappingProxyType({
 })
 PLAY_CALL_ITEMS: Mapping[FootballShopRarity, int] = MappingProxyType({
     FootballShopRarity.COMMON: 8,
-    FootballShopRarity.UNCOMMON: 40,
-    FootballShopRarity.RARE: 32,
+    FootballShopRarity.UNCOMMON: 44,
+    FootballShopRarity.RARE: 28,
     FootballShopRarity.VERY_RARE: 4,
 })
 

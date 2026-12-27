@@ -109,11 +109,12 @@ def test_same_play_and_star_player_look_at_the_last_play_of_the_drive(team) -> N
 
 
 @SIDES
-def test_big_saver_pays_for_every_three_ap_up_to_its_cap(team) -> None:
+def test_big_saver_pays_for_every_six_ap_up_to_its_cap(team) -> None:
     field = "team_a_saved_ap" if team is A else "team_b_saved_ap"
     other = "team_b_saved_ap" if team is A else "team_a_saved_ap"
     coach = coach_for_id("big_saver")
-    for saved in (0, 2, 3, 5, 6, 12, 40):
+    assert (coach.extra["step"], coach.value, coach.extra["cap"]) == (6, 1, 2)
+    for saved in (0, 3, 5, 6, 11, 12, 40):
         sim = _attacks(team, "big_saver", **{field: saved, other: 30})
         worth = min(coach.extra["cap"], saved // coach.extra["step"] * coach.value)
         assert all(_change(sim.state, play) == (worth, 0) for play in P), saved

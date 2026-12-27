@@ -16,7 +16,7 @@ def test_only_small_playbook_is_paused() -> None:
 
 
 def test_small_playbook_is_never_offered() -> None:
-    for week in (3, 7, 13):
+    for week in (5, 7, 13):
         shop = FootballShop(roster("Shop"), seed=1, game_number=week)
         chances = item_chances(shop, FootballShopSection.TEAM)
         assert "keep_the_chains" in chances and "small_playbook" not in chances

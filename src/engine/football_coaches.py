@@ -134,16 +134,16 @@ OFFENSIVE_COACHES = (
     _coach(_KIND.STAR_PLAYER, "Star Player", _OFFENSE, 5.0),
     _coach(_KIND.BIG_HAND, "Big Hand", _OFFENSE, 1),
     # +value yards for every ``step`` AP left when the shop closed, up to ``cap`` yards.
-    _coach(_KIND.BIG_SAVER, "Big Saver", _OFFENSE, 0.5, step=3, cap=2.0),
+    _coach(_KIND.BIG_SAVER, "Big Saver", _OFFENSE, 1.0, step=6, cap=2.0),
     # Yards on 4th down, field-goal chance, and punt yards.
     _coach(_KIND.FOURTH_DOWN, "4th Down", _OFFENSE, 4.0, field_goal=0.05, punt=5.0),
 )
 DEFENSIVE_COACHES = (
     _coach(_KIND.TAKEAWAYS, "Takeaways", _DEFENSE, 0.01),
-    _coach(_KIND.SAME_CALL, "Same Call", _DEFENSE, 2.0),
+    _coach(_KIND.SAME_CALL, "Same Defense", _DEFENSE, 2.0),
     _coach(_KIND.RUN_WALL, "Run Wall", _DEFENSE, 1.0),
     _coach(_KIND.PASS_WALL, "Pass Wall", _DEFENSE, 2.0),
-    _coach(_KIND.MANY_CALLS, "Many Calls", _DEFENSE, 1.0),
+    _coach(_KIND.MANY_CALLS, "New Defense", _DEFENSE, 1.0),
     _coach(_KIND.HAND_RAID, "Hand Raid", _DEFENSE, 1),
     _coach(_KIND.WEAR_DOWN, "Wear Down", _DEFENSE, 1.0),
     # Plays that start ``zone`` yards or fewer from the defense's own goal line.

@@ -35,6 +35,7 @@ from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
 from src.ui.football_card_boxes import card_boxes
 from src.ui.football_card_boxes import coach_lines, perk_lines
+from src.ui.football_live_lines import lit_perks
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE, _percent
 from src.ui.football_match_outcome import (
     DEFENSE_PROMPT,
@@ -160,7 +161,7 @@ def test_defense_names_on_hand_strip_shop_and_playbook(tmp_path: Path) -> None:
 def test_shop_scheme_cards_say_stops() -> None:
     for definition in DEFENSIVE_SCHEME_CATALOG.values():
         text = card_boxes(definition)[0].text
-        assert f"Big stop on {definition.family.label}." in text and "Small stop on" in text
+        assert f"Stops {definition.family.label}. Slows " in text
 
 
 # -- the card tooltip ---------------------------------------------------------------
@@ -238,7 +239,7 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
             coach = []
         assert [line for line, _tone in box.lines] == [
             f"{definition.football_name}, led by your {POSITION_SHORT[definition.lead]}", definition.description,
-            *(line for line, _tone in perk_lines(match.team_a.players[definition.lead], hand.card_preview(match, card_id).perks_on)),
+            *(line for line, _tone in perk_lines(match.team_a.players[definition.lead], lit_perks(match, definition))),
             *coach,
             *lines]
 

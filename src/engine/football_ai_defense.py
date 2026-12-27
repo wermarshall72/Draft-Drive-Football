@@ -40,7 +40,7 @@ class AIDefenseMixin:
         return call_weights(plays, HABIT_LEANS[self.difficulty])
 
     def _coach_likes(self, state: FootballMatchState) -> dict[FootballCardFamily, float]:
-        """The habit lean, with the calls its own Same Call or Many Calls head coach, Film
+        """The habit lean, with the calls its own Same Defense or New Defense head coach, Film
         Loop, or Disguise would strengthen ``COACH_CALL_LEAN`` times as likely. Every call keeps a real chance."""
         likes = self.call_likes(state)
         past = perk_history(state).past_calls(self.team_side)
@@ -55,7 +55,7 @@ class AIDefenseMixin:
         if FootballCoachUpgradeKind.SAME_CALL_STREAK_YARDS in kinds:  # Film Loop
             wanted.add(past[-1])
         if FootballCoachUpgradeKind.CALL_VARIETY_YARDS in kinds:  # Disguise
-            wanted.update(family for family in likes if family not in past)
+            wanted.update(family for family in likes if family is not past[-1])
         return {
             family: weight * (COACH_CALL_LEAN if family in wanted else 1.0)
             for family, weight in likes.items()
@@ -65,7 +65,7 @@ class AIDefenseMixin:
         self, state: FootballMatchState, likes: dict[FootballCardFamily, float], scheme: DefensiveSchemeAction,
     ) -> float:
         """A call's weight: how much its play is worth stopping, ``CARD_CALL_LEAN`` times
-        that for a Same Call or New Call card that would work this drive."""
+        that for a Same Defense or New Defense card that would work this drive."""
         definition = DEFENSIVE_SCHEME_CATALOG[scheme.value]
         repeats = repeats_last_call(state, self.team_side, scheme)
         works = repeats is not None and (

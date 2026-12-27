@@ -23,10 +23,10 @@ HABIT_LEANS = {
     FootballAIDifficulty.HARD: 0.75,
 }
 
-# A rival with a Same Call or Many Calls head coach makes the calls it rewards this many
+# A rival with a Same Defense or New Defense head coach makes the calls it rewards this many
 # times as likely, at every difficulty.
 COACH_CALL_LEAN = 2.0
-# A Same Call or New Call card that would work this drive is this many times as likely as
+# A Same Defense or New Defense card that would work this drive is this many times as likely as
 # another call in its hand (plan step 29).
 CARD_CALL_LEAN = 1.5
 # 4th down: go for it with this many yards to go or fewer. A 4th Down head coach goes for it
@@ -151,7 +151,7 @@ AI_CLOCK_SECOND_YARDS = 0.05
 # the typical rival lead a Tires call drains.
 AI_FIRST_DOWN_SHARE = 0.30
 AI_REPEAT_SHARE = 0.25
-AI_GROWS_RUNS = 1.0
+AI_GROWS_RUNS = 2.0
 AI_TYPICAL_POWER = 50.0
 AI_TYPICAL_STAMINA = 0.5
 # Plan step 29, part 2, the same way. The share of snaps where: a play has not been run yet
@@ -164,9 +164,11 @@ AI_TAKEAWAY_DRIVE_SHARE = 0.12
 AI_DRAWN_CARD_YARDS = 2.0
 # How much oftener than its deck alone would, a team repeats what it wants to repeat.
 AI_REPEAT_LEAN = 1.3
-# What a lost gain is worth when a rival run loses yards, or a rival pass falls incomplete.
+# What a lost gain is worth when a rival run loses yards, a rival pass falls incomplete, or
+# the passer is sacked.
 AI_LOST_RUN_YARDS = 7.5
 AI_INCOMPLETE_YARDS = 8.5
+AI_SACK_YARDS = 12.0
 # Extra cards in hand (Card Counter), and cards missing from the rival's (Empty Hands): what
 # a normal team has, and what each card or player that draws or discards adds.
 AI_HAND_CHANGE = 0.05

@@ -21,13 +21,13 @@ from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui import pixel
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.effect_tags import EffectLayout, draw_effect, effect_layout, fit_effect
 from src.ui.football_coach_upgrade_details import (
     coach_upgrade_area,
     coach_card_line,
     coach_upgrade_status,
 )
 from src.ui.pixel_font import NARROW_HEIGHT
-from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_draft_view import (
     BIG_PLAY_BAR_FULL,
@@ -35,7 +35,8 @@ from src.ui.football_player_draft_view import (
     draw_perk_heading,
     perk_heading_extra,
 )
-from src.ui.football_player_perks import POSITION_SHORT, perk_progress, perk_sentence
+from src.ui.football_player_perks import POSITION_SHORT, perk_progress
+from src.ui.football_live_lines import coach_lit_now, head_coach_line_now, perk_line_now
 from src.ui.football_player_upgrade_details import stat_value
 from src.ui.football_shop_review import ShopReviewInteraction
 from src.ui.stat_text import big_play_sentence, format_power, format_power_change
@@ -53,7 +54,6 @@ from src.ui.football_ui_kit import (
     draw_popup_panel,
     draw_stat_value,
     draw_veil,
-    fit_wrapped,
     fitting_font,
     narrow_font,
     match_font,
@@ -138,7 +138,7 @@ def _kit_panel(surface: pygame.Surface, rect: pygame.Rect, title: str,
                   midright=(box.right, box.centery))
 
 
-def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, theme: Theme) -> None:
+def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, theme: Theme, match=None) -> None:
     pixel.bevel(surface, rect, MATCH_PANEL, MATCH_PANEL_EDGE, edge=2)
     inner = rect.inflate(-20, -16)
     offense = side == "OFFENSE"
@@ -154,19 +154,18 @@ def _staff_card(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, th
         return
     draw_coach_portrait(surface, portrait.inflate(-6, -4), coach.coach_id, theme.primary)
     box = pygame.Rect(portrait.right + 12, portrait.top, inner.right - portrait.right - 12, portrait.height)
-    font, lines = fit_wrapped(coach_sentence(coach), box.width, (TEXT_16, TEXT_13), box.height // 20)
-    y = box.centery - 10 * len(lines)
-    for line in lines:
-        blit_text(surface, font, line, MATCH_TEXT, box, topleft=(box.left, y))
-        y += 20
+    line, lit = head_coach_line_now(match, coach)
+    layout = fit_effect(line, box.width, box.height, (TEXT_17, TEXT_13), under=True)
+    draw_effect(surface, layout, (box.left, box.centery - layout.height // 2), lit=lit)
 
 
 def _draw_staff(surface: pygame.Surface, rect: pygame.Rect, state: FootballGameControllerState,
                 theme: Theme, interaction: ShopReviewInteraction | None = None,
-                flips: list[Button] | None = None) -> int:
+                flips: list[Button] | None = None, in_match: bool = False) -> int:
     shop = state.shop
     if shop is None:
         raise RuntimeError("The controller did not provide the active shop state.")
+    match = state.match if in_match else None
     coaches = coaches_for_assignment(shop.roster.coach_assignment)
     _kit_panel(surface, rect, "COACHING STAFF")
     top = rect.top + 36
@@ -176,9 +175,9 @@ def _draw_staff(surface: pygame.Surface, rect: pygame.Rect, state: FootballGameC
         key = ("coach", side)
         _flippable(
             surface, card, key, interaction,
-            lambda target, r, side=side, coach=coach: _staff_card(target, r, side, coach, theme),
+            lambda target, r, side=side, coach=coach: _staff_card(target, r, side, coach, theme, match),
             lambda target, r, live=True, side=side, coach=coach: _staff_back(
-                target, r, side, coach, shop, interaction if live else None),
+                target, r, side, coach, shop, interaction if live else None, match),
             id(shop),
         )
         if flips is not None and interaction is not None:
@@ -208,7 +207,7 @@ def _pending_badges(shop, position: FootballPosition) -> list[tuple[str, str]]:
 
 
 TEMPORARY, PERMANENT = FootballUpgradeDuration.TEMPORARY, FootballUpgradeDuration.PERMANENT
-CARD_LINE_STEP = 14  # a card's perk lines sit a little closer than the font's own
+CARD_LINE_GAP = 5  # under a card's perk line
 CARD_STRIP = 30  # the name strip across a roster card's top
 CARD_INSET = 10
 STATS_HEIGHT = 58  # POWER, BIG PLAY, STAMINA: three rows
@@ -226,21 +225,24 @@ def _perk_status(state: FootballGameControllerState, perk, in_match: bool,
 
 def _perk_blocks(state: FootballGameControllerState, position: FootballPosition, in_match: bool,
                  width: int) -> list[tuple]:
-    """(perk, what it is worth now, extra heading height, sentence lines) for each perk."""
+    """(perk, what it is worth now, extra heading height, its line, whether its tag is gold)
+    for each perk."""
+    match = state.match if in_match else None
     heading = width - pixel.icon("star").get_width() - 6
     blocks = []
     for perk in player_perks(state.shop.roster.players[position]):
         status = _perk_status(state, perk, in_match, position)
-        _font, lines = fit_wrapped(perk_sentence(perk), width - 4, (TEXT_11,), 99)
-        blocks.append((perk, status, perk_heading_extra(perk, status, heading), lines))
+        line, lit = perk_line_now(match, position, perk.kind)
+        layout = effect_layout(line, plain_font(TEXT_11), width - 4)
+        blocks.append((perk, status, perk_heading_extra(perk, status, heading), layout, lit))
     return blocks
 
 
 def perk_block_height(state: FootballGameControllerState, position: FootballPosition, in_match: bool,
                       width: int) -> int:
-    """The perk headings and their whole sentences (never cut), as a card front draws them."""
-    return sum(PERK_HEADING + extra + len(lines) * CARD_LINE_STEP
-               for _perk, _status, extra, lines in _perk_blocks(state, position, in_match, width))
+    """The perk headings and their whole lines (never cut), as a card front draws them."""
+    return sum(PERK_HEADING + extra + layout.height + CARD_LINE_GAP
+               for _perk, _status, extra, layout, _lit in _perk_blocks(state, position, in_match, width))
 
 
 def portrait_height(card_height: int, perk_room: int) -> int:
@@ -357,15 +359,12 @@ def _roster_card(surface: pygame.Surface, card: pygame.Rect, position: FootballP
     stats = pygame.Rect(inner.left, tile.bottom + CARD_GAP, inner.width, STATS_HEIGHT)
     _stat_rows(surface, stats, start, values, interaction.modified_stats)
     y = stats.bottom + CARD_GAP
-    font = plain_font(TEXT_11)
-    for perk, status, _extra, lines in _perk_blocks(state, position, in_match, inner.width):
+    for perk, status, _extra, layout, lit in _perk_blocks(state, position, in_match, inner.width):
         star = pixel.draw_icon(surface, "star", midleft=(inner.left, y + PERK_HEADING // 2))
         y = draw_perk_heading(
             surface, pygame.Rect(star.right + 6, y, inner.right - star.right - 6, PERK_HEADING),
             perk, status, color=YELLOW)
-        for line in lines:
-            blit_text(surface, font, line, MATCH_TEXT, card, topleft=(inner.left + 2, y - 1))
-            y += CARD_LINE_STEP
+        y = draw_effect(surface, layout, (inner.left + 2, y + 1), lit=lit) + CARD_LINE_GAP - 1
 
 
 def pending_chip_layout(widths: list[int], available: int, plus_width: Callable[[int], int],
@@ -537,7 +536,9 @@ BACK_PICTURE = 38  # a coach's picture on a card back
 
 def _line_height(line: tuple) -> int:
     if line[0] == "coach":
-        return max(BACK_PICTURE, sum(font.get_height() for font, _text, _color in line[2]))
+        return max(BACK_PICTURE, sum(font.get_height() for font, _text, _color in line[2]) + 4 + line[3].height)
+    if line[0] == "effect":
+        return line[1].height
     return 19 if line[0] == "stat" else line[1].get_height()
 
 
@@ -549,13 +550,13 @@ def _back_lines(rows: list[tuple], width: int) -> list[tuple]:
             lines.append(("text", plain_font(TEXT_10), row[1], MATCH_MUTED, 6))
         elif kind == "stat":
             lines.append(row + (2,))
-        elif kind == "coach":  # the picture, with the name and short line beside it
-            _kind, card_id, name, color, short = row
+        elif kind == "effect":
+            lines.append(("effect", effect_layout(row[1], plain_font(TEXT_11), width), row[2], 3))
+        elif kind == "coach":  # the picture, with the name and line beside it
+            _kind, card_id, name, color, line, lit = row
             room = width - BACK_PICTURE - 8
             texts = [(plain_font(TEXT_12), text, color) for text in _wrapped(name, plain_font(TEXT_12), room)]
-            small = plain_font(TEXT_10, False)
-            texts += [(small, text, MATCH_TEXT) for text in _wrapped(short, small, room)]
-            lines.append(("coach", card_id, tuple(texts), 4))
+            lines.append(("coach", card_id, tuple(texts), effect_layout(line, plain_font(TEXT_11), room), lit, 6))
         else:
             font = {"name": plain_font(TEXT_12), "small": plain_font(TEXT_10, False),
                     "text": match_font(TEXT_11, False)}[kind]
@@ -596,6 +597,9 @@ def _flow(surface: pygame.Surface, box: pygame.Rect, rows: list[tuple], scroll: 
                 for font, text, color in line[2]:
                     blit_text(surface, font, text, color, box, topleft=(box.left + BACK_PICTURE + 8, text_y))
                     text_y += font.get_height()
+                draw_effect(surface, line[3], (box.left + BACK_PICTURE + 8, text_y + 4), lit=line[4])
+            elif line[0] == "effect":
+                draw_effect(surface, line[1], (box.left, y), lit=line[2])
             else:
                 _, font, text, color, _gap = line
                 blit_text(surface, font, text, color, box, topleft=(box.left, y))
@@ -687,7 +691,7 @@ def player_back_rows(state: FootballGameControllerState, position: FootballPosit
         if index == 0:
             rows.append(("head", "PERK" if len(player.perks) == 1 else "PERKS"))
         rows.append(("name", perk.name))
-        rows.append(("text", perk_sentence(perk)))
+        rows.append(("effect", *perk_line_now(state.match if in_match else None, position, perk.kind)))
     return rows
 
 
@@ -700,24 +704,27 @@ def _roster_back(surface: pygame.Surface, card: pygame.Rect, position: FootballP
                    ("player", position.value), interaction)
 
 
-def coach_back_rows(side: str, coach, shop) -> list[tuple]:
-    rows: list[tuple] = [("head", "HEAD COACH"), ("text", coach_sentence(coach))] if coach is not None else []
+def coach_back_rows(side: str, coach, shop, match=None) -> list[tuple]:
+    """``match`` (while one is on) decides which tags are gold."""
+    rows: list[tuple] = []
+    if coach is not None:
+        rows += [("head", "HEAD COACH"), ("effect", *head_coach_line_now(match, coach))]
     rows.append(("head", f"{side} ASSISTANT COACHES"))
     owned = [card for card in shop.owned_coach_upgrades
              if card.coach_upgrade_effect is not None
              and coach_upgrade_area(card.coach_upgrade_effect.kind) == side]
     for card in owned:
         rows.append(("coach", card.card_id, card.name.upper(), rarity_color(card.rarity),
-                     coach_card_line(card)))
+                     coach_card_line(card), coach_lit_now(match, card.coach_upgrade_effect)))
     if not owned:
         rows.append(("small", "None yet."))
     return rows
 
 
 def _staff_back(surface: pygame.Surface, rect: pygame.Rect, side: str, coach, shop,
-                interaction: ShopReviewInteraction | None = None) -> None:
+                interaction: ShopReviewInteraction | None = None, match=None) -> None:
     box = _back_frame(surface, rect, f"{side} COACH", coach.name.upper() if coach else "NO COACH")
-    _scrolled_back(surface, box, coach_back_rows(side, coach, shop), rect, ("coach", side), interaction)
+    _scrolled_back(surface, box, coach_back_rows(side, coach, shop, match), rect, ("coach", side), interaction)
 
 
 # -- team coaches popup ---------------------------------------------------------------
@@ -754,17 +761,18 @@ def _team_button(rect: pygame.Rect, count: int, interaction: ShopReviewInteracti
                             painter=paint, role="open")
 
 
-def _team_rows(cards: list, width: int, size: int, shop, win_streak: int) -> list[tuple]:
-    """(font, text, color, gap above, coach) lines; a coach's name line also draws its
-    picture, area, and rarity."""
+def _team_rows(cards: list, width: int, size: int, shop, win_streak: int, match=None) -> list[tuple]:
+    """(font, text or line's layout, color or whether its tag is gold, gap above, coach) rows;
+    a coach's name row also draws its picture, area, and rarity."""
     rows: list[tuple] = []
     body = match_font(size, False)
     for index, card in enumerate(cards):
         rows.append((plain_font(TEXT_16), card.name.upper(), MATCH_TEXT, 14 if index else 0, card))
         status = coach_upgrade_status(card, shop, win_streak)
-        for text, color in ((card.description, MATCH_MUTED), (status, MATCH_GOLD)):
-            for line_index, line in enumerate(wrap_text_lines(text, body, width) if text else ()):
-                rows.append((body, line, color, 3 if line_index == 0 else 0, None))
+        rows.append((body, effect_layout(coach_card_line(card), plain_font(size), width),
+                     coach_lit_now(match, card.coach_upgrade_effect), 5, None))
+        for line_index, line in enumerate(wrap_text_lines(status, body, width) if status else ()):
+            rows.append((body, line, MATCH_GOLD, 3 if line_index == 0 else 0, None))
     if not cards:
         rows.append((plain_font(TEXT_16), "NONE YET", MATCH_TEXT, 0, None))
         for line in wrap_text_lines("Coaches you buy for special teams or the whole team appear here.", body, width):
@@ -772,16 +780,20 @@ def _team_rows(cards: list, width: int, size: int, shop, win_streak: int) -> lis
     return rows
 
 
+def _team_row_height(row: tuple) -> int:
+    return row[1].height if isinstance(row[1], EffectLayout) else row[0].get_height()
+
+
 def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
-                     interaction: ShopReviewInteraction, win_streak: int = 0) -> list[Button]:
+                     interaction: ShopReviewInteraction, win_streak: int = 0, match=None) -> list[Button]:
     draw_veil(surface)
     cards = team_upgrades(shop)
     width = min(760, content.width - 40)
     max_height = content.height - 20
     indent = TEAM_PICTURE + 12 if cards else 0
     for size in (TEXT_13, TEXT_12, TEXT_11):
-        rows = _team_rows(cards, width - 40 - indent, size, shop, win_streak)
-        body = sum(font.get_height() + gap for font, _t, _c, gap, _p in rows)
+        rows = _team_rows(cards, width - 40 - indent, size, shop, win_streak, match)
+        body = sum(_team_row_height(row) + row[3] for row in rows)
         height = 86 + body + 72
         if height <= max_height:
             break
@@ -792,8 +804,11 @@ def _draw_team_popup(surface: pygame.Surface, content: pygame.Rect, shop,
     y = viewport.top
     for font, text, color, gap, picture in rows:
         y += gap
-        if y + font.get_height() > viewport.bottom:
+        if y + (text.height if isinstance(text, EffectLayout) else font.get_height()) > viewport.bottom:
             break
+        if isinstance(text, EffectLayout):
+            y = draw_effect(surface, text, (viewport.left + indent, y), lit=color)
+            continue
         if picture is not None:
             surface.blit(upgrade_picture(picture.card_id, TEAM_PICTURE), (viewport.left, y))
             area = coach_upgrade_area(picture.coach_upgrade_effect.kind)
@@ -849,7 +864,7 @@ def draw_depth_chart(
     interaction.focused_flip = None
     if body.width < 720:
         staff_height = _draw_staff(surface, pygame.Rect(body.left, y, body.width, 600), state, theme,
-                                   interaction, flips)
+                                   interaction, flips, in_match)
         roster_rect = pygame.Rect(body.left, y + staff_height + 10, body.width, body.height)
         total_height = staff_height + 10 + _draw_roster(surface, roster_rect, state, interaction, in_match,
                                                        theme, flips)
@@ -857,7 +872,7 @@ def draw_depth_chart(
         staff_width = 300
         staff_rect = pygame.Rect(body.left, y, staff_width, body.height)
         roster_rect = pygame.Rect(staff_rect.right + 10, y, body.width - staff_width - 10, body.height)
-        total_height = max(_draw_staff(surface, staff_rect, state, theme, interaction, flips),
+        total_height = max(_draw_staff(surface, staff_rect, state, theme, interaction, flips, in_match),
                            _draw_roster(surface, roster_rect, state, interaction, in_match, theme, flips))
     interaction.depth_max_scroll = max(0, total_height - body.height)
     interaction.depth_scroll = min(interaction.depth_scroll, interaction.depth_max_scroll)
@@ -889,5 +904,5 @@ def draw_depth_chart(
     blit_text(surface, *fitted(hint_font, hint, hint_box.width),
               MATCH_DANGER if error else TURF_BACK_TEXT, hint_box, center=hint_box.center)
     if interaction.team_popup:
-        return _draw_team_popup(surface, content, shop, interaction, state.win_streak)
+        return _draw_team_popup(surface, content, shop, interaction, state.win_streak, state.match if in_match else None)
     return buttons

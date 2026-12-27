@@ -18,6 +18,7 @@ from decimal import Decimal
 import pygame
 
 from src.ui import pixel
+from src.ui.effect_tags import draw_effect, fit_effect
 from src.ui.style import (
     CYAN,
     GREEN,
@@ -49,17 +50,18 @@ from src.ui.style import (
     YELLOW,
     RADIUS_7,
 )
+from src.engine.football_effect_lines import perk_line
 from src.engine.football_enums import FootballPosition
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_appearance import FootballPlayerAppearance, POSITION_ART
 from src.engine.football_run_state import FootballGameControllerState
-from src.engine.football_player_catalog import PLAYER_PERKS, stat_leans
+from src.engine.football_player_catalog import stat_leans
 from src.engine.football_team_builder import (
     PLAYER_DRAFT_ORDER, FootballPlayerCandidate, FootballTeamBuilderState,
 )
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_draft_interaction import PlayerInspection
-from src.ui.football_player_perks import POSITION_SHORT, perk_names, perk_sentence
+from src.ui.football_player_perks import POSITION_SHORT, perk_names
 from src.ui.football_ui_kit import (
     fitted,
     fitting_font,
@@ -67,7 +69,6 @@ from src.ui.football_ui_kit import (
     draw_card_button_label,
     draw_screen_header,
     draw_title_panel,
-    fit_wrapped,
     narrow_font,
     plain_font,
     turf_field,
@@ -112,7 +113,7 @@ _PERK_TOP = 288
 _PERK_HEIGHT = 124
 _STATS_TOP = 422
 _STATS_HEIGHT = 108
-_PERK_SIZES = (TEXT_20, TEXT_18)
+_PERK_SIZES = (TEXT_20, TEXT_18, TEXT_13)
 _BUTTON_HEIGHT = 48
 # Bars: Big Play runs 0-20%, stamina 0-100%.
 BIG_PLAY_BAR_FULL = 0.2
@@ -369,15 +370,15 @@ class FootballPlayerDraftView:
             blit_text(surface, font, text, ink, box, topleft=rect.topleft)
 
     def _draw_perk(self, surface: pygame.Surface, box: pygame.Rect, player: FootballPlayer) -> None:
-        """The perk's sentence, large and centered, in a gold frame."""
+        """The perk's line, large and centered under its tag, in a gold frame."""
         pixel.inset(surface, box)
         pixel.rect(surface, YELLOW, box, pixel.DOT)
-        text = " ".join(perk_sentence(PLAYER_PERKS[kind]) for kind in player.perks)
-        font, lines = fit_wrapped(text, box.width - 24, _PERK_SIZES, 4)
-        step = font.get_height() + 6
-        top = box.centery - (step * len(lines) - 6) // 2
-        for index, line in enumerate(lines):
-            blit_text(surface, font, line, MATCH_TEXT, box, midtop=(box.centerx, top + index * step))
+        room, sizes = (box.height - 16 - 10 * (len(player.perks) - 1)) // len(player.perks), _PERK_SIZES
+        layouts = [fit_effect(perk_line(kind), box.width - 24, room, sizes, under=True, centered=True)
+                   for kind in player.perks]
+        y = box.centery - (sum(layout.height + 10 for layout in layouts) - 10) // 2
+        for layout in layouts:
+            y = draw_effect(surface, layout, (box.left + 12, y)) + 10
 
     # -- buttons -----------------------------------------------------------------
 

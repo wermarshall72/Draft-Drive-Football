@@ -11,17 +11,19 @@ from dataclasses import dataclass, field
 import pygame
 
 from src.engine.football import FootballMatchState
+from src.engine.football_decks import BONUS_CARD_CATALOG
 from src.engine.football_enums import FootballTeamSide
 from src.engine.football_perk_context import used_bonus_copies
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
-from src.ui.football_card_boxes import card_boxes, coach_lines, lead_of, perk_lines
-from src.ui.football_coach_upgrade_details import call_big_plays
+from src.ui.football_card_boxes import card_boxes
 from src.ui.football_card_faces import card_definition, card_edge, card_rarity, copy_face, draw_card_face
+from src.ui.football_card_tags import play_tag, scheme_tag
 from src.ui.football_card_variants import card_variants
 from src.ui.football_depth_chart import draw_depth_chart
 from src.ui.football_inspect import InspectState
 from src.ui.football_lead_scene import Looks
+from src.ui.football_live_lines import live_facts
 from src.ui.football_match_events import (
     bonus_owner,
     clock_note,
@@ -57,7 +59,7 @@ from src.ui.style import (
     TEXT_16,
     TEXT_17,
 )
-from src.ui.football_match_piles import card_tag, pile_cards
+from src.ui.football_match_piles import pile_cards
 
 # A bonus card played this half sits in the discard pile until the halftime
 # redeal; it is left out of every reshuffle until then.
@@ -343,14 +345,13 @@ def draw_pile_popup(
             blit_text(surface, tag_font, used_text, MATCH_TEXT, plate, midtop=(plate.centerx, plate.top + 2))
             blit_text(surface, tag_font, back_text, MATCH_GOLD, plate, midtop=(plate.centerx, plate.top + 17))
         definition = card_definition(card.card_id, offensive)
-        variants = card_variants(card_tag(card, offensive), card.upgrades, live=True)
-        contents[card.copy_id] = (
-            card_boxes(definition, variants, rarity=card_rarity(card.card_id),
-                       lead=lead_of(definition, match.team_a.players),
-                       perks=perk_lines(lead_of(definition, match.team_a.players)),
-                       coach=coach_lines(definition, match.team_a),
-                       big_plays=None if offensive else call_big_plays(
-                           match.team_a.players[definition.lead], match.team_a_coach_upgrades)), card_rect)
+        if card.card_id in BONUS_CARD_CATALOG:
+            boxes = card_boxes(definition, rarity=card_rarity(card.card_id))
+        else:  # as if it were played now, like a card in the hand
+            tag = play_tag(definition, match, card) if offensive else scheme_tag(definition, match)
+            boxes = card_boxes(definition, card_variants(tag, card.upgrades, live=True),
+                               rarity=card_rarity(card.card_id), **live_facts(match, definition))
+        contents[card.copy_id] = (boxes, card_rect)
         # Read only: a card is a button just so the pointer and Tab can reach its boxes.
         card_buttons.append(Button(definition.name.upper(), lambda: None, card_rect, variant=PILE_CARD_VARIANT))
     shown = tuple(contents)

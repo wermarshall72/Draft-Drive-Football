@@ -157,14 +157,15 @@ def test_broken_record_grows_with_each_repeat_in_a_row_up_to_its_cap(team) -> No
 
 
 @SIDES
-def test_wild_card_counts_the_different_plays_already_run_this_drive(team) -> None:
+def test_wild_card_needs_a_play_not_yet_run_this_drive(team) -> None:
     sim = _offense(team, K.WILD_CARD, offense_field_position=20.0)
-    step, cap = _v(K.WILD_CARD), _v(K.WILD_CARD, "cap")
-    seen = [_yards(sim, "inside_run_qb")]
-    for play in ("inside_run_rb", "inside_run_rb", "outside_run_rb", "short_pass_rb", "deep_pass_rb"):
+    assert _yards(sim, "inside_run_qb") == _v(K.WILD_CARD) == 2
+    for play in ("outside_run_rb", "short_pass_rb"):
         snap(sim, play, yards=11.0)
-        seen.append(_yards(sim, "inside_run_qb"))
-    assert seen == [min(cap, count * step) for count in (0, 1, 1, 2, 3, 4)] and seen[-1] == cap
+        assert _yards(sim, "inside_run_qb") == 2  # it never grows
+        assert _yards(sim, play.replace("rb", "qb")) == 0
+    snap(sim, "inside_run_rb", yards=11.0)
+    assert _yards(sim, "inside_run_qb") == 0
 
 
 @SIDES
@@ -294,6 +295,16 @@ def test_bounty_hunter_earns_ap_for_takeaways_up_to_its_cap(team) -> None:
     assert perk_history(sim.state).bounty(opponent(team)) == 0
 
 
+@SIDES
+def test_a_fourth_down_stop_pays_no_bounty(team) -> None:
+    """TAKEAWAY means an interception or a fumble (plan step 31B)."""
+    sim = _defense(team, K.BOUNTY_HUNTER)
+    sim.state = replace(sim.state, down=4, yards_to_go=9.0)
+    snap(sim, "inside_run_rb", yards=1.0)
+    assert last_play(sim.state).play_result.turnover_on_downs
+    assert perk_history(sim.state).bounty(team) == 0 and not fired(sim.state, K.BOUNTY_HUNTER)
+
+
 def test_a_play_a_challenge_reverses_earns_no_bounty() -> None:
     sim = _defense(B, K.BOUNTY_HUNTER)
     card = FootballCardCopy("bonus:challenge", FootballBonusCardAction.CHALLENGE.value)
@@ -314,8 +325,8 @@ def test_closer_needs_the_lead(team) -> None:
 
 
 @SIDES
-def test_last_stand_guards_its_own_twenty(team) -> None:
-    for position, works in ((79.0, False), (80.0, True), (97.0, True)):
+def test_last_stand_guards_its_own_thirty(team) -> None:
+    for position, works in ((69.9, False), (70.0, True), (97.0, True)):
         sim = _defense(team, K.LAST_STAND, offense_field_position=position, yards_to_go=3.0)
         assert _yards(sim, "inside_run_rb") == (-_v(K.LAST_STAND) if works else 0)
 

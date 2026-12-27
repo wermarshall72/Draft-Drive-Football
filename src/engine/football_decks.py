@@ -108,9 +108,8 @@ class FootballSchemeDefinition(_CardDefinition):
 
     @property
     def description(self) -> str:
-        kind = "run" if self.family.is_run else "pass"
         other = next(f for f in FootballCardFamily if f.is_run is self.family.is_run and f is not self.family)
-        return f"Big stop on {self.family.label}. Small stop on {other.label}, the other {kind}."
+        return f"Stops {self.family.label}. Slows {other.label}."
 
 
 # Seconds a play runs off the clock (an incomplete pass uses 5 instead).
@@ -141,63 +140,41 @@ DEFENSIVE_SCHEME_CATALOG = MappingProxyType(
     {action.value: FootballSchemeDefinition(action) for action in DefensiveSchemeAction}
 )
 
-BONUS_CARD_CATALOG = MappingProxyType(
-    {
-        definition.card_id: definition
-        for definition in (
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.OFFENSIVE_DRAW,
-                "Offensive Draw",
-                "Draw one extra offensive card. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.DEFENSIVE_DRAW,
-                "Defensive Draw",
-                "Draw one extra defensive scheme. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.OPPONENT_DISCARD,
-                "Opponent Discard",
-                "The opponent discards a random defense call. Their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD,
-                "Offensive Draw & Discard",
-                "Draw one extra offensive card. The opponent discards a random defense call; their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD,
-                "Defensive Draw & Discard",
-                "Draw one extra defensive scheme. The opponent discards a random defense call; their hand stays one short until halftime. Both teams get 1 stamina back. Once per half. Costs 10 seconds.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.CHALLENGE,
-                "Challenge",
-                "Undo your last offensive play, or your missed or blocked field goal or blocked punt. Both teams get 1 stamina back. Once per half. The clock is not refunded.",
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.BREATHER,
-                "Breather",
-                "Your team gets 2 stamina back, the rival 1. Once per half. Costs 10 seconds.",
-                offense_bars=1,
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.WATER_BREAK,
-                "Water Break",
-                "Your team gets 3 stamina back, the rival 1. Once per half. Costs 10 seconds.",
-                offense_bars=2,
-            ),
-            FootballBonusCardDefinition(
-                FootballBonusCardAction.SECOND_WIND,
-                "Second Wind",
-                "Your team gets 4 stamina back, the rival 1. Once per half. Costs 10 seconds.",
-                offense_bars=3,
-            ),
-        )
-    }
-)
 # Bars every bonus card gives every player on both teams.
 BONUS_CARD_TEAM_BARS = 1
+
+
+def _energy_text(offense_bars: int) -> str:
+    return f"Your team +{BONUS_CARD_TEAM_BARS + offense_bars} energy. Rival +{BONUS_CARD_TEAM_BARS}"
+
+
+# Each description is the card's one line (``football_effect_lines``). What every bonus card
+# shares (once per half, its clock, the bar both teams get back) is told once, in How to Play.
+BONUS_CARD_CATALOG = MappingProxyType({
+    definition.card_id: definition
+    for definition in (
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.OFFENSIVE_DRAW, "Offensive Draw", "Draw 1 offense card"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.DEFENSIVE_DRAW, "Defensive Draw", "Draw 1 defense card"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.OPPONENT_DISCARD, "Opponent Discard", "Rival discards 1 defense card"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.OFFENSIVE_DRAW_DISCARD, "Offensive Draw & Discard",
+            "Draw 1 offense card. Rival discards 1 defense card"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.DEFENSIVE_DRAW_DISCARD, "Defensive Draw & Discard",
+            "Draw 1 defense card. Rival discards 1 defense card"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.CHALLENGE, "Challenge", "Undo your last play or missed kick"),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.BREATHER, "Breather", _energy_text(1), offense_bars=1),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.WATER_BREAK, "Water Break", _energy_text(2), offense_bars=2),
+        FootballBonusCardDefinition(
+            FootballBonusCardAction.SECOND_WIND, "Second Wind", _energy_text(3), offense_bars=3),
+    )
+})
 ENERGY_BONUS_ACTIONS = frozenset(
     definition.action for definition in BONUS_CARD_CATALOG.values() if definition.offense_bars
 )

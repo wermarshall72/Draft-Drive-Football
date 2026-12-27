@@ -61,7 +61,7 @@ DEFENSE_BAR_COST = 0.25  # the call's lead, each rival snap (every call)
 REST_BARS = 0.5  # a snap your side runs without you
 # A Tires call in force (plan step 22E): the play's lead loses this
 # much more each snap (1½ bars), still never below the last bar.
-TIRES_EXTRA_BARS = 0.5
+TIRES_EXTRA_BARS = 1.0
 BAR_POWER_STEP = 0.5  # each lost bar costs 0.5 x (1 - effective stamina) of power
 MIN_POWER_KEPT = 0.10
 TIRED_AT = 1.5  # 1½ bars or fewer: TIRED (orange)
@@ -105,12 +105,10 @@ def energy_label(bars: float) -> str:
     return ""
 
 
-def bars_text(bars: float) -> str:
-    """'4 bars', '2½ bars', '1 bar'."""
+def energy_text(bars: float) -> str:
+    """'4 energy', '2½ energy': a player's bars in words."""
     whole = int(bars)
-    half = "½" if bars - whole >= 0.25 else ""
-    unit = "bar" if bars == 1 else "bars"
-    return f"{whole}{half} {unit}"
+    return f"{whole}{'½' if bars - whole >= 0.25 else ''} energy"
 
 
 def _opponent(side: FootballTeamSide) -> FootballTeamSide:

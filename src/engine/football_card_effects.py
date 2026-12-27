@@ -42,9 +42,8 @@ TWO_MINUTE_WINDOW_SECONDS = 120
 TWO_MINUTE_CLOCK_SCALE = 0.5
 # Red zone: inside the rival's 20 (20 yards or fewer to the goal line).
 RED_ZONE_YARDS = 20.0
-# ... the lead has this much more Big Play there, and this much less elsewhere.
+# ... the lead has this much more Big Play there.
 RED_ZONE_BIG_PLAY = 0.20
-OUTSIDE_RED_ZONE_BIG_PLAY = -0.01
 # Comeback: +1 power per point the offense trails by, no cap.
 COMEBACK_POWER_PER_POINT = 1.0
 # Defense: +3 power to the lead on the rival's first 3 snaps of the drive /
@@ -53,12 +52,11 @@ STRONG_EARLY_SNAPS = 3
 STRONG_EARLY_POWER = 3.0
 THIRD_DOWN_POWER = 3.0
 
-# Plan step 22E. Grows: +1 yard per earlier run of that exact copy this game since
-# a run of it gained 0 or fewer yards (no cap). Punishes repeats: -4 yards when the
+# Plan step 22E. Grows: +1 yard per earlier run of that exact copy this game (no cap). Punishes repeats: -4 yards when the
 # rival runs the play of their previous snap again this drive. Stays up: +1
 # power per rival snap since their last first down this drive, up to +5. Stronger
 # when they convert: +1 power per rival first down this drive, no cap. Tires: the
-# rival's lead loses an extra ½ bar a snap (``TIRES_EXTRA_BARS`` in
+# rival's lead loses an extra bar a snap (``TIRES_EXTRA_BARS`` in
 # ``football_fatigue``, which owns energy).
 GROWS_YARDS_PER_RUN = 1.0
 REPEAT_YARDS = -4.0
@@ -68,7 +66,7 @@ FIRST_DOWN_POWER = 1.0
 
 GOAL_LINE_YARDS = 100.0
 
-# Plan step 29, part 2 (docs/shop-build-balance.md). Copies: +1 yard for every two owned
+# Plan step 29, part 2 (docs/shop-build-balance.md). Copies: +1 yard for every four owned
 # cards of the play, any lead or version. New play / Same lead: yards when the play has not
 # been run this drive / when its lead led the last one. Draws: cards for a first down
 # (``football_play_resolution``). Ball hunter: added turnover chance, inside the limit it
@@ -82,7 +80,7 @@ SAME_LEAD_YARDS = 3.0
 FIRST_DOWN_DRAWS = 1
 BALL_HUNTER_TURNOVER = 0.01
 SAME_CALL_YARDS = -2.0
-NEW_CALL_YARDS = -1.5
+NEW_CALL_YARDS = -2.0
 GOAL_LINE_ZONE = 30.0
 GOAL_LINE_STOP_YARDS = -3.0
 
@@ -109,8 +107,8 @@ class FootballSnapSituation:
     previous_family: FootballCardFamily | None = None  # its previous snap this drive
     snaps_since_first_down: int = 0  # this drive, since its last first down
     drive_first_downs: int = 0  # this drive
-    # copy id -> that copy's Grows count: its earlier runs this game since one of
-    # them gained 0 or fewer yards (plan step 22H: each copy counts its own).
+    # copy id -> that copy's Grows count: its earlier runs this game (plan step 22H: each
+    # copy counts its own).
     grow_counts: Mapping[str, int] = field(
         default_factory=lambda: MappingProxyType({}),
     )
@@ -200,9 +198,8 @@ _GROW_COUNTS: dict = {}
 
 def _grow_counts(snaps, side: FootballTeamSide) -> Mapping[str, int]:
     """Each Grows copy's count for ``side``, by copy id: that exact copy's earlier
-    non-reversed runs this game, back to 0 after a run of it that gained 0 or
-    fewer yards (an incompletion, sack, turnover, or a stopped play that lost
-    ground). Tries are not snaps, so they add nothing and reset nothing."""
+    non-reversed runs this game, whatever they gained. Tries are not snaps, so they add
+    nothing."""
     key = (id(snaps), side)
     hit = _GROW_COUNTS.get(key)
     if hit is not None and hit[0] is snaps:
@@ -213,7 +210,7 @@ def _grow_counts(snaps, side: FootballTeamSide) -> Mapping[str, int]:
             continue
         if OFFENSIVE_PLAY_CATALOG[snap.play.value].effect is not FootballCardEffect.GROWS:
             continue
-        counts[snap.copy_id] = counts.get(snap.copy_id, 0) + 1 if snap.yards > 0 else 0
+        counts[snap.copy_id] = counts.get(snap.copy_id, 0) + 1
     result = MappingProxyType(counts)
     if len(_GROW_COUNTS) >= 128:
         _GROW_COUNTS.clear()
@@ -229,9 +226,7 @@ def effect_reading(
     scheme: DefensiveSchemeAction | None = None,
 ) -> FootballCardEffectReading:
     """What ``effect`` does on the snap ``situation`` describes. ``play`` is the
-    offense's play a Punishes-repeats call faces (without it, a repeat's yards are
-    left out but the call still reads active once the rival has a previous snap
-    this drive, for its tag). ``copy_id`` is the exact copy of a Grows play (its
+    offense's play a Punishes-repeats call faces (without it the call does nothing yet). ``copy_id`` is the exact copy of a Grows play (its
     count is its own; without one the count is 0). ``scheme`` is the call itself, for
     the Same-call and New-call versions."""
     if effect is None:
@@ -254,10 +249,7 @@ def effect_reading(
         if situation.is_conversion:
             return NO_READING  # a try ignores Big Play
         inside = GOAL_LINE_YARDS - situation.field_position <= RED_ZONE_YARDS
-        return FootballCardEffectReading(
-            inside,
-            big_play=RED_ZONE_BIG_PLAY if inside else OUTSIDE_RED_ZONE_BIG_PLAY,
-        )
+        return FootballCardEffectReading(True, big_play=RED_ZONE_BIG_PLAY) if inside else NO_READING
     if effect is FootballCardEffect.COMEBACK:
         if situation.margin < 0:
             return FootballCardEffectReading(True, -situation.margin * COMEBACK_POWER_PER_POINT)
@@ -277,10 +269,9 @@ def effect_reading(
         count = situation.grow_counts.get(copy_id, 0) if copy_id is not None else 0
         return FootballCardEffectReading(count > 0, yards=count * GROWS_YARDS_PER_RUN)
     if effect is FootballCardEffect.PUNISHES_REPEATS:
-        if situation.previous_family is None:
-            return NO_READING
-        repeat = play is not None and OFFENSIVE_PLAY_FAMILIES[play] is situation.previous_family
-        return FootballCardEffectReading(True, yards=REPEAT_YARDS if repeat else 0.0)
+        if play is not None and OFFENSIVE_PLAY_FAMILIES[play] is situation.previous_family:
+            return FootballCardEffectReading(True, yards=REPEAT_YARDS)
+        return NO_READING
     if effect is FootballCardEffect.STAYS_UP:
         count = min(STAYS_UP_CAP, situation.snaps_since_first_down)
         return FootballCardEffectReading(count > 0, count * STAYS_UP_POWER_PER_SNAP)

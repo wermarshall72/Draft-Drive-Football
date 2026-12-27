@@ -1,4 +1,4 @@
-# Step 31 wording (approved 2026-12-25)
+# Step 31 wording (approved 2026-12-25, answers added 2026-12-26)
 
 Every item has **one trigger word, then what happens**. The same line shows on every screen.
 A `*` marks a rule or number that changes from today so the words are exactly true.
@@ -39,14 +39,20 @@ These are the only triggers in the game. Each means one thing, everywhere.
 SAME DEFENSE and NEW DEFENSE do nothing on your first defensive drive of a game.
 A pass bonus counts only when the pass is caught, so "PASS: +2 yards" needs no extra words.
 
+In a match, a tag is gold when its effect counts on this play and gray when it doesn't. Everywhere
+else it is gold. A rival's secret effects never light up or hint.
+
+Power is always whole points, never a percent. How to Play says once: "6 power is worth about 1 yard."
+Renamed items keep their ids and code names.
+
 ## Head coaches
 
 | Offense | Line | Defense | Line |
 |---|---|---|---|
 | Run Heavy | RUN: +2 yards | Run Wall | RIVAL RUN: -1 yard |
 | Pass Heavy | PASS: +2 yards | Pass Wall | RIVAL PASS: -2 yards |
-| Many Plays | NEW PLAY: +2 yards | Many Calls | NEW DEFENSE: Rival plays -1 yard |
-| Same Play | REPEAT: +4 yards | Same Call | SAME DEFENSE: Rival plays -2 yards |
+| Many Plays | NEW PLAY: +2 yards | New Defense (was Many Calls) | NEW DEFENSE: Rival plays -1 yard |
+| Same Play | REPEAT: +4 yards | Same Defense (was Same Call) | SAME DEFENSE: Rival plays -2 yards |
 | Star Player | SAME LEADER: +5 yards | Takeaways | RIVAL PLAY: +1% takeaway chance |
 | Big Hand | START OF DRIVE: Hold 4 cards, not 3 | Hand Raid | RIVAL DRIVE: They hold 1 fewer card |
 | Big Saver | START OF GAME: Every 6 unspent AP gives +1 yard a play (max +2) * | Wear Down | RIVAL PLAY: Their leader loses 1 extra energy |
@@ -75,8 +81,8 @@ A 4th-down stop also pays Bounty Hunter today; TAKEAWAY would drop that *.
 
 | Week | Coach | Line |
 |---|---|---|
-| 1 | Two-Minute Drill | ALWAYS: Offense players +5% power |
-| 1 | Front Seven Film | ALWAYS: Defense players +5% power |
+| 1 | Two-Minute Drill | ALWAYS: Offense players +3 power * |
+| 1 | Front Seven Film | ALWAYS: Defense players +3 power * |
 | 1 | Fourth-Quarter Conditioning | ALWAYS: Offense players +10% stamina |
 | 1 | Iron Lungs | ALWAYS: Defense players +10% stamina |
 | 1 | Special Teams Coach | ALWAYS: Kick returns +5 yards. Field goals +5%. 25% fewer blocked kicks |
@@ -122,12 +128,12 @@ A 4th-down stop also pays Bounty Hunter today; TAKEAWAY would drop that *.
 | 3 | 3rd & 4th Down defense | 3RD OR 4TH DOWN: +3 power |
 | 3 | Red Zone | RED ZONE: +20% big play chance * |
 | 3 | New Play | NEW PLAY: +3 yards |
-| 3 | Same Lead | SAME LEADER: +3 yards |
+| 3 | Same Leader (was Same Lead) | SAME LEADER: +3 yards |
 | 3 | Draws | FIRST DOWN: Draw 1 card |
-| 3 | 1st 3 Snaps | START OF DRIVE: +3 power for 3 plays |
+| 3 | 1st 3 Snaps | RIVAL DRIVE: +3 power for 3 plays |
 | 3 | Repeats | RIVAL REPEAT: -4 yards |
-| 3 | Same Call | SAME DEFENSE: Rival plays -2 yards |
-| 3 | New Call | NEW DEFENSE: Rival plays -2 yards * |
+| 3 | Same Defense (was Same Call) | SAME DEFENSE: Rival plays -2 yards |
+| 3 | New Defense (was New Call) | NEW DEFENSE: Rival plays -2 yards * |
 | 3 | Goal Line | GOAL LINE: Rival plays -3 yards |
 | 5 | Last 2:00 | LAST 2:00: Uses half the clock |
 | 5 | Ball Hunter | RIVAL PLAY: +1% takeaway chance |
@@ -163,9 +169,10 @@ explained once, in How to Play.
 A defense is named for the play it beats: "INSIDE RUN DEFENSE". Its card shows the play's symbol
 in a shield, a green box with a check and that symbol, and a red box with an X and the two plays
 of the other type. The in-between play is explained in How to Play: same symbol, stopped; same
-color, slowed; other color, wide open.
+color, slowed; other color, wide open. Its hover box says "Stops Deep Pass. Slows Short Pass."
 
 ## When the rival has it
 
 A rival's coach or offense perk uses the same line from the human's side: "RIVAL RUN: -1 yard"
-on a rival's Run Wall reads "YOUR RUN: -1 yard". Secret coaches and defense perks stay secret.
+on a rival's Run Wall reads "YOUR RUN: -1 yard", and their Last Line reads
+"YOUR PLAY: Inside their 30, -3 yards". Secret coaches and defense perks stay secret.

@@ -560,7 +560,7 @@ def test_a_bonus_line_that_runs_out_the_half_names_the_team_that_played_it(side,
                    clock=clock_note(match_state, index), owner=bonus_owner(match_state, index))
     mine, theirs = ("HOME", "AWAY") if side is A else ("AWAY", "HOME")
     assert line.detail.endswith("HALFTIME")
-    assert ("STA" in line.detail) is (side is A)  # never on a rival's line
+    assert ("ENERGY" in line.detail) is (side is A)  # never on a rival's line
     if action is FootballBonusCardAction.OPPONENT_DISCARD:
         assert line.detail.startswith(f"{theirs} DISCARDED A DEFENSE CALL")
     else:

@@ -343,6 +343,55 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 31B (2026-12-26)
+
+One line for every coach, perk, card, and service, with its real number, the same on every screen. The
+approved wording is [step31-wording-draft.md](step31-wording-draft.md); real-window screenshots are in
+`docs/mockups/balatro/step31/build-b/`. No save format changed (23), and ids and code names are the same.
+
+- **Words:** `football_effect_lines.py` is the only source and reads its numbers from the engine. The short,
+  long, and "exact rules" versions are gone (`collection_text.py` too). Triggers are gold tags, gray in a
+  match while the effect doesn't count on this play. How to Play has a second page, TRIGGER WORDS.
+- **New names:** head coaches Same Defense (was Same Call) and New Defense (was Many Calls); cards Same Defense,
+  New Defense, and Same Leader.
+- **Rules changed:** Big Saver +1 yard for every 6 AP (was +½ for 3). Last Stand 3 yards inside the 30 (was 5
+  inside the 20). Stubborn 2 yards (was 2½). Wild Card a flat +2 on a new play. Bounty Hunter no longer pays
+  for 4th-down stops. Two-Minute Drill and Front Seven Film +3 power (was +5%). Vertical Threat +1 yard on deep
+  passes. Ground Game +1 on a repeated run. Air Show +2 after a caught pass, across runs and drives. Run Blitz
+  +2% fumbles, Pass Rush +4% sacks (both were Big Play). Bend Don't Break 1 yard a first down, no limit. Card
+  Counter, Empty Hands, Film Loop, Disguise a flat 1 yard. Red Zone no longer costs Big Play elsewhere. New
+  Defense card 2 yards (was 1½). Grows never resets. Tires 1 extra energy (was ½).
+- **Wording fixes after the build:** the 1ST 3 SNAPS defense says "RIVAL DRIVE: +3 power for 3 plays" (it said START
+  OF DRIVE, which means your ball). A defense's hover box says "Stops Deep Pass. Slows Short Pass." (was "Big stop
+  on…"). A rival's Last Line says "YOUR PLAY: Inside their 30, -3 yards" (it said GOAL LINE, which means your own
+  goal line). `test_no_trigger_names_the_wrong_teams_ball` guards the triggers.
+- **Rarity (price):** to Common: Vertical Threat, Open Field, Bombs Away (3). Common to Uncommon: Ground Game, Air
+  Show (3). Rare to Uncommon: Next Man Up, Deep Rotation, Heavy Legs (4 to 3), DRAWS cards (2). Uncommon to Rare: Keep
+  the Chains, Halftime Adjustments, Card Counter, Empty Hands, Film Loop, Disguise, Star Treatment (3 to 4).
+  Assistant coaches unlocked by week 1 / 3 / 5 / 7: 11 / 23 / 36 / 37 (was 10 / 27 / 36 / 37). A given play or
+  call is about 8% rarer in weeks 3-4 (item weight 0.875 to 0.808), since the DRAWS cards share their part.
+- **Balance**, win-rate points a coach or card adds, before -> after (1200 games a row, ±4.0;
+  `measure_shop_builds.py`, `measure_head_coaches.py`, `measure_player_perks.py`):
+
+  | Item | Before | After | Item | Before | After |
+  |---|---|---|---|---|---|
+  | Two-Minute Drill | +3.5 | +4.3 | Film Loop | +7.0 | +7.1 |
+  | Front Seven Film | +3.2 | +3.4 | Disguise | +8.6 | +8.0 |
+  | Vertical Threat | +2.7 | +4.7 | Red Zone card | -1.8 | +0.2 |
+  | Ground Game (run deck) | +6.2 | +2.6 | Grows card | +5.6 | +7.4 |
+  | Ground Game (one-play deck) | +1.5 | +2.5 | New Defense card | +7.7 | +10.2 |
+  | Air Show | +6.3 | +5.8 | Tires card | -0.7 | +1.6 |
+  | Run Blitz | +6.3 | +7.5 | Last Stand | +3.8 | +3.1 |
+  | Pass Rush | +5.6 | +5.3 | Stubborn | +9.1 | +6.5 |
+  | Bend Don't Break | +5.2 | +12.6 | Wild Card | +8.3 | +5.9 |
+  | Card Counter | +7.6 | +6.8 | Big Saver, 12 AP | +14.8 | +14.8 |
+  | Empty Hands | +2.9 | +8.9 | Big Saver, 5 AP | +3.9 | +0.0 |
+
+  Nothing was retuned. For step 33: Bend Don't Break looks too strong, Red Zone and Tires close to useless, and
+  Big Saver gives nothing under 6 AP.
+- **Drawing time** (CPU a frame), before -> after: shop 2.23 -> 2.30 ms, shop hover 2.24 -> 2.30 ms, match
+  1.86 -> 1.96 ms; the first shop 90 -> 74 ms.
+
 ## Plan step 31A (2026-12-25)
 
 Which defense stops which play, at a glance. Presentation only: no rule, number, random stream, or

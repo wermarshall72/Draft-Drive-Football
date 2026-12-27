@@ -18,7 +18,6 @@ from src.engine.football import (
 from src.engine.football_ai import FootballAI
 from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_card_effects import (
-    OUTSIDE_RED_ZONE_BIG_PLAY,
     RED_ZONE_BIG_PLAY,
     SCHEME_KEYED_CARD_EFFECTS,
     effect_reading,
@@ -184,7 +183,7 @@ def test_two_minute_plays_halve_the_clock_in_the_last_two_minutes_of_either_half
         assert result.clock_seconds_used == 12
 
 
-def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
+def test_red_zone_plays_break_more_inside_the_twenty_and_change_nothing_outside() -> None:
     play = P.INSIDE_RUN_RB_RED_ZONE
     sim = _snap_ready()
 
@@ -203,9 +202,9 @@ def test_red_zone_plays_steady_inside_the_twenty_and_wild_outside() -> None:
     reading = {pos: effect_reading(E.RED_ZONE, snap_situation(_at(sim, offense_field_position=pos)))
                for pos in (79.9, 80.0)}
     assert reading[80.0].active and reading[80.0].big_play == RED_ZONE_BIG_PLAY > 0
-    assert not reading[79.9].active and reading[79.9].big_play == OUTSIDE_RED_ZONE_BIG_PLAY < 0
+    assert not reading[79.9].active and reading[79.9].big_play == 0
     assert chance(80.0) == pytest.approx(plain(80.0) + RED_ZONE_BIG_PLAY)
-    assert chance(79.0) == pytest.approx(plain(79.0) + OUTSIDE_RED_ZONE_BIG_PLAY)
+    assert chance(79.0) == pytest.approx(plain(79.0))
     assert chance(98.0, True) == pytest.approx(0.06)  # tries keep an average player's
 
 
@@ -494,19 +493,15 @@ def test_tagged_hand_shop_and_playbook_faces_are_whole() -> None:
             assert len(layout.variants) == 1
 
 
-def test_inspect_and_tooltip_explain_the_effect_in_one_sentence() -> None:
-    from src.ui.football_card_tags import EFFECT_TEXT
+def test_inspect_and_tooltip_explain_the_effect_in_one_line() -> None:
+    from src.engine.football_effect_lines import CARD_LINES
     from src.ui.football_card_boxes import card_boxes
     from src.ui.football_card_tags import plain_tag
     from src.ui.football_card_variants import card_variants
 
-    for effect, sentence in EFFECT_TEXT.items():
-        assert sentence.count(".") == 1 and sentence.endswith(".")
-        for word in ("counter", "scheme"):
-            assert word not in sentence.lower()
     for definition, title, effect in (
         (OFFENSIVE_PLAY_CATALOG[P.DEEP_PASS_QB_COMEBACK.value], "WHEN BEHIND", E.COMEBACK),
         (DEFENSIVE_SCHEME_CATALOG[D.STOP_DEEP_PASS_S_STRONG_EARLY.value], "1ST 3 SNAPS", E.STRONG_EARLY),
     ):
         _card, box = card_boxes(definition, card_variants(plain_tag(definition)))
-        assert (box.title, box.lines) == (title, ((EFFECT_TEXT[effect], "text"),))
+        assert (box.title, box.lines) == (title, ((CARD_LINES[effect], "lit"),))

@@ -25,6 +25,7 @@ from src.engine.football_clock import adjusted_offensive_play_clock_seconds
 from src.engine.football_coaches import HEAD_COACHES
 from src.engine.football_controller import FootballGameController
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
+from tests.effect_words import perk_line, shown
 from src.engine.football_enums import (
     DefensiveSchemeAction,
     FootballAutomaticAction,
@@ -98,7 +99,7 @@ from src.ui.football_match_scoreboard import (
     ball_spot_text, down_text, draw_scoreboard, opponent_hand_counts,
 )
 from src.ui.football_match_screen import FootballMatchScreen
-from src.ui.football_player_perks import perk_names, perk_sentence
+from src.ui.football_player_perks import perk_names
 from src.ui.stat_text import format_power
 from src.ui.football_ui_kit import match_font, plain_font, text_audit
 from src.ui.layout import LOGICAL_SIZE
@@ -360,7 +361,7 @@ def test_coach_and_eight_position_draft_are_controller_driven(
     controller = desktop.football_controller
     assert controller is not None
 
-    _hire_staff(desktop, "MANY PLAYS", "SAME CALL", keyboard=True)
+    _hire_staff(desktop, "MANY PLAYS", "SAME DEFENSE", keyboard=True)
     pair = controller.state.team_builder.selected_coach_pair
     assert (pair.offense.coach_id, pair.defense.coach_id) == ("many_plays", "same_call")
     assert controller.state.selected_coach_pair is pair
@@ -414,7 +415,7 @@ def test_draft_cards_show_complete_actual_catalog_data(tmp_path: Path) -> None:
             # The perk's name, its whole sentence, and only then the stats.
             texts = [text for text in texts if text]
             assert player.name.upper() == texts[0]
-            assert " ".join(texts[1:]).upper().startswith(perk_sentence(perk).upper()), texts
+            assert " ".join(texts[1:]).upper().startswith(shown(perk_line(perk.kind)).upper()), texts
 
 
 def test_draft_card_stats_and_perks_are_visible_without_interaction_with_no_partner_text(tmp_path: Path) -> None:
@@ -784,7 +785,7 @@ def test_coach_view_navigation_resets_inspection_and_uses_updated_profile(
     screen.state = first_controller.state
     desktop.router.draw(_surface())
     before = first_controller.state
-    _activate(desktop, "SAME CALL")
+    _activate(desktop, "SAME DEFENSE")
     row = screen.staff_picks.card_rects[1]
     desktop.router.handle_event(pygame.event.Event(
         pygame.MOUSEMOTION, {"pos": (row.left + 10, row.centery)}
@@ -839,7 +840,7 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     for position in PLAYER_DRAFT_ORDER:
         player = state.shop.roster.players[position]
         power, big_play, stamina = football_depth_module.modified_player_stats(state, position)
-        assert power == pytest.approx(player.power * 1.05)
+        assert power == pytest.approx(player.power + 3)
         assert big_play == pytest.approx(player.big_play)
         assert stamina == pytest.approx(min(1, player.stamina + 0.1))
     nonstat = tuple(card for card in effects if card.coach_upgrade_effect.kind in (
@@ -854,11 +855,12 @@ def test_depth_chart_modified_stats_use_only_persistent_effects(tmp_path: Path) 
     for kind in (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
                  FootballCoachUpgradeKind.OFFENSE_STAMINA_BOOST):
         card = next(card for card in effects if card.coach_upgrade_effect.kind is kind)
-        capped_cards.append(replace(card, coach_upgrade_effect=replace(card.coach_upgrade_effect, magnitude=0.9)))
+        capped_cards.append(replace(card, coach_upgrade_effect=replace(
+            card.coach_upgrade_effect, magnitude=3 if kind is FootballCoachUpgradeKind.OFFENSE_POWER_BOOST else 0.9)))
     capped = replace(state, shop=replace(state.shop, owned_coach_upgrades=tuple(capped_cards)))
     qb = capped.shop.roster.players[FootballPosition.QB]
     power, big_play, stamina = football_depth_module.modified_player_stats(capped, FootballPosition.QB)
-    assert power == pytest.approx(qb.power * 1.2)
+    assert power == pytest.approx(qb.power + 3)
     assert big_play == pytest.approx(qb.big_play)
     assert stamina == pytest.approx(min(1, qb.stamina + 0.3))
     assert controller.state == after
@@ -888,7 +890,7 @@ def test_all_catalog_players_fit_standard_depth_chart(tmp_path: Path) -> None:
     for start in range(0, 10, 2):
         players = {}
         for position, player in state.shop.roster.players.items():
-            perks = sorted(perks_for_position(position), key=lambda perk: -len(perk_sentence(perk)))
+            perks = sorted(perks_for_position(position), key=lambda perk: -len(perk_line(perk.kind).effect))
             kinds = tuple(perk.kind for perk in perks[start:start + 2])
             players[position] = replace(player, perks=kinds, name=player_name(position, kinds),
                                         transfer=FootballTransferTier.VERY_RARE)
@@ -1952,7 +1954,7 @@ def test_large_mixed_hand_fits_without_overlap(tmp_path: Path) -> None:
             assert not cards["CHALLENGE"].enabled
         # A bonus card's 10-second cost is in its hover box.
         bonus = [card for card in match_screen.hand.hover_cards if card.card.card_id == "offensive_draw"]
-        assert "Costs 10 seconds." in match_screen.hand.hover_boxes(match, bonus[0])[0].text
+        assert "Draw 1 offense card" in match_screen.hand.hover_boxes(match, bonus[0])[0].text
         _assert_text_fits(records)
 
 

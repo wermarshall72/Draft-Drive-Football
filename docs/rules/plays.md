@@ -102,13 +102,13 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 |---|---|---|---|
 | Later downs | Uncommon | 3RD & 4TH DOWN | The lead has −5 power on 1st and 2nd down, +5 on 3rd and 4th; no change on a try |
 | Two-minute | Rare | LAST 2:00 | In the last 2:00 of either half (clock ≤ 120, periods 1-2, never overtime) the play uses half its clock, rounded up |
-| Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line : its lead has 20 more points of Big Play; anywhere else 1 fewer. No change on a try |
+| Red zone | Uncommon | RED ZONE | Snap 20 yards or fewer from the goal line : its lead has 20 more points of Big Play. No change anywhere else or on a try |
 | Comeback | Rare | WHEN BEHIND | The lead has +1 power per point the offense trails by at the snap, no cap; nothing when tied or ahead |
 
 | Copies | Rare | COPIES | +1 yard for every four owned cards of this play type, any lead or version, itself included, up to +3 |
 | New play | Uncommon | NEW PLAY | +3 yards when this play type has not been run this drive |
-| Same lead | Uncommon | SAME LEAD | +3 yards when this position led the team's last play this drive |
-| Draws | Rare | DRAWS | A first down draws 1 card, on top of Spark Plug's; a touchdown doesn't |
+| Same lead | Uncommon | SAME LEADER | +3 yards when this position led the team's last play this drive |
+| Draws | Uncommon | DRAWS | A first down draws 1 card, on top of Spark Plug's; a touchdown doesn't |
 
 * The last four are plan step 29's. Their yards join the additive yards like Grows', on a gain only, and
   never on a try.
@@ -131,13 +131,9 @@ Special calls: [defense.md](defense.md#special-calls-plan-step-22d).
 Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 
 * +1 yard (`GROWS_YARDS_PER_RUN`) for each earlier time this exact copy was run this
-  game, no cap (plan step 22H: two Grows copies count separately). The yards join the additive yards, before the
-  coach family multiplier and the −5 / 25 clamp.
-* A run of it that gains 0 yards or less resets its count to 0: an incompletion, a
-  sack, a turnover, or a stopped play that lost ground. A stopped play that still
-  gains keeps counting, so the count never tells the human whether the rival's
-  secret call stopped them.
-* Tries add no count, reset nothing, and get no bonus. Snaps a Challenge overturned
+  game, no cap (plan step 22H: two Grows copies count separately). The yards join the additive yards, before the −5 / 25 clamp.
+* Every run of it counts, whatever it gained (plan step 31B): nothing resets the count.
+* Tries add no count and get no bonus. Snaps a Challenge overturned
   don't count. The count is rebuilt from match events (`snap_situation`'s
   `grow_counts` by copy id, from `perk_history`); nothing is saved. The estimate, tooltip,
   tag, AI, and resolution all read the copy looked at or played (`hand_play_copy` when only
@@ -148,10 +144,11 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 ## Coach yards (plan steps 22F and 22K)
 
 `coach_play_yards` in `football_coach_effects.py`, added to the play's additive yards
-(before the coach family multiplier and the −5 / 25 clamp) in
+(before the −5 / 25 clamp) in
 `calculate_match_play_estimate`, so resolution, YDS LIVE, and every AI see it.
 
 * Go-For-It Coach: +2 yards on a 4th-down play (never a try).
+* Vertical Threat: +1 yard on a deep pass (never a try). No coach multiplies yards any more.
 * Multiple Looks: +1 yard per different play the offense ran earlier this drive
   (`perk_history().drive_snaps`: no tries, no Challenge-overturned snaps; halftime ends
   a drive). With four plays the most is +4. The lead does not matter. A try gets the drive's
@@ -173,16 +170,15 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 
 * Yards (`strategy_yards`, inside `coach_play_yards`): the offense's added and the defense's taken off,
   never on a try. Rules: [shop.md](shop.md#strategy-coaches-plan-step-29).
-* Chances (`snap_changes`): Open Field and Bombs Away join the play lead's Big Play and Run Blitz and Pass
-  Rush the call lead's, each within the stat's 40%; Run Stuffers joins the loss chance and Pass Blanket the
+* Chances (`snap_changes`): Open Field and Bombs Away join the play lead's Big Play, within the stat's 40%; Run Stuffers and Pass Rush (a sack) join the loss chance, Run Blitz the fumble chance, and Pass Blanket the
   incompletion chance, within their usual limits. Star Treatment is flat power (`main_lead_power`).
-* A preview counts them all, Run Blitz and Pass Rush on top of an average defender, except a rival's Film
+* A preview counts them all, except a rival's Film
   Loop and Disguise (`secret_strategy_yards`), which only the real play uses.
 
 ## Player perks on plays
 
 * The lead's offense perks add their yards on a gain (never on an incompletion, sack, or loss),
-  before the coach family multiplier and the −5 / 25 clamp, or change the big-play chance
+  before the −5 / 25 clamp, or change the big-play chance
   (Home Run) or the clock (Clock Killer). The lead's defense perks take yards off the same way, at
   resolution only. Values and conditions: [perks.md](perks.md#the-20-perks).
 
@@ -191,7 +187,7 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
 * Added right after the player perks, by the same rules, whoever leads the card
   (`add_head_coaches`; [shop.md](shop.md#head-coaches)). Never on a two-point try.
 * A defense coach's yards come off a gain only.
-* Estimates count both teams' coaches except a rival's Same Call or Many Calls: YDS LIVE and every AI
+* Estimates count both teams' coaches except a rival's Same Defense or New Defense: YDS LIVE and every AI
   choice leave those out, and only the real play uses them.
 
 ## Estimates are blind for the offense

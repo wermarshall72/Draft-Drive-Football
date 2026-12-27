@@ -6,7 +6,8 @@ from __future__ import annotations
 import pygame
 
 from src.engine.football import FootballMatchState
-from src.engine.football_enums import FootballFourthDownAction
+from src.engine.football_effect_lines import perk_line
+from src.engine.football_enums import FootballFourthDownAction, FootballTeamSide
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.football_lead_scene import team_looks
@@ -317,8 +318,10 @@ class MatchOverlaysMixin:
 
     def _draw_badge_rules(self, surface: pygame.Surface, display: FootballMatchState,
                           badge: Badge, rect: pygame.Rect) -> pygame.Rect:
-        """A badge's sentence just under it. No progress: a rival's stays its own business."""
-        item = TrayPerk(badge.position, (badge.perk,), (None,), badge.transfer)
+        """A badge's line just under it, gold: the perk worked on this play. A rival's is told
+        from the human's side, with no progress: that stays its own business."""
+        line = perk_line(badge.perk.kind, rival=badge.side is not FootballTeamSide.TEAM_A)
+        item = TrayPerk(badge.position, (badge.perk,), (None,), ((line, True),), badge.transfer)
         return draw_perk_popup(surface, item, (rect.left, BADGE_RULES_TOP))
 
     def _draw_perk_overlays(

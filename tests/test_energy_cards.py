@@ -3,7 +3,7 @@
 Every bonus card played gives every player on both teams a bar (1 stamina) back,
 capped at four; Breather, Water Break, and Second Wind give all eight players of
 the team that played it 1 / 2 / 3 more. Energy stays rebuilt from match events
-(no save change). The human sees "+N STA" on their own strip and Play Log lines
+(no save change). The human sees "+N ENERGY" on their own strip and Play Log lines
 and their refilled bars flash green (after either team's bonus card); a rival's
 lines never mention stamina.
 """
@@ -277,9 +277,9 @@ def test_a_discard_still_goes_before_an_energy_card() -> None:
 
 
 @pytest.mark.parametrize("action", NON_CHALLENGE)
-def test_the_strip_and_play_log_add_stamina_only_on_the_humans_lines(action) -> None:
-    expected = {BA.BREATHER: "+2 STA", BA.WATER_BREAK: "+3 STA", BA.SECOND_WIND: "+4 STA"}.get(
-        action, "+1 STA")
+def test_the_strip_and_play_log_add_energy_only_on_the_humans_lines(action) -> None:
+    expected = {BA.BREATHER: "+2 ENERGY", BA.WATER_BREAK: "+3 ENERGY", BA.SECOND_WIND: "+4 ENERGY"}.get(
+        action, "+1 ENERGY")
     for side in (A, B):
         sim = _tired(offense=side, hand=(action.value, "inside_run_rb", "deep_pass_ol"))
         sim.resolve_bonus_card(_copy(sim, side, action.value))
@@ -292,7 +292,7 @@ def test_the_strip_and_play_log_add_stamina_only_on_the_humans_lines(action) -> 
                 "OWLS" if action not in (BA.OPPONENT_DISCARD, BA.OFFENSIVE_DRAW_DISCARD,
                                          BA.DEFENSIVE_DRAW_DISCARD) else "")
         else:
-            assert "STA" not in text and "BAR" not in text, text
+            assert "ENERGY" not in text and "BAR" not in text, text
 
 
 def test_the_nominal_bars_show_even_when_capped() -> None:
@@ -300,7 +300,7 @@ def test_the_nominal_bars_show_even_when_capped() -> None:
     with_hand(sim, A, ("second_wind", "inside_run_rb", "deep_pass_ol"))
     sim.resolve_bonus_card(_copy(sim, A, "second_wind"))
     events = sim.state.match_events
-    assert "+4 STA" in outcome(events[-1], events[-2], "Owls", "Herons").detail
+    assert "+4 ENERGY" in outcome(events[-1], events[-2], "Owls", "Herons").detail
 
 
 def test_refilled_segments_flash_green_then_fade() -> None:

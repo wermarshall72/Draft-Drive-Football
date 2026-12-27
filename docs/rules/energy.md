@@ -11,7 +11,7 @@ saved (no format bump).
 
 * Every player on both teams has four bars of energy. Nobody drops below 1 bar or
   goes over 4.
-* Each snap: the played card's lead loses 1 bar (1½ while a Tires call,
+* Each snap: the played card's lead loses 1 bar (2 while a Tires call,
   plan step 22E, is in force: `TIRES_EXTRA_BARS`). The lead of the
   call in force loses ¼ bar, whichever call it is (`DEFENSE_BAR_COST`, plan step 22H). Every
   other player on each side gets ½ bar back.
@@ -65,7 +65,7 @@ Labels: FRESH at 4 bars, TIRED at 1½ bars or fewer. The human sees only their o
 players' energy; a rival defender's is never shown.
 
 The human's bars are always real, so they show the extra drain of a rival's secret Tires call
-(½ bar) or Bruiser (1 bar) as well as their Wear Down coach's (1 bar, and named): deliberate exceptions to the secret call
+(1 bar) or Bruiser (1 bar) as well as their Wear Down coach's (1 bar, and named): deliberate exceptions to the secret call
 ([defense.md](defense.md)). Nothing else hints at either, and neither ever reveals which play
 the call stops.
 
@@ -73,18 +73,17 @@ the call stops.
   the lead is TIRED the pips and position tag turn orange and the player is dimmed, read from
   the same match snapshot as the pips, so a replay changes them together. Never in the
   shop, Playbook, or pile popups, which know no energy.
-* A hover-box line, "QB 2 bars: 50% power" (the lead), between the
+* A hover-box line, "QB 2 energy: 50% power" (the lead), between the
   clock and "Rival call: secret", when they have lost energy.
 * A bar plus FRESH/TIRED label on each player card of the in-match Depth Chart.
 * A rival snap that was open against the human's call gets the WHY reason "THEIR RB TIRED"
   when its lead was TIRED at the snap.
 * When a bonus card (either team's) refills the human's bars, the refilled segments
   on their hand cards flash green for 0.6 s (`REFILL_FLASH_MS`).
-* The human's own bonus-card strip and Play Log lines add their team's nominal
-  stamina ("+1 STA"; Breather / Water Break / Second Wind "+2 / +3 / +4 STA"), even
-  when some was capped. A rival's bonus lines never mention stamina.
-* Bonus-card text calls a bar "stamina" ("Both teams get 1 stamina back.", "+1
-  STA"). The hover box and Depth Chart still say bars.
+* The human's own bonus-card strip and Play Log lines add their team's nominal energy ("+1 energy";
+  Breather / Water Break / Second Wind "+2 / +3 / +4 energy"), even when some was capped. A rival's bonus
+  lines never mention energy.
+* Words: "energy" is the four bars, "stamina" only the stat. The bars may be drawn; text says "2 energy".
 
 ## AI
 

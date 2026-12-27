@@ -32,7 +32,8 @@ from src.engine.football_shop import FootballShop
 from src.engine.football_shop_catalog import PLAYER_UPGRADE_CATALOG, TRANSFER_CATALOG
 from src.engine.football_shop_models import FootballShopRarity, FootballShopSection, FootballUpgradeDuration
 from src.engine.save_data import UnsupportedSave
-from src.ui.football_transfer_view import confirm_detail, confirm_question, leaves_strip, perk_lines
+from src.ui.football_transfer_view import confirm_detail, confirm_question, leaves_strip
+from tests.effect_words import perk_line, tells
 from tests.football_run_driver import hire
 
 A = FootballTeamSide.TEAM_A
@@ -249,8 +250,6 @@ def test_popup_wording_names_both_players_and_all_perks() -> None:
     detail = confirm_detail(two, loss)
     assert detail.startswith("Dual-Threat RB (Clutch + Home Run) joins.")
     assert detail.endswith("leaves with no upgrades.")
-    assert perk_lines(two) == ("Clutch: Gains more yards on 4th down.",
-                               "Home Run: Big plays are more likely when they lead.")
     assert leaves_strip(loss).startswith("LEAVES: ")
 
 
@@ -302,8 +301,8 @@ def test_shop_popup_yes_buys_and_no_esc_or_outside_spend_nothing(tmp_path) -> No
         _assert_text_fits(records)
         texts = [text for text, *_ in records]
         assert "replace your " in " ".join(texts)
-        joined = " ".join(texts)  # both perks, with their sentences
-        assert all(line in joined for line in perk_lines(_two_perks(P.QB)))
+        joined = " ".join(texts)  # both perks, with their lines
+        assert all(tells(joined, perk_line(kind)) for kind in _two_perks(P.QB).perks)
         labels = [button.label for button in desktop.run_screen.buttons]
         assert labels == ["YES", "NO"] and desktop.run_screen.focus_index == 0
         if close == "no":

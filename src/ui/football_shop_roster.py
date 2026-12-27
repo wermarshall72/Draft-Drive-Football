@@ -51,7 +51,8 @@ from src.engine.football_shop_models import (
 )
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.coach_upgrade_art import upgrade_picture
-from src.ui.football_coach_upgrade_details import coach_card_name, coach_upgrade_short_line
+from src.ui.effect_tags import draw_effect, effect_layout
+from src.ui.football_coach_upgrade_details import coach_card_line, coach_card_name
 from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_ui_kit import (
     blit_text,
@@ -114,7 +115,7 @@ def coach_rects() -> list[pygame.Rect]:
 
 def sell_rect(tile: pygame.Rect) -> pygame.Rect:
     """The SELL button on a coach's tile."""
-    return pygame.Rect(tile.right - 82, tile.top + 12, 74, 28)
+    return pygame.Rect(tile.right - 62, tile.top + 4, 56, 24)
 
 
 @dataclass(frozen=True)
@@ -264,17 +265,18 @@ class CoachTileButton(PaintedButton):
 
 def draw_coach_tile(surface: pygame.Surface, rect: pygame.Rect, card: FootballShopCard, *,
                     asking: bool, highlighted: bool, focused: bool, pressed: bool, enabled: bool = True) -> None:
-    """An owned coach: picture, name, short line, and SELL with the AP it pays back
+    """An owned coach: picture, name, line, and SELL with the AP it pays back
     ("SURE?" after the first click)."""
     pixel.bevel(surface, rect, MATCH_PANEL_DEEP, YELLOW if highlighted else rarity_color(card.rarity),
                 edge=pixel.DOT)
     art = upgrade_picture(card.card_id, rect.height - 6)
     surface.blit(art, (rect.left + 3, rect.top + 3))
     sell = sell_rect(rect)
-    text = pygame.Rect(rect.left + 60, rect.top, sell.left - 6 - rect.left - 60, rect.height)
+    text = pygame.Rect(rect.left + 55, rect.top, sell.left - 6 - rect.left - 55, rect.height)
     font = plain_font(TEXT_11)
-    blit_text(surface, font, coach_card_name(card), MATCH_TEXT, text, topleft=(text.left, rect.top + 7))
-    blit_text(surface, font, coach_upgrade_short_line(card), MATCH_MUTED, text, topleft=(text.left, rect.top + 27))
+    blit_text(surface, font, coach_card_name(card), MATCH_TEXT, text, topleft=(text.left, rect.top + 1))
+    draw_effect(surface, effect_layout(coach_card_line(card), font, rect.right - 6 - text.left,
+                                       first_width=text.width), (text.left, rect.top + 17))
     if focused:
         pixel.focus_ring(surface, sell, 0)
     face = pixel.button_face(surface, sell, "danger" if asking else "back", enabled=enabled,

@@ -11,6 +11,7 @@ from src.engine.football import (
     FootballMatchState,
 )
 from src.engine.football_enums import (
+    OFFENSIVE_PLAY_FAMILIES,
     DefensiveSchemeAction,
     FootballAutomaticAction,
     FootballAwaitedAction,
@@ -48,7 +49,7 @@ from src.engine.football_shop_models import (
     FootballShopSection,
 )
 from src.engine.football_clock import adjusted_offensive_play_clock_seconds
-from src.engine.football_estimates import calculate_match_play_estimate, calculate_play_estimate
+from src.engine.football_estimates import calculate_match_play_estimate
 from src.engine.football_kicking import (
     blocked_kick_probability,
     field_goal_distance_for_position,
@@ -130,16 +131,14 @@ def test_catalog_is_typed_unique_and_includes_required_rarity_and_costs() -> Non
                   FootballShopRarity.RARE, FootballShopRarity.VERY_RARE)
     expected = {
         **dict.fromkeys(("two_minute_drill", "front_seven_film", "fourth_quarter_conditioning",
-                         "iron_lungs", "go_for_it_coach", "special_teams_coach", "ground_game",
-                         "air_show", "run_stuffers", "pass_blanket"), (C, 3)),
-        **dict.fromkeys(("halftime_adjustments", "tempo_install", "vertical_threat",
-                         "ball_security_clinic", "balanced_attack", "keep_the_chains",
-                         "small_playbook", "open_field", "bombs_away", "run_it_back",
-                         "star_treatment", "card_counter", "run_blitz", "pass_rush", "film_loop",
-                         "disguise", "takeaway_spark", "empty_hands"), (U, 3)),
-        **dict.fromkeys(("next_man_up", "deep_rotation", "multiple_looks", "identity_offense",
-                         "identity_defense", "war_chest", "win_streak", "heavy_legs",
-                         "bend_dont_break"), (R, 4)),
+                         "iron_lungs", "go_for_it_coach", "special_teams_coach", "vertical_threat",
+                         "open_field", "bombs_away", "run_stuffers", "pass_blanket"), (C, 3)),
+        **dict.fromkeys(("tempo_install", "ball_security_clinic", "balanced_attack", "small_playbook",
+                         "ground_game", "air_show", "run_it_back", "run_blitz", "pass_rush",
+                         "takeaway_spark", "heavy_legs", "next_man_up", "deep_rotation"), (U, 3)),
+        **dict.fromkeys(("keep_the_chains", "bend_dont_break", "halftime_adjustments", "card_counter",
+                         "empty_hands", "film_loop", "disguise", "star_treatment", "identity_offense",
+                         "identity_defense", "multiple_looks", "war_chest", "win_streak"), (R, 4)),
         "coach_of_the_year": (V, 6),
     }
     assert len(expected) == 38
@@ -268,7 +267,7 @@ def test_team_power_effects_apply_after_player_upgrades_and_head_coaches_add_non
     effect = _effect(
         "power",
         FootballCoachUpgradeKind.OFFENSE_POWER_BOOST,
-        0.05,
+        3,
     )
     boosted = calculate_matchup_power(
         offense,
@@ -277,7 +276,7 @@ def test_team_power_effects_apply_after_player_upgrades_and_head_coaches_add_non
         scheme,
         offense_coach_upgrades=(effect,),
     )
-    assert boosted.offense == pytest.approx(base.offense * 1.05)
+    assert boosted.offense == pytest.approx(base.offense + 3)
     assert boosted.defense == base.defense
 
     upgraded_players = dict(offense.players)
@@ -294,12 +293,12 @@ def test_team_power_effects_apply_after_player_upgrades_and_head_coaches_add_non
         scheme,
         offense_coach_upgrades=(effect,),
     ).offense
-    assert player_and_coach == pytest.approx(player_power * 1.05)
+    assert player_and_coach == pytest.approx(player_power + 3)
 
     defense_effect = _effect(
         "defense_power",
         FootballCoachUpgradeKind.DEFENSE_POWER_BOOST,
-        0.05,
+        3,
     )
     defense_boosted = calculate_matchup_power(
         offense,
@@ -308,7 +307,7 @@ def test_team_power_effects_apply_after_player_upgrades_and_head_coaches_add_non
         scheme,
         defense_coach_upgrades=(defense_effect,),
     )
-    assert defense_boosted.defense == pytest.approx(base.defense * 1.05)
+    assert defense_boosted.defense == pytest.approx(base.defense + 3)
 
 
 def test_stamina_effects_use_existing_caps_and_fatigue_model() -> None:
@@ -336,96 +335,19 @@ def test_stamina_effects_use_existing_caps_and_fatigue_model() -> None:
     assert coach_stamina_bonus((stamina,), offense=False) == 0.0
 
 
-def test_family_yardage_effects_modify_calculation_after_additive_bonuses() -> None:
-    offense = _roster("Offense", big_play=0.06)
-    defense = _roster("Defense", big_play=0.06)
-    deep_pass = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=2.0,
-    )
-    vertical = _effect(
-        "vertical",
-        FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
-        0.10,
-        FootballCardFamily.DEEP_PASS,
-    )
-    boosted = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=2.0,
-        offense_coach_upgrades=(vertical,),
-    )
-    assert boosted.yards_on_success == pytest.approx(
-        deep_pass.yards_on_success * 1.10
-    )
-    # The multiplier scales the normal gain only; breakaway odds and ranges are fixed.
-    assert boosted.expected_yards > deep_pass.expected_yards
-    assert (boosted.loss_probability, boosted.breakaway_probability) == (
-        deep_pass.loss_probability, deep_pass.breakaway_probability)
-    assert boosted.turnover_probability == deep_pass.turnover_probability
-    assert boosted.incomplete_probability == deep_pass.incomplete_probability
+def test_vertical_threat_adds_its_yard_to_deep_passes_only() -> None:
+    from tests.perk_helpers import simulator
 
-    negative_bonus = -deep_pass.yards_on_success
-    negative_baseline = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=negative_bonus,
-    )
-    negative = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=negative_bonus,
-        offense_coach_upgrades=(vertical,),
-    )
-    assert negative_baseline.yards_on_success == pytest.approx(-2.0)
-    assert negative.yards_on_success == pytest.approx(-1.8)
-    assert negative.expected_yards > negative_baseline.expected_yards
-    zero_baseline = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-    zero = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=-zero_baseline.yards_on_success,
-        offense_coach_upgrades=(vertical,),
-    )
-    assert zero.yards_on_success == pytest.approx(0.0)
-
-    capped_bonus = _effect(
-        "large_deep_bonus",
-        FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
-        0.90,
-        FootballCardFamily.DEEP_PASS,
-    )
-    uncapped_positive = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-    )
-    capped_positive = calculate_play_estimate(
-        offense,
-        defense,
-        OffensivePlayAction.DEEP_PASS_QB,
-        DefensiveSchemeAction.STOP_INSIDE_RUN_DL,
-        yardage_bonus=20.0 - uncapped_positive.yards_on_success,
-        offense_coach_upgrades=(capped_bonus,),
-    )
-    assert capped_positive.yards_on_success == 25.0
+    state = simulator(scheme="stop_inside_run_dl").state
+    vertical = _coach_card("vertical_threat").coach_upgrade_effect
+    boosted = replace(state, team_a_coach_upgrades=(vertical,))
+    for play in OffensivePlayAction:
+        before, after = (calculate_match_play_estimate(one, play) for one in (state, boosted))
+        deep = OFFENSIVE_PLAY_FAMILIES[play] is FootballCardFamily.DEEP_PASS
+        assert after.yards_on_success - before.yards_on_success == pytest.approx(vertical.magnitude if deep else 0)
+        assert (after.loss_probability, after.breakaway_probability, after.turnover_probability) == (
+            before.loss_probability, before.breakaway_probability, before.turnover_probability)
+    assert vertical.magnitude == 1
 
 
 def test_interception_reduction_is_relative_and_human_side_specific() -> None:

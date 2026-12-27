@@ -2,7 +2,7 @@
 hand cards that keep every font when selected, shop position names in one size,
 and the stepped pixel coin."""
 
-from types import SimpleNamespace
+from dataclasses import replace
 
 import pygame
 import pytest
@@ -29,7 +29,7 @@ from src.ui.football_match_piles import pile_cards
 from src.ui.football_match_popups import PopupState, draw_pile_popup
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import STROKE_2
-from tests.perk_helpers import roster
+from tests.perk_helpers import roster, simulator
 
 LONG_NAMES = (
     "Northern Saskatchewan Polytechnic Huskies",
@@ -103,8 +103,8 @@ def _pile_records(monkeypatch, pile_id: str, cards, used=frozenset()) -> dict[st
     pile = "draw_pile" if pile_id.endswith("_draw") else "discard_pile"
     deck = FootballDeckState(cards, **{pile: cards})
     offensive = pile_id.startswith("offense")
-    match = SimpleNamespace(team_a=roster("Owls"), team_a_coach_upgrades=(), team_a_offense_deck=deck if offensive else None,
-                            team_a_defense_deck=None if offensive else deck)
+    match = replace(simulator().state, team_a=roster("Owls"), **{
+        "team_a_offense_deck" if offensive else "team_a_defense_deck": deck})
     order = pile_cards(deck, pile_id, offensive=offensive)
     popup = PopupState()
     popup.show("pile", pile_id)

@@ -40,6 +40,7 @@ hand, the Play Log, or in replays.
   resolution (and in its own energy). Nothing shows or hints at it: blind estimates
   (YDS LIVE, every AI offensive choice) never read the call in force or its copy, and
   the rival's defenders' energy stays hidden ([cards-and-hands.md](cards-and-hands.md)).
+* A defense's description, everywhere it shows: "Stops Deep Pass. Slows Short Pass."
 * Hand: no STOPPED mark; a play's hover box ends "Rival call: secret".
 * A hidden perk leaves no badge, gap, "1/2" count, or change in timing in the box under the
   field, and the plate's words and color never hint at it (`Outcome` is built from
@@ -57,7 +58,7 @@ hand, the Play Log, or in replays.
   same plain helmet (`rival_look`), with no star or stripe. The rival's offense shows its heads and
   helmets. `tests/test_secret_pictures.py` changes the defenders' perks and Transfers and compares every
   picture of a snap.
-* **A rival's Same Call and Many Calls coaches are secret** (plan steps 26 and 28): seeing one work
+* **A rival's Same Defense and New Defense coaches are secret** (plan steps 26 and 28): seeing one work
   would say whether they repeated or changed their call. Both show only as "SECRET", with "Their
   defense coach is secret."; nothing records that one worked, and every blind estimate leaves them
   out; only the real play uses them. A rival's other coaches are named
@@ -65,7 +66,7 @@ hand, the Play Log, or in replays.
   so they say nothing about it. `tests/test_secret_pictures.py` swaps the two and turns their rules off
   and on, and wants the same pixels.
 * **A rival's Film Loop and Disguise are secret** (plan step 29) for the same reason, and so are its Ball
-  Hunter, Same Call, New Call, and Goal Line calls: never named, hinted at, recorded, or shown, and in no
+  Hunter, Same Defense, New Defense, and Goal Line calls: never named, hinted at, recorded, or shown, and in no
   preview, blind estimate, or AI offensive choice (`SECRET_COACH_KINDS`). A rival's assistant coaches are
   shown nowhere at all. The other new coaches read only what both teams know (hand sizes, the snaps, first
   downs, takeaways, the lead's bars), so previews count them. `tests/test_secret_pictures.py` turns the
@@ -80,6 +81,10 @@ hand, the Play Log, or in replays.
   Play Log, nor replays differ.
 * The human's snaps and two-point tries get no WHY reason, and the game never judges
   a matchup for the player (no "outmatched" text).
+
+* **No tag hints at it** (plan step 31B): a rival's lines are only its named coaches' and offense perks',
+  from your side ("YOUR RUN: -1 yard"), on the right team's ball; `head_coach_line` and `perk_line` refuse the secret ones. On your own
+  defense a RIVAL RUN, RIVAL PASS, or RIVAL REPEAT tag stays gray until the rival's play is known.
 
 The human does see:
 
@@ -123,11 +128,11 @@ nothing: they add no count, reset nothing, and get no bonus.
 | Punishes repeats | Uncommon | REPEATS | The rival's play gets −4 yards when it is the same play as their previous snap this drive, whoever led it; every repeat in a row (2nd, 3rd, 4th...) gets −4 |
 | Stays up | Rare | STAYS UP +N | The lead has +1 power per rival snap this drive since their last first down (or the drive's start), up to +5; a rival first down resets it to 0 |
 | Stronger when they convert | Rare | 1ST DOWNS +N | The lead has +1 power per rival first down this drive, no cap |
-| Tires the rival | Very Rare | TIRES | While it is the call in force, the lead of the rival's play loses 1½ bars a snap instead of 1, never below 1 bar |
+| Tires the rival | Very Rare | TIRES | While it is the call in force, the lead of the rival's play loses 1 extra energy a snap (2 bars, not 1), never below 1 bar |
 
 | Ball hunter | Rare | BALL HUNTER | +1 percentage point of turnover chance, inside the 6-point limit it shares with Takeaways and Ball Hawk |
-| Same call | Uncommon | SAME CALL | Rival plays gain 2 yards less when your call on your last defensive drive this game stopped the same play |
-| New call | Uncommon | NEW CALL | Rival plays gain 1½ yards less when it stopped a different play. Nothing on your first defensive drive |
+| Same call | Uncommon | SAME DEFENSE | Rival plays gain 2 yards less when your call on your last defensive drive this game stopped the same play |
+| New call | Uncommon | NEW DEFENSE | Rival plays gain 2 yards less when it stopped a different play. Nothing on your first defensive drive |
 | Goal line | Uncommon | GOAL LINE | Rival plays that start 30 yards or fewer from your goal line gain 3 yards less |
 
 * The last four are plan step 29's. A play is the same whoever leads it.

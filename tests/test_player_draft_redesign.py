@@ -16,7 +16,6 @@ from src.ui.stat_text import format_power, format_power_change
 from src.ui.football_depth_chart import _comparison, modified_player_stats
 from src.ui.football_ui_kit import text_audit
 from src.ui.style import CYAN
-from src.ui.text import wrap_text_lines
 from src.ui.football_run_screen import COACH_ERROR_RECT
 from test_football_desktop import _activate, _hire_staff, _new_desktop, _start_run, _surface
 
@@ -88,16 +87,16 @@ def test_drafted_rows_show_name_and_power_with_no_partner_text(tmp_path: Path) -
             assert perk_names(player) in texts and not any("..." in text for text in texts)
 
 
-def test_the_perk_comes_before_the_stats_and_every_sentence_fits_at_the_largest_size() -> None:
-    from src.ui.football_player_perks import perk_sentence
+def test_the_perk_comes_before_the_stats_and_every_line_fits_at_the_largest_size() -> None:
+    from src.engine.football_effect_lines import perk_line
+    from src.ui.effect_tags import effect_layout
     from src.ui.football_ui_kit import plain_font
 
     assert draft_view._PERK_TOP + draft_view._PERK_HEIGHT < draft_view._STATS_TOP
     box = draft_view._perk_box(draft_view.pair_card_rects(3)[0])
     font = plain_font(draft_view._PERK_SIZES[0], False)
-    for perk in PLAYER_PERKS.values():
-        lines = wrap_text_lines(perk_sentence(perk), font, box.width - 16)
-        assert len(lines) * font.get_height() <= box.height, perk.name
+    for kind in PLAYER_PERKS:
+        assert effect_layout(perk_line(kind), font, box.width - 16).height <= box.height, kind
 
 
 def test_hovering_a_card_lights_no_tracker_row(tmp_path: Path) -> None:

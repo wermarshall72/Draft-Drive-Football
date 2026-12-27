@@ -1,8 +1,8 @@
 """What the Collection holds: every play, defense call, card, player, coach, and upgrade a
 player can get, built from the game's catalogs so a new one appears on its own.
 
-No drawing here. An item's plain sentence comes from ``collection_text``; its exact rules,
-rarity, price, and first week are the game's own. ``owned_marks`` says what the human has
+No drawing here. An item's one line comes from ``football_effect_lines`` and its rarity,
+price, and first week from the shop. ``owned_marks`` says what the human has
 right now, read only from their own playbook, players, coaches, and shop purchases:
 never from the match or the rival.
 """
@@ -26,6 +26,18 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
     FootballPlayDefinition,
     FootballSchemeDefinition,
+)
+from src.engine.football_effect_lines import (
+    BYE_WEEK_LINE,
+    CARD_LINES,
+    CARD_UPGRADE_LINES,
+    REMOVAL_LINE,
+    EffectLine,
+    bonus_line,
+    head_coach_line,
+    payday_line,
+    perk_line,
+    sponsor_line,
 )
 from src.engine.football_enums import FootballPosition, FootballTransferTier
 from src.engine.football_player_catalog import (
@@ -53,11 +65,10 @@ from src.engine.football_shop_models import (
     FootballUpgradeDuration,
     FootballUpgradeStat,
 )
-from src.ui.collection_text import SENTENCES
-from src.ui.football_card_tags import EFFECT_RULES, EFFECT_TEXT, TAG_TEXT
-from src.ui.football_head_coaches import coach_rule, coach_sentence
+from src.ui.football_card_tags import TAG_TEXT
+from src.ui.football_coach_upgrade_details import coach_card_line
 from src.ui.football_inspect import player_upgrade_effect, player_upgrade_inspect
-from src.ui.football_player_perks import POSITION_SHORT, perk_rules, perk_sentence
+from src.ui.football_player_perks import POSITION_SHORT
 from src.ui.football_transfer_view import TIER_LABELS
 from src.ui.stat_text import BIG_PLAY_DEFENSE, BIG_PLAY_OFFENSE
 from src.ui.upgrade_symbols import DURATION_WORDS
@@ -121,7 +132,7 @@ class CollectionItem:
     name: str
     subject: object
     covers: tuple[str, ...]  # the catalog ids it stands for
-    rules: str
+    line: EffectLine  # what it does, the same words as everywhere else
     kind: str = ""  # a quiet line under the name ("HEAD COACH · OFFENSE")
     rarity: FootballShopRarity | None = None
     cost: int | None = None
@@ -132,18 +143,6 @@ class CollectionItem:
     stats: tuple[StatLine, ...] = ()
     rarity_rows: tuple[RarityRow, ...] = ()
     duration: FootballUpgradeDuration | None = None  # a player upgrade's
-    # A player perk's or head coach's own sentence; the rest are in ``SENTENCES``.
-    perk_sentence: str | None = None
-
-    @property
-    def sentence(self) -> str:
-        """The plain sentence, or the game's own text where that is short and plain."""
-        return self.perk_sentence or SENTENCES[self.key] or self.rules
-
-    @property
-    def shown_rules(self) -> str | None:
-        """The exact rules under the sentence; None when they are the sentence."""
-        return self.rules if self.perk_sentence or SENTENCES[self.key] else None
 
 
 def first_week(card: FootballShopCard) -> int:
@@ -177,19 +176,19 @@ def _play_items() -> list[CollectionItem]:
     for group, prefix, by_family in ((PLAY_GROUP, "play", plays), (CALL_GROUP, "scheme", calls)):
         for family, cards in by_family.items():
             partner = next(f for f in by_family if f is not family and f.is_run is family.is_run)
-            fact = (f"Stopped by {family.label} Defense, slowed by {partner.label} Defense." if prefix == "play"
-                    else f"Stops {family.label}, slows {partner.label}.")
+            facts = ((f"Stopped by {family.label} Defense, slowed by {partner.label} Defense.",)
+                     if prefix == "play" else ())  # a defense's own line says it
             items.append(CollectionItem(
                 f"{prefix}:{family.value}", PLAYS, group, cards[0].name, cards[0].football_card,
-                tuple(card.card_id for card in cards), cards[0].description,
-                leads=tuple(card.football_card for card in cards), facts=(fact,), **_shop_fields(cards[0]),
+                tuple(card.card_id for card in cards), EffectLine(None, cards[0].description),
+                leads=tuple(card.football_card for card in cards), facts=facts, **_shop_fields(cards[0]),
             ))
     # Plays' effects first, then defense calls', each in the catalog's order.
     for effect, cards in sorted(versions.items(), key=lambda entry: entry[0].defensive):
         what = "defense call" if effect.defensive else "play"
         items.append(CollectionItem(
             f"effect:{effect.value}", PLAYS, SPECIAL_GROUP, TAG_TEXT[effect], effect,
-            tuple(card.card_id for card in cards), EFFECT_RULES.get(effect, EFFECT_TEXT[effect]),
+            tuple(card.card_id for card in cards), CARD_LINES[effect],
             kind="SPECIAL DEFENSE CALL" if effect.defensive else "SPECIAL PLAY",
             facts=(f"Comes on any {what}, with any lead.",),
             **_shop_fields(cards[0]),
@@ -205,6 +204,17 @@ def _bonus_group(card: FootballShopCard) -> str | None:
     return SERVICE_GROUP if card.is_card_pick else None
 
 
+def _card_line(card: FootballShopCard) -> EffectLine:
+    """The line of a bonus card, card service, Payday card, or the Bye Week."""
+    if card.bonus_card is not None:
+        return bonus_line(card.bonus_card.action)
+    if card.payday is not None:
+        return payday_line()
+    if card.card_upgrade is not None:
+        return CARD_UPGRADE_LINES[card.card_upgrade]
+    return REMOVAL_LINE if card.is_removal else BYE_WEEK_LINE
+
+
 def _bonus_items() -> list[CollectionItem]:
     order = (BONUS_GROUP, ENERGY_GROUP, SERVICE_GROUP, PAYDAY_GROUP, BYE_GROUP)
     kinds = {BONUS_GROUP: "BONUS CARD", ENERGY_GROUP: "ENERGY CARD", SERVICE_GROUP: "SHOP SERVICE",
@@ -212,7 +222,7 @@ def _bonus_items() -> list[CollectionItem]:
     cards = [(_bonus_group(card), card) for card in PLAYBOOK_CATALOG if card.football_card is None]
     cards.append((BYE_GROUP, BYE_WEEK_CARD))
     return [
-        CollectionItem(card.card_id, BONUS, group, card.name, card, (card.card_id,), card.description,
+        CollectionItem(card.card_id, BONUS, group, card.name, card, (card.card_id,), _card_line(card),
                        kind=kinds[group], **_shop_fields(card))
         for group, card in sorted(cards, key=lambda entry: order.index(entry[0]))
     ]
@@ -226,8 +236,8 @@ def _player_items() -> list[CollectionItem]:
         StatLine(TIER_LABELS[tier], *TRANSFER_BASE_STATS[tier], **prices[tier]) for tier in FootballTransferTier))
     return [
         CollectionItem(
-            f"perk:{perk.kind.value}", PLAYERS, group, perk.name, perk, (perk.kind.value,), perk_rules(perk),
-            kind=f"{side} PERK · DRAFT OR TRANSFER", stats=stats, perk_sentence=perk_sentence(perk),
+            f"perk:{perk.kind.value}", PLAYERS, group, perk.name, perk, (perk.kind.value,), perk_line(perk.kind),
+            kind=f"{side} PERK · DRAFT OR TRANSFER", stats=stats,
         )
         for group, side, perks in ((OFFENSE_PERK_GROUP, "OFFENSE", OFFENSE_PERKS),
                                    (DEFENSE_PERK_GROUP, "DEFENSE", DEFENSE_PERKS))
@@ -243,20 +253,28 @@ def _coach_items() -> list[CollectionItem]:
     items = [
         CollectionItem(
             head_coach_key(coach), COACHES, HEAD_GROUP, coach.name, coach, (head_coach_key(coach),),
-            coach_rule(coach),
+            head_coach_line(coach),
             kind=f"HEAD COACH · {'OFFENSE' if coach.side is FootballCoachSide.OFFENSE else 'DEFENSE'}",
-            perk_sentence=coach_sentence(coach),
             facts=("You pick one offense coach and one defense coach when a run starts.",),
         )
         for coach in HEAD_COACHES
     ]
     items.extend(
         CollectionItem(card.card_id, COACHES, SHOP_COACH_GROUP, card.name, card, (card.card_id,),
-                       card.description, kind="SHOP COACH", **_shop_fields(card))
+                       coach_card_line(card), kind="SHOP COACH", **_shop_fields(card))
         for card in COACH_UPGRADE_CATALOG
         if card.coach_upgrade_effect.kind not in football_pauses.PAUSED_SHOP_COACHES
     )
     return items
+
+
+def _upgrade_line(cards: list[FootballShopCard]) -> EffectLine:
+    """'1 player +1 to +3 power': the least and the most the entry's cards give."""
+    amounts = sorted({(card.upgrade.amount, player_upgrade_effect(card.upgrade)[1]) for card in cards})
+    stat = cards[0].upgrade.stat
+    word = "Big Play" if stat is FootballUpgradeStat.BIG_PLAY else UPGRADE_STAT_NAMES[stat].lower()
+    span = " to ".join(dict.fromkeys((amounts[0][1], amounts[-1][1])))
+    return EffectLine(None, f"1 player {span} {word}")
 
 
 def _upgrade_items() -> list[CollectionItem]:
@@ -278,11 +296,14 @@ def _upgrade_items() -> list[CollectionItem]:
             items.append(CollectionItem(
                 upgrade_key(stat, duration), UPGRADES, _DURATION_GROUPS[duration], UPGRADE_STAT_NAMES[stat],
                 stat, tuple(card.card_id for card in cards),
-                " ".join(sections[name] for name in ("Duration", "Limit") if name in sections),
+                _upgrade_line(cards),
                 kind="PLAYER UPGRADE", duration=duration, cost=costs.pop(),
                 facts=(
                     *((f"Offense: {BIG_PLAY_OFFENSE}", f"Defense: {BIG_PLAY_DEFENSE}")
                       if stat is FootballUpgradeStat.BIG_PLAY else ()),
+                    *(("Stamina is how much power a tired player keeps.",)
+                      if stat is FootballUpgradeStat.STAMINA else ()),
+                    " ".join(sections[name] for name in ("Duration", "Limit") if name in sections),
                     f"Can be offered for any of your {len(positions)} positions."),
                 rarity_rows=tuple(
                     RarityRow(rarity, by_rarity[rarity]["offense"],
@@ -295,8 +316,7 @@ def _upgrade_items() -> list[CollectionItem]:
     items.append(CollectionItem(
         "sponsor", UPGRADES, SPONSOR_GROUP, "Sponsor", sponsor,
         tuple(card.card_id for card in SPONSOR_CATALOG),
-        # The catalog's text for one position, said for whichever player it is.
-        sponsor.description.replace(f"Your {POSITION_SHORT[sponsor.sponsor]} ", "Your player ", 1),
+        sponsor_line(),
         facts=(f"Can be offered for any of your {len(SPONSOR_CATALOG)} positions.",),
         **_shop_fields(sponsor),
     ))

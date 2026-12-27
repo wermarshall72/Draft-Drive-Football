@@ -32,8 +32,8 @@ from src.ui.stat_text import format_power
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.football_shop_view import FIRST_TILE, FOOTER_TOP, PANELS
 from src.engine.football_player_catalog import player_perks
-from src.ui.football_head_coaches import coach_sentence
-from src.ui.football_player_perks import perk_sentence
+from src.engine.football_effect_lines import EffectLine
+from tests.effect_words import head_coach_line, perk_line, tells
 from src.ui.football_ui_kit import text_audit
 
 from test_football_desktop import _assert_text_fits, _new_desktop, _start_run, _draft_to_shop, _surface
@@ -341,7 +341,7 @@ def test_shop_and_popup_text_fits_for_every_player(tmp_path: Path) -> None:
 def test_popup_scrolls_when_its_right_column_is_tall(tmp_path: Path, monkeypatch) -> None:
     desktop = _shop_desktop(tmp_path)
     long_rules = "A very long rule sentence that keeps going. " * 30
-    monkeypatch.setattr(popup_module, "perk_sentence", lambda perk: long_rules)
+    monkeypatch.setattr(popup_module, "perk_line", lambda kind: EffectLine("ALWAYS", long_rules))
     _click(desktop, _tile(desktop, FootballPosition.QB).rect.center)
     _draw(desktop)
     popup = _popup(desktop)
@@ -375,9 +375,9 @@ def test_popup_content_coach_perk_transfer_and_pending(tmp_path: Path) -> None:
         joined = " ".join(texts)
         coach, _owned = popup_module.coach_lines(state, position)
         assert coach is not None and f"{coach.name.upper()} · HEAD COACH" in texts
-        assert coach_sentence(coach) in joined and "COACHES" in texts
+        assert tells(texts, head_coach_line(coach)) and "COACHES" in texts
         perk = player_perks(state.shop.roster.players[position])[0]
-        assert perk.name.upper() in texts and perk_sentence(perk) in joined
+        assert perk.name.upper() in texts and tells(texts, perk_line(perk.kind))
         assert not any("partner" in text.lower() or text.startswith("WITH ") for text in texts)
         assert "ACTIVE" not in texts and "NOT IN YOUR DECK" not in texts
         assert "TRANSFER" not in joined  # the tier line appears only for a signed Transfer

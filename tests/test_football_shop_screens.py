@@ -33,7 +33,8 @@ from src.ui import (
     football_shop_card_paint as paint_module,
     football_shop_view as shop_module,
 )
-from src.ui.football_coach_upgrade_details import COACH_SENTENCES, COACH_UPGRADE_SHORT_LINES, coach_card_line, coach_card_name
+from src.ui.football_coach_upgrade_details import coach_card_line, coach_card_name
+from tests.effect_words import tells
 from src.ui.football_inspect import HOVER_DELAY_MS
 from src.ui.football_shop_card_paint import ShopCardButton
 from src.ui.run_tracker import run_stops
@@ -438,18 +439,11 @@ def test_coach_cards_show_their_picture_name_and_short_line_only(tmp_path: Path,
         for card_id in group:
             card = COACHES[card_id]
             # The whole name and short line, never cut short or ellipsized.
-            assert "".join(coach_card_line(card).split()) in joined, card_id
+            assert tells(joined, coach_card_line(card)), card_id
             assert "".join(coach_card_name(card).split()) in joined, card_id
             assert "…" not in joined and "..." not in joined
-            assert "".join(card.description.split())[:40] not in joined
         assert "DETAILS" not in {b.label for b in desktop.run_screen.buttons}
         assert pictures == group
-
-
-def test_coach_short_lines_cover_the_whole_catalog() -> None:
-    assert set(COACH_UPGRADE_SHORT_LINES) == set(COACHES)
-    assert all(line.strip() for line in COACH_UPGRADE_SHORT_LINES.values())
-    assert len(COACH_SENTENCES) == 17 and set(COACH_SENTENCES) <= set(COACHES)
 
 
 def test_player_cards_say_the_amount_and_how_long_it_lasts(tmp_path: Path) -> None:
@@ -558,13 +552,13 @@ def test_inspect_content_has_full_rules_for_each_card_type(tmp_path: Path) -> No
     view = desktop.run_screen._shop_view()
     now = _clock(desktop)
     expected = {
-        "vertical_threat": ("Rule", "Lasts all run", "Selling pays 1 AP"),
+        "vertical_threat": ("DEEP PASS: +1 yard", "Lasts all run", "Selling pays 1 AP"),
         _player_card(FootballPosition.SAFETIES, FootballUpgradeStat.STAMINA, FootballShopRarity.UNCOMMON,
                      FootballUpgradeDuration.TEMPORARY).card_id: ("next game only", "capped at 100%"),
         _player_card(FootballPosition.LINEBACKERS, FootballUpgradeStat.BIG_PLAY,
                      FootballShopRarity.RARE).card_id: ("rest of the run", "capped at 40%"),
         PLAY_CARDS[0].card_id: ("yards, ", "seconds", PLAY_CARDS[0].description[:20]),
-        SCHEME_CARDS[5].card_id: ("Big stop on ", SCHEME_CARDS[5].description[:20]),
+        SCHEME_CARDS[5].card_id: ("Stops ", SCHEME_CARDS[5].description[:20]),
         BONUS_CARDS[5].card_id: (BONUS_CARDS[5].description[:20],),
         REMOVAL.card_id: ("exact copy", "at least 4"),
     }
@@ -815,6 +809,8 @@ def _expected_back_lines(rows, card: pygame.Rect) -> list:
     for line in depth_module._back_lines(rows, width):
         if line[0] == "coach":  # its name and short line, beside its picture
             expected += [text for _font, text, _color in line[2]]
+        elif line[0] == "effect":  # its tag, then its words
+            expected += [line[1].trigger, *(text for text, _x, _y in line[1].rows)]
         else:
             expected.append((line[2], line[3]) if line[0] == "stat" else line[2])
     return expected
@@ -889,7 +885,7 @@ def test_worst_case_backs_show_every_upgrade_and_full_perk(tmp_path: Path) -> No
     qb_rows = depth_module.player_back_rows(state, FootballPosition.QB, False)
     assert sum(row[0] == "stat" for row in qb_rows) == 6
     perk = next(row[1] for row in qb_rows if row[0] == "name")
-    assert any(row[0] == "small" and row[1].endswith(".") for row in qb_rows)
+    assert any(row[0] == "effect" for row in qb_rows)
     _assert_back_complete(desktop, interaction, ("player", "QB"), qb_rows)
     interaction.back_scroll[("player", "QB")] = 0  # read it again from the top
     seen, _pairs = _scroll_through_back(desktop, interaction, ("player", "QB"))

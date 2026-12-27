@@ -115,8 +115,8 @@ OFFENSE_PERKS = (
     _perk(_K.SKY_HIGH, "Sky High", True, yards=2),
     # Yards for each time in a row the same play was just run.
     _perk(_K.BROKEN_RECORD, "Broken Record", True, yards=3, cap=6),
-    # Yards for each different play already run this drive.
-    _perk(_K.WILD_CARD, "Wild Card", True, yards=1, cap=3),
+    # Yards the first time a play is run this drive.
+    _perk(_K.WILD_CARD, "Wild Card", True, yards=2),
     _perk(_K.SPARK_PLUG, "Spark Plug", True, cards=1),
     # Yards for every ``step`` AP unspent at kickoff.
     _perk(_K.MONEYBAGS, "Moneybags", True, yards=1, step=2, cap=4),
@@ -128,13 +128,13 @@ OFFENSE_PERKS = (
 DEFENSE_PERKS = (
     _perk(_K.BRICK_WALL, "Brick Wall", False, yards=3),
     _perk(_K.NO_FLY, "No-Fly", False, yards=3),
-    _perk(_K.STUBBORN, "Stubborn", False, yards=2.5),
+    _perk(_K.STUBBORN, "Stubborn", False, yards=2),
     _perk(_K.SHAPESHIFTER, "Shapeshifter", False, yards=3),
     _perk(_K.PICKPOCKET, "Pickpocket", False, cards=1),
-    # AP for each takeaway, up to ``cap`` a game.
+    # AP for each interception or fumble, up to ``cap`` a game.
     _perk(_K.BOUNTY_HUNTER, "Bounty Hunter", False, ap=3, cap=6),
     _perk(_K.CLOSER, "Closer", False, yards=3),
-    _perk(_K.LAST_STAND, "Last Stand", False, yards=5, zone=20),
+    _perk(_K.LAST_STAND, "Last Stand", False, yards=3, zone=30),
     _perk(_K.BRUISER, "Bruiser", False, bars=1),
     _perk(_K.BALL_HAWK, "Ball Hawk", False, chance=0.03),
 )

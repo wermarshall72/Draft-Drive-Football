@@ -31,7 +31,8 @@ from src.ui.football_card_faces import (
 from src.ui.football_card_tags import ON, CardTag
 from src.ui.football_match_hand import MAX_CARD_WIDTH, MIN_CARD_WIDTH, layout_groups
 from src.ui.football_match_layout import HAND_RECT
-from src.ui.football_player_perks import perk_names, perk_sentence
+from src.ui.football_player_perks import perk_names
+from tests.effect_words import perk_line, tells
 from src.ui.football_ui_kit import text_audit
 from tests.perk_helpers import every_player
 
@@ -141,6 +142,7 @@ def test_hand_cards_show_names_stops_and_captions_whole_at_every_width() -> None
     _check_hand_widths(HAND_WIDTHS)
 
 
+@pytest.mark.slow
 def test_shop_and_playbook_faces_are_whole() -> None:
     catalog = (*OFFENSIVE_PLAY_CATALOG.values(), *DEFENSIVE_SCHEME_CATALOG.values(),
                *BONUS_CARD_CATALOG.values())
@@ -289,7 +291,7 @@ def test_every_depth_chart_card_is_whole_front_and_modified(tmp_path: Path) -> N
             texts = _assert_records_whole(records, (index, modified))
             for player in chosen.values():
                 name = perk_names(player)
-                assert name.upper() in texts and perk_sentence(player_perks(player)[0]) in " ".join(texts), name
+                assert name.upper() in texts and tells(texts, perk_line(player_perks(player)[0].kind)), name
 
 
 @pytest.mark.slow
@@ -431,6 +433,7 @@ def test_no_text_says_partner_or_partnership() -> None:
     assert found == []
 
 
+@pytest.mark.slow
 def test_no_drawn_player_text_says_partner(tmp_path: Path) -> None:
     """Every player's draft card and tracker row, as drawn: no partner word, no "WITH X" tag."""
 

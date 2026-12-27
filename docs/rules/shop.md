@@ -63,8 +63,8 @@ Code: `football_shop.py`, `football_shop_models.py`, `football_shop_catalog.py`,
 | Shop before week | Adds | So these appear |
 |---|---|---|
 | 1-2 | Common | |
-| 3 | Uncommon | Draws, Breather, later-downs, red-zone, new-play, same-lead, strong-early, 3rd-down, punishes-repeats, same-call, new-call, and goal-line special cards |
-| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, copies, draws, stays-up, stronger-when-they-convert, ball-hunter special cards, and Power Upgrade |
+| 3 | Uncommon | Draws, Breather, later-downs, red-zone, new-play, same-leader, draws, strong-early, 3rd-down, repeats, same-defense, new-defense, and goal-line special cards |
+| 5 | Rare | Opponent Discard, Water Break, two-minute, comeback, grows, copies, stays-up, stronger-when-they-convert, ball-hunter special cards, and Power Upgrade |
 | 7 | Very Rare | the Draw & Discards, Challenge, Second Wind, tires-the-rival calls, No-Tire Upgrade |
 | playoffs | everything | |
 
@@ -122,44 +122,44 @@ button; Enter, Esc, or a click outside closes it.
 The strategy a run is built around (plan steps 26 and 28). Two are hired when the run starts, one a side,
 each picked on its own ([screens.md](screens.md#coach-pick-and-player-draft)), and stay all run. Each has
 one rule and nothing else: no power bonus, no weakness. Code: `football_coaches.py` (the catalog:
-one line a coach), `football_head_coaches.py` (the rules). Wording, in one place:
-`src/ui/football_head_coaches.py`. Measured values: [head-coach-balance.md](../head-coach-balance.md).
+one line a coach), `football_head_coaches.py` (the rules). Wording:
+`football_effect_lines.py`. The code still says `SAME_CALL` and `MANY_CALLS` for Same Defense and New Defense. Measured values: [head-coach-balance.md](../head-coach-balance.md).
 
 * **The offer:** three different coaches a side, from all eight, by the run's seed on a stream of its own
   (`random_offer`). All 16 are there from the first run, there are no rerolls, and the offer is saved.
 * **Rivals** get one random coach a side from all eight, on their `"coaches"` stream ([ai.md](ai.md)).
 
-| Coach | Side | Sentence | Exact rule |
+| Coach | Side | Line | More |
 |---|---|---|---|
-| Run Heavy | Offense | Every run gains more yards. | +2 yards on a run |
-| Many Plays | Offense | A play you haven't run this drive gains more yards. | +2 yards on a play type not run yet this drive; the first play of a drive always counts |
-| Pass Heavy | Offense | Every pass gains more yards. | +2 yards on a completed pass |
-| Same Play | Offense | Running the same play again gains more yards. | +4 yards when the team's last play this drive was the same type |
-| Star Player | Offense | Leading two plays in a row gains more yards. | +5 yards when the same position led the team's last play this drive |
-| Big Hand | Offense | You start every offensive drive with more cards. | The offensive hand is 1 card bigger ([cards-and-hands.md](cards-and-hands.md#hands)) |
-| Big Saver | Offense | Unspent AP makes every play gain more yards. | +½ yard for each 3 AP left when the shop closed, up to +2 (12 AP); rivals use their real leftover AP |
-| 4th Down | Offense | 4th-down plays gain more, and kicks go farther. | +4 yards on a 4th-down play, +5 points on field goals in range, punts 5 yards longer ([kicks.md](kicks.md#4th-down-head-coach)) |
-| Takeaways | Defense | Your defense takes the ball away more often. | +1 percentage point of turnover chance on every rival play, whatever the call |
-| Same Call | Defense | Repeating your last defense call makes it stronger. | Rival plays gain 2 fewer yards while the call stops the same play as the team's call on its previous defensive drive this game |
-| Run Wall | Defense | Rival runs gain less, whatever your call. | Rival runs gain 1 yard less |
-| Pass Wall | Defense | Rival passes gain less, whatever your call. | Completed rival passes gain 2 fewer yards |
-| Many Calls | Defense | Changing your defense call each drive makes it stronger. | Rival plays gain 1 yard less while the call stops a different play than the team's call on its previous defensive drive this game; the first drive doesn't count |
-| Hand Raid | Defense | Rivals start every drive with fewer cards. | The rival's offensive hand is 1 card smaller, never below 1 |
-| Wear Down | Defense | Every rival play tires its lead more. | The lead of a rival play loses 1 more bar ([energy.md](energy.md#bars)) |
-| Last Line | Defense | Rival plays near your end zone gain less. | Rival plays that start inside your 30 gain 3 fewer yards |
+| Run Heavy | Offense | RUN: +2 yards |  |
+| Many Plays | Offense | NEW PLAY: +2 yards | The first play of a drive always counts |
+| Pass Heavy | Offense | PASS: +2 yards | Only when caught |
+| Same Play | Offense | REPEAT: +4 yards | The team's last play this drive was the same type |
+| Star Player | Offense | SAME LEADER: +5 yards | The same position led the team's last play this drive |
+| Big Hand | Offense | START OF DRIVE: Hold 4 cards, not 3 | [cards-and-hands.md](cards-and-hands.md#hands) |
+| Big Saver | Offense | START OF GAME: Every 6 unspent AP gives +1 yard a play (max +2) | AP left when the shop closed: 6 is +1, 12 is +2. Rivals use their real leftover AP |
+| 4th Down | Offense | 4TH DOWN: +4 yards. Punts +5 yards. Field goals +5% | [kicks.md](kicks.md#4th-down-head-coach) |
+| Takeaways | Defense | RIVAL PLAY: +1% takeaway chance | Percentage points, on every rival play, whatever the call |
+| Same Defense | Defense | SAME DEFENSE: Rival plays -2 yards | The call stops the same play as on the team's previous defensive drive this game |
+| Run Wall | Defense | RIVAL RUN: -1 yard |  |
+| Pass Wall | Defense | RIVAL PASS: -2 yards | Only when caught |
+| New Defense | Defense | NEW DEFENSE: Rival plays -1 yard | It stops a different play than then; the first drive doesn't count |
+| Hand Raid | Defense | RIVAL DRIVE: They hold 1 fewer card | Never below 1 |
+| Wear Down | Defense | RIVAL PLAY: Their leader loses 1 extra energy | [energy.md](energy.md#bars) |
+| Last Line | Defense | GOAL LINE: Rival plays -3 yards | Plays that start inside your 30 |
 
 * **Any lead.** They work whoever leads the card, unlike a player's perk. A "play" is one of the
   four play types; a call repeats when it stops the same type, whoever leads either.
 * **They stack** with player perks and the shop's assistant coaches. Takeaways and Ball Hawk
   together add at most 6 points (`MAX_TAKEAWAY_BONUS`).
 * **Yards follow the perks' rules** ([plays.md](plays.md#player-perks-on-plays)): only on a gain,
-  before the family multiplier and the clamp; never on an incompletion, sack, loss, or turnover.
+  before the clamp; never on an incompletion, sack, loss, or turnover.
 * **Tries:** no head coach works on a two-point try, and a try is no play of the drive.
 * **Challenge:** a play a Challenge overturned was never run (`perk_history`).
 * The last defensive drive carries over halftime and into overtime, not into the next game. A
   drive's own list of plays starts empty after halftime like any drive's.
 * **Where a coach is named:** the hover box, Depth Chart, player popup, and Collection for yours; the
-  shop's NEXT OPPONENT box and the scoreboard for the rival's. A rival's Same Call or Many Calls is only
+  shop's NEXT OPPONENT box and the scoreboard for the rival's. A rival's Same Defense or New Defense is only
   "SECRET" ([defense.md](defense.md#the-call-is-secret-from-the-offense)). No badge, Play Log line, or
   event records that a coach worked. A coach never turns a card's title gold.
 
@@ -178,10 +178,12 @@ its bonus would always be on. Its code and value stay.
 
   | Rarity | Coaches |
   |---|---|
-  | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Go-For-It Coach, Special Teams Coach, Ground Game, Air Show, Run Stuffers, Pass Blanket |
-  | Uncommon | Halftime Adjustments, Tempo Install, Vertical Threat, Ball-Security Clinic, Balanced Attack, Keep the Chains, Small Playbook (paused), Open Field, Bombs Away, Run It Back, Star Treatment, Card Counter, Run Blitz, Pass Rush, Film Loop, Disguise, Takeaway Spark, Empty Hands |
-  | Rare | Next Man Up, Deep Rotation, Multiple Looks, Identity Offense, Identity Defense, War Chest, Win Streak, Heavy Legs, Bend Don't Break |
+  | Common | Two-Minute Drill, Front Seven Film, Fourth-Quarter Conditioning ("4th-Qtr Conditioning" on cards), Iron Lungs, Vertical Threat, Go-For-It Coach, Special Teams Coach, Open Field, Bombs Away, Run Stuffers, Pass Blanket |
+  | Uncommon | Tempo Install, Ball-Security Clinic, Next Man Up, Deep Rotation, Balanced Attack, Small Playbook (paused), Ground Game, Air Show, Run It Back, Run Blitz, Pass Rush, Takeaway Spark, Heavy Legs |
+  | Rare | Halftime Adjustments, Multiple Looks, Identity Offense, Identity Defense, Keep the Chains, War Chest, Win Streak, Star Treatment, Card Counter, Film Loop, Disguise, Empty Hands, Bend Don't Break |
   | Very Rare | Coach of the Year |
+
+  Simple ones come first, trickier ones later (plan step 31B).
 
 * Each can be owned once at a time. **Selling** (`FootballShop.sell_coach`) pays half the
   current price, rounded down (`coach_sale_price`: 1, 2, 3 AP), any time in an open visit
@@ -198,29 +200,31 @@ its bonus would always be on. Its code and value stay.
 ## Strategy coaches (plan step 29)
 
 Each rewards one way to build a team. Strength of each: [shop-build-balance.md](../shop-build-balance.md).
-Amounts are the catalog's (`_strategy_coaches`), caps in `football_rules.py`, sentences in
-`football_coach_upgrade_details.py` (`COACH_SENTENCES`, used everywhere word for word).
+Amounts are the catalog's (`_strategy_coaches`), limits in `football_rules.py`, lines in
+`football_effect_lines.py`. No effect uses part of a yard (plan step 31B).
 
-| Coach | Exact rule |
-|---|---|
-| Ground Game | A run gains ½ yard more for each run in a row just before it this drive, up to +1½. Any run play |
-| Air Show | A pass gains 2½ yards more when the team's last play this drive was a completed pass (a sack isn't one) |
-| Open Field / Bombs Away | The lead of each of your runs / passes has 15% more Big Play |
-| Run It Back | A play of the same type as your last play this drive costs its lead no energy ([energy.md](energy.md#bars)) |
-| Star Treatment | An offensive player who leads 5 or more owned plays has +5 power (tries too, like any power). Versions count; bonus and energy cards don't |
-| Card Counter | Plays gain ½ yard more for each card above 3 in your offense hand when you choose the play, up to +1½. The play itself and bonus cards count |
-| Run Stuffers | Rival runs lose yards 5 percentage points more often |
-| Pass Blanket | Rival passes fall incomplete 6 percentage points more often |
-| Run Blitz / Pass Rush | Whoever leads your call has 8% more Big Play on rival runs / passes |
-| Film Loop | Rival plays gain ½ yard less for each of your last defensive drives in a row this game whose call stopped the same play as this one, up to 1½ |
-| Disguise | Rival plays gain 0.4 yards less for each different play your calls stopped earlier this game, before this drive, up to 1½ |
-| Takeaway Spark | Plays gain 5 yards more on a drive your interception or fumble recovery started (not one after a kickoff, downs, or a blocked kick) |
-| Empty Hands | Rival plays gain ½ yard less for each offense card the rival holds below 3 |
-| Heavy Legs | Rival plays gain 5 yards less when their lead is tired before the snap (1½ bars or fewer, as shown) |
-| Bend Don't Break | Rival plays gain ½ yard less for each first down they made this drive, up to 1½ |
+| Coach | Line | More |
+|---|---|---|
+| Ground Game | REPEAT: Runs +1 yard | The team's last play this drive was the same run (Inside after Inside), whoever led it |
+| Air Show | PASS: Next pass +2 yards | The team's last pass this game was caught. Runs and new drives in between change nothing; an incompletion, sack, or interception turns it off |
+| Open Field | RUN: +15% big play chance | Raises the lead's Big Play stat, so the full amount shows only when the play is open |
+| Bombs Away | PASS: +15% big play chance | The same for passes |
+| Run It Back | REPEAT: No energy lost | [energy.md](energy.md#bars) |
+| Star Treatment | START OF GAME: Players who lead 5 of your cards get +5 power | Offensive players leading 5 or more owned plays (tries too, like any power). Versions count; bonus and energy cards don't |
+| Card Counter | ALWAYS: With 4 or more cards in hand, +1 yard | Counted when you choose the play; that play and bonus cards count. Flat: more cards add nothing |
+| Run Stuffers | RIVAL RUN: +5% chance to lose yards | Percentage points |
+| Pass Blanket | RIVAL PASS: +6% incomplete chance | Percentage points |
+| Run Blitz | RIVAL RUN: +2% fumble chance | Percentage points, whoever leads the call |
+| Pass Rush | RIVAL PASS: +4% sack chance | Percentage points; a sack is the pass's loss chance |
+| Film Loop | SAME DEFENSE: Rival plays -1 yard | Your call stops the same play as on your last defensive drive this game |
+| Disguise | NEW DEFENSE: Rival plays -1 yard | It stops a different one; the first drive doesn't count |
+| Takeaway Spark | TAKEAWAY: Your next drive's plays +5 yards | A drive your interception or fumble recovery started, not one after a kickoff, downs, or a blocked kick |
+| Empty Hands | RIVAL PLAY: If they hold 2 or fewer cards, -1 yard | The rival's offense hand when it chooses. Flat |
+| Heavy Legs | TIRED: Tired rival leaders gain 5 fewer yards | The lead is tired before the snap (1½ bars or fewer, as shown) |
+| Bend Don't Break | RIVAL FIRST DOWN: Rival plays -1 yard for the rest of the drive | One yard for each first down they made this drive, no limit |
 
-* Yards follow the perks' rules: only on a gain, before the family multiplier and the -5 to 25 cap.
-* The Big Play coaches work exactly like a higher stat: on top of upgrades and Home Run, up to 40%, the
+* Yards follow the perks' rules: only on a gain, before the -5 to 25 cap.
+* Open Field and Bombs Away work exactly like a higher stat: on top of upgrades and Home Run, up to 40%, the
   chance limits unchanged.
 * Two-point tries get none of it but Star Treatment's power. A play a Challenge overturned never
   happened. Everything is counted from the match's events; nothing is saved.
@@ -262,7 +266,8 @@ Amounts are the catalog's (`_strategy_coaches`), caps in `football_rules.py`, se
 
 Effect math:
 
-* Power bonuses apply after player, coach, energy, and scheme calculations. Matching bonuses add and cap at +20%.
+* **Power is whole points, never a percent.** Two-Minute Drill and Front Seven Film give all 4 players of
+  their side +3 (`coach_side_power`), added before energy like all flat power.
 * **Big Play upgrades** (plan step 29) add to the player's Big Play, up to 40% (`MAX_BIG_PLAY`). By rarity,
   for the whole run: +2 / 3 / 5 / 6% on offense and +1 / 2 / 3 / 4% on defense, since a point is worth less on
   offense ([big-play-balance.md](../big-play-balance.md)). For the next game: twice that. Prices, odds,
@@ -271,12 +276,7 @@ Effect math:
   defensive players lose less power when tired") add to +0.30 and cap each player's
   effective stamina at 1.0. They only lower the power each lost bar costs; every player
   loses bars at the same rate.
-* Family-yardage changes add and clamp to a 0.50-1.50 multiplier. Apply the net offense
-  bonus minus the matching defense reduction in the beneficial direction: positive gains
-  use `1 + delta`, negative gains `1 - delta`, zero is unchanged. Apply it after additive
-  perks and before the −5 to 25 yard result cap. Incomplete passes and interceptions stay
-  zero; play risks, losses, and breakaways are unchanged (a breakaway's gain range is
-  fixed).
+* **Vertical Threat** gives deep passes +1 yard, added like the other coaches' yards.
 * Relative clock changes add and clamp to 0.75-1.25, rounding half-up to whole seconds
   with a one-second minimum. Incomplete passes stay 5 seconds; conversions and special
   teams keep their clock rules.
@@ -286,14 +286,14 @@ Special Teams Coach (`FootballCoachUpgradeKind.SPECIAL_TEAMS`): [kicks.md](kicks
 
 The situational coaches (`football_coach_effects.py`; first guesses, step 23 tunes):
 
-* **Halftime Adjustments** (Uncommon): if the team trails when the 1st
+* **Halftime Adjustments** (Rare): if the team trails when the 1st
   half ends (the score in the first event of period 2), all 8 players get +5 flat power
   (like a perk's, before energy) for the whole 2nd half and every overtime. Set then;
   it stays on after taking the lead. A tie is not trailing.
 * **Go-For-It Coach** (Common): a 4th-down offensive play (not a punt, field
   goal, or try) gets +2 yards, and its lead loses no bars that snap
   ([energy.md](energy.md)).
-* **Next Man Up / Deep Rotation** (Rare): the offensive / defensive players never
+* **Next Man Up / Deep Rotation** (Uncommon): the offensive / defensive players never
   keep less than 75% of their power from tiredness ([energy.md](energy.md)).
 * **Multiple Looks** (Rare): +1 yard per different play the offense has run
   this drive, up to +4 (there are four) ([plays.md](plays.md)).
@@ -305,7 +305,7 @@ The situational coaches (`football_coach_effects.py`; first guesses, step 23 tun
   works whatever the current call is, so it reveals nothing about it. Both can be on.
 * **Balanced Attack** (Uncommon): a run right after a pass, or a pass right after a run, on
   the same drive gains +2 yards. A drive's first play gets nothing.
-* **Keep the Chains** (Uncommon): each first down earned on this drive gives later plays +1
+* **Keep the Chains** (Rare): each first down earned on this drive gives later plays +1
   yard, up to +3.
 * **Small Playbook** (Uncommon, paused): with 8 or fewer cards in the offensive playbook, plays gain
   +2 yards. Every owned copy counts, bonus and energy cards too.

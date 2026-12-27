@@ -68,14 +68,12 @@ KICKOFF_RETURN_TOUCHDOWN_CHANCE = 0.002
 EXTRA_POINT_SUCCESS_CHANCE = 0.94
 TWO_POINT_RETURN_TOUCHDOWN_CHANCE = 0.01
 TOUCHBACK_START_YARDS = 25.0
-MAX_COACH_POWER_BONUS = 0.20
 MAX_COACH_STAMINA_BONUS = 0.30
-MAX_COACH_YARDAGE_DELTA = 0.50
 MAX_COACH_RISK_REDUCTION = 0.75
 MIN_COACH_CLOCK_MULTIPLIER = 0.75
 MAX_COACH_CLOCK_MULTIPLIER = 1.25
 # Plan step 22F's situational coach upgrades (``football_coach_effects``).
-MAX_FAMILY_VARIETY_YARDS = 5.0  # Multiple Looks' cap
+MAX_FAMILY_VARIETY_YARDS = 4.0  # Multiple Looks' cap: there are four plays
 IDENTITY_MIN_COPIES = 6  # Identity Offense / Defense: owned copies of a kind to switch on
 # Plan step 22K's coaches.
 MAX_FIRST_DOWN_YARDS = 3.0  # Keep the Chains' cap
@@ -87,15 +85,10 @@ MAX_COACH_OF_THE_YEAR_POWER = 8.0
 # Special Teams Coach's other two effects (its magnitude is the return yards).
 SPECIAL_TEAMS_FIELD_GOAL_BONUS = 0.05
 SPECIAL_TEAMS_BLOCK_REDUCTION = 0.25
-# Plan step 29, part 2: the strategy coaches' caps and thresholds. What one step of each is
-# worth is its magnitude in the shop catalog (docs/shop-build-balance.md).
-MAX_RUN_STREAK_YARDS = 1.5  # Ground Game
+# Plan step 29, part 2: the strategy coaches' thresholds. What each is worth is its magnitude
+# in the shop catalog.
 MAIN_LEAD_MIN_CARDS = 5  # Star Treatment: offense cards led by one player
-HAND_COUNT_START = 3  # Card Counter and Empty Hands: a full hand
-MAX_HAND_COUNT_YARDS = 1.5  # Card Counter
-MAX_CALL_STREAK_YARDS = 1.5  # Film Loop
-MAX_CALL_VARIETY_YARDS = 1.5  # Disguise
-MAX_ALLOWED_FIRST_DOWN_YARDS = 1.5  # Bend Don't Break
+HAND_COUNT_START = 3  # a full hand: Card Counter needs more, Empty Hands fewer
 
 
 # The one global offense dial: yards added to every play's normal gain.
@@ -218,12 +211,14 @@ def _coach_upgrade_magnitude(
     )
 
 
-def coach_power_multiplier(
+def coach_side_power(
     upgrades: tuple[FootballCoachUpgradeEffect, ...], *, offense: bool
 ) -> float:
+    """Two-Minute Drill / Front Seven Film: flat power for every player of that side, added
+    before energy like all other flat power."""
     kind = (FootballCoachUpgradeKind.OFFENSE_POWER_BOOST if offense
             else FootballCoachUpgradeKind.DEFENSE_POWER_BOOST)
-    return 1.0 + min(MAX_COACH_POWER_BONUS, coach_upgrade_magnitude(upgrades, kind))
+    return float(coach_upgrade_magnitude(upgrades, kind))
 
 
 def coach_stamina_bonus(
@@ -257,7 +252,7 @@ def coached_player_baseline_stats(
     """Power, Big Play, and stamina without play-specific effects or fatigue."""
     player = roster.players[position]
     offense = position in OFFENSIVE_POSITIONS
-    power = player.power * coach_power_multiplier(upgrades, offense=offense)
+    power = player.power + coach_side_power(upgrades, offense=offense)
     stamina = effective_player_stamina(player, coach_stamina_bonus(upgrades, offense=offense))
     return power, player.big_play, stamina
 

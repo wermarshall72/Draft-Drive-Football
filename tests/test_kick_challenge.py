@@ -243,7 +243,7 @@ def test_challenge_card_text_names_kicks() -> None:
     from src.engine.football_decks import BONUS_CARD_CATALOG
 
     text = BONUS_CARD_CATALOG[FootballBonusCardAction.CHALLENGE.value].description
-    assert "field goal" in text and "blocked punt" in text
+    assert text == "Undo your last play or missed kick"
 
 
 # -- the end-of-drive trim never eats a Challenge the human could use -------------------

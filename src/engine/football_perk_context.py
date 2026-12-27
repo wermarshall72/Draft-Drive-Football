@@ -323,9 +323,8 @@ def _offense_value(
     if kind in (_K.BROKEN_RECORD, _K.WILD_CARD):
         ran = [snap.family for snap in perk_history(state).drive_snaps(side)]
         if kind is _K.WILD_CARD:
-            count = len(set(ran))
-        else:
-            count = next((index for index, before in enumerate(reversed(ran)) if before is not family), len(ran))
+            return perk.value("yards") if family not in ran else None
+        count = next((index for index, before in enumerate(reversed(ran)) if before is not family), len(ran))
         return min(perk.value("cap"), count * perk.value("yards")) or None
     if kind is _K.SPARK_PLUG:
         return perk.value("cards")
@@ -391,6 +390,22 @@ def defense_perk_effects(
     return tuple(
         FootballPerkActivation(kind, side, lead, float(value)) for kind, value in found if value is not None
     )
+
+
+def defense_result_perk_value(
+    state: FootballMatchState, side: FootballTeamSide, position: FootballPosition,
+    kind: FootballPlayerPerkKind,
+) -> float:
+    """What a defense perk that waits for the snap's result would pay on the next one, if
+    it goes the defense's way: Pickpocket's cards (3rd down only) and Bounty Hunter's AP
+    (up to its limit). 0 when it can't work, and for every other perk."""
+    perk = PLAYER_PERKS[kind]
+    if kind is _K.PICKPOCKET:
+        return perk.value("cards") if state.down == 3 else 0.0
+    if kind is _K.BOUNTY_HUNTER:
+        left = perk.value("cap") - perk_history(state).bounty(side, position)
+        return max(0.0, min(left, perk.value("ap")))
+    return 0.0
 
 
 @dataclass(frozen=True)

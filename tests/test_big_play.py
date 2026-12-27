@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.engine.football_card_effects import OUTSIDE_RED_ZONE_BIG_PLAY, RED_ZONE_BIG_PLAY
+from src.engine.football_card_effects import RED_ZONE_BIG_PLAY
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_enums import (
     DEFENSIVE_LEADS,
@@ -189,7 +189,7 @@ def _strong_teams(state, big_play: float = 0.25):
 
 
 @pytest.mark.parametrize("play", [card.action for card in OFFENSIVE_PLAY_CATALOG.values() if card.effect is E.RED_ZONE])
-def test_red_zone_cards_break_more_near_the_goal_line_and_a_little_less_elsewhere(play) -> None:
+def test_red_zone_cards_break_more_inside_the_20_and_as_often_elsewhere(play) -> None:
     state = _sim_with_scheme(scheme=D.STOP_DEEP_PASS_CB).state
     profile = FAMILY_PROFILES[OFFENSIVE_PLAY_CATALOG[play.value].family]
 
@@ -199,8 +199,8 @@ def test_red_zone_cards_break_more_near_the_goal_line_and_a_little_less_elsewher
     top = profile.breakaway[0]
     scale = top / AVERAGE
     assert chance(80.0) == chance(97.0) == pytest.approx((AVERAGE + RED_ZONE_BIG_PLAY) * scale)
-    assert chance(79.9) == chance(20.0) == pytest.approx((AVERAGE + OUTSIDE_RED_ZONE_BIG_PLAY) * scale)
-    assert OUTSIDE_RED_ZONE_BIG_PLAY < 0 < RED_ZONE_BIG_PLAY
+    assert chance(79.9) == chance(20.0) == pytest.approx(AVERAGE * scale)
+    assert RED_ZONE_BIG_PLAY == 0.20
     weak = replace(state, team_a=replace(state.team_a, players={
         position: replace(player, big_play=0.0) for position, player in state.team_a.players.items()}))
     assert open_big_play_chance(replace(weak, offense_field_position=20.0), play, A) == 0.0

@@ -39,7 +39,7 @@ from src.engine.football_fatigue import (
     OFFENSE_BAR_COST,
     REST_BARS,
     average_drive_power,
-    bars_text,
+    energy_text,
     energy_label,
     match_energy,
     player_power_kept,
@@ -94,7 +94,7 @@ def test_power_kept_by_bars_and_stamina() -> None:
 
 def test_labels_and_bar_text() -> None:
     assert [energy_label(bars) for bars in (4.0, 3.5, 2.0, 1.5, 1.0)] == ["FRESH", "", "", "TIRED", "TIRED"]
-    assert [bars_text(bars) for bars in (4.0, 2.5, 1.0, 1.5)] == ["4 bars", "2½ bars", "1 bar", "1½ bars"]
+    assert [energy_text(bars) for bars in (4.0, 2.5, 1.0, 1.5)] == ["4 energy", "2½ energy", "1 energy", "1½ energy"]
 
 
 def test_a_snap_costs_a_bar_and_rests_the_others() -> None:
@@ -199,16 +199,16 @@ def test_effective_stamina_sets_the_power_each_bar_costs() -> None:
     assert player_power_kept(boosted.state, B, DL) == player_power_kept(plain.state, B, DL)
 
 
-def test_energy_scales_power_before_coach_power() -> None:
+def test_energy_scales_power_with_the_coachs_in_it() -> None:
     boost = FootballCoachUpgradeEffect(
-        "two_minute_drill", FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, 0.10,
+        "two_minute_drill", FootballCoachUpgradeKind.OFFENSE_POWER_BOOST, 3,
     )
     roster = _roster("Home", stamina=0.5)
     matchup = calculate_matchup_power(
         roster, _roster("Away"), P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL,
         offense_energy={QB: 2.0, WR: FULL_BARS}, offense_coach_upgrades=(boost,),
     )
-    assert matchup.offense == pytest.approx(10.0 * 0.5 * 1.10)
+    assert matchup.offense == pytest.approx((10.0 + 3) * 0.5)
     with pytest.raises(ValueError):
         calculate_matchup_power(roster, roster, P.DEEP_PASS_QB, D.STOP_INSIDE_RUN_DL, offense_energy={QB: 4.5})
 
@@ -359,11 +359,11 @@ def test_the_tooltip_tells_a_tired_leads_power() -> None:
         sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
         sim.resolve_offensive_play(P.DEEP_PASS_QB)
     assert team_energy(sim.state, A)[QB] == 2.0
-    assert tooltip_energy_line(sim.state, QB) == "QB 2 bars: 50% power"
+    assert tooltip_energy_line(sim.state, QB) == "QB 2 energy: 50% power"
     assert tooltip_energy_line(sim.state, WR) is None  # fresh
     sim.state = replace(sim.state, down=1, yards_to_go=10.0, offense_field_position=25.0)
     sim.resolve_offensive_play(P.INSIDE_RUN_RB)  # the QB rests half a bar; the RB loses a bar
-    assert tooltip_energy_line(sim.state, QB) == "QB 2½ bars: 62% power"
+    assert tooltip_energy_line(sim.state, QB) == "QB 2½ energy: 62% power"
 
 
 def test_the_hand_tooltip_carries_the_energy_line() -> None:
@@ -371,8 +371,8 @@ def test_the_hand_tooltip_carries_the_energy_line() -> None:
 
     sim = _sim(D.STOP_INSIDE_RUN_DL)
     estimate = calculate_blind_play_estimate(sim.state, P.DEEP_PASS_QB)
-    lines = tooltip_lines(sim.state, estimate, 28, "WR 2 bars: 50% power")
-    assert lines[3:] == ("WR 2 bars: 50% power", SECRET_DEFENSE_LINE)
+    lines = tooltip_lines(sim.state, estimate, 28, "WR 2 energy: 50% power")
+    assert lines[3:] == ("WR 2 energy: 50% power", SECRET_DEFENSE_LINE)
     assert len(tooltip_lines(sim.state, estimate, 28)) == 4
 
 

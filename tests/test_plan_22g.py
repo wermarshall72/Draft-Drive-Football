@@ -335,13 +335,13 @@ def test_upgraded_faces_keep_every_text_whole_and_clear_of_the_marks(upgrades) -
             assert [rect.contains(mark) for mark in layout[0].variants] == [True] * len(upgrades)
 
 
-def test_the_hover_boxes_say_one_sentence_per_upgrade() -> None:
+def test_the_hover_boxes_say_one_line_per_upgrade() -> None:
     from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
     from src.ui.football_card_boxes import card_boxes
     from src.ui.football_card_variants import card_variants
 
     boxes = card_boxes(OFFENSIVE_PLAY_CATALOG["outside_run_qb"], card_variants(None, (U.POWER, U.NO_TIRE)))[1:]
-    assert [(box.title, box.lines[0][0]) for box in boxes] == [
-        ("POWER UPGRADE", f"Its lead gets +{CARD_UPGRADE_POWER:g} power."),
-        ("NO-TIRE UPGRADE", "Its lead loses no bars."),
+    assert [(box.title, str(box.lines[0][0])) for box in boxes] == [
+        ("POWER UPGRADE", f"Pick 1 card: +{CARD_UPGRADE_POWER:g} power"),
+        ("NO-TIRE UPGRADE", "Pick 1 card: No energy lost"),
     ]

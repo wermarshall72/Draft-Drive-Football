@@ -23,9 +23,9 @@ from functools import lru_cache
 import pygame
 
 from src.engine.football import FootballCardCopy
+from src.engine.football_effect_lines import CARD_UPGRADE_LINES, REMOVAL_LINE, bonus_line
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
-    BONUS_CARD_TEAM_BARS,
     DEFENSIVE_SCHEME_CATALOG,
     OFFENSIVE_PLAY_CATALOG,
     FootballBonusCardDefinition,
@@ -642,7 +642,7 @@ def _draw_object_card(surface: pygame.Surface, inner: pygame.Rect, face: CardFac
     if inner.height < TALL_CARD and font.size(joined)[0] <= width:
         lines = [joined]
     else:
-        lines = [line for part in face.short for line in fit_wrapped(part, width, (FACT,), 3)[1]]
+        lines = [line for part in face.short for line in fit_wrapped(part, width, (FACT,), 9)[1]]  # never cut
     step = ROW_STEP if len(lines) <= 2 else NARROW_STEP
     below = len(lines) * step + 8
     art = _art_box(inner, margin, below, face)
@@ -761,38 +761,25 @@ def scheme_face(
     )
 
 
-def bonus_short_text(definition: FootballBonusCardDefinition) -> tuple[str, str]:
-    """A bonus card's effect in two short lines."""
-    action = FootballBonusCardAction
-    if definition.offense_bars:
-        return f"+{definition.offense_bars + BONUS_CARD_TEAM_BARS} STAMINA", "WHOLE TEAM"
-    return {
-        action.OFFENSIVE_DRAW: ("DRAW 1", "OFFENSE"),
-        action.DEFENSIVE_DRAW: ("DRAW 1", "DEFENSE"),
-        action.OPPONENT_DISCARD: ("RIVAL LOSES", "1 CALL"),
-        action.OFFENSIVE_DRAW_DISCARD: ("DRAW 1, RIVAL", "LOSES 1"),
-        action.DEFENSIVE_DRAW_DISCARD: ("DRAW 1, RIVAL", "LOSES 1"),
-        action.CHALLENGE: ("UNDO YOUR", "LAST PLAY"),
-    }[definition.action]
-
-
 def bonus_face(definition: FootballBonusCardDefinition) -> CardFace:
     return CardFace(
         kind="BONUS", name=definition.name.upper(), art=CARD_BONUS_ART, picture=definition.action,
-        short=bonus_short_text(definition),
+        short=(bonus_line(definition.action).text,),
     )
 
 
-def service_face(service_line: str, upgrade: FootballCardUpgrade | None = None) -> CardFace:
-    """Remove One Card, or a card upgrade (plan step 22G) when ``upgrade`` is given."""
+def service_face(service_line: str | None = None, upgrade: FootballCardUpgrade | None = None) -> CardFace:
+    """Remove One Card, or a card upgrade (plan step 22G) when ``upgrade`` is given: its line, or
+    ``service_line`` (why it can't be bought)."""
+    line = REMOVAL_LINE if upgrade is None else CARD_UPGRADE_LINES[upgrade]
     return CardFace(
         kind="SERVICE", name=UPGRADE_NAMES[upgrade] if upgrade is not None else "REMOVE ONE CARD",
-        art=CARD_SERVICE_ART, picture=upgrade, short=(service_line,),
+        art=CARD_SERVICE_ART, picture=upgrade, short=(service_line or line.text,),
     )
 
 
 def shop_face(
-    definition: CardDefinition, service_line: str = "PICK ANY COPY",
+    definition: CardDefinition, service_line: str | None = None,
     service: FootballCardUpgrade | None = None, upgrades: tuple[FootballCardUpgrade, ...] = (),
     looks: Looks | None = None,
 ) -> CardFace:
@@ -846,7 +833,7 @@ def draw_play_card_face(
     rarity: object,
     *,
     bottom_gap: int,
-    service_line: str = "PICK ANY COPY",
+    service_line: str | None = None,
     selected: bool = False,
     upgrades: tuple[FootballCardUpgrade, ...] = (),
     service: FootballCardUpgrade | None = None,
@@ -860,7 +847,7 @@ def draw_play_card_face(
 
 
 __all__ = [
-    "CardFace", "FaceLayout", "FaceRow", "bar_color", "bonus_face", "bonus_short_text", "card_definition",
+    "CardFace", "FaceLayout", "FaceRow", "bar_color", "bonus_face", "card_definition",
     "card_edge", "card_facts", "card_rarity", "copy_face", "draw_card_face", "draw_energy_bar", "draw_lead_picture",
     "draw_mini_face",
     "draw_play_card_face", "family_art", "family_color", "fit_name", "fit_title",

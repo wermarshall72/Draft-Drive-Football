@@ -64,6 +64,7 @@ from src.engine.football_ai_settings import (
     AI_HAND_CHANGE_PER_SOURCE,
     AI_INCOMPLETE_YARDS,
     AI_LOST_RUN_YARDS,
+    AI_SACK_YARDS,
     AI_NEW_PLAY_SHARE,
     AI_REPEAT_LEAN,
     AI_TAKEAWAY_DRIVE_SHARE,
@@ -81,7 +82,6 @@ from src.engine.football_card_effects import (
     REPEAT_YARDS,
     STAYS_UP_POWER_PER_SNAP,
     LATER_DOWNS_POWER,
-    OUTSIDE_RED_ZONE_BIG_PLAY,
     RED_ZONE_BIG_PLAY,
     STRONG_EARLY_POWER,
     THIRD_DOWN_POWER,
@@ -146,17 +146,11 @@ from src.engine.football_rules import (
     MAX_FAMILY_VARIETY_YARDS,
     MAX_FIRST_DOWN_YARDS,
     MAX_WAR_CHEST_POWER,
-    MAX_ALLOWED_FIRST_DOWN_YARDS,
-    MAX_CALL_STREAK_YARDS,
-    MAX_CALL_VARIETY_YARDS,
-    MAX_HAND_COUNT_YARDS,
-    MAX_RUN_STREAK_YARDS,
     PUNT_RETURN_CHANCE,
     SMALL_PLAYBOOK_MAX_CARDS,
     SPECIAL_TEAMS_FIELD_GOAL_BONUS,
     WAR_CHEST_AP_STEP,
     coach_power_floor,
-    coach_power_multiplier,
     coach_stamina_bonus,
     effective_player_stamina,
     POWER_YARDAGE_MULTIPLIER,
@@ -310,7 +304,7 @@ _K = FootballCoachUpgradeKind
 _ESTIMATE_COACH_KINDS = frozenset((
     _K.OFFENSE_POWER_BOOST, _K.DEFENSE_POWER_BOOST, _K.OFFENSE_STAMINA_BOOST,
     _K.DEFENSE_STAMINA_BOOST, _K.OFFENSE_POWER_FLOOR, _K.DEFENSE_POWER_FLOOR,
-    _K.OFFENSIVE_FAMILY_YARDAGE_DELTA, _K.INTERCEPTION_RISK_REDUCTION,
+    _K.INTERCEPTION_RISK_REDUCTION,
 ))
 # The versions worth more or less with the rest of the deck.
 _DECK_EFFECTS = frozenset((
@@ -603,10 +597,7 @@ def _play_effect_yards(gain, clock: int, effect: FootballCardEffect) -> float:
         return (AI_LATE_DOWN_SHARE * later_on
                 + (1.0 - AI_LATE_DOWN_SHARE) * AI_OFF_SITUATION_WEIGHT * later_off)
     if effect is E.RED_ZONE:
-        red_on = gain(offense_card_big_play=RED_ZONE_BIG_PLAY)
-        red_off = gain(offense_card_big_play=OUTSIDE_RED_ZONE_BIG_PLAY)
-        return (AI_RED_ZONE_SHARE * red_on
-                + (1.0 - AI_RED_ZONE_SHARE) * AI_OFF_SITUATION_WEIGHT * red_off)
+        return AI_RED_ZONE_SHARE * gain(offense_card_big_play=RED_ZONE_BIG_PLAY)
     if effect is E.COMEBACK:
         return AI_BEHIND_SHARE * gain(offense_card_power=AI_BEHIND_MARGIN * COMEBACK_POWER_PER_POINT)
     if effect is E.TWO_MINUTE:
@@ -688,15 +679,6 @@ def _call_deck_share(definition, deck: list) -> float:
     return 1.0
 
 
-def _streak_yards(share: float, step: float, cap: float) -> float:
-    """The average of ``step`` yards for each time in a row before this one, up to ``cap``,
-    over an average drive (or as many defensive drives), when each is one of ``share``."""
-    return sum(
-        min(cap, step * run) * share ** run * (1.0 - share if run < earlier else 1.0)
-        for earlier in range(AVERAGE_DRIVE_SNAPS) for run in range(1, earlier + 1)
-    ) / AVERAGE_DRIVE_SNAPS
-
-
 def _tired_lead_share(extra_cost: float) -> float:
     """How often the average rival play is led by a tired player, when each costs its lead
     ``extra_cost`` more bars than usual."""
@@ -744,7 +726,7 @@ class _TeamValues:
         def play_value(card_id: str) -> float:
             definition = OFFENSIVE_PLAY_CATALOG[card_id]
             plain = plain_play(definition.action)
-            return values.plays[plain] + (
+            return values.plays[plain] + self.family_coach_yards(definition.family) + (
                 values.play_effects[plain, definition.effect] if definition.effect else 0.0
             )
 
@@ -768,6 +750,13 @@ class _TeamValues:
         return tuple(
             card.coach_upgrade_effect for card in self.shop.owned_coach_upgrades
             if card.coach_upgrade_effect is not None and card.card_id != self._ignored_coach
+        )
+
+    def family_coach_yards(self, family) -> float:
+        """Vertical Threat's yards a snap on this play: it counts only when the play gains."""
+        return AI_COMPLETION_SHARE * sum(
+            effect.magnitude for effect in self.coach_effects()
+            if effect.kind is _K.OFFENSIVE_FAMILY_YARDAGE_DELTA and effect.family is family
         )
 
     def owns_coach(self, kind: FootballCoachUpgradeKind) -> bool:
@@ -867,21 +856,17 @@ class _TeamValues:
 
     # -- positions --------------------------------------------------------------
     def usage(self) -> Counter:
-        """Per position: the share of its deck it leads x its coaches' power."""
+        """Per position: the share of its deck it leads."""
         if self._usage is not None:
             return self._usage
-        upgrades = self.coach_effects()
         weights: Counter = Counter()
         for offense, definitions in (
             (True, [OFFENSIVE_PLAY_CATALOG[c.card_id] for c in self.shop.offensive_deck
                     if c.card_id in OFFENSIVE_PLAY_CATALOG]),
             (False, [DEFENSIVE_SCHEME_CATALOG[c.card_id] for c in self.shop.defensive_deck]),
         ):
-            multiplier = coach_power_multiplier(upgrades, offense=offense) * (
-                1.0 if offense else DEFENSE_WEIGHT
-            )
             for lead, count in Counter(definition.lead for definition in definitions).items():
-                weights[lead] += count / len(definitions) * multiplier
+                weights[lead] += count / len(definitions) * (1.0 if offense else DEFENSE_WEIGHT)
         self._usage = weights
         return weights
 
@@ -1153,8 +1138,7 @@ class _TeamValues:
         if kind in (_K.OFFENSE_POWER_BOOST, _K.DEFENSE_POWER_BOOST):
             positions = offense if kind is _K.OFFENSE_POWER_BOOST else defense
             return sum(
-                self.yards_per_game(p, effect.magnitude * roster.players[p].power)
-                for p in positions
+                self.yards_per_game(p, effect.magnitude) for p in positions
             )
         if kind in (_K.OFFENSE_STAMINA_BOOST, _K.DEFENSE_STAMINA_BOOST):
             positions = offense if kind is _K.OFFENSE_STAMINA_BOOST else defense
@@ -1172,7 +1156,8 @@ class _TeamValues:
             plays = [OFFENSIVE_PLAY_CATALOG[c.card_id] for c in self.shop.offensive_deck
                      if c.card_id in OFFENSIVE_PLAY_CATALOG]
             share = sum(p.family is effect.family for p in plays) / max(1, len(plays))
-            return SNAPS_PER_GAME * share * 1.5 * effect.magnitude * 7.0
+            # A play the deck has few of comes up oftener than its share when it is worth more.
+            return SNAPS_PER_GAME * share * 1.5 * effect.magnitude * AI_COMPLETION_SHARE
         if kind is _K.INTERCEPTION_RISK_REDUCTION:
             return SNAPS_PER_GAME * 0.5 * 0.02 * effect.magnitude * TURNOVER_YARDS
         if kind is _K.SPECIAL_TEAMS:
@@ -1263,15 +1248,18 @@ class _TeamValues:
         run_share = sum(p.family in RUN_FAMILIES for p in plays) / max(1, len(plays))
         later = (AVERAGE_DRIVE_SNAPS - 1) / AVERAGE_DRIVE_SNAPS
         if kind is _K.RUN_STREAK_YARDS:
-            return run_share * _streak_yards(run_share, magnitude, MAX_RUN_STREAK_YARDS)
+            counts = Counter(p.family for p in plays if p.family in RUN_FAMILIES)
+            repeats = sum((count / max(1, len(plays))) ** 2 for count in counts.values())
+            return magnitude * later * _leaned(repeats)
         if kind is _K.AFTER_COMPLETION_YARDS:
-            return magnitude * later * (1.0 - run_share) ** 2 * AI_COMPLETION_SHARE
+            return magnitude * (1.0 - run_share) * AI_COMPLETION_SHARE ** 2  # caught, then caught again
         if kind in (_K.RUN_BIG_PLAY, _K.PASS_BIG_PLAY):
             share = run_share if kind is _K.RUN_BIG_PLAY else 1.0 - run_share
             return share * self._big_play_yards(magnitude, FootballPosition.QB)
-        if kind in (_K.RIVAL_RUN_BIG_PLAY, _K.RIVAL_PASS_BIG_PLAY):
-            share = RIVAL_RUN_SHARE if kind is _K.RIVAL_RUN_BIG_PLAY else 1.0 - RIVAL_RUN_SHARE
-            return share * self._big_play_yards(magnitude, FootballPosition.D_LINE)
+        if kind is _K.RIVAL_RUN_FUMBLE:
+            return RIVAL_RUN_SHARE * magnitude * TURNOVER_YARDS
+        if kind is _K.RIVAL_PASS_SACK:
+            return (1.0 - RIVAL_RUN_SHARE) * magnitude * AI_SACK_YARDS
         if kind is _K.RIVAL_RUN_LOSS:
             return RIVAL_RUN_SHARE * magnitude * AI_LOST_RUN_YARDS
         if kind is _K.RIVAL_PASS_INCOMPLETE:
@@ -1293,22 +1281,19 @@ class _TeamValues:
             extra = AI_HAND_CHANGE + AI_HAND_CHANGE_PER_SOURCE * sources
             if head[0] is not None and head[0].kind is FootballCoachKind.BIG_HAND:
                 extra += head[0].value
-            return min(MAX_HAND_COUNT_YARDS, magnitude * extra)
+            return magnitude * min(1.0, extra)
         if kind is _K.SHORT_HAND_YARDS:
             short = AI_HAND_CHANGE + AI_HAND_CHANGE_PER_SOURCE * perks[FootballPlayerPerkKind.PICKPOCKET]
             if head[1] is not None and head[1].kind is FootballCoachKind.HAND_RAID:
                 short += head[1].value
-            return magnitude * short
+            return magnitude * min(1.0, short)
         calls = [DEFENSIVE_SCHEME_CATALOG[c.card_id] for c in self.shop.defensive_deck]
         shares = [count / max(1, len(calls)) for count in Counter(call.family for call in calls).values()]
+        # Every defensive drive but the first; a game has about as many as a drive has snaps.
         if kind is _K.SAME_CALL_STREAK_YARDS:
-            return _streak_yards(
-                _leaned(sum(share * share for share in shares)), magnitude, MAX_CALL_STREAK_YARDS)
+            return magnitude * later * _leaned(sum(share * share for share in shares))
         if kind is _K.CALL_VARIETY_YARDS:
-            return sum(
-                min(MAX_CALL_VARIETY_YARDS, magnitude * sum(1.0 - (1.0 - share) ** earlier for share in shares))
-                for earlier in range(AVERAGE_DRIVE_SNAPS)
-            ) / AVERAGE_DRIVE_SNAPS
+            return magnitude * later * _leaned(1.0 - sum(share * share for share in shares))
         if kind is _K.TAKEAWAY_DRIVE_YARDS:
             hunters = (perks[FootballPlayerPerkKind.BALL_HAWK]
                        + (head[1] is not None and head[1].kind is FootballCoachKind.TAKEAWAYS))
@@ -1317,10 +1302,7 @@ class _TeamValues:
             extra = (head[1].value if head[1] is not None and head[1].kind is FootballCoachKind.WEAR_DOWN else 0.0)
             return magnitude * _tired_lead_share(extra + 0.25 * perks[FootballPlayerPerkKind.BRUISER])
         if kind is _K.ALLOWED_FIRST_DOWN_YARDS:
-            return sum(
-                min(MAX_ALLOWED_FIRST_DOWN_YARDS, magnitude * AI_FIRST_DOWN_SHARE * earlier)
-                for earlier in range(AVERAGE_DRIVE_SNAPS)
-            ) / AVERAGE_DRIVE_SNAPS
+            return magnitude * expected_first_down_count()
         raise KeyError(kind)
 
     @staticmethod

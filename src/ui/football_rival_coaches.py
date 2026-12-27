@@ -3,7 +3,7 @@ chips under the rival's name): their names, and what each does in a hover box.
 
 A secret defense coach is only ever "SECRET", so nothing here may look different between
 two of them: every word comes from ``football_head_coaches.rival_coach_name`` and
-``rival_coach_sentence``.
+``rival_coach_line``.
 """
 
 from __future__ import annotations
@@ -20,9 +20,12 @@ from src.engine.football_coaches import (
     FootballCoachSide,
     coaches_for_assignment,
 )
+from src.engine.football_effect_lines import EffectLine
+from src.engine.football_effect_live import rival_head_coach_counts
+from src.engine.football_enums import FootballTeamSide, OffensivePlayAction
 from src.ui import pixel
-from src.ui.football_card_boxes import CARD_GAP, GOLD, QUIET, TEXT, CardBox, draw_card_boxes
-from src.ui.football_head_coaches import rival_coach_name, rival_coach_sentence
+from src.ui.football_card_boxes import CARD_GAP, LIT, QUIET, UNLIT, CardBox, draw_card_boxes
+from src.ui.football_head_coaches import SECRET_COACH, rival_coach_line, rival_coach_name
 from src.ui.football_ui_kit import blit_text, plain_font
 from src.ui.style import (
     MATCH_FOCUS,
@@ -39,12 +42,8 @@ from src.ui.style import (
 CHIPS_LABEL = "COACHES"
 CHIP_HEIGHT = 22
 _CHIP_PAD = 6
-# What a coach changes about the human's own hand and players, so the reason is told
-# wherever the player wonders about it.
-_WHY = {
-    FootballCoachKind.HAND_RAID: "That is why your offense hand is smaller.",
-    FootballCoachKind.WEAR_DOWN: "That is why your players tire faster.",
-}
+# These change the human's own hand and players, so their boxes stand beside the human's plays.
+_REASONS = frozenset((FootballCoachKind.HAND_RAID, FootballCoachKind.WEAR_DOWN))
 
 
 @dataclass(frozen=True)
@@ -53,8 +52,8 @@ class RivalCoach:
 
     offense: bool
     name: str
-    sentence: str
-    why: str | None = None
+    line: EffectLine
+    lit: bool = True  # in a match: whether it counts on this play
 
     @property
     def key(self) -> tuple[str, str]:
@@ -67,17 +66,17 @@ class RivalCoach:
     @property
     def box(self) -> CardBox:
         side = "offense" if self.offense else "defense"
-        lines = [(f"Their {side} coach", QUIET), (self.sentence, TEXT)]
-        if self.name == "SECRET":
-            lines = lines[1:]  # the sentence says whose coach it is
-        if self.why is not None:
-            lines.append((self.why, GOLD))
+        lines = [(f"Their {side} coach", QUIET), (self.line, LIT if self.lit else UNLIT)]
+        if self.name == SECRET_COACH:
+            lines = lines[1:]  # the line says whose coach it is
         return CardBox(self.name, tuple(lines), active=True)
 
 
-def _known(coach: FootballCoachProfile) -> RivalCoach:
-    return RivalCoach(coach.side is FootballCoachSide.OFFENSE, rival_coach_name(coach),
-                      rival_coach_sentence(coach), _WHY.get(coach.kind))
+def _known(coach: FootballCoachProfile, match: FootballMatchState | None = None,
+           play: OffensivePlayAction | None = None) -> RivalCoach:
+    lit = match is None or coach.secret or rival_head_coach_counts(
+        match, FootballTeamSide.TEAM_B, coach, None if play is None else (play,))
+    return RivalCoach(coach.side is FootballCoachSide.OFFENSE, rival_coach_name(coach), rival_coach_line(coach), lit)
 
 
 def staff_coaches(staff: FootballCoachPair | None) -> tuple[RivalCoach, ...]:
@@ -87,14 +86,15 @@ def staff_coaches(staff: FootballCoachPair | None) -> tuple[RivalCoach, ...]:
 
 def match_coaches(match: FootballMatchState) -> tuple[RivalCoach, ...]:
     """This match's rival's."""
-    return tuple(_known(coach) for coach in coaches_for_assignment(match.team_b.coach_assignment)
+    return tuple(_known(coach, match) for coach in coaches_for_assignment(match.team_b.coach_assignment)
                  if coach is not None)
 
 
-def reason_boxes(match: FootballMatchState) -> tuple[CardBox, ...]:
+def reason_boxes(match: FootballMatchState, play: OffensivePlayAction) -> tuple[CardBox, ...]:
     """For the hover box of one of the human's plays: the rival's coach who leaves them
     fewer cards or tires their leads faster."""
-    return tuple(coach.box for coach in match_coaches(match) if coach.why is not None)
+    return tuple(_known(coach, match, play).box for coach in coaches_for_assignment(match.team_b.coach_assignment)
+                 if coach is not None and coach.kind in _REASONS)
 
 
 def draw_boxes_below(surface: pygame.Surface, boxes: tuple[CardBox, ...], place: pygame.Rect,

@@ -20,8 +20,10 @@ from src.engine.football_shop_models import (
     FootballShopState,
     FootballUpgradeStat,
 )
+from src.engine.football_effect_lines import BYE_WEEK_LINE, EffectLine, sponsor_line
 from src.ui import frame_clock, pixel
 from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.effect_tags import draw_effect, effect_layout, fit_effect
 from src.ui.football_card_art import bonus_picture
 from src.ui.football_card_faces import fit_title, WIDE_TAG, CardFace, card_facts, draw_lead_picture, shop_face
 from src.ui.football_card_variants import SIDE, UPGRADE_SYMBOLS, big_symbol, draw_variant_row
@@ -93,7 +95,6 @@ WIDE_BOXES = 42  # a defense's green and red boxes on a shop card
 BAND = 20
 LINE = 18  # one line of text to the next
 DURATION_SIDE = 22  # the hourglass or up arrow on a player upgrade
-BYE_LINE = "Skip this week's game, once a run"
 
 
 def short_unlock_reason(slot: FootballShopSlotState, remaining_ap: int) -> str | None:
@@ -290,7 +291,7 @@ class ShopCardPaintMixin:
             self._face_picture(surface, body, card.card_id, coach_card_name(card),
                                coach_card_line(card), "COACH")
         elif card.is_bye_week:
-            self._face_picture(surface, body, card.card_id, card.name.upper(), BYE_LINE)
+            self._face_picture(surface, body, card.card_id, card.name.upper(), BYE_WEEK_LINE)
         elif card.payday is not None:
             self._face_payday(surface, body, slot)
         else:
@@ -329,21 +330,23 @@ class ShopCardPaintMixin:
         if painter is not None:
             painter(surface, box.inflate(-4, -6))
 
-    def _face_picture(self, surface: pygame.Surface, body: pygame.Rect, art: str, name: str, line: str,
+    def _face_picture(self, surface: pygame.Surface, body: pygame.Rect, art: str, name: str, line: EffectLine,
                       tag: str | None = None) -> None:
-        """A coach or the Bye Week: the picture, the name beside it, the short line under
-        them. A three-line sentence gets a smaller picture, so it never covers it."""
+        """A coach or the Bye Week: the picture, the name beside it, the line under
+        them. A long line gets a smaller picture, so it never covers it."""
         font = narrow_font()
-        said = balanced_lines(line, font, body.width)
-        side = min(PICTURE, body.height - LINE * len(said) - 1)
+        said = effect_layout(line, font, body.width, centered=True)
+        side = min(PICTURE, body.height - said.height - 5)
         surface.blit(upgrade_picture(art, side), body.topleft)
         text = pygame.Rect(body.left + side + 6, body.top, body.width - side - 6, side)
         if tag is not None:
             blit_text(surface, font, tag, MATCH_GOLD, text, topleft=(text.left, body.top))
         _font, lines = fit_block(name, text.width, 3, TEXT_11)
+        # Under a small picture the name's lines close up, so they stay beside it.
+        under, step = (18, 15) if 18 + 15 * (len(lines) - 1) + font.get_height() <= side else (15, 14)
         for index, words in enumerate(lines):
-            blit_text(surface, font, words, MATCH_TEXT, text, topleft=(text.left, body.top + 20 + index * LINE))
-        self._centered(surface, font, said, MATCH_MUTED, body)
+            blit_text(surface, font, words, MATCH_TEXT, text, topleft=(text.left, body.top + under + index * step))
+        draw_effect(surface, said, (body.left, body.bottom - said.height))
 
     def _face_player(self, surface: pygame.Surface, body: pygame.Rect, card: FootballShopCard) -> None:
         """One player's stat upgrade: who, how much, of what, and for how long."""
@@ -379,9 +382,8 @@ class ShopCardPaintMixin:
                   midtop=(text.centerx, text.top + 2))
         font = narrow_font()
         blit_text(surface, font, "SPONSOR", MATCH_GOLD, text, midtop=(text.centerx, text.top + 23))
-        blit_text(surface, plain_font(TEXT_27), f"+{SPONSOR_AP} AP", MATCH_GOLD, text,
-                  center=(text.centerx, text.top + 61))
-        blit_text(surface, font, "EVERY SHOP", MATCH_MUTED, text, midtop=(text.centerx, text.bottom - LINE))
+        layout = fit_effect(sponsor_line(), text.width, body.height - 46, (TEXT_27, TEXT_16), under=True, centered=True)
+        draw_effect(surface, layout, (text.left, text.bottom - layout.height))
 
     def _face_transfer(self, surface: pygame.Surface, body: pygame.Rect, slot: FootballShopSlotState) -> None:
         """The player in the Transfer helmet, the name (or both perks of a Very Rare one), the rolled stats (colored against
@@ -459,7 +461,7 @@ class ShopCardPaintMixin:
         """A play, defense call, bonus card, or service."""
         card = slot.card
         definition = None if card.is_card_pick else (card.bonus_card or card.football_card)
-        line = "PICK ANY COPY"
+        line = None
         if slot.disabled_reason is not None:
             line = "ALL UPGRADED" if card.card_upgrade is not None else "DECKS AT MINIMUM"
         appearances = self._run_state.player_appearances if self._run_state is not None else {}

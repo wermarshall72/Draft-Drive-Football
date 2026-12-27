@@ -1033,7 +1033,7 @@ def test_the_strip_says_a_defense_call_was_discarded_but_never_which() -> None:
     simulator, _ = _discard_drive()
     events = simulator.state.match_events
     result = outcome(events[-1], events[-2] if len(events) > 1 else None, "Owls", "Hawks")
-    assert result.detail == "HAWKS DISCARDED A DEFENSE CALL · +1 STA · 10s"
+    assert result.detail == "HAWKS DISCARDED A DEFENSE CALL · +1 ENERGY · 10s"
     discarded = simulator.state.team_b_defense_deck.discard_pile[-1]
     name = DEFENSIVE_SCHEME_CATALOG[discarded.card_id].name.upper()
     assert name not in result.headline and name not in result.detail

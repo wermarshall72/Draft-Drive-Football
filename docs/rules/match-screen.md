@@ -25,8 +25,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   which stand for no one player, show the two plays' symbols (in shields when they pay for stops).
 * **TIRED lead** (match only, [energy.md](energy.md)): the player turns gray and dark and the tag
   orange, while the band and symbol stay bright. A card that can't be played is dim all over.
-* A bonus card has one of nine object pictures (`football_card_art.py`) with its short text
-  (`bonus_short_text`).
+* A bonus card has one of nine object pictures (`football_card_art.py`) with its one
+  line.
 * The same face is used everywhere a card appears: hand, active slot, shop, Playbook, card picks,
   pile tops, pile popups, and drag image. Finished pictures are cached and shared.
 * **Gold title** (plan step 25): in the offense hand a play's title is gold when its lead's perk
@@ -55,8 +55,8 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   the biggest that keeps the longest (CORNERBACKS, LINEBACKERS) whole.
 * **Variants** (`football_card_variants.py`) are the special effects and the two card
   upgrades. Each has a round symbol: LAST 2:00, 3RD & 4TH DOWN, RED ZONE, WHEN BEHIND,
-  1ST 3 SNAPS, GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES, COPIES, NEW PLAY, SAME LEAD, DRAWS, BALL HUNTER,
-  SAME CALL, NEW CALL, GOAL LINE, POWER UPGRADE, NO-TIRE UPGRADE.
+  1ST 3 SNAPS, GROWS, REPEATS, STAYS UP, 1ST DOWNS, TIRES, COPIES, NEW PLAY, SAME LEADER, DRAWS, BALL HUNTER,
+  SAME DEFENSE, NEW DEFENSE, GOAL LINE, POWER UPGRADE, NO-TIRE UPGRADE.
   Up to three sit in a row at the bottom left (over a defense's boxes), the effect first. No effect words are on
   the card. The small symbols are drawn for their size, not shrunk from the big ones.
 * In a match variants are muted at rest and in full color while the card is hovered or
@@ -68,17 +68,15 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
   previous snap this drive. Tires has it only on the call in force (the active slot)
   during the rival's snaps, never on a hand copy or a try.
 * **Hover boxes** (`football_card_boxes.py`): hovering or focusing a card opens one box for
-  the card and one per variant, with its symbol, its name and any count, and one plain
-  sentence (`EFFECT_TEXT`, `UPGRADE_TEXT`). The card's box has its symbol or shield at the top right. They never cover the card or leave the window.
+  the card and one per variant, with its symbol, its name and any count, and its
+  one line. The card's box has its symbol or shield at the top right. They never cover the card or leave the window.
   This holds in the hand, active slot, shop, Playbook, and pile popups. A version whose yards depend on the
   moment also says what it is worth now ("+3 yards now", `yards_now`).
 * **Big Play** (plan step 29): a play's box in the hand says "14% big play if open", the real chance after
   the lead's stat, Home Run, and the card's effect; "if open" because the rival's call is secret. Not on a
   try. Your own defense call says "Led by your LB · Big Play 9%". Both have the human's Open Field, Bombs Away,
   Run Blitz, and Pass Rush in; a call whose chance differs says "Big Play 13% on runs, 9% on passes".
-* In a match the card's box names each of the lead's perks in gold with its sentence
-  (`perk_lines`). A play adds "On for this play" or "Off for this play" while the human has the
-  ball; a defense call says only what the perk does.
+* In a match the card's box names each of the lead's perks in gold with its line under it.
 * Secret: a rival call's art, variants, and effect are never shown.
 * A special card has its plain card's name. Where there is one line and no card to hover
   (strip, Play Log, messages) it reads "OUTSIDE RUN · LAST 2:00" (`card_title`); when the
@@ -166,14 +164,23 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * The hover boxes sit beside the card (left of it when there is no room on the right),
   inside the hand area: they never cover the box under the field or the card. The card's own box
   shows its name and what it does, the lead's perks, your head coach for that side ("RUN HEAVY
-  COACH", its sentence), then the live estimate lines (the blind estimate),
+  COACH", its line), then the live estimate lines (the blind estimate),
   ending "Rival call: secret" on plays.
-* A coach's "On for this play" / "Off for this play" (`coach_lines`): on a play you could run now, not
-  on a try; on a defense call while you pick one, and on the call in force. The shop, Playbook, and
-  pile popups show only the name and sentence. When the card's box would be taller than the hand's
-  rows (`TALL_BOX`), the coach gets a box of its own beside it. An ASSISTANT COACHES box lists the human's own
-  coaches that depend on the moment with what each does now ("Ground Game: +2 yards now", or "off for this
-  play"); never a rival's. Titles turn gold for the lead's perk, never a coach.
+* When the card's box would be taller than the hand's rows (`TALL_BOX`), the coach gets a box of its own
+  beside it. An ASSISTANT COACHES box lists the human's own coaches that depend on the moment, each with its
+  line; never a rival's. Titles turn gold for the lead's perk, never a coach.
+
+## Trigger tags
+
+* Every line's trigger is a small tag (`effect_tags.py`), the effect in plain text after it. In a match it is
+  gold when the effect counts on this play and gray when it doesn't; for a card in hand, if it were
+  played now. Everywhere else (shop, draft, Playbook, Collection, pile popups) it is always gold.
+* The answer is the engine's (`football_effect_live.py`, which asks the same functions that resolve a play);
+  the screen never works a rule out itself.
+* An offense tag is gray while the human can't call a play. RIVAL RUN, RIVAL PASS, and RIVAL REPEAT are gray
+  until the rival's play is known, and nothing about a rival's secret effects lights or hints.
+* FIRST DOWN draws stay gold on any play that can earn one; Pickpocket's is gold only on 3rd down; Bounty
+  Hunter's until its limit is reached.
 
 ## The result on the field (`football_match_plate.py`)
 
@@ -263,16 +270,15 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 ## The rival's coaches
 
 * Two chips under the rival's name on the scoreboard, offense then defense (`football_rival_coaches.py`):
-  the coach's name, or SECRET for Same Call and Many Calls. Hover, Tab, or a click shows what it does to
-  you in one sentence ("Your passes gain less, whatever their call.").
-* Hand Raid adds "That is why your offense hand is smaller." and Wear Down "That is why your players
-  tire faster."; both boxes also show beside any of your play cards you hover.
+  the coach's name, or SECRET for Same Defense and New Defense. Hover, Tab, or a click shows what it does to
+  you in the same line from your side ("YOUR PASS: -2 yards").
+* Hand Raid's and Wear Down's boxes also show beside any of your play cards you hover.
 * The rival's face-down hand counts and the football sit under the chips.
 
 ## Perk tray
 
 * One chip per player, with the position: offense on the top row and defense below.
-* The tooltip and popup name each perk (both, for a Dual-Threat player) with its sentence. A
+* The tooltip and popup name each perk (both, for a Dual-Threat player) with its line and tag. A
   Bounty Hunter also says the AP earned this game ("+3 AP SO FAR"), as in the Depth Chart.
 * Hover or focus shows a tooltip; click or Enter toggles a rules popup that takes keys and
   clicks until Esc, Enter, or a click outside closes it. It never makes a decision or

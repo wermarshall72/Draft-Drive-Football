@@ -143,7 +143,6 @@ def test_complete_player_upgrade_catalog_has_exact_metadata_and_effects() -> Non
         assert names[upgrade.position] in card.name
         assert UPGRADE_STAT_NAMES[upgrade.stat] in card.name
         assert player_upgrade_effect_text(upgrade.stat, upgrade.amount) in card.description
-        assert f"{card.cost} AP" in card.description
         assert card.eligible(_roster(stamina=1.0))
     assert len(combinations) == 8 * 3 * 4 * 2
 
@@ -381,7 +380,7 @@ def test_coached_projection_stacks_effects_with_simulator_caps(position, ids) ->
     state = replace(FootballShop(roster, 1).state,
                     owned_coach_upgrades=tuple(card for card in cards for _ in range(5)))
     power, big_play, stamina = state.coached_player_stats(roster, position)
-    assert power == pytest.approx(12)
+    assert power == pytest.approx(25)  # 10, and five times +3
     assert big_play == pytest.approx(0.06)
     assert stamina == pytest.approx(0.9)
     offense = position is FootballPosition.QB

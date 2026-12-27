@@ -36,7 +36,8 @@ from src.ui.football_match_events import (
 from src.ui.football_match_perks import tray_perks
 from src.ui.football_match_layout import HAND_RECT, PERK_TRAY_RECT, SCOREBOARD_RECT, STRIP_RECT
 from src.ui.football_match_scoreboard import CENTER_WIDTH
-from src.ui.football_player_perks import LEAD_RULE, perk_sentence
+from src.ui.football_player_perks import LEAD_RULE
+from tests.effect_words import perk_line, tells
 from src.ui.football_tips import TIP_IDS
 from src.ui.football_ui_kit import text_audit
 from src.ui.layout import LOGICAL_SIZE
@@ -173,6 +174,7 @@ def _third_down_short(tmp_path: Path, b_kinds, scheme: str = "stop_deep_pass_cb"
     return desktop, controller, sim, hand
 
 
+@pytest.mark.slow
 def test_a_rival_pickpocket_says_only_that_you_discard_a_card(tmp_path: Path) -> None:
     """The first deliberate exception: your hand really loses a card. The words are the same
     whoever leads the call, and name no perk or player."""
@@ -359,7 +361,7 @@ def test_tray_hover_tooltip_appears_after_the_delay(tmp_path: Path) -> None:
     rect = screen.perk_tip_rect
     perks = tray_perks(controller.state.match)[0].perks
     assert rect is not None and len(perks) == 2
-    assert all(perk.name.upper() in texts and perk_sentence(perk) in texts for perk in perks)
+    assert all(perk.name.upper() in texts and tells(texts, perk_line(perk.kind)) for perk in perks)
     assert rect.top >= SCOREBOARD_RECT.bottom and not rect.colliderect(HAND_RECT)
     assert not rect.colliderect(STRIP_RECT)
     # Esc hides it without pausing.
@@ -370,7 +372,7 @@ def test_tray_hover_tooltip_appears_after_the_delay(tmp_path: Path) -> None:
 
 def _rules_lines_shown(texts, perk) -> bool:
     words = " ".join(texts)
-    return perk_sentence(perk) in words and LEAD_RULE in words
+    return tells(words, perk_line(perk.kind)) and LEAD_RULE in words
 
 
 def test_tray_click_and_enter_open_the_rules_popup_and_esc_closes(tmp_path: Path) -> None:

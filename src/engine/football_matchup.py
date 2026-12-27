@@ -18,7 +18,7 @@ from src.engine.football_fatigue import FULL_BARS, MIN_BARS, power_kept
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_rules import (
     coach_power_floor,
-    coach_power_multiplier,
+    coach_side_power,
     coach_stamina_bonus,
     effective_player_stamina,
 )
@@ -95,15 +95,12 @@ def calculate_matchup_power(
     defense_energy = _energy_map(defense_energy, "Defense")
 
     def lead_power(roster, position, energy, upgrades, card_power, *, offense: bool) -> float:
-        return (
-            _adjusted_player_power(
-                roster.players[position],
-                energy.get(position, FULL_BARS),
-                stamina_bonus=coach_stamina_bonus(upgrades, offense=offense),
-                power_delta=card_power,
-                power_floor=coach_power_floor(upgrades, offense=offense),
-            )
-            * coach_power_multiplier(upgrades, offense=offense)
+        return _adjusted_player_power(
+            roster.players[position],
+            energy.get(position, FULL_BARS),
+            stamina_bonus=coach_stamina_bonus(upgrades, offense=offense),
+            power_delta=card_power + coach_side_power(upgrades, offense=offense),
+            power_floor=coach_power_floor(upgrades, offense=offense),
         )
 
     return FootballMatchupPower(

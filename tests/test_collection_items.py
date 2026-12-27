@@ -13,6 +13,7 @@ from src.engine.football_decks import (
     OFFENSIVE_PLAY_CATALOG,
     FootballCardCopy,
 )
+from src.engine.football_effect_lines import CARD_LINES, coach_line, head_coach_line, perk_line
 from src.engine.football_enums import FootballCardEffect, FootballCardFamily, FootballPosition
 from src.engine.football_player_catalog import DEFENSIVE_POSITIONS, PLAYER_PERKS
 from src.engine.football_rules import FAMILY_PROFILES
@@ -47,18 +48,10 @@ from src.ui.collection_items import (
     owned_marks,
     tab_items,
 )
-from src.ui.collection_text import SENTENCES
 
 from football_run_driver import new_controller, step
 
 ITEMS = {item.key: item for item in all_items()}
-WORDS = {"one": 1, "a": 1, "an": 1, "two": 2, "both": 2, "second": 2, "third": 3, "first": 1,
-         "three": 3, "four": 4, "fourth": 4, "five": 5, "turnover on downs": 4}
-
-
-def _numbers(text: str) -> set[str]:
-    found = set(re.findall(r"\d+(?:\.\d+)?", text.replace("2:00", " ").replace("3:00", " ")))
-    return found | {str(value) for word, value in WORDS.items() if re.search(rf"\b{word}\b", text.lower())}
 
 
 def test_every_obtainable_thing_is_in_exactly_one_place() -> None:
@@ -83,28 +76,18 @@ def test_the_tabs_hold_what_the_plan_says() -> None:
     assert sides == [OFFENSE_PERK_GROUP] * 10 + [DEFENSE_PERK_GROUP] * 10
 
 
-def test_every_item_has_a_plain_sentence_and_none_is_left_over() -> None:
-    # Said in football_player_perks.py and football_head_coaches.py.
-    perks = {f"perk:{kind.value}" for kind in PLAYER_PERKS} | {f"head:{c.coach_id}" for c in HEAD_COACHES}
-    assert set(SENTENCES) == {*ITEMS, "small_playbook"} - perks  # Small Playbook is paused
+def test_every_items_line_is_the_games_own() -> None:
+    lines = {f"perk:{kind.value}": perk_line(kind) for kind in PLAYER_PERKS}
+    lines |= {f"head:{coach.coach_id}": head_coach_line(coach) for coach in HEAD_COACHES}
+    lines |= {f"effect:{effect.value}": CARD_LINES[effect] for effect in FootballCardEffect}
+    for key, line in lines.items():
+        assert ITEMS[key].line == line, key
+    for card in COACH_UPGRADE_CATALOG:
+        if card.card_id != "small_playbook":  # paused
+            item = next(item for item in ITEMS.values() if card.card_id in item.covers)
+            assert item.line == coach_line(card.coach_upgrade_effect), card.card_id
     for item in ITEMS.values():
-        assert item.sentence and item.sentence.endswith(".")
-        assert len(item.sentence.split()) <= 16, item.key
-        # Shown once when it is the game's own text.
-        assert item.shown_rules is None or item.shown_rules != item.sentence
-        assert not re.search(r"\bcounter|\bscheme", item.sentence, re.IGNORECASE)
-
-
-def test_every_number_in_a_sentence_is_in_the_games_rules() -> None:
-    for item in all_items():
-        sentence = SENTENCES.get(item.key)  # (the perks': test_football_player_perk_text.py)
-        if sentence is None:
-            continue
-        digits = set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"\b[23]:00", "", sentence)))
-        known = _numbers(item.rules)
-        assert digits <= known, (item.key, digits - known)
-        for clock in re.findall(r"\b\d:\d\d", sentence):
-            assert clock in item.rules, item.key
+        assert str(item.line) and not re.search(r"\bcounter|\bscheme", str(item.line), re.IGNORECASE), item.key
 
 
 def test_the_play_sentences_match_the_play_rules() -> None:
@@ -156,7 +139,7 @@ def test_a_play_and_its_defense_call_name_each_other() -> None:
         other = partner[family.label]
         play, call = ITEMS[f"play:{family.value}"], ITEMS[f"scheme:{family.value}"]
         assert f"Stopped by {family.label} Defense, slowed by {other} Defense." in play.facts
-        assert f"Stops {family.label}, slows {other}." in call.facts
+        assert str(call.line) == f"Stops {family.label}. Slows {other}."
         # Football names appear here and in the hover box only.
         assert [lead.football_name for lead in play.leads] == list(FOOTBALL_NAMES[family])
         assert not any(name in " ".join((*play.facts, *call.facts)) for name in FOOTBALL_NAMES[family])

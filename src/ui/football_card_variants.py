@@ -5,7 +5,7 @@ A card shows its variants in a row at the bottom left, the effect first: muted a
 in full color while the card is hovered or selected, always in full color in the shop
 and Playbook. In a match a gold ring marks an effect that applies on the current snap,
 and a counted effect keeps its count ("+2") under the symbol. The hover boxes show the
-big symbol, the name, and one plain sentence (football_card_boxes.py).
+big symbol, the name, and its one line (football_card_boxes.py).
 
 The symbols on cards are their own small drawings, one dot per pixel; the big ones are
 the mockup's, enlarged by a whole number.
@@ -18,10 +18,10 @@ from functools import lru_cache
 
 import pygame
 
-from src.engine.football_card_upgrades import CARD_UPGRADE_POWER
+from src.engine.football_effect_lines import CARD_LINES, CARD_UPGRADE_LINES, EffectLine
 from src.engine.football_enums import FootballCardEffect, FootballCardUpgrade
 from src.ui import pixel
-from src.ui.football_card_tags import EFFECT_TEXT, ON, PLAIN, CardTag
+from src.ui.football_card_tags import ON, PLAIN, CardTag
 from src.ui.football_ui_kit import blit_text, plain_font
 from src.ui.pixel_font import NARROW_HEIGHT
 from src.ui.style import (
@@ -74,10 +74,6 @@ UPGRADE_SYMBOLS = {
 UPGRADE_NAMES = {
     FootballCardUpgrade.POWER: "POWER UPGRADE",
     FootballCardUpgrade.NO_TIRE: "NO-TIRE UPGRADE",
-}
-UPGRADE_TEXT = {
-    FootballCardUpgrade.POWER: f"Its lead gets +{CARD_UPGRADE_POWER:g} power.",
-    FootballCardUpgrade.NO_TIRE: "Its lead loses no bars.",
 }
 
 DISC_COLORS = {
@@ -161,11 +157,10 @@ class Variant:
 
     symbol: str
     name: str  # "GROWS", "POWER UPGRADE"
-    sentence: str
-    active: bool = False  # a match effect that applies on the current snap (gold ring)
+    line: EffectLine
+    active: bool = False  # a match effect that counts on this play (gold ring and tag)
     live: bool = False  # in a match (muted at rest); False in the shop and Playbook
     count: int = 0
-    now: str | None = None  # what it does on the current snap ("+3 yards now")
 
     @property
     def title(self) -> str:
@@ -180,13 +175,12 @@ def card_variants(tag: CardTag | None, upgrades: tuple[FootballCardUpgrade, ...]
     if tag is not None:
         assert tag.effect is not None
         variants.append(Variant(
-            EFFECT_SYMBOLS[tag.effect], tag.name, EFFECT_TEXT[tag.effect],
+            EFFECT_SYMBOLS[tag.effect], tag.name, CARD_LINES[tag.effect],
             active=tag.state == ON, live=live or tag.state != PLAIN, count=tag.count,
-            now=tag.now,
         ))
     in_match = live or (tag is not None and tag.state != PLAIN)
     variants.extend(
-        Variant(UPGRADE_SYMBOLS[upgrade], UPGRADE_NAMES[upgrade], UPGRADE_TEXT[upgrade], live=in_match)
+        Variant(UPGRADE_SYMBOLS[upgrade], UPGRADE_NAMES[upgrade], CARD_UPGRADE_LINES[upgrade], live=in_match)
         for upgrade in upgrades)
     return tuple(variants)
 
@@ -337,6 +331,6 @@ def draw_variant_row(
 
 
 __all__ = [
-    "BIG_SIDE", "EFFECT_SYMBOLS", "NARROW_SIDE", "SIDE", "UPGRADE_NAMES", "UPGRADE_SYMBOLS", "UPGRADE_TEXT",
+    "BIG_SIDE", "EFFECT_SYMBOLS", "NARROW_SIDE", "SIDE", "UPGRADE_NAMES", "UPGRADE_SYMBOLS",
     "Variant", "big_symbol", "card_variants", "draw_variant_row", "row_width", "symbol_image",
 ]

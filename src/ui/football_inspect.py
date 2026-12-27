@@ -32,9 +32,15 @@ from src.ui.style import (
     TEXT_12,
 )
 from src.ui import frame_clock
+from src.engine.football_effect_lines import (
+    BYE_WEEK_LINE,
+    EffectLine,
+    perk_line,
+    player_upgrade_line,
+    sponsor_line,
+)
 from src.engine.football_roster import MAX_BIG_PLAY
 from src.engine.football_shop_models import (
-    SPONSOR_AP,
     UPGRADE_STAT_NAMES,
     FootballShopCard,
     FootballShopState,
@@ -44,6 +50,7 @@ from src.engine.football_shop_models import (
 )
 from src.ui.football_card_boxes import draw_card_boxes
 from src.ui.coach_upgrade_art import upgrade_picture
+from src.ui.effect_tags import EffectLayout, draw_effect, effect_layout
 from src.ui.football_coach_upgrade_details import coach_upgrade_rows
 from src.ui.football_display import _POSITION_LABELS
 from src.ui.football_player_upgrade_details import stat_value
@@ -78,7 +85,7 @@ class InspectContent:
     title: str
     rarity: object | None
     cost: int | None
-    # (heading, text) rows; a third True item draws the text as a gold highlight.
+    # (heading, text or effect line) rows; a third True item draws the text as a gold highlight.
     sections: tuple[tuple, ...]
     art: ArtPainter | None = field(default=None, compare=False)
     tag: str | None = None
@@ -173,9 +180,13 @@ class InspectState:
         return False
 
 
-def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple[pygame.font.Font, str, pygame.Color, int]]:
-    """(font, line, color, gap-before) rows for the sections at ``size``."""
-    rows: list[tuple[pygame.font.Font, str, pygame.Color, int]] = []
+def _row_height(font: pygame.font.Font, said: str | EffectLayout) -> int:
+    return said.height if isinstance(said, EffectLayout) else font.get_height()
+
+
+def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple]:
+    """(font, text or effect line's layout, color, gap-before) rows for the sections at ``size``."""
+    rows: list[tuple[pygame.font.Font, str | EffectLayout, pygame.Color, int]] = []
     head_font = plain_font(TEXT_11)
     body_font = match_font(size, False)
     strong = plain_font(size + 1)
@@ -193,6 +204,10 @@ def _body_layout(content: InspectContent, width: int, size: int) -> list[tuple[p
         if heading:
             rows.append((head_font, heading.upper(), MATCH_MUTED, gap))
             gap = 1
+        if isinstance(text, EffectLine):
+            effect = effect_layout(text, plain_font(max(size, TEXT_13)), width)
+            rows.append((effect.font, effect, MATCH_TEXT, gap + 3 if heading else gap))
+            continue
         for line in wrap_without_orphan(text, body_font, width):
             rows.append((body_font, line, MATCH_TEXT, gap))
             gap = 0
@@ -209,7 +224,7 @@ def layout_panel(anchor: pygame.Rect, content: InspectContent,
                  + (22 if content.rarity is not None or content.cost is not None else 6))
     for size in (TEXT_14, TEXT_13, TEXT_12, TEXT_11):
         rows = _body_layout(content, inner_width, size)
-        body = sum(font.get_height() + gap for font, _line, _color, gap in rows)
+        body = sum(_row_height(font, line) + gap for font, line, _color, gap in rows)
         height = INSPECT_PAD + header + 14 + body + INSPECT_PAD
         if height <= PANEL_MAX_HEIGHT:
             break
@@ -271,8 +286,11 @@ def draw_inspect_panel(
     body = pygame.Rect(rect.left + INSPECT_PAD, y, rect.width - 2 * INSPECT_PAD, rect.bottom - y)
     for font, line, color, gap in rows:
         y += gap
-        blit_text(surface, font, line, color, body, topleft=(body.left, y))
-        y += font.get_height()
+        if isinstance(line, EffectLayout):
+            draw_effect(surface, line, (body.left, y))
+        else:
+            blit_text(surface, font, line, color, body, topleft=(body.left, y))
+        y += _row_height(font, line)
     return rect
 
 
@@ -295,8 +313,7 @@ def player_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | Non
     position = position_name(upgrade.position)
     temporary = upgrade.duration is FootballUpgradeDuration.TEMPORARY
     sections: list[tuple[str, str]] = [
-        ("Effect", f"{position}: {value} {stat_name}"
-                   + (" (percentage points)" if upgrade.stat is not FootballUpgradeStat.POWER else "")),
+        ("", player_upgrade_line(upgrade)),
         ("Duration", "Lasts for your next game only. A Bye Week does not use it up."
          if temporary else "Lasts for the rest of the run."),
     ]
@@ -323,7 +340,6 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     the perk, and everything that leaves with the current player. Once
     ``signed`` it only describes the player who joined (no departure, no changes)."""
     from src.engine.football_player_catalog import player_perks
-    from src.ui.football_player_perks import perk_sentence
     from src.ui.football_transfer_view import (
         POSITION_NAMES, TIER_LABELS, loss_lines, player_and_perks, stat_rows,
     )
@@ -332,7 +348,7 @@ def transfer_inspect(card: FootballShopCard, shop: FootballShopState,
     assert transfer is not None
     incoming = shop.transfer_player(card)
     player = incoming or shop.roster.players[transfer.position]
-    perk_rows = tuple((f"Perk: {perk.name}", perk_sentence(perk)) for perk in player_perks(player))
+    perk_rows = tuple((f"Perk: {perk.name}", perk_line(perk.kind)) for perk in player_perks(player))
     title = f"{TIER_LABELS[transfer.tier].title()} · {POSITION_NAMES[transfer.position]}"
     if signed:
         return InspectContent(title, card.rarity, card.cost, (
@@ -366,7 +382,7 @@ def _picture(card_id: str) -> ArtPainter:
 
 def coach_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | None = None,
                           win_streak: int = 0, *, owned: bool = False) -> InspectContent:
-    """A coach's whole rule and, for those whose value moves, what it is worth now."""
+    """A coach's line and, for those whose value moves, what it is worth now."""
     return InspectContent(card.name, card.rarity, None if owned else card.cost,
                           coach_upgrade_rows(card, shop, win_streak, owned=owned),
                           _picture(card.card_id), tag="Your coach" if owned else "Coach")
@@ -374,7 +390,7 @@ def coach_upgrade_inspect(card: FootballShopCard, shop: FootballShopState | None
 
 def bye_week_inspect(card: FootballShopCard) -> InspectContent:
     return InspectContent(card.name, card.rarity, card.cost, (
-        ("Rule", card.description),
+        ("", BYE_WEEK_LINE),
         ("", "It takes no coach spot and can't be sold."),
     ), _picture(card.card_id), tag="One-time card")
 
@@ -384,8 +400,7 @@ def sponsor_inspect(card: FootballShopCard, art: ArtPainter | None = None, *,
     assert card.sponsor is not None
     position = position_name(card.sponsor)
     return InspectContent(f"{position} Sponsor", card.rarity, card.cost, (
-        ("Rule", f"Your {position} {'brings' if not position.endswith('s') else 'bring'} +{SPONSOR_AP} AP "
-                 "to every later shop this run."),
+        ("", sponsor_line()),
         ("Limit", "One Sponsor per player. Signing a Transfer at this position loses it."),
         *((("Signed", "Starts with the next shop.", True),) if bought else ()),
     ), art, tag="Sponsor")

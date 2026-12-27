@@ -199,7 +199,6 @@ COLLECTION_MARGIN = 24
 COLLECTION_TAB_GAP = 13
 COLLECTION_TILE_EDGE = 3  # a tile's rarity border
 COLLECTION_LINE = 20  # one line of narrow text to the next
-COLLECTION_SENTENCE_LINE = 23  # one line of a plain sentence to the next
 
 
 # -- How to Play -----------------------------------------------------------------
@@ -383,6 +382,9 @@ CARD_BAND_EDGE = 0.82  # the title band's bottom line, this much of its color
 CARD_TAG_ON = YELLOW
 CARD_TAG_OFF = MUTED
 CARD_TAG_PLAIN = WHITE
+# A trigger tag (effect_tags.py): gold, or gray in a match while its effect doesn't count.
+TRIGGER_ON, TRIGGER_ON_TEXT = YELLOW, INK
+TRIGGER_OFF, TRIGGER_OFF_TEXT = pygame.Color("#59666d"), pygame.Color("#c3ccd0")
 VARIANT_REST_GRAY = 150  # a muted variant: this much gray over it (0-255) ...
 VARIANT_REST_SHADE = 205  # ... and its brightness
 

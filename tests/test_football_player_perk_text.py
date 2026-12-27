@@ -1,8 +1,6 @@
-"""Player-perk wording: one plain sentence per perk, exact numbers only in the rules."""
+"""Player-perk names and results (each perk's one line: test_effect_lines.py)."""
 
 from __future__ import annotations
-
-import re
 
 import pytest
 
@@ -13,27 +11,6 @@ from src.ui import football_player_perks as wording
 from tests.perk_helpers import roster
 
 PERKS = pytest.mark.parametrize("perk", PLAYER_PERKS.values(), ids=lambda perk: perk.kind.value)
-
-
-@PERKS
-def test_every_perk_has_one_plain_sentence_of_five_to_ten_words(perk) -> None:
-    sentence = wording.perk_sentence(perk)
-    assert 5 <= len(sentence.split()) <= 10 and sentence.endswith(".") and sentence.count(".") == 1
-    # Numbers and caps are only in the Collection's rules ("4th down" and "20" are places).
-    assert not re.search(r"\d", re.sub(r"\b(3rd|4th|own 20)\b|3rd-down", "", sentence))
-    assert "counter" not in sentence.lower() and "power" not in sentence.lower()
-
-
-@PERKS
-def test_the_rules_hold_the_perks_own_numbers(perk) -> None:
-    rules = wording.perk_rules(perk)
-    assert rules != wording.perk_sentence(perk) and rules.endswith(".")
-    for key, value in perk.values.items():
-        shown = f"{value * 100:g}%" if key == "chance" else "a card" if key == "cards" else f"{value:g}"
-        if key == "bars":
-            assert "half" in rules or shown in rules
-        else:
-            assert shown in rules, (perk.name, key, rules)
 
 
 def test_names_with_one_and_two_perks() -> None:

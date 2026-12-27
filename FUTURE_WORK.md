@@ -387,15 +387,16 @@ its rules files, and leaves a game that can be played from start to finish.
     A rival defender must never show a perk's head: rival defense perks are secret. Every player
     picture then got the approved arcade look (smooth bodies, necks, and helmets). Details in
     [plan-history.md](docs/plan-history.md#plan-step-30-2026-12-25).
-31. [ ] Plain at a glance, in two parts.
+31. [x] Plain at a glance, in two parts.
     * [x] 31A (done 2026-12-25): one symbol per play, defenses named for the play they beat with a green
       and a red box, symbols after each rival play, NEXT GAME and WHOLE RUN symbols, and a picture section in
       How to Play. Details in [plan-history.md](docs/plan-history.md#plan-step-31a-2026-12-25).
-    * [ ] 31B (next): the wording sweep. Every remaining effect in 5-10 words, exact rules only in the
-      Collection, from the approved [step31-wording-draft.md](docs/step31-wording-draft.md).
-    * [ ] COPIES is misleading. It says "Gains more for each copy of this play you own.", but it
-      gives +1 yard for every four copies (up to +3) and nothing below four. Change it to
-      "Gains more for every four copies of this play you own."
+    * [x] 31B (done 2026-12-26): the words and rules. Every effect has one line, a trigger tag and then
+      what happens with its real number, the same on every screen, from the approved
+      [step31-wording-draft.md](docs/step31-wording-draft.md). Details in
+      [plan-history.md](docs/plan-history.md#plan-step-31b-2026-12-26).
+    * [x] COPIES was misleading (it gives +1 yard for every four copies, not for each). It now says
+      "START OF GAME: Every 4 copies you own gives +1 yard (max +3)".
 32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
     drafts evenly, values all 20 perks the same (`PERK_POWER`), gets random head coaches, and
     only leans toward the calls Same Call and Many Calls reward. It never saves AP for Big Saver.

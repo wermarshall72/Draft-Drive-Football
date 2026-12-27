@@ -16,15 +16,17 @@ from src.engine.football_coaches import (
     FootballCoachProfile,
     coach_for_id,
 )
+from src.engine.football_effect_lines import head_coach_line
 from src.engine.football_run_state import FootballGameControllerState
 from src.ui import pixel
+from src.ui.effect_tags import draw_effect, fit_effect
 from src.ui.coach_art import draw_coach_portrait
 from src.ui.football_draft_interaction import StaffPicks
-from src.ui.football_head_coaches import coach_sentence
 from src.ui.football_ui_kit import (
     blit_text,
     blit_title,
     draw_button_label,
+    narrow_font,
     fit_wrapped,
     plain_font,
     turf_field,
@@ -181,12 +183,11 @@ class FootballCoachView:
         for row, line in enumerate(name):
             blit_text(surface, name_font, line, MATCH_FOCUS if picked else MATCH_TEXT, rect,
                       topleft=(left, y + row * _NAME_LINE))
-        # Every sentence starts on the same line, under the tallest name.
+        # Every line starts at the same height, under the tallest name.
         y += name_rows * _NAME_LINE + _SENTENCE_GAP
-        room = (rect.bottom - _PICKED_FROM_BOTTOM - 24 - y) // _LINE
-        font, lines = fit_wrapped(coach_sentence(coach), _text_width(rect), (TEXT_20, TEXT_16), room)
-        for row, line in enumerate(lines):
-            blit_text(surface, font, line, MATCH_TEXT, rect, topleft=(left, y + row * _LINE))
+        room = rect.bottom - _PICKED_FROM_BOTTOM - 24 - y
+        draw_effect(surface, fit_effect(head_coach_line(coach), _text_width(rect), room, (TEXT_20, TEXT_16),
+                                        under=True, tag_font=narrow_font()), (left, y))
         if picked:
             blit_text(surface, plain_font(TEXT_20), PICKED_LABEL, MATCH_FOCUS, rect,
                       midbottom=(rect.centerx, rect.bottom - _PICKED_FROM_BOTTOM))

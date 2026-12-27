@@ -21,11 +21,12 @@ from src.engine.football_enums import (
 from src.engine.football_player_catalog import PLAYER_PERKS, player_name, player_perks
 from src.engine.football_simulator import FootballMatchSimulator
 from src.ui import frame_clock
-from src.ui.football_card_boxes import OFF_NOW, ON_NOW
+from src.engine.football_effect_lines import EffectLine, perk_line
+from src.ui.football_card_boxes import LIT
 from src.ui.football_match_badges import PERK_BADGE_VARIANT
 from src.ui.football_match_perks import draw_perk_popup, tray_perks
 from src.ui.football_match_replay import snapshot_state
-from src.ui.football_player_perks import perk_sentence
+from tests.effect_words import shown, tells
 from src.ui.football_ui_kit import text_audit
 from src.ui.motion import TitleWaves
 from src.ui.style import TITLE_WAVE_EVERY_MS
@@ -109,7 +110,15 @@ def _boxes(desktop, match, card_id: str) -> str:
     hand = desktop.run_screen.match_screen.hand
     card = next(card for card in hand.hover_cards if card.card.card_id == card_id)
     return " | ".join(text for box in hand.hover_boxes(match, card) for text in (
-        box.title, *(line for line, _tone in box.lines)) if text)
+        box.title, *(shown(line) if isinstance(line, EffectLine) else line for line, _tone in box.lines)) if text)
+
+
+def _gold(desktop, match, card_id: str, line: EffectLine) -> bool:
+    """Whether the tag of ``line`` is gold in a hand card's hover boxes."""
+    hand = desktop.run_screen.match_screen.hand
+    card = next(card for card in hand.hover_cards if card.card.card_id == card_id)
+    tone, = (tone for box in hand.hover_boxes(match, card) for said, tone in box.lines if said == line)
+    return tone == LIT
 
 
 def test_two_perks_on_one_play_get_badges_and_a_play_log_line(tmp_path: Path) -> None:
@@ -155,11 +164,10 @@ def test_a_title_is_gold_only_when_the_leads_perk_works_now(tmp_path, kind, situ
     assert {card for card in hand if screen.hand.card_preview(match, card).perks_on} == gold
     for card in hand[:2]:
         words = _boxes(desktop, match, card)
-        assert PLAYER_PERKS[kind].name.upper() in words and perk_sentence(PLAYER_PERKS[kind]) in words
-        if kind is not K.IRON_MAN:
-            assert (ON_NOW in words, OFF_NOW in words) == (card in gold, card not in gold)
-    words = _boxes(desktop, match, "inside_run_rb")
-    assert ON_NOW not in words and OFF_NOW not in words
+        assert PLAYER_PERKS[kind].name.upper() in words and tells(words, perk_line(kind))
+        # Iron Man always counts, though it adds nothing to a play that would turn a title gold.
+        assert _gold(desktop, match, card, perk_line(kind)) == (card in gold or kind is K.IRON_MAN)
+    assert not tells(_boxes(desktop, match, "inside_run_rb"), perk_line(kind))
 
 
 def test_broken_record_turns_gold_only_for_the_repeated_play(tmp_path: Path) -> None:
@@ -229,16 +237,18 @@ def test_a_gold_card_you_cannot_play_now_does_not_wave(tmp_path, monkeypatch) ->
     assert not waves
 
 
-def test_defense_cards_are_never_gold_and_their_box_only_says_what_the_perk_does(tmp_path, monkeypatch) -> None:
+def test_defense_cards_are_never_gold_and_their_tag_waits_for_the_rivals_play(tmp_path, monkeypatch) -> None:
     desktop, controller, simulator, _now, faces, _waves = _wave_rig(
         tmp_path, monkeypatch, K.BRICK_WALL, K.NO_FLY, K.CLOSER, K.BALL_HAWK, possession=B, team_a_score=7)
-    with_hand(simulator, A, ("stop_inside_run_dl", "stop_deep_pass_lb"), offensive=False)
+    cards = ("stop_inside_run_dl", "stop_deep_pass_lb", "stop_deep_pass_cb", "stop_deep_pass_s")
+    with_hand(simulator, A, cards, offensive=False)
     _show(desktop)
     assert faces == []
-    for card, kind in (("stop_inside_run_dl", K.BRICK_WALL), ("stop_deep_pass_lb", K.NO_FLY)):
+    # RIVAL RUN and RIVAL PASS stay gray until they run one: only the play they chose could tell.
+    for card, kind, gold in zip(cards, (K.BRICK_WALL, K.NO_FLY, K.CLOSER, K.BALL_HAWK), (False, False, True, True)):
         words = _boxes(desktop, controller.state.match, card)
-        assert PLAYER_PERKS[kind].name.upper() in words and perk_sentence(PLAYER_PERKS[kind]) in words
-        assert ON_NOW not in words and OFF_NOW not in words
+        assert PLAYER_PERKS[kind].name.upper() in words and tells(words, perk_line(kind))
+        assert _gold(desktop, controller.state.match, card, perk_line(kind)) is gold
 
 
 # -- the tray and the Depth Chart -----------------------------------------------------------
@@ -260,7 +270,7 @@ def test_what_a_perk_is_worth_shows_on_the_tray_popup_and_depth_chart(tmp_path: 
             draw_perk_popup(_surface(), item, (40, 40))
         _assert_text_fits(records)
         words = " ".join(_texts(records))
-        assert all(perk.name.upper() in words and perk_sentence(perk) in words for perk in item.perks)
+        assert all(perk.name.upper() in words and tells(words, perk_line(perk.kind)) for perk in item.perks)
     desktop.run_screen.match_screen.open_depth_chart()
     with text_audit() as records:
         desktop.router.draw(_surface())

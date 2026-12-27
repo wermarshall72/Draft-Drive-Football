@@ -32,15 +32,11 @@ from src.ui.style import (
 )
 from src.ui import frame_clock
 from src.engine.football import FootballCardCopy, FootballMatchState
-from src.engine.football_coaches import FootballCoachKind
-from src.engine.football_head_coaches import head_coaches, near_own_goal, offense_coach_yards, secret_coach_yards
 from src.engine.football_enums import (
     FALLBACK_CALL,
     FALLBACK_PLAY,
     DefensiveSchemeAction,
-    FootballAwaitedAction,
     FootballBonusCardAction,
-    FootballMatchStatus,
     FootballPlayerPerkKind,
     FootballTeamSide,
     RUN_FAMILIES,
@@ -59,7 +55,7 @@ from src.engine.football_estimates import (
     calculate_standardized_play_estimate,
     open_big_play_chance,
 )
-from src.ui.football_card_boxes import CardBox, card_boxes, coach_lines, perk_lines
+from src.ui.football_card_boxes import CardBox, card_boxes
 from src.ui.football_card_faces import (
     bonus_face,
     card_definition,
@@ -72,7 +68,7 @@ from src.ui.football_card_faces import (
 )
 from src.ui.football_card_variants import card_variants
 from src.ui.football_card_tags import card_title, play_tag, scheme_tag
-from src.ui.football_coach_upgrade_details import call_big_plays, match_call_lines, match_play_lines
+from src.ui.football_live_lines import live_facts
 from src.ui.football_lead_scene import Looks
 from src.ui.football_match_energy import human_energy, refill_flash_start, tooltip_energy_line
 from src.ui.football_match_events import whole_yards
@@ -667,7 +663,7 @@ class HandView:
                           center=(tag.centerx + 1, tag.centery + 1))
 
     def card_face(self, match: FootballMatchState, card: FootballCardCopy, group: str, *,
-                  in_force: bool = False, fallback: bool = False):
+                  fallback: bool = False):
         """The hand face of one of the human's cards: its lead's energy, a play's clock,
         and its variants as they stand on this snap. Expected yards are only in the hover
         box."""
@@ -681,7 +677,7 @@ class HandView:
         shared = dict(
             bars={definition.lead: energy[definition.lead]},
             flash=self._flash,
-            tag=None if fallback else self._tag(match, card, group, in_force),
+            tag=None if fallback else self._tag(match, card, group),
             upgrades=() if fallback else card.upgrades,
             looks=self.looks,
             note="FALLBACK" if fallback else None,
@@ -693,11 +689,11 @@ class HandView:
         return play_face(definition, clock=preview.clock.upper(), gold=bool(preview.perks_on), **shared)
 
     @staticmethod
-    def _tag(match: FootballMatchState, card: FootballCardCopy, group: str, in_force: bool = False):
+    def _tag(match: FootballMatchState, card: FootballCardCopy, group: str):
         definition = card_definition(card.card_id, group == OFFENSE)
         if group == OFFENSE:
             return play_tag(definition, match, card)
-        return scheme_tag(definition, match, in_force=in_force)
+        return scheme_tag(definition, match)
 
     def hover_boxes(self, match: FootballMatchState, hover: HoverCard) -> tuple[CardBox, ...]:
         """The boxes for one of the human's cards. A play's has the live estimate while
@@ -707,53 +703,11 @@ class HandView:
         definition = card_definition(card.card_id, offense)
         if card.card_id in BONUS_CARD_CATALOG and offense:
             return card_boxes(definition, rarity=card_rarity(card.card_id))
-        preview = self.card_preview(match, card.card_id, None if hover.fallback else card) if offense else None
-        tag = None if hover.fallback else self._tag(match, card, hover.group, hover.in_force)
-        live_play = offense and preview.live and match.conversion_team is None
+        estimate = self.card_preview(match, card.card_id, None if hover.fallback else card).tooltip if offense else ()
+        tag = None if hover.fallback else self._tag(match, card, hover.group)
         boxes = card_boxes(definition, card_variants(tag, card.upgrades, live=True),
-                          rarity=card_rarity(card.card_id), estimate=preview.tooltip if offense else (),
-                          lead=match.team_a.players[definition.lead],
-                          perks=perk_lines(match.team_a.players[definition.lead],
-                                           preview.perks_on if live_play else None),
-                          coach=coach_lines(definition, match.team_a,
-                                            self._coach_on(match, definition, hover.in_force)
-                                            if live_play or not offense else None),
-                          staff=self._staff_lines(match, definition, offense, live_play),
-                          big_plays=None if offense else call_big_plays(
-                              match.team_a.players[definition.lead], match.team_a_coach_upgrades))
-        return (*boxes, *reason_boxes(match)) if offense else boxes
-
-    @staticmethod
-    def _staff_lines(match: FootballMatchState, definition, offense: bool, live_play: bool):
-        """What the human's assistant coaches add to a card now: a play of theirs they could
-        run, or a defense call while the rival has the ball."""
-        if offense:
-            return match_play_lines(match, definition.action) if live_play else ()
-        defending = (match.possession is FootballTeamSide.TEAM_B and match.conversion_team is None
-                     and match.status is not FootballMatchStatus.COMPLETED)
-        return match_call_lines(match, definition.action) if defending else ()
-
-    @staticmethod
-    def _coach_on(match: FootballMatchState, definition, in_force: bool) -> bool | None:
-        """Whether the human's own head coach works on a card now. A defense card answers
-        only while the human picks a call, or as the call in force; None otherwise."""
-        side = FootballTeamSide.TEAM_A
-        coach = head_coaches(match, side)[0 if definition.card_id in OFFENSIVE_PLAY_CATALOG else 1]
-        if definition.card_id in OFFENSIVE_PLAY_CATALOG:
-            if coach is None or coach.kind is FootballCoachKind.BIG_HAND:
-                return None  # it changes no play
-            return offense_coach_yards(match, side, definition.action) > 0
-        if match.possession is side or match.conversion_team is not None or not (
-            in_force or match.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
-        ):
-            return None
-        if coach is None or coach.kind is FootballCoachKind.HAND_RAID:
-            return None  # it changes no play
-        if coach.secret:
-            return secret_coach_yards(match, side, definition.action) > 0
-        if coach.kind is FootballCoachKind.LAST_LINE:
-            return near_own_goal(match, coach)
-        return True  # the others help on every rival play of their kind, whatever the call
+                           rarity=card_rarity(card.card_id), estimate=estimate, **live_facts(match, definition))
+        return (*boxes, *reason_boxes(match, definition.action)) if offense else boxes
 
     def _draw_card(
         self,
@@ -774,7 +728,7 @@ class HandView:
     ) -> None:
         if not pixel.touches(surface, rect.inflate(20, 40)):
             return
-        face = self.card_face(match, card, group, in_force=active_slot, fallback=fallback)
+        face = self.card_face(match, card, group, fallback=fallback)
         waving = self.waves is not None and face.gold and selectable and enabled and not ghost
         if waving:
             lifts = self.waves.lifts(card.copy_id, title_letters(face))

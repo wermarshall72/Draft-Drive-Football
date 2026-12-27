@@ -25,16 +25,17 @@ from src.ui.style import (
     STROKE_2,
     TEXT_10,
     TEXT_11,
-    TEXT_12,
     TEXT_13,
     TEXT_14,
 )
 from src.engine.football import FootballMatchState
+from src.engine.football_effect_lines import EffectLine
 from src.engine.football_enums import FootballPosition, FootballTeamSide
 from src.engine.football_player_catalog import FootballPlayerPerk, player_perks
+from src.ui.effect_tags import draw_effect, effect_layout
+from src.ui.football_live_lines import perk_line_now
 from src.ui.football_ui_kit import blit_text, plain_font
-from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT, perk_progress, perk_sentence
-from src.ui.text import wrap_text_lines
+from src.ui.football_player_perks import LEAD_RULE, POSITION_SHORT, perk_progress
 
 # -- the perk tray ---------------------------------------------------------------------
 
@@ -55,6 +56,7 @@ class TrayPerk:
     position: FootballPosition
     perks: tuple[FootballPlayerPerk, ...]
     progress: tuple[str | None, ...]
+    lines: tuple[tuple[EffectLine, bool], ...]  # each perk's line, and whether its tag is gold
     transfer: bool = False  # the player joined through a shop Transfer
 
     @property
@@ -70,13 +72,14 @@ class TrayPerk:
         return ("perk-chip", self.position.value)
 
 
-def tray_perks(match: FootballMatchState, side: FootballTeamSide = FootballTeamSide.TEAM_A) -> list[TrayPerk]:
-    """Every player of the team who has a perk, in position order."""
-    roster = match.team_a if side is FootballTeamSide.TEAM_A else match.team_b
+def tray_perks(match: FootballMatchState) -> list[TrayPerk]:
+    """Every one of the human's players who has a perk, in position order."""
+    side, roster = FootballTeamSide.TEAM_A, match.team_a
     return [
         TrayPerk(
             position, player_perks(player),
             tuple(perk_progress(match, side, position, kind) for kind in player.perks),
+            tuple(perk_line_now(match, position, kind) for kind in player.perks),
             player.transfer is not None,
         )
         for position in FootballPosition if (player := roster.players[position]).perks
@@ -103,14 +106,13 @@ def draw_perk_tray(
     surface: pygame.Surface,
     rect: pygame.Rect,
     match: FootballMatchState,
-    side: FootballTeamSide = FootballTeamSide.TEAM_A,
     *,
     focused: int | None = None,
     hovered: int | None = None,
     open_index: int | None = None,
 ) -> list[tuple[TrayPerk, pygame.Rect]]:
     """A position chip for each player with a perk. Returns (chip, rect)."""
-    perks = tray_perks(match, side)
+    perks = tray_perks(match)
     if not perks:
         return []
     label_rect, chip_rects = tray_layout(rect, perks)
@@ -127,33 +129,27 @@ def draw_perk_tray(
     return list(zip(perks, chip_rects))
 
 
-def tray_rows(item: TrayPerk) -> list[tuple[str, str]]:
-    """(text, "name" / "progress" / "line") rows: each perk's name, its worth so far, and
-    its sentence, all from the wording module."""
-    rows = []
-    for perk, progress in zip(item.perks, item.progress):
-        rows.append((perk.name.upper(), "name"))
-        if progress is not None:
-            rows.append((progress, "progress"))
-        rows.append((perk_sentence(perk), "line"))
-    return rows
+TOOLTIP_WIDTH = 340
 
 
 def draw_tray_tooltip(surface: pygame.Surface, item: TrayPerk, anchor: pygame.Rect, top: int) -> pygame.Rect:
-    """A compact tooltip just under the scoreboard, left-aligned to its chip."""
-    fonts = {"name": plain_font(TEXT_14), "progress": plain_font(TEXT_12), "line": plain_font(TEXT_13, False)}
-    colors = {"name": MATCH_GOLD, "progress": MATCH_GOOD, "line": MATCH_TEXT}
-    rows = tray_rows(item)
-    width = max(fonts[kind].size(text)[0] for text, kind in rows) + 28
-    height = 12 + sum(fonts[kind].get_height() + 3 for _text, kind in rows)
-    rect = pygame.Rect(anchor.left - 12, top, width, height)
+    """A compact tooltip just under the scoreboard, left-aligned to its chip: each perk's
+    name, its worth so far, and its line."""
+    name_font, line_font = plain_font(TEXT_14), plain_font(TEXT_13, False)
+    blocks = [(perk.name.upper(), progress, effect_layout(line, line_font, TOOLTIP_WIDTH - 28), lit)
+              for perk, progress, (line, lit) in zip(item.perks, item.progress, item.lines)]
+    step = name_font.get_height() + 6
+    height = 14 + sum(step + layout.height + 8 for _name, _progress, layout, _lit in blocks) - 4
+    rect = pygame.Rect(anchor.left - 12, top, TOOLTIP_WIDTH, height)
     rect.right = min(rect.right, surface.get_width() - 12)
     rect.left = max(rect.left, 12)
     pixel.small_panel(surface, rect, MATCH_PANEL_DEEP, MATCH_PANEL_EDGE)
-    y = rect.top + 7
-    for text, kind in rows:
-        blit_text(surface, fonts[kind], text, colors[kind], rect, topleft=(rect.left + 14, y))
-        y += fonts[kind].get_height() + 3
+    y = rect.top + 8
+    for name, progress, layout, lit in blocks:
+        drawn = blit_text(surface, name_font, name, MATCH_GOLD, rect, topleft=(rect.left + 14, y))
+        if progress is not None:
+            blit_text(surface, line_font, progress, MATCH_GOOD, rect, topleft=(drawn.right + 12, y))
+        y = draw_effect(surface, layout, (rect.left + 14, y + step), lit=lit) + 8
     return rect
 
 
@@ -162,7 +158,7 @@ PERK_POPUP_CLOSE = "[ESC] CLOSE"
 
 
 def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, topleft: tuple[int, int]) -> pygame.Rect:
-    """The player's perks in plain words, with the main rule under them."""
+    """The player's perks and their lines, with the main rule under them."""
     from src.ui.football_display import _POSITION_LABELS
     from src.ui.football_player_draft_view import draw_perk_heading, perk_heading_extra
 
@@ -170,10 +166,10 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, topleft: tuple[int,
     inner_width = PERK_POPUP_WIDTH - pad_x * 2
     font = plain_font(TEXT_13, False)
     blocks = [(perk, progress, perk_heading_extra(perk, progress, inner_width),
-               wrap_text_lines(perk_sentence(perk), font, inner_width))
-              for perk, progress in zip(item.perks, item.progress)]
+               effect_layout(effect, font, inner_width), lit)
+              for perk, progress, (effect, lit) in zip(item.perks, item.progress, item.lines)]
     line = font.get_height()
-    height = pad_y * 2 + 18 + sum(18 + extra + 6 + len(lines) * line + 8 for _p, _s, extra, lines in blocks) + line
+    height = pad_y * 2 + 18 + sum(18 + extra + 6 + layout.height + 8 for _p, _s, extra, layout, _lit in blocks) + line
     rect = pygame.Rect(topleft, (PERK_POPUP_WIDTH, height))
     rect.right = min(rect.right, surface.get_width() - 12)
     pixel.small_panel(surface, rect, MATCH_PANEL_HIGH, MATCH_PANEL_EDGE, 2)
@@ -182,12 +178,9 @@ def draw_perk_popup(surface: pygame.Surface, item: TrayPerk, topleft: tuple[int,
     blit_text(surface, plain_font(TEXT_11), owner, MATCH_MUTED, inner, topleft=inner.topleft)
     blit_text(surface, plain_font(TEXT_10), PERK_POPUP_CLOSE, MATCH_MUTED, inner, topright=inner.topright)
     y = inner.top + 18
-    for perk, progress, _extra, lines in blocks:
+    for perk, progress, _extra, layout, lit in blocks:
         y = draw_perk_heading(surface, pygame.Rect(inner.left, y, inner.width, 18), perk, progress,
                               color=MATCH_GOLD) + 6
-        for text in lines:
-            blit_text(surface, font, text, MATCH_TEXT, inner, topleft=(inner.left, y))
-            y += line
-        y += 8
+        y = draw_effect(surface, layout, (inner.left, y), lit=lit) + 8
     blit_text(surface, font, LEAD_RULE, MATCH_MUTED, inner, topleft=(inner.left, y))
     return rect

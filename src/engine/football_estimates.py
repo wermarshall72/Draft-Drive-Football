@@ -74,7 +74,6 @@ from src.engine.football_rules import (
     FAMILY_PROFILES,
     MATCHUP_INCOMPLETE_SENSITIVITY,
     MAX_COACH_RISK_REDUCTION,
-    MAX_COACH_YARDAGE_DELTA,
     MAX_INCOMPLETE_PROBABILITY,
     MAX_PLAY_YARDAGE,
     MAX_TURNOVER_PROBABILITY,
@@ -217,10 +216,9 @@ def calculate_play_estimate(
         _coached_big_play(offense_roster.players[definition.lead].big_play, changes.offense_big_play)
         + offense_card_big_play,
     )
-    wrecks = _coached_big_play(
+    wrecks = (
         PLAYER_BASE_BIG_PLAY if average_defense_big_play
-        else defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].big_play,
-        changes.defense_big_play,
+        else defense_roster.players[DEFENSIVE_SCHEME_CATALOG[scheme.value].lead].big_play
     ) - PLAYER_BASE_BIG_PLAY
     yards = (
         profile.gain[level]
@@ -229,16 +227,6 @@ def calculate_play_estimate(
         + yardage_bonus
         + completion_bonus
         + perk_inputs.yards
-    )
-    family_yardage_delta = coach_upgrade_magnitude(
-        offense_coach_upgrades,
-        FootballCoachUpgradeKind.OFFENSIVE_FAMILY_YARDAGE_DELTA,
-        family=definition.family,
-    )
-    yards *= _clamp(
-        1.0 + (family_yardage_delta if yards >= 0.0 else -family_yardage_delta),
-        1.0 - MAX_COACH_YARDAGE_DELTA,
-        1.0 + MAX_COACH_YARDAGE_DELTA,
     )
     turnover_scale = 1.0
     incomplete = 0.0
@@ -255,7 +243,7 @@ def calculate_play_estimate(
         )
 
     def turnover(extra: float) -> float:
-        return _clamp((profile.turnover[level] + perk_inputs.turnover + extra) * turnover_scale,
+        return _clamp((profile.turnover[level] + perk_inputs.turnover + changes.turnover + extra) * turnover_scale,
                       0.0, MAX_TURNOVER_PROBABILITY)
 
     def loss(extra: float) -> float:
@@ -304,7 +292,7 @@ def calculate_match_play_estimate(
     ``rested_defense`` is the blind estimate's view: the defenders count as fresh
     (their energy would reveal past calls) with average Big Play, and the call's own
     effect and its lead's perks are left out, and so are
-    the coaches that look back at its calls: Same Call, Many Calls, Film Loop, and Disguise (they would
+    the coaches that look back at its calls: Same Defense, New Defense, Film Loop, and Disguise (they would
     reveal the call). The play's effect is always in, unless
     ``card_effects`` is False (the AI's measure of what an effect adds).
 

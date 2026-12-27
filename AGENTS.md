@@ -53,10 +53,10 @@ records finished steps (read only when you need the past).
   `current_drive_defensive_scheme`. Only resolution uses the real call.
 * `scheme_keyed_defense` in `football_perk_context.py` classifies the perks whose firing
   would reveal the call: every rival defense perk, since each works only for the player leading
-  the call. Never name or hint at one, nor at a rival's Same Call or Many Calls head
+  the call. Never name or hint at one, nor at a rival's Same Defense or New Defense head
   coach: both show only as "SECRET" ("Their defense coach is secret."), exactly alike, and only the real
   play uses them. A rival's other head coaches are named and count in previews. Two effects can't be hidden and are deliberate exceptions:
-  Bruiser drains the human's energy bars, and Pickpocket shows only "YOU DISCARD A CARD".
+  Bruiser drains the human's energy, and Pickpocket shows only "YOU DISCARD A CARD".
 * Nothing about rival habits or Hard's mid-drive change is shown. Details:
   [docs/rules/defense.md](docs/rules/defense.md).
 
@@ -73,17 +73,26 @@ records finished steps (read only when you need the past).
   (`play_symbols.py`). Runs are red, passes blue.
 * A player upgrade's length is always its symbol, color, and words: gold hourglass NEXT GAME, blue
   up arrow WHOLE RUN (`upgrade_symbols.py`).
-* A player's name is perk + position ("BULLDOZER RB"); with two perks, "DUAL-THREAT RB". Each perk
-  has one plain sentence of 5-10 words, used everywhere (`football_player_perks.py`); exact numbers
-  show only in the Collection. New text calls shop coach upgrades "assistant coaches".
+* A player's name is perk + position ("BULLDOZER RB"); with two perks, "DUAL-THREAT RB". New text
+  calls shop coach upgrades "assistant coaches".
+* Every coach, perk, card, and service has **one line** with its real number, the same on every
+  screen: a trigger, then what happens ("RUN: +2 yards"). The approved lines are in
+  [docs/step31-wording-draft.md](docs/step31-wording-draft.md); their one source is
+  `src/engine/football_effect_lines.py`, which reads the numbers from the engine. Never write a second,
+  shorter, or longer version, and never cut a line with "...": wrap it or make room.
+* Only the triggers in `TRIGGERS` exist, and each means one thing in the words and in the engine. A
+  trigger is a small tag (`effect_tags.py`): gold everywhere, but in a match gray while its effect
+  doesn't count on this play. The answer comes from the engine (`football_effect_live.py`), never a second
+  copy of the rule, and a tag that depends on something hidden stays gray.
+* Yards are whole. Power is whole points, never a percent (the one exception: "keep 75% power"); 6 power
+  is worth about 1 yard, said once, in How to Play.
 * A play card shows its play type and its lead. Football names ("Toss Run") appear only in the
   hover box and the Collection.
 * Say "defense call" where a label or prompt names a defensive scheme. Approved
   exceptions: "THEIR SCHEME IS HIDDEN", and the offense tip says their scheme is hidden.
 * The schedule slot is a week (`WEEK 07`, `WK7`, "shop before week 8"). "Game" means a
   single match ("N GAMES PLAYED", "NO GAME PLAYED").
-* Bonus-card text calls an energy bar "stamina" ("+1 STA"); the tooltip and Depth Chart
-  say bars.
+* "Energy" is a player's four bars ("+2 energy"); "stamina" is only the stat. Never mix them.
 * Card names are always plain text, never with a stat icon.
 * Code names stay unchanged (`counters`, `scheme_matches_play`, `game_number`, enums).
 

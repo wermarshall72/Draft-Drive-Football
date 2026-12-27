@@ -35,7 +35,7 @@ Always blind: nothing reads the human's defense call.
 * Its offense head coach counts the same way: Easy and Standard add its yards as bars, Hard has them in
   its estimate. A rival with a **4th Down** coach goes for it on 4th and 5 or less from its own 40 on
   (`COACH_GO_FOR_IT_YARDS`, `COACH_GO_FOR_IT_FROM`; 4th and 2 otherwise). Easy's 4th-down choice stays random.
-* With **Same Call** or **Many Calls** a rival is twice as likely (`COACH_CALL_LEAN`) to pick each call
+* With **Same Defense** or **New Defense** a rival is twice as likely (`COACH_CALL_LEAN`) to pick each call
   the coach rewards, at every difficulty, Hard's mid-drive change included. Never certain, so the
   human can't read it.
 * It picks from whatever hand it has, so a Big Hand or a Hand Raid needs no special case.
@@ -115,7 +115,7 @@ prices, slots, five-coach limit, and selling.
 * The strategy coaches (plan step 29, `_strategy_coach_yards`) are valued for the deck, perks, and head
   coaches a rival really has: the share of runs or passes, of one lead, of one play or call, Spark Plugs and
   a Big Hand for Card Counter, Pickpockets and a Hand Raid for Empty Hands, Bruisers and a Wear Down for
-  Heavy Legs. Copies, Same Lead, Same Call, and New Call cards are worth the part of their yards the rest of
+  Heavy Legs. Copies, Same Leader, Same Defense, and New Defense cards are worth the part of their yards the rest of
   the deck lets them have (`_play_deck_share`, `_call_deck_share`).
 * War Chest is valued from what the last shop left, and its match power uses the rival's real
   leftover AP (`FootballRivalTeam.coach_power`). Hard with a War Chest adds its worth per AP
@@ -164,7 +164,7 @@ prices, slots, five-coach limit, and selling.
   (`expected_first_down_count`, 0.75), Punishes repeats at −4 yards on
   `AI_REPEAT_SHARE` (0.10) of snaps, and Tires the rival by what the rival's
   every-other-snap lead loses at the bars it drains (`tires_drive_bars`:
-  4 / 3½ / 3 bars become 4 / 3 / 2) against the reference offense. Its plain card is
+  4 / 3½ / 3 bars become 4 / 2½ / 1) against the reference offense. Its plain card is
   always worth less, and Tires is worth the most (about 1.6 yards a snap).
 * Discards are valued low on purpose (`OPPONENT_DISCARD_VALUE`) so the human normally
   picks a defense call from at least two cards.
@@ -180,7 +180,7 @@ prices, slots, five-coach limit, and selling.
   bonus that never changes only teaches the other side to stop them. A Draws card is worth a little more
   (`DRAWS_BARS`).
 * Defense: with a Film Loop or Disguise a rival is twice as likely to pick the calls it rewards
-  (`COACH_CALL_LEAN`), and a Same Call or New Call card that would work is 1½ times as likely
+  (`COACH_CALL_LEAN`), and a Same Defense or New Defense card that would work is 1½ times as likely
   (`CARD_CALL_LEAN`). Nothing else about a call's effect makes a rival more likely to pick it; the call is a weighted
   draw on the plays it stops ([defense.md](defense.md#the-rival-learns-the-humans-habits)). A
   rival's REPEATS calls come only from its normal shopping, never because of what the human does.

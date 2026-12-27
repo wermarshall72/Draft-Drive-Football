@@ -33,24 +33,23 @@ from src.engine.football_roster import FootballCoachAssignment
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
 from src.ui.collection_items import COACHES, tab_items
-from src.ui.football_card_boxes import OFF_NOW, ON_NOW
+from src.engine.football_effect_lines import head_coach_line
 from src.ui.football_coach_view import (
     CARD_VARIANT, HIRE_LABEL, HIRE_RECT, NOBODY_LABEL, STAFF_LABEL, FootballCoachView,
 )
 from src.ui.football_draft_interaction import StaffPicks
 from src.ui.football_head_coaches import (
-    SECRET_COACH_SENTENCE,
-    coach_rule,
-    coach_sentence,
+    SECRET_COACH_LINE,
+    rival_coach_line,
     rival_coach_name,
-    rival_coach_sentence,
 )
 from src.ui.football_match_layout import SCOREBOARD_RECT
 from src.ui.football_shop_header import RIVAL_RECT
 from src.ui.football_ui_kit import text_audit
 from tests.perk_helpers import A, B, ensure_in_hand, snap, with_hand
 from tests.test_football_desktop import _activate, _hire_staff, _new_desktop, _start_run, _surface
-from tests.test_football_perk_ui import _boxes, _scenario, _select, _show
+from tests.effect_words import tells
+from tests.test_football_perk_ui import _boxes, _gold, _scenario, _select, _show
 
 RIVAL_BLOCK = pygame.Rect(SCOREBOARD_RECT.right - 436, SCOREBOARD_RECT.top, 436, SCOREBOARD_RECT.height)
 OFFER = FootballCoachOffer(*(tuple(coach_for_id(name) for name in side) for side in (
@@ -104,19 +103,10 @@ def _hire(screen):
 # -- wording ----------------------------------------------------------------------------------
 
 
-def test_each_coach_has_one_plain_sentence_of_five_to_ten_words() -> None:
+def test_the_collection_has_each_coachs_line() -> None:
     for coach in HEAD_COACHES:
-        words = coach_sentence(coach)
-        assert 5 <= len(words.split()) <= 10 and words.endswith(".")
-        assert not any(character.isdigit() for character in words.replace("4th-down", ""))
-        assert "counter" not in words.lower() and "scheme" not in words.lower()
         item = next(item for item in tab_items(COACHES) if item.key == f"head:{coach.coach_id}")
-        assert item.sentence == words and item.shown_rules == coach_rule(coach)
-        # The exact numbers, from the coach itself.
-        numbers = {FootballCoachKind.BIG_HAND: ["3", "4"],
-                   FootballCoachKind.TAKEAWAYS: ["1"]}.get(coach.kind, [f"{coach.value:g}"])
-        numbers += [f"{value * 100 if value < 1 else value:g}" for value in coach.extra.values()]
-        assert all(number in coach_rule(coach) for number in numbers), coach_rule(coach)
+        assert item.line == head_coach_line(coach)
 
 
 # -- the mouse --------------------------------------------------------------------------------
@@ -136,7 +126,7 @@ def test_nothing_is_picked_at_first_and_hire_waits_for_one_of_each(tmp_path) -> 
     _click(desktop, cards[1].center)  # another offense coach takes the first one's place
     assert screen.staff_picks.picked == ["many_plays", None]
     _click(desktop, cards[4].center)
-    assert _staff_line(desktop) == "MANY PLAYS + SAME CALL" and _hire(screen).enabled
+    assert _staff_line(desktop) == "MANY PLAYS + SAME DEFENSE" and _hire(screen).enabled
     assert _texts(desktop).count("PICKED") == 2
     assert desktop.football_controller.state.phase is FootballRunPhase.COACH_DRAFT
     _click(desktop, HIRE_RECT.center)
@@ -247,7 +237,7 @@ def test_every_coach_fits_whole_and_apart_three_a_side(tmp_path, primary) -> Non
         assert not any(one.colliderect(other) for at, one in enumerate(drawn) for other in drawn[at + 1:])
         for card, coach in zip(cards, offer.coaches):
             words = " ".join(text for text, rect, _c in records if card.inflate(0, 20).contains(rect))
-            assert coach.name.upper() in words and coach_sentence(coach) in words, words
+            assert coach.name.upper() in words and tells(words, head_coach_line(coach)), words
 
 
 # -- in a game --------------------------------------------------------------------------------
@@ -261,6 +251,7 @@ def _hired(simulator, offense="run_heavy", defense="takeaways", *, rival: str | 
             None if rival is None else FootballCoachAssignment("run_heavy", rival))))
 
 
+@pytest.mark.slow
 def test_an_offense_cards_box_names_your_coach_and_when_it_is_on(tmp_path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
     _hired(simulator, "run_heavy")
@@ -274,17 +265,16 @@ def test_an_offense_cards_box_names_your_coach_and_when_it_is_on(tmp_path) -> No
         _show(desktop)
         for card in hand:
             words = _boxes(desktop, controller.state.match, card)
-            assert f"{coach.name.upper()} COACH" in words and coach_sentence(coach) in words
+            assert f"{coach.name.upper()} COACH" in words and tells(words, head_coach_line(coach))
             run = OFFENSIVE_PLAY_FAMILIES[OffensivePlayAction(card)] in RUN_FAMILIES
             on = run or staff == "many_plays"
-            assert (ON_NOW in words, OFF_NOW in words) == (on, not on)
-            # Never gold for a coach, and never the exact number.
+            assert _gold(desktop, controller.state.match, card, head_coach_line(coach)) == on
+            # The card's title is never gold for a coach.
             assert not screen.hand.card_preview(controller.state.match, card).perks_on
-            assert coach_rule(coach) not in words
     snap(simulator, "inside_run_wr", yards=2.0)
     ensure_in_hand(simulator, A, "inside_run_wr")
     _show(desktop)
-    assert OFF_NOW in _boxes(desktop, controller.state.match, "inside_run_wr")  # run already
+    assert not _gold(desktop, controller.state.match, "inside_run_wr", head_coach_line(coach))  # run already
 
 
 def test_the_box_estimate_is_the_play_itself_with_your_coach(tmp_path) -> None:
@@ -305,7 +295,7 @@ def test_the_box_estimate_is_the_play_itself_with_your_coach(tmp_path) -> None:
     assert shown[0] == shown[1]
 
 
-def test_a_defense_cards_box_says_when_same_call_would_repeat(tmp_path) -> None:
+def test_a_defense_cards_tag_is_gold_when_same_defense_would_repeat(tmp_path) -> None:
     desktop, controller, simulator = _scenario(tmp_path, possession=B)
     _hired(simulator, defense="same_call")
     _select(simulator, "stop_deep_pass_dl")
@@ -317,18 +307,21 @@ def test_a_defense_cards_box_says_when_same_call_would_repeat(tmp_path) -> None:
     coach = coach_for_id("same_call")
     for card, on in hand.items():
         words = _boxes(desktop, controller.state.match, card)
-        assert "SAME CALL COACH" in words and coach_sentence(coach) in words
-        assert (ON_NOW in words, OFF_NOW in words) == (on, not on)
+        assert "SAME DEFENSE COACH" in words and tells(words, head_coach_line(coach))
+        assert _gold(desktop, controller.state.match, card, head_coach_line(coach)) == on
     _hired(simulator, defense="takeaways")
     _show(desktop)
+    takeaways = head_coach_line(coach_for_id("takeaways"))
     for card in hand:
         words = _boxes(desktop, controller.state.match, card)
-        assert "TAKEAWAYS COACH" in words and ON_NOW in words and OFF_NOW not in words
-    # While you have the ball, a defense card only says what the coach does.
+        assert "TAKEAWAYS COACH" in words
+        assert _gold(desktop, controller.state.match, card, takeaways)
+    # While you have the ball, no defense counts.
     simulator.state = replace(simulator.state, possession=A, awaited_action=FootballAwaitedAction.DEFENSIVE_SCHEME)
     _show(desktop)
     words = _boxes(desktop, controller.state.match, "stop_deep_pass_lb")
-    assert "TAKEAWAYS COACH" in words and ON_NOW not in words and OFF_NOW not in words
+    assert "TAKEAWAYS COACH" in words
+    assert not _gold(desktop, controller.state.match, "stop_deep_pass_lb", takeaways)
 
 
 @pytest.mark.parametrize("secret_id", ("same_call", "many_calls"))
@@ -347,7 +340,7 @@ def test_no_screen_of_a_game_names_a_rivals_secret_coach(tmp_path, secret_id) ->
     words.append(_boxes(desktop, controller.state.match, "inside_run_rb"))
     words += [button.label for button in desktop.run_screen.buttons]
     words += [text for text in _hover_rival(desktop, "defense")]
-    assert SECRET_COACH_SENTENCE in " ".join(words)
+    assert SECRET_COACH_LINE.text in " ".join(words)
     snap(simulator, "inside_run_rb")
     words += [text for text, _r, _c in _show(desktop)]
     desktop.run_screen.match_screen.open_play_log()
@@ -356,8 +349,9 @@ def test_no_screen_of_a_game_names_a_rivals_secret_coach(tmp_path, secret_id) ->
     words += [text for text, _r, _c in records]
     for text in words:
         for coach in map(coach_for_id, ("same_call", "many_calls")):
-            assert coach.name.upper() not in text.upper() and coach_sentence(coach) not in text, text
-        assert "repeat" not in text.lower() and "stronger" not in text.lower(), text
+            assert coach.name.upper() not in text.upper() and not tells(text, head_coach_line(coach)), text
+        assert "repeat" not in text.lower() and "same defense" not in text.lower(), text
+        assert "new defense" not in text.lower(), text
 
 
 def _hover_rival(desktop, side: str) -> list[str]:
@@ -392,10 +386,7 @@ def test_the_scoreboard_names_every_rival_coach_without_crowding(tmp_path, posse
         assert len(chips) == 2 and all(RIVAL_BLOCK.contains(rect) for rect in chips)
         for side, coach in (("offense", offense), ("defense", defense)):
             shown = " ".join(_hover_rival(desktop, side))
-            assert rival_coach_sentence(coach) in shown
-            reason = {"hand_raid": "That is why your offense hand is smaller.",
-                      "wear_down": "That is why your players tire faster."}.get(coach.coach_id)
-            assert reason is None or reason in shown
+            assert tells(shown, rival_coach_line(coach))
 
 
 def test_your_plays_say_why_your_hand_is_small_or_your_players_tire(tmp_path) -> None:
@@ -405,8 +396,7 @@ def test_your_plays_say_why_your_hand_is_small_or_your_players_tire(tmp_path) ->
         _hired(simulator, rival=coach.coach_id)
         _show(desktop)
         words = _boxes(desktop, controller.state.match, "inside_run_rb")
-        assert ("That is why" in words) is (coach.coach_id in ("hand_raid", "wear_down"))
-        assert (rival_coach_sentence(coach) in words) is (coach.coach_id in ("hand_raid", "wear_down"))
+        assert tells(words, rival_coach_line(coach)) is (coach.coach_id in ("hand_raid", "wear_down"))
 
 
 def test_the_shop_names_the_next_rivals_coaches(tmp_path) -> None:
@@ -431,7 +421,7 @@ def test_the_shop_names_the_next_rivals_coaches(tmp_path) -> None:
         shown = " ".join(_texts(desktop))
         assert view.inspect.shown_key is not None
         for coach in (offense, defense):
-            assert rival_coach_name(coach) in shown and rival_coach_sentence(coach) in shown
+            assert rival_coach_name(coach) in shown and tells(shown, rival_coach_line(coach))
             assert not coach.secret or coach.name.upper() not in shown
     before = controller.state
     _click(desktop, RIVAL_RECT.center)  # nothing to click
@@ -443,7 +433,7 @@ def test_the_shop_names_the_next_rivals_coaches(tmp_path) -> None:
 
 def test_the_depth_chart_and_player_popup_tell_your_coaches(tmp_path) -> None:
     desktop, screen = _staff_screen(tmp_path)
-    _hire_staff(desktop, "MANY PLAYS", "SAME CALL")
+    _hire_staff(desktop, "MANY PLAYS", "SAME DEFENSE")
     for position in PLAYER_DRAFT_ORDER:
         _activate(desktop, f"DRAFT {position.value}")
     many, same = coach_for_id("many_plays"), coach_for_id("same_call")
@@ -451,19 +441,18 @@ def test_the_depth_chart_and_player_popup_tell_your_coaches(tmp_path) -> None:
     for position, coach, other in ((FootballPosition.QB, many, same), (FootballPosition.SAFETIES, same, many)):
         popup.open(position)
         words = " ".join(_texts(desktop))
-        assert f"{coach.name.upper()} · HEAD COACH" in words and coach_sentence(coach) in words
-        assert coach_sentence(other) not in words and "BONUS" not in words
+        assert f"{coach.name.upper()} · HEAD COACH" in words and tells(words, head_coach_line(coach))
+        assert not tells(words, head_coach_line(other)) and "BONUS" not in words
         popup.close()
     _activate(desktop, "DEPTH CHART")
     words = " ".join(_texts(desktop))
     for coach in (many, same):
-        assert coach.name.upper() in words and coach_sentence(coach) in words
-        assert coach_rule(coach) not in words
+        assert coach.name.upper() in words and tells(words, head_coach_line(coach))
     review = screen.shop_review
     review.clock = lambda: 10**7
     review.flips.update({("coach", side): (True, 0) for side in ("OFFENSE", "DEFENSE")})
     words = " ".join(_texts(desktop))
-    assert "HEAD COACH" in words and "OFFENSE ASSISTANT COACHES" in words and coach_sentence(many) in words
+    assert "HEAD COACH" in words and "OFFENSE ASSISTANT COACHES" in words and tells(words, head_coach_line(many))
 
 
 def test_a_long_card_box_gives_the_coach_a_box_of_their_own() -> None:
@@ -472,7 +461,7 @@ def test_a_long_card_box_gives_the_coach_a_box_of_their_own() -> None:
 
     pygame.init()
     play = OFFENSIVE_PLAY_CATALOG["short_pass_wr"]
-    coach = (("RUN HEAVY COACH", "gold"), ("Every run gains more yards.", "text"))
+    coach = (("RUN HEAVY COACH", "gold"), (head_coach_line(coach_for_id("run_heavy")), "lit"))
     short, = card_boxes(play, (), coach=coach)
     assert coach[0][0] in [line for line, _tone in short.lines]
     long, own = card_boxes(play, (), perks=(("A perk", "text"),) * 14, coach=coach)

@@ -14,6 +14,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 import pytest
 
+from src.engine.football_effect_lines import EffectLine
 from src.ui.collection_items import COACHES, PLAYERS, PLAYS, TABS, UPGRADES, Owned, tab_items
 from src.ui.collection_view import (
     DETAILS,
@@ -44,6 +45,7 @@ from test_idle_frames import _key as _key_events
 pytestmark = pytest.mark.usefixtures("tips_seen")
 
 LONGEST_OWNED = Owned("YOU HAVE: QB x2, RB x2, WR x2, OL x2, DL x2, LB x2, CB x2, S x2", "16")
+from tests.effect_words import tells
 
 
 def _draw(desktop) -> bytes:
@@ -303,8 +305,7 @@ def test_no_items_text_is_cut_off_or_overlaps(tab: str, page: str) -> None:
         panel = [(text, rect) for text, rect, _box in records
                  if rect.left >= DETAILS.left and rect.top >= DETAILS.top and text.strip()]
         shown = " ".join(text for text, _rect in panel)
-        for words in (item.sentence, item.shown_rules or "", LONGEST_OWNED.line):
-            assert " ".join(words.split()) in shown, item.key
+        assert tells(shown, item.line) and tells(shown, EffectLine(None, LONGEST_OWNED.line)), item.key
         for index, (text, rect) in enumerate(panel):
             assert DETAILS.contains(rect), (item.key, text)
             for other, box in panel[:index]:

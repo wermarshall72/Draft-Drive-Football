@@ -757,8 +757,7 @@ class FootballShopView(ShopCardPaintMixin):
         if card.payday is not None:
             return payday_boxes(card, shop, bought=slot.purchased)
         if card.is_card_pick:
-            return service_boxes(card.name, card.description, card.card_upgrade, rarity=card.rarity,
-                                 reason=slot.disabled_reason)
+            return service_boxes(card, reason=slot.disabled_reason)
         definition = card.bonus_card or card.football_card
         return card_boxes(definition, card_variants(plain_tag(definition)), rarity=card.rarity,
                           lead=lead_of(definition, shop.roster.players),

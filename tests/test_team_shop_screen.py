@@ -176,7 +176,7 @@ def test_an_owned_coachs_box_has_its_rule_and_what_it_is_worth_now(tmp_path: Pat
     expected = {"war_chest": "+4 power: 23 AP on hand.", "win_streak": "+0 power: 0 wins in a row.",
                 "coach_of_the_year": "+8 power: 4 other coaches.",
                 "small_playbook": "ON: your offensive playbook has 8 cards.",
-                "special_teams_coach": "25% less often"}
+                "special_teams_coach": "25% fewer blocked kicks"}
     for tile in _coach_tiles(desktop):
         assert "".join(expected[tile.card_id].split()) in "".join(_hover(desktop, tile).split()), tile.card_id
 
@@ -188,7 +188,7 @@ def test_an_offers_box_shows_its_value_too(tmp_path: Path) -> None:
     texts = {button.card_id: "".join(_hover(desktop, button).split()) for button in _cards(desktop, T)}
     assert "+2power:1othercoach." in texts["coach_of_the_year"]
     assert "OFF:youown4runplaysand4passplays." in texts["identity_offense"]
-    assert "OFF:youown4runstopsand4passstops." in texts["identity_defense"]
+    assert "OFF:youown4rundefensesand4passdefenses." in texts["identity_defense"]
 
 
 # -- Sponsors and Payday cards -----------------------------------------------------------------

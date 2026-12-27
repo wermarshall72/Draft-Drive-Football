@@ -125,7 +125,7 @@ sample text, RISK/STAM, or pair style tags.
   card.
 * **Coach pick (plan step 26):** CHOOSE YOUR STAFF, after
   [a-pick-each.png](../mockups/balatro/step26/a-pick-each.png): the three offense coaches offered, then the
-  three defense coaches, one card each with the portrait in the team's color, the name, and the sentence. One of each
+  three defense coaches, one card each with the portrait in the team's color, the name, and its line. One of each
   is picked on its own; picking another on that side switches. A picked card has the yellow frame,
   yellow name, and PICKED; the highlighted one is raised with a white frame. YOUR STAFF says who is
   picked ("RUN HEAVY + ?"), and HIRE STAFF is off until one of each is.
@@ -136,7 +136,7 @@ sample text, RISK/STAM, or pair style tags.
 * **Draft roster rows:** an open pick shows its position and UP NEXT or PICKING NOW. A drafted
   pick shows a short position tag and the player's whole name, then PWR.
 * **Candidate cards:** the name in the title strip, the portrait, a
-  gold-framed box with the perk's sentence, and the stat box under it: the perk is read first, the
+  gold-framed box with the perk's line, and the stat box under it: the perk is read first, the
   stats second. The title is the perk and position ("BROKEN RECORD QB"). The stat box has three evenly spaced rows,
   each an icon and its full word: POWER with its number,
   then BIG PLAY and STAMINA with a bar as long as the box allows and the whole %
@@ -158,7 +158,7 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
 * **Header:** SHOP in scoreboard bulbs, a ball flying across now and then
   ([Movement](#movement)), over "WEEK N · DAY N"; the last result, the
   week, and the big run tracker; NEXT OPPONENT with a helmet and the names of its two
-  head coaches in yellow (SECRET for Same Call and Many Calls; hover or focus the box for what they do);
+  head coaches in yellow (SECRET for Same Defense and New Defense; hover or focus the box for what they do);
   the AP box; PAUSE. While a Bye
   Week is pending the opponent box has no helmet: "WEEK 07 · BYE WEEK" over "NEXT SHOP: WEEK
   08" ("NEXT: PLAYOFFS" in week 10).
@@ -192,11 +192,11 @@ screenshots in [step22k/](../mockups/balatro/step22k/). Cards use the shared fac
   border, with a teal ASSISTANT COACH tab on top. Both rise with the card and stay after it is bought. The
   TEAM and PLAYBOOK titles stand beside their notes at the right, so the tab has the left to itself; it
   touches nothing, raised or not ([shop-coach-slot-dark.png](../mockups/balatro/step29b/shop-coach-slot-dark.png)).
-* **Hover boxes** give a coach's full rule and, where it changes, its value RIGHT NOW.
+* **Hover boxes** give a coach's one line and, where it changes, its value now.
 * The Depth Chart's TEAM COACHES popup lists the special-teams and whole-team coaches.
 * **Depth Chart roster cards** are draft cards: name strip, portrait (the flip arrow sits
   on it; a card's back keeps it top right), the POWER / BIG PLAY / STAMINA box with
-  bars, and each perk with its sentence. All eight share one name size; the perk
+  bars, and each perk with its line. All eight share one name size; the perk
   text is never cut, the portrait gives up the room instead.
 * Every shop offer, Transfer, Depth Chart card, and shop popup is drawn whole at the
   longest real names (`tests/test_whole_text.py`).
@@ -306,12 +306,8 @@ call or which card is best. The turf stays still.
   Every catalog item is in exactly one tab. Special versions show once per effect, and
   player upgrades once per stat and length. PLAYERS shows the 20 perks, offense above defense,
   since any player of a side can have any of them; each says what both Transfers cost.
-* Each item needs a plain sentence in `collection_text.py` (a perk's own is in
-  `football_player_perks.py`), keyed by its stable key: what
-  it does for you, about 15 words, checked against the engine, with every number in the
-  item's own rules. A new or changed item changes its sentence in the same change.
-  `AS_DESCRIBED` shows the game's own text once when it is already short and plain. The
-  exact rules sit under the sentence, unchanged, in the quiet narrow font.
+* Each item shows its one line with its gold tag (`football_effect_lines.py`), the same as everywhere else.
+  There is no second "exact rules" text.
 * The panel gives the picture, name, rarity, price, and first week, then the wording.
   Remove One Card is from week 1, since it ignores the rarity unlocks. It never shows shop
   odds. Draft and Transfer stats are the catalog's base values and say they vary. Every
@@ -339,10 +335,17 @@ call or which card is best. The turf stays still.
   or bonus card (shop, Playbook, pile popup) shows the hand's hover boxes instead: one
   for the card and one per variant.
 
+## How to Play
+
+* Two pages with a button (Left and Right turn them too): THE BASICS, with MATCH THE SYMBOLS, then TRIGGER
+  WORDS: every trigger with its meaning in four groups, HOW EFFECTS WORK, and BONUS CARDS.
+* What every line leaves out is said once, here: a perk works only when that player leads, a pass bonus needs
+  a catch, bonus cards' limit, clock, and energy, two-point tries, and that 6 power is about 1 yard
+  (`POWER_PER_YARD`, from the engine's number).
+
 ## Other screens
 
-* Draft and coach perk wording each has one source (`football_player_perks.py`,
-  `football_head_coaches.py`).
+* All effect wording has one source, `src/engine/football_effect_lines.py`, on every screen.
 * The Depth Chart keeps pending upgrades separate from permanent modified stats.
 * Depth Chart card backs never drop content: overflow scrolls inside the card.
 * The result screen's score count-up never blocks its button. A Bye Week never shows the

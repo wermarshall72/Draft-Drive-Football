@@ -681,7 +681,7 @@ def _scheme_tags(geometry: FieldGeometry, match: FootballMatchState) -> list[tup
     definition = DEFENSIVE_SCHEME_CATALOG[scheme.value]
     font = match_font(TEXT_13)
     name = fit_text(f"YOUR {definition.name.upper()}", font, geometry.playing.width // 2)
-    effect = scheme_tag(definition, match, in_force=True)  # your own call's tag (steps 22D-E)
+    effect = scheme_tag(definition, match)  # your own call's tag (steps 22D-E)
     code = POSITION_SHORT[definition.lead]
     code_width = font.size(code)[0] + 10
     lines = [(name, code)] + ([(effect.text, tag_color(effect))] if effect is not None else [])

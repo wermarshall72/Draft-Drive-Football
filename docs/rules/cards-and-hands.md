@@ -102,7 +102,7 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
   Discard a defensive scheme. Opponent Discard only replaces itself.
 * A bonus card never draws its own copy back as its replacement or extra card. A draw
   with nothing drawable is a no-op.
-* Every bonus card also gives both teams +1 bar.
+* Every bonus card also gives both teams +1 energy.
 
 ## Energy cards
 
@@ -117,9 +117,9 @@ bars: [energy.md](energy.md). Challenge: [kicks.md](kicks.md).
 
 ## Bonus card text
 
-Each bonus card shows its short effect with its stamina under its picture
-(`bonus_short_text`): "+1 EXTRA PLAY · BOTH +1 STA", "YOU +2 STA · RIVAL +1 STA". The
-full text is its catalog description (hover boxes).
+Each bonus card shows its one line under its picture and in its hover box, with no trigger: "Draw 1 offense
+card", "Your team +2 energy. Rival +1" (`bonus_line`). Once per half, the 10 seconds, and the 1 energy both
+teams get back are said once, in How to Play.
 
 ## When the AI plays them (`FootballAI.choose_bonus_card`)
 

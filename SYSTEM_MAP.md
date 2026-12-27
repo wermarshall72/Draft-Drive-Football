@@ -36,10 +36,10 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [test_profile.py](tests/test_profile.py).
 - **Pause menu:** [football_pause_menu.py](src/ui/football_pause_menu.py) (`PauseMenu`). Tests: [test_pause_menu.py](tests/test_pause_menu.py).
 - **Collection:** [collection_view.py](src/ui/collection_view.py) (`CollectionView`: input, layout, details panel; `CollectionScreen` from the main menu; the pause menu
-  opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `tab_pages`, `owned_marks`), [collection_text.py](src/ui/collection_text.py)
-  (plain sentences), [collection_pictures.py](src/ui/collection_pictures.py) (`CollectionArt`). Tests: [test_collection_items.py](tests/test_collection_items.py),
+  opens the view itself), [collection_items.py](src/ui/collection_items.py) (`tab_items` from the catalogs, `tab_pages`, `owned_marks`),
+  [collection_pictures.py](src/ui/collection_pictures.py) (`CollectionArt`). Tests: [test_collection_items.py](tests/test_collection_items.py),
   [test_collection_screen.py](tests/test_collection_screen.py).
-- **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (`SECTIONS`, `MATCHES`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
+- **How to Play and tips:** [how_to_play.py](src/ui/how_to_play.py) (two pages: `SECTIONS`, `MATCHES`, then `TRIGGER_GROUPS`, `WORD_SECTIONS`), [football_tips.py](src/ui/football_tips.py) (`TipState`,
   `TIP_TEXT`). Tests: [test_first_time_help.py](tests/test_first_time_help.py).
 
 ## Run
@@ -52,7 +52,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Coach and player draft:** [football_team_builder.py](src/engine/football_team_builder.py), [football_coaches.py](src/engine/football_coaches.py),
   [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_prospect`), [football_appearance.py](src/engine/football_appearance.py); screens
   [football_coach_view.py](src/ui/football_coach_view.py), [football_player_draft_view.py](src/ui/football_player_draft_view.py), [football_draft_interaction.py](src/ui/football_draft_interaction.py),
-  [football_head_coaches.py](src/ui/football_head_coaches.py) (coach wording), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures in team colors), [perk_heads.py](src/ui/perk_heads.py) (the 20 heads' skin tones), pictures in `src/ui/assets/players/`,
+  [football_head_coaches.py](src/ui/football_head_coaches.py) (coach names and lines), [coach_art.py](src/ui/coach_art.py), [player_art.py](src/ui/player_art.py) (player pictures in team colors), [perk_heads.py](src/ui/perk_heads.py) (the 20 heads' skin tones), pictures in `src/ui/assets/players/`,
   [football_display.py](src/ui/football_display.py). Tests: [test_football_team_builder.py](tests/test_football_team_builder.py), [test_football_coaches.py](tests/test_football_coaches.py),
   [test_draft_prospects.py](tests/test_draft_prospects.py), [test_coach_draft_redesign.py](tests/test_coach_draft_redesign.py), [test_coach_selection_screen.py](tests/test_coach_selection_screen.py),
   [test_player_draft_redesign.py](tests/test_player_draft_redesign.py), [test_football_player_catalog.py](tests/test_football_player_catalog.py), [test_player_art.py](tests/test_player_art.py),
@@ -84,9 +84,12 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Depth Chart and Playbook:** [football_review_view.py](src/ui/football_review_view.py), [football_depth_chart.py](src/ui/football_depth_chart.py),
   [football_shop_review.py](src/ui/football_shop_review.py) (filters, flips, scrolling), [football_player_upgrade_details.py](src/ui/football_player_upgrade_details.py).
   Tests: [test_football_playbook_view.py](tests/test_football_playbook_view.py), [test_football_shop_screens.py](tests/test_football_shop_screens.py).
+- **Effect lines:** every item's one line, and the triggers, in [football_effect_lines.py](src/engine/football_effect_lines.py) (`coach_line`, `head_coach_line`, `perk_line`, `CARD_LINES`, `TRIGGERS`);
+  whether it counts now in [football_effect_live.py](src/engine/football_effect_live.py), gathered for a match card by [football_live_lines.py](src/ui/football_live_lines.py); the gold and gray tags in
+  [effect_tags.py](src/ui/effect_tags.py). Tests: [test_effect_lines.py](tests/test_effect_lines.py) (words, numbers, tags against real plays, secrecy; helpers [effect_words.py](tests/effect_words.py)).
 - **Coaches:** math in [football_rules.py](src/engine/football_rules.py), the situational and strategy ones (`strategy_yards`, `snap_changes`, `SECRET_COACH_KINDS`) in
   [football_coach_effects.py](src/engine/football_coach_effects.py), catalog in [football_shop_catalog.py](src/engine/football_shop_catalog.py),
-  wording in [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py), pictures in [coach_upgrade_art.py](src/ui/coach_upgrade_art.py). Tests: [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py),
+  where each shows and its live values in [football_coach_upgrade_details.py](src/ui/football_coach_upgrade_details.py), pictures in [coach_upgrade_art.py](src/ui/coach_upgrade_art.py). Tests: [test_football_coach_upgrades.py](tests/test_football_coach_upgrades.py),
   [test_coach_upgrades_22f.py](tests/test_coach_upgrades_22f.py), step 29's coaches and versions in
   [test_shop_builds.py](tests/test_shop_builds.py) (engine, whole seasons) and [test_shop_builds_ui.py](tests/test_shop_builds_ui.py).
 - **Transfers:** [football_player_catalog.py](src/engine/football_player_catalog.py) (`roll_transfer`,
@@ -128,7 +131,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   (helpers [overtime_helpers.py](tests/overtime_helpers.py)).
 - **Player perks:** the 20 perks, their values, and draft and Transfer rolls (`stat_split`, `StatTrade`) in [football_player_catalog.py](src/engine/football_player_catalog.py);
   when each works in [football_perk_context.py](src/engine/football_perk_context.py) (`lead_perks`, `offense_perk_effects`, `defense_perk_effects`, `perk_history`,
-  `scheme_keyed_defense`); [football_player_perks.py](src/ui/football_player_perks.py) (wording), [football_match_perks.py](src/ui/football_match_perks.py)
+  `scheme_keyed_defense`); [football_player_perks.py](src/ui/football_player_perks.py) (names and lines), [football_match_perks.py](src/ui/football_match_perks.py)
   (tray, popup), gold titles in `football_card_faces` with their wave `motion.TitleWaves`. Secrecy tests: [test_secret_defense.py](tests/test_secret_defense.py),
   [test_secret_pictures.py](tests/test_secret_pictures.py). Tests: [test_football_player_perks.py](tests/test_football_player_perks.py), [test_football_player_perk_text.py](tests/test_football_player_perk_text.py),
   [test_football_perk_ui.py](tests/test_football_perk_ui.py) (helpers [perk_helpers.py](tests/perk_helpers.py)).

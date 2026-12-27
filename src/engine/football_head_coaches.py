@@ -5,7 +5,7 @@ perks and with the shop's assistant coaches. Like perks, what it looks back at c
 from the match's recorded events (``perk_history``: a play a Challenge reversed doesn't
 count), so nothing here is saved, and nothing works on a two-point try.
 
-Same Call and Many Calls reveal whether a team repeated its secret call. ``blind`` leaves
+Same Defense and New Defense reveal whether a team repeated its secret call. ``blind`` leaves
 both out, and neither adds a perk activation, event text, or anything else a screen could
 show. The other coaches never depend on the call, so every estimate has them.
 
@@ -117,7 +117,7 @@ def defense_coach_yards(
 def secret_coach_yards(
     state: FootballMatchState, side: FootballTeamSide, scheme: DefensiveSchemeAction,
 ) -> float:
-    """The yards ``side``'s Same Call or Many Calls coach takes from every rival play into
+    """The yards ``side``'s Same Defense or New Defense coach takes from every rival play into
     ``scheme``. Secret from the offense: only the real play and the defense's own screen use it."""
     coach = head_coaches(state, side)[1]
     if coach is None or not coach.secret:

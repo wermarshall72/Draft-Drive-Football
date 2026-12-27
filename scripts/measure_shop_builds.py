@@ -46,7 +46,6 @@ from src.engine.football_card_effects import play_reading, scheme_reading, snap_
 from src.engine.football_coach_effects import secret_strategy_yards
 from src.engine.football_coaches import FootballCoachPair, coach_for_id
 from src.engine.football_enums import (
-    DEFENSIVE_SCHEME_FAMILIES,
     FootballAwaitedAction,
     FootballCardEffect,
     FootballPlayerPerkKind as K,
@@ -180,19 +179,9 @@ class BuildAI(FootballAI):
         for call in schemes:
             reading = scheme_reading(call, snap_situation(state, opponent(self.team_side)), None)
             worth[call] = (secret_coach_yards(state, self.team_side, call) - reading.yards
-                           + secret_strategy_yards(state, self.team_side, call)
-                           + self._next_drives(state, call))
+                           + secret_strategy_yards(state, self.team_side, call))
         best = max(worth.values())
         return super()._choose_defensive_scheme(state, tuple(call for call in schemes if worth[call] > best - 0.1))
-
-    def _next_drives(self, state, call) -> float:
-        """Disguise pays later for a play not stopped yet."""
-        from src.engine.football_enums import FootballCoachUpgradeKind
-
-        upgrades = state.team_a_coach_upgrades if self.team_side is FootballTeamSide.TEAM_A else state.team_b_coach_upgrades
-        if not any(item.kind is FootballCoachUpgradeKind.CALL_VARIETY_YARDS for item in upgrades):
-            return 0.0
-        return 0.5 * (DEFENSIVE_SCHEME_FAMILIES[call] not in perk_history(state).past_calls(self.team_side))
 
 
 def _roster(name: str, tested: Team | None):
@@ -341,9 +330,9 @@ COMBOS: tuple[tuple[str, str, Team], ...] = (
         _cards("short_pass_wr_copies*2 short_pass_qb_copies*2 short_pass_wr short_pass_qb"),
         perks=((Pos.WR, K.BROKEN_RECORD), (Pos.QB, K.BROKEN_RECORD)), staff=("same_play", None),
         coaches=("run_it_back", "air_show", "bombs_away"))),
-    ("star_player", "Star Treatment, SAME LEAD, Iron Man RB", Team(
+    ("star_player", "Star Treatment, SAME LEADER, Iron Man RB", Team(
         _STAR_DECK, perks=(_IRON,), staff=("star_player", None), coaches=("star_treatment", "ground_game", "open_field"))),
-    ("star_player", "Star Treatment, SAME LEAD runs, Bulldozer RB, Run It Back", Team(
+    ("star_player", "Star Treatment, SAME LEADER runs, Bulldozer RB, Run It Back", Team(
         _cards("inside_run_rb_same_lead*4 inside_run_rb_copies*2"), perks=((Pos.RB, K.BULLDOZER),),
         staff=("star_player", None), coaches=("star_treatment", "ground_game", "run_it_back"))),
     ("big_hand", "Card Counter, DRAWS and Spark Plug", Team(
@@ -364,10 +353,10 @@ COMBOS: tuple[tuple[str, str, Team], ...] = (
                        "inside_run_cb deep_pass_lb"),
         perks=((Pos.LINEBACKERS, K.BALL_HAWK), (Pos.CORNERBACKS, K.BALL_HAWK)), staff=(None, "takeaways"),
         coaches=("takeaway_spark", "run_blitz", "pass_rush"))),
-    ("same_call", "Film Loop, SAME CALL deep, Stubborn", Team(
+    ("same_call", "Film Loop, SAME DEFENSE deep, Stubborn", Team(
         defense=_LOOP, perks=((Pos.SAFETIES, K.STUBBORN), (Pos.CORNERBACKS, K.STUBBORN)), staff=(None, "same_call"),
         coaches=("film_loop", "pass_blanket", "bend_dont_break"))),
-    ("same_call", "Film Loop, SAME CALL inside run, Stubborn", Team(
+    ("same_call", "Film Loop, SAME DEFENSE inside run, Stubborn", Team(
         defense=_calls("inside_run_dl_same_call*2 inside_run_lb_same_call*2 inside_run_dl inside_run_lb"),
         perks=((Pos.D_LINE, K.STUBBORN), (Pos.LINEBACKERS, K.STUBBORN)), staff=(None, "same_call"),
         coaches=("film_loop", "pass_blanket", "bend_dont_break"))),
@@ -379,7 +368,7 @@ COMBOS: tuple[tuple[str, str, Team], ...] = (
         defense=_calls("inside_run_dl*2 inside_run_lb*2 outside_run_dl outside_run_lb"),
         perks=((Pos.D_LINE, K.BRICK_WALL), (Pos.LINEBACKERS, K.BRICK_WALL)), staff=(None, "pass_wall"),
         coaches=("pass_blanket", "pass_rush", "bend_dont_break"))),
-    ("many_calls", "Disguise, NEW CALL, Shapeshifters", Team(
+    ("many_calls", "Disguise, NEW DEFENSE, Shapeshifters", Team(
         defense=_calls("inside_run_dl_new_call outside_run_s_new_call short_pass_dl_new_call deep_pass_s_new_call "
                        "inside_run_s deep_pass_dl"),
         perks=((Pos.D_LINE, K.SHAPESHIFTER), (Pos.SAFETIES, K.SHAPESHIFTER)), staff=(None, "many_calls"),

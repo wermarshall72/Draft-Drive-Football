@@ -18,10 +18,11 @@ from src.engine.football_enums import (
     FootballPosition,
     FootballTeamSide,
 )
+from src.engine.football_effect_lines import CARD_LINES, CARD_UPGRADE_LINES
 from src.ui import football_card_art as art
 from src.ui.football_card_boxes import card_boxes, place_boxes
 from src.ui.football_card_faces import copy_face, draw_card_face, play_face, shop_face
-from src.ui.football_card_tags import EFFECT_TEXT, OFF, ON, TAG_TEXT, CardTag, plain_tag
+from src.ui.football_card_tags import OFF, ON, TAG_TEXT, CardTag, plain_tag
 from src.ui.football_card_variants import (
     DISC_COLORS,
     EFFECT_SYMBOLS,
@@ -30,7 +31,6 @@ from src.ui.football_card_variants import (
     SIDE,
     UPGRADE_NAMES,
     UPGRADE_SYMBOLS,
-    UPGRADE_TEXT,
     big_symbol,
     card_variants,
     draw_variant_row,
@@ -226,9 +226,9 @@ def test_art_is_red_for_runs_blue_for_passes_and_teal_for_bonus_cards() -> None:
 
 # -- variants -----------------------------------------------------------------------------
 
-def test_every_variant_has_its_own_symbol_and_one_sentence() -> None:
-    assert set(EFFECT_SYMBOLS) == set(EFFECT_TEXT) == set(TAG_TEXT) == set(FootballCardEffect)
-    assert set(UPGRADE_SYMBOLS) == set(UPGRADE_NAMES) == set(UPGRADE_TEXT) == set(FootballCardUpgrade)
+def test_every_variant_has_its_own_symbol_and_line() -> None:
+    assert set(EFFECT_SYMBOLS) == set(CARD_LINES) == set(TAG_TEXT) == set(FootballCardEffect)
+    assert set(UPGRADE_SYMBOLS) == set(UPGRADE_NAMES) == set(CARD_UPGRADE_LINES) == set(FootballCardUpgrade)
     symbols = {*EFFECT_SYMBOLS.values(), *UPGRADE_SYMBOLS.values()}
     assert symbols == set(GLYPHS) == set(DISC_COLORS) and len(symbols) == 20
     for rows in GLYPHS.values():
@@ -236,8 +236,6 @@ def test_every_variant_has_its_own_symbol_and_one_sentence() -> None:
     for side in (SIDE, NARROW_SIDE):
         assert len({pygame.image.tobytes(symbol_image(symbol, side), "RGBA") for symbol in symbols}) == 20
     assert len({pygame.image.tobytes(big_symbol(symbol), "RGBA") for symbol in symbols}) == 20
-    for sentence in (*EFFECT_TEXT.values(), *UPGRADE_TEXT.values()):
-        assert sentence.count(".") == 1 and sentence.endswith(".")
 
 
 def _row(tag: CardTag | None, upgrades=(), *, live: bool = True, lit: bool = False):

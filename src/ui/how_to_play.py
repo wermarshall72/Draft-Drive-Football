@@ -1,5 +1,6 @@
-"""HOW TO PLAY: one read-only page of short sections, each a kit panel with its
-heading on a title strip in the 5x7 font.
+"""HOW TO PLAY: two read-only pages of short sections, each a kit panel with its
+heading on a title strip in the 5x7 font: THE BASICS, then TRIGGER WORDS, which lists every
+trigger (``football_effect_lines.TRIGGERS``) and says once how effects work.
 
 The icons of the run screens stand beside the ideas they name: the sword for
 offense, the shield for defense, the gold whistle for AP, and the power,
@@ -13,7 +14,11 @@ from __future__ import annotations
 
 import pygame
 
+from src.engine.football_decks import BONUS_CARD_TEAM_BARS
+from src.engine.football_effect_lines import TRIGGERS
 from src.engine.football_enums import FootballCardFamily
+from src.engine.football_rules import BONUS_CARD_CLOCK_SECONDS, POWER_YARDAGE_MULTIPLIER
+from src.ui.effect_tags import draw_tag, tag_size
 from src.ui.style import (
     MATCH_DANGER,
     MATCH_GOLD,
@@ -49,8 +54,12 @@ from src.ui.text import wrap_text_lines
 from src.ui.theme import Theme
 
 TITLE = "HOW TO PLAY"
-SUBTITLE = "The basics in one page. Hover any card in the game for details."
 BACK = "BACK"
+BASICS, WORDS = "THE BASICS", "TRIGGER WORDS"  # the pages, and the button that opens each
+SUBTITLES = {BASICS: "The basics in one page. Hover any card in the game for details.",
+             WORDS: "Most effects start with one of these words. It says when the effect counts."}
+
+POWER_PER_YARD = round(1 / POWER_YARDAGE_MULTIPLIER)
 
 # (heading, paragraphs); each paragraph wraps inside its panel.
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -61,10 +70,9 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("The shop", (
         "Before each week, spend AP on your TEAM (players, up to 5 coaches) and your "
         "PLAYBOOK. A sold coach pays back half its price. Unspent AP is saved.",
-        "NEXT DAY brings new offers for 1 AP, then 2, then 3 (1 again next shop). Special versions of a play "
-        "or call carry a round variant symbol, ringed in gold when it applies.",
-        "Bonus cards (draws, discards, energy, Challenge) are a once-a-half boost: each card "
-        "can be played once per half, then sits out until halftime.",
+        "NEXT DAY brings new offers for 1 AP, then 2, then 3 (1 again next shop). Better cards "
+        "and coaches show up from weeks 3, 5, and 7.",
+        "Special versions of a card carry a round symbol, ringed in gold when it counts.",
     )),
     ("Offense vs defense", (
         "There are two runs and two passes. Inside Run and Short Pass are safe; Outside "
@@ -80,16 +88,39 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "On any down you can punt or kick a field goal from the KICK menu.",
     )),
     ("Players", (
-        "A player's perk works only on cards they lead. A gold card title means it's on.",
-        "Power is strength. Big Play is the chance to break a long gain or wreck a play.",
-        "Stamina is how much power a tired player keeps. Bonus cards give both teams 1 "
-        "stamina back; Breather, Water Break, and Second Wind give your team more.",
+        f"Power is strength: {POWER_PER_YARD} power is worth about 1 yard. Big Play is the chance to break a "
+        "long gain or wreck a play.",
+        "Energy is a player's four bars. Leading uses it and resting brings it back. Stamina is how "
+        "much power a tired player keeps.",
+        "Each player has a perk. A gold card title means it's on.",
     )),
     ("Coaches", (
-        "You hire one offense and one defense head coach for the whole run. Each has one "
-        "rule that works whoever leads the card.",
-        "Assistant coaches from the shop add bonuses of their own.",
+        "You hire one offense and one defense head coach for the whole run. They work whoever "
+        "leads the card. Assistant coaches from the shop add bonuses of their own.",
     )),
+)
+# The second page's own words; its other panels are ``TRIGGER_GROUPS``.
+WORD_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("How effects work", (
+        "In a match, a gold tag counts on this play and a gray one doesn't.",
+        "A perk works only when that player leads.",
+        "A pass bonus counts only when the pass is caught.",
+        "Your first defense of a game is neither SAME nor NEW.",
+        "Two-point tries ignore most effects.",
+    )),
+    ("Bonus cards", (
+        "Each works once per half, then sits out until halftime.",
+        f"Playing one uses {BONUS_CARD_CLOCK_SECONDS} seconds and gives both teams {BONUS_CARD_TEAM_BARS} energy back. "
+        "Energy cards give your team more.",
+    )),
+)
+TRIGGER_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Any time", ("ALWAYS", "START OF GAME", "START OF DRIVE", "RIVAL DRIVE", "HALFTIME", "LAST 2:00", "SHOP", "BUY")),
+    ("Score and field", ("AHEAD", "BEHIND", "RED ZONE", "GOAL LINE", "TIRED")),
+    ("Your plays", ("RUN", "PASS", "DEEP PASS", "REPEAT", "SWITCH", "NEW PLAY", "SAME LEADER", "EACH USE",
+                    "4TH DOWN", "3RD OR 4TH DOWN", "FIRST DOWN")),
+    ("Your defense", ("RIVAL PLAY", "RIVAL RUN", "RIVAL PASS", "RIVAL REPEAT", "RIVAL FIRST DOWN", "3RD-DOWN STOP",
+                      "TAKEAWAY", "SAME DEFENSE", "NEW DEFENSE")),
 )
 
 # Icons beside a paragraph, by (section heading, paragraph index): the paragraph's
@@ -113,9 +144,10 @@ MATCHES = (
     (FootballCardFamily.DEEP_PASS, "WIDE OPEN", "OTHER COLOR", MATCH_DANGER),
 )
 MATCH_SIDE = 40  # how tall each symbol is
-# The headings down each column.
+# Each page's headings down each column.
 COLUMNS = (("The run", "Offense vs defense", MATCH_HEADING, "Coaches"),
            ("The shop", "Downs and 4th down", "Players"))
+WORD_COLUMNS = (("Any time", "Score and field"), ("Your plays", "Bonus cards"), ("Your defense", "How effects work"))
 HEADING_SIZES = (TEXT_27, TEXT_17)  # the 5x7 font at 3x, else 2x
 HEADING_STRIP = 44  # taller than CARD_STRIP: the 3x heading and its shadow sit inside
 
@@ -123,19 +155,32 @@ PANEL_TOP = 104
 PARAGRAPH_GAP = 6
 PANEL_BOTTOM = 640
 BACK_RECT = pygame.Rect(1280 - HOW_TO_PLAY_MARGIN - 160, 656, 160, 42)
+PAGE_RECT = pygame.Rect(HOW_TO_PLAY_MARGIN, 656, 240, 42)
+TRIGGER_STEP = 22  # one trigger to the next
 
 
 class HowToPlayScreen(Screen):
-    """A read-only rules page; the only control is BACK."""
+    """The two read-only pages; BACK leaves, and the other button (or Left/Right) turns the page."""
 
     def __init__(self, theme: Theme, navigate: Navigate, quit_application: Quit) -> None:
         super().__init__(theme, navigate, quit_application)
+        self.page = BASICS
 
     def on_enter(self) -> None:
         super().on_enter()
+        self.page = BASICS
         self.focus_index = 0
         self.hover_index = None
         self.pressed_index = None
+
+    def _turn_page(self) -> None:
+        self.page = WORDS if self.page == BASICS else BASICS
+
+    def handle_event(self, event: pygame.event.Event) -> None:
+        if event.type == pygame.KEYDOWN and event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            self._turn_page()
+            return
+        super().handle_event(event)
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.blit(turf_field(surface.get_size()), (0, 0))
@@ -143,35 +188,83 @@ class HowToPlayScreen(Screen):
         title = blit_title(surface, plain_font(TEXT_40), ((TITLE, MATCH_FOCUS),), page,
                            (HOW_TO_PLAY_MARGIN, 16), self.title_flip)
         pixel.rect(surface, YEL_DK, (title.left, title.bottom, title.width - 4, 4))
-        blit_text(surface, match_font(TEXT_15, False), SUBTITLE, TURF_BACK_TEXT, page,
+        blit_text(surface, match_font(TEXT_15, False), SUBTITLES[self.page], TURF_BACK_TEXT, page,
                   topleft=(HOW_TO_PLAY_MARGIN + 2, title.bottom + 14))
 
-        width = (page.width - 2 * HOW_TO_PLAY_MARGIN - HOW_TO_PLAY_COLUMN_GAP) // len(COLUMNS)
-        texts = dict(SECTIONS)
-        for column, headings in enumerate(COLUMNS):
+        columns = COLUMNS if self.page == BASICS else WORD_COLUMNS
+        left = HOW_TO_PLAY_MARGIN
+        for headings, width in zip(columns, _column_widths(columns, page.width - 2 * HOW_TO_PLAY_MARGIN)):
             # Each section is as tall as it needs, plus an even share of the column's rest.
-            needs = [match_height() if heading == MATCH_HEADING else section_height(heading, texts[heading], width)
-                     for heading in headings]
+            needs = [_panel_height(heading, width) for heading in headings]
             spare = (PANEL_BOTTOM - PANEL_TOP - HOW_TO_PLAY_ROW_GAP * (len(needs) - 1) - sum(needs)) // len(needs)
-            rect = pygame.Rect(HOW_TO_PLAY_MARGIN + column * (width + HOW_TO_PLAY_COLUMN_GAP), PANEL_TOP, width, 0)
+            rect = pygame.Rect(left, PANEL_TOP, width, 0)
+            left += width + HOW_TO_PLAY_COLUMN_GAP
             for heading, need in zip(headings, needs):
                 rect.height = need + spare
-                if heading == MATCH_HEADING:
-                    draw_matches(surface, rect)
-                else:
-                    draw_section(surface, rect, heading, texts[heading])
+                _draw_panel(surface, rect, heading)
                 rect.top = rect.bottom + HOW_TO_PLAY_ROW_GAP
 
-        back = kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, role="back")
-        self._set_buttons([back])
-        draw_kit_button(surface, back, focused=back.focused,
-                        hovered=self.hover_index == 0, pressed=self.pressed_index == 0)
+        other = WORDS if self.page == BASICS else BASICS
+        self._set_buttons([kit_button(BACK, lambda: self.navigate("main_menu"), BACK_RECT, role="back"),
+                           kit_button(other, self._turn_page, PAGE_RECT, role="open")])
+        for index, button in enumerate(self.buttons):
+            draw_kit_button(surface, button, focused=button.focused,
+                            hovered=self.hover_index == index, pressed=self.pressed_index == index)
         blit_text(surface, plain_font(TEXT_12), "ESC ALSO RETURNS TO THE MENU", TURF_BACK_TEXT, page,
                   midright=(BACK_RECT.left - 16, BACK_RECT.centery))
 
 
+_TEXTS = dict(SECTIONS + WORD_SECTIONS)
+_GROUPS = dict(TRIGGER_GROUPS)
+TRIGGER_LEFT = 12  # a trigger panel's narrower inset
 BODY_LEFT = 20  # the text's inset from the panel's edge
 BODY_TOP = HEADING_STRIP + 12
+
+
+def _meaning_left(heading: str) -> int:
+    """Where a trigger panel's meanings start, past its widest tag."""
+    return TRIGGER_LEFT + max(tag_size(trigger, narrow_font())[0] for trigger in _GROUPS[heading]) + 8
+
+
+def _column_widths(columns: tuple[tuple[str, ...], ...], room: int) -> list[int]:
+    """The room each column needs for its triggers, plus an even share of the rest."""
+    font = narrow_font()
+    needs = [max((_meaning_left(heading) + max(font.size(TRIGGERS[trigger])[0] for trigger in _GROUPS[heading]) + 10
+                  for heading in headings if heading in _GROUPS), default=0) for headings in columns]
+    spare = room - HOW_TO_PLAY_COLUMN_GAP * (len(columns) - 1) - sum(needs)
+    return [need + spare // len(columns) for need in needs]
+
+
+def _panel_height(heading: str, width: int) -> int:
+    if heading == MATCH_HEADING:
+        return match_height()
+    if heading in _GROUPS:
+        return BODY_TOP + 12 + TRIGGER_STEP * len(_GROUPS[heading])
+    return section_height(heading, _TEXTS[heading], width)
+
+
+def _draw_panel(surface: pygame.Surface, rect: pygame.Rect, heading: str) -> None:
+    if heading == MATCH_HEADING:
+        draw_matches(surface, rect)
+    elif heading in _GROUPS:
+        draw_triggers(surface, rect, heading)
+    else:
+        draw_section(surface, rect, heading, _TEXTS[heading])
+
+
+def draw_triggers(surface: pygame.Surface, rect: pygame.Rect, heading: str) -> None:
+    """One row a trigger: its gold tag, then what it means."""
+    draw_title_panel(surface, rect, heading.upper(), sizes=HEADING_SIZES, strip=HEADING_STRIP)
+    font = narrow_font()
+    left = rect.left + TRIGGER_LEFT
+    meaning = rect.left + _meaning_left(heading)
+    body = pygame.Rect(left, rect.top + BODY_TOP - 6, rect.right - 6 - left, rect.height - BODY_TOP + 4)
+    y = rect.top + BODY_TOP
+    for trigger in _GROUPS[heading]:
+        tag = pygame.Rect((left, y), tag_size(trigger, font))
+        draw_tag(surface, tag, trigger, font)
+        blit_text(surface, font, TRIGGERS[trigger], MATCH_TEXT, body, midleft=(meaning, tag.centery))
+        y += TRIGGER_STEP
 
 
 def _icon_width(names: tuple[str, ...]) -> int:

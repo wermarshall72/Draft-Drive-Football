@@ -36,6 +36,8 @@ from src.ui.collection_items import (
     tab_items,
 )
 from src.ui.collection_pictures import CollectionArt, TileState
+from src.ui.effect_tags import draw_effect, effect_layout
+from src.ui.football_player_perks import LEAD_RULE
 from src.ui.football_ui_kit import (
     balanced_lines,
     blit_text,
@@ -54,7 +56,6 @@ from src.ui.screens import Navigate, Quit, Screen
 from src.ui.style import (
     COLLECTION_LINE,
     COLLECTION_MARGIN,
-    COLLECTION_SENTENCE_LINE,
     COLLECTION_TAB_GAP,
     MATCH_FOCUS,
     MATCH_GOLD,
@@ -80,7 +81,6 @@ DETAILS = pygame.Rect(884, 130, 372, 574)
 INNER = DETAILS.inflate(-40, -32)
 PICTURE_HEIGHT = 190  # the panel's picture at most; long rules leave it less
 PLAYER_PICTURE = 122  # every perk's: the names stay put from tile to tile
-PERK_NOTE = "A perk works only on the plays or defense calls its player leads."
 LEFT, WIDTH = GRID.left + 16, GRID.width - 32
 
 TAB_VARIANT = "collection-tab"
@@ -360,7 +360,7 @@ class CollectionView:
             art.tile(surface, rect, item, TileState(item.key == self.chosen, self.hover == spot,
                                                     owned.get(item.key)), index)
         if self.tab == PLAYERS:
-            blit_text(surface, narrow_font(), PERK_NOTE, MATCH_MUTED, _PLAYER_NOTE, center=_PLAYER_NOTE.center)
+            blit_text(surface, narrow_font(), LEAD_RULE, MATCH_MUTED, _PLAYER_NOTE, center=_PLAYER_NOTE.center)
 
     def _draw_headings(self, surface: pygame.Surface) -> None:
         for grid, groups in _PAGES[self.tab][self.page]:
@@ -401,11 +401,9 @@ def _terms(surface: pygame.Surface, box: pygame.Rect, top: int, *, label: str | 
 def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, item: CollectionItem,
                  index: int, owned: Owned | None) -> None:
     """The panel for one item: a large picture, name, rarity, price, and first week, then
-    the plain sentence and the exact rules, with what you own in gold at the bottom."""
+    its line and any facts, with what you own in gold at the bottom."""
     narrow, step = narrow_font(), COLLECTION_LINE
-    big = plain_font(TEXT_16)
-    sentence = balanced_lines(item.sentence, big, box.width)
-    rules = wrap_without_orphan(item.shown_rules, narrow, box.width) if item.shown_rules else ()
+    said = effect_layout(item.line, plain_font(TEXT_16), box.width)
     facts = tuple(line for fact in item.facts for line in wrap_without_orphan(fact, narrow, box.width))
     gold = balanced_lines(owned.line, narrow, box.width) if owned is not None else ()
     has_terms = item.rarity_rows == () and item.stats == () and item.rarity is not None
@@ -413,9 +411,8 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
         26 + step * (bool(item.kind) + has_terms) + 6
         + sum(2 * step + 4 for _line in item.stats) + (step + 4 if item.stats else 0)
         + (step * (len(item.rarity_rows) + 1) + 6 if item.rarity_rows else 0)
-        + len(sentence) * COLLECTION_SENTENCE_LINE + 6
+        + said.height + 12
         + (len(facts) * step + 6 if facts else 0)
-        + len(rules) * step
         + (len(gold) * step + 6 if gold else 0)
     )
     picture = pygame.Rect(box.left, box.top, box.width, min(PLAYER_PICTURE if item.stats else PICTURE_HEIGHT, box.height - height - 10))
@@ -454,10 +451,8 @@ def draw_details(surface: pygame.Surface, box: pygame.Rect, art: CollectionArt, 
                       topleft=(max(box.left + 200, shown.right + 10), y))
             y += step
         y += 6
-    y = _lines(surface, big, sentence, MATCH_TEXT, box, y, COLLECTION_SENTENCE_LINE) + 6
-    if facts:
-        y = _lines(surface, narrow, facts, MATCH_TEXT, box, y) + 6
-    _lines(surface, narrow, rules, MATCH_MUTED, box, y)
+    y = draw_effect(surface, said, (box.left, y)) + 12
+    _lines(surface, narrow, facts, MATCH_MUTED, box, y)
     _lines(surface, narrow, gold, MATCH_GOLD, box, box.bottom - len(gold) * step)
 
 

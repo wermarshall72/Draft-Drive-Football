@@ -286,7 +286,7 @@ class BonusCardsMixin:
             card_id=selected.card_id,
             card_copy_id=selected.copy_id,
             clock_seconds_used=clock_used(before, clock_cost),
-            description=definition.description + discard_note,
+            description=f"{definition.description}.{discard_note}",
         )
         self._reset_for_period_boundary(before.period)
         if (

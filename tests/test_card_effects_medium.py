@@ -167,7 +167,7 @@ def test_grows_counts_only_its_own_copy_with_no_cap_and_its_yards_follow() -> No
 
     for index in range(12):
         assert (_count(drive, first), _count(drive, second)) == (index, min(index, 1))
-        assert gain(first) == pytest.approx(index)  # +1 yard per earlier run of that copy
+        assert gain(first) == pytest.approx(index)  # +1 yard per earlier use of that copy
         assert gain(second) == pytest.approx(min(index, 1))
         # Only the action named: the engine plays the copy that has grown most.
         assert _yards_gain(drive.state, toss) == pytest.approx(index)
@@ -177,9 +177,8 @@ def test_grows_counts_only_its_own_copy_with_no_cap_and_its_yards_follow() -> No
             drive.snap(second, 3.0)
             drive.snap(P.DEEP_PASS_QB, 4.0)
     assert (_count(drive, first), _count(drive, second)) == (12, 1)
-    # A bad run resets only its own copy.
-    drive.snap(second, 0.0)
-    assert (_count(drive, first), _count(drive, second)) == (12, 0)
+    drive.snap(second, 0.0)  # every use counts, good or bad, and only for its own copy
+    assert (_count(drive, first), _count(drive, second)) == (12, 2)
     assert _yards_gain(drive.state, P.OUTSIDE_RUN_QB) == 0.0  # only the Grows card itself
     # It counts across drives: the whole game.
     drive.new_drive(D.STOP_OUTSIDE_RUN_CB)
@@ -241,7 +240,7 @@ def test_a_challenged_run_never_counts() -> None:
     (P.DEEP_PASS_QB_GROWS, 0.0, True, False),  # an incompletion
     (P.DEEP_PASS_QB_GROWS, -6.0, False, True),  # a sack (only stopped passes are sacked)
 ])
-def test_a_run_of_it_for_zero_or_fewer_yards_resets_its_count(play, yards, incomplete, stopped) -> None:
+def test_a_use_that_gains_nothing_still_counts(play, yards, incomplete, stopped) -> None:
     family = OFFENSIVE_PLAY_CATALOG[play.value].family
     stopping = next(d.action for d in DEFENSIVE_SCHEME_CATALOG.values()
                     if d.family is family and d.effect is None)
@@ -252,9 +251,7 @@ def test_a_run_of_it_for_zero_or_fewer_yards_resets_its_count(play, yards, incom
     drive.snap(play, 2.0)
     assert _count(drive, play) == 2
     drive.snap(play, yards, incomplete=incomplete)
-    assert _count(drive, play) == 0 and _yards_gain(drive.state, play) == 0.0
-    drive.snap(play, 1.0)
-    assert _count(drive, play) == 1
+    assert _count(drive, play) == 3 and _yards_gain(drive.state, play) == pytest.approx(3.0)
 
 
 def test_a_stopped_run_that_still_gains_keeps_counting() -> None:
@@ -380,7 +377,7 @@ def test_grudge_counts_every_rival_first_down_this_drive_with_no_cap() -> None:
 # -- Tires the rival -----------------------------------------------------------------
 
 
-def test_grind_drains_an_extra_half_bar_never_below_one() -> None:
+def test_grind_drains_an_extra_bar_never_below_one() -> None:
     def bars(call: D) -> list[float]:
         drive = _Drive(B, call)
         seen = []
@@ -390,7 +387,7 @@ def test_grind_drains_an_extra_half_bar_never_below_one() -> None:
             seen.append((energy[FootballPosition.RB], energy[FootballPosition.QB]))
         return seen
 
-    assert bars(D.STOP_INSIDE_RUN_DL_TIRES) == [(2.5, 4.0), (1.0, 4.0), (1.0, 4.0)]
+    assert bars(D.STOP_INSIDE_RUN_DL_TIRES) == [(2.0, 4.0), (1.0, 4.0), (1.0, 4.0)]
     assert bars(D.STOP_INSIDE_RUN_DL) == [(3.0, 4.0), (2.0, 4.0), (1.0, 4.0)]
     # Its own defenders pay the usual quarter bar.
     drive = _Drive(B, D.STOP_INSIDE_RUN_DL_TIRES)
@@ -458,7 +455,7 @@ def test_only_grind_shows_and_only_on_the_humans_own_bars() -> None:
     common = _Drive(A, D.STOP_OUTSIDE_RUN_CB)
     for drive in (grind, common):
         drive.snap(P.OUTSIDE_RUN_RB, 3.0)
-    assert human_energy(grind.state)[FootballPosition.RB] == 2.5
+    assert human_energy(grind.state)[FootballPosition.RB] == 2.0
     assert human_energy(common.state)[FootballPosition.RB] == 3.0
 
 
@@ -625,16 +622,15 @@ def test_tags_light_up_with_their_counts() -> None:
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_PUNISHES_REPEATS), rival.state) == CardTag("REPEATS", OFF, E.PUNISHES_REPEATS)
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_STAYS_UP), rival.state) == CardTag("STAYS UP", OFF, E.STAYS_UP)
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_FIRST_DOWNS), rival.state) == CardTag("1ST DOWNS", OFF, E.FIRST_DOWNS)
-    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_TIRES), rival.state, in_force=True) == CardTag("TIRES", ON, E.TIRES)
-    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_TIRES), rival.state).state == OFF  # a hand copy
-    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_LB_TIRES), rival.state, in_force=True).state == OFF  # not in force
+    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_TIRES), rival.state) == CardTag("TIRES", ON, E.TIRES)
+    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_LB_TIRES), rival.state).state == ON  # in hand: if called now
     rival.snap(P.INSIDE_RUN_RB, 12.0)
     for _ in range(6):
         rival.snap(P.INSIDE_RUN_RB, 1.0)
-    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_PUNISHES_REPEATS), rival.state) == CardTag("REPEATS", ON, E.PUNISHES_REPEATS)
+    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_PUNISHES_REPEATS), rival.state) == CardTag("REPEATS", OFF, E.PUNISHES_REPEATS)  # until they run a play
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_STAYS_UP), rival.state) == CardTag("STAYS UP +5", ON, E.STAYS_UP, 5)
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_FIRST_DOWNS), rival.state) == CardTag("1ST DOWNS +1", ON, E.FIRST_DOWNS, 1)
-    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_TIRES), _try(rival.state, B), in_force=True).state == OFF
+    assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_TIRES), _try(rival.state, B)).state == OFF
     # While the human has the ball their calls are dim.
     assert scheme_tag(call(D.STOP_OUTSIDE_RUN_CB_STAYS_UP), drive.state).state == OFF
 
@@ -687,18 +683,14 @@ def test_tagged_faces_are_whole_at_every_hand_width_and_in_the_shop() -> None:
             assert len(layout.variants) == 1
 
 
-def test_inspect_and_tooltip_explain_each_effect_in_one_plain_sentence() -> None:
-    from src.ui.football_card_tags import EFFECT_TEXT, TAG_TEXT
+def test_inspect_and_tooltip_explain_each_effect_in_one_line() -> None:
+    from src.engine.football_effect_lines import CARD_LINES
+    from src.ui.football_card_tags import TAG_TEXT
     from src.ui.football_card_boxes import card_boxes
     from src.ui.football_card_tags import plain_tag
     from src.ui.football_card_variants import card_variants
 
-    for effect in MEDIUM:
-        sentence = EFFECT_TEXT[effect]
-        assert sentence.count(".") == 1 and sentence.endswith(".")
-        for word in ("counter", "scheme", "stamina"):
-            assert word not in sentence.lower()
     for effect in (E.GROWS, *CALL_EFFECTS):
         definition = next(d for d in (*NEW_PLAYS, *NEW_CALLS) if d.effect is effect)
         _box, box = card_boxes(definition, card_variants(plain_tag(definition)))
-        assert (box.title, box.lines) == (TAG_TEXT[effect], ((EFFECT_TEXT[effect], "text"),))
+        assert (box.title, box.lines) == (TAG_TEXT[effect], ((CARD_LINES[effect], "lit"),))

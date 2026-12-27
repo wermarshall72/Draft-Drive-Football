@@ -1,5 +1,6 @@
 """The hover boxes of a card (plan step 22J): one for the card and one for each of its
-variants, with the variant's symbol, its name with any count, and one plain sentence.
+variants, with the variant's symbol, its name with any count, and its one line
+(``football_effect_lines``), the trigger on a tag.
 
 The same boxes open for a card in the hand, the active call slot, the shop, the
 Playbook, and the pile popups. They stand beside the card, never over it, and stay
@@ -22,10 +23,17 @@ from src.engine.football_decks import (
     FootballPlayDefinition,
     FootballSchemeDefinition,
 )
+from src.engine.football_effect_lines import (
+    CARD_UPGRADE_LINES,
+    REMOVAL_LINE,
+    EffectLine,
+    head_coach_line,
+    payday_line,
+    perk_line,
+)
 from src.engine.football_enums import (
     FootballCardEffect,
     FootballCardFamily,
-    FootballCardUpgrade,
     FootballPlayerPerkKind,
     FootballPosition,
 )
@@ -34,18 +42,15 @@ from src.engine.football_player_catalog import player_perks
 from src.engine.football_roster import FootballPlayer, FootballRoster
 from src.engine.football_shop_models import FootballPayday, FootballShopCard, FootballShopState
 from src.ui import pixel
+from src.ui.effect_tags import EffectLayout, draw_effect, effect_layout
 from src.ui.football_card_faces import CardDefinition, position_code
 from src.ui.football_card_variants import BIG_SIDE, Variant, big_symbol
-from src.ui.football_coach_upgrade_details import call_big_plays
-from src.ui.football_head_coaches import coach_sentence
-from src.ui.football_player_perks import perk_sentence
 from src.ui.football_ui_kit import blit_text, fit_wrapped, plain_font, rarity_color, rarity_label
 from src.ui.play_symbols import card_symbol
 from src.ui.surfaces import blit_shrunk
 from src.ui.style import (
     MATCH_FOCUS,
     MATCH_GOLD,
-    MATCH_GOOD,
     MATCH_MUTED,
     MATCH_PANEL_DEEP,
     MATCH_PANEL_EDGE,
@@ -62,20 +67,22 @@ BOX_GAP = 4  # between boxes
 CARD_GAP = 10  # between the card and its boxes
 LINE_STEP = 14  # narrow-font lines (its capitals are 10 pixels tall)
 TITLE_STEP = 18
+EFFECT_GAP = 7  # around an effect line: 2 over it, the rest under
 WINDOW_MARGIN = 6
 TALL_BOX = 228  # the hand's rows: a taller card box gives its coach a box of their own
 
-TEXT, QUIET, GOLD, GREEN = "text", "quiet", "gold", "green"
-_TONES = {TEXT: MATCH_TEXT, QUIET: MATCH_MUTED, GOLD: MATCH_FOCUS, GREEN: MATCH_GOOD}
-ON_NOW, OFF_NOW = "On for this play", "Off for this play"
+TEXT, QUIET, GOLD = "text", "quiet", "gold"
+_TONES = {TEXT: MATCH_TEXT, QUIET: MATCH_MUTED, GOLD: MATCH_FOCUS}
+LIT, UNLIT = "lit", "unlit"  # an ``EffectLine``'s tones: a gold tag, or a gray one
+BoxLine = tuple[str | EffectLine, str]
 
 
 @dataclass(frozen=True)
 class CardBox:
-    """One box: a title, its lines as (text, tone), and a variant's symbol."""
+    """One box: a title, its lines as (text or effect line, tone), and a variant's symbol."""
 
     title: str
-    lines: tuple[tuple[str, str], ...]
+    lines: tuple[BoxLine, ...]
     symbol: str | None = None
     active: bool = False  # the variant applies on this snap (or it is a coach's box): a gold title
     rarity: object | None = None  # the card's, named under its title
@@ -83,43 +90,37 @@ class CardBox:
 
     @property
     def text(self) -> str:
-        return " ".join((self.title, *(line for line, _tone in self.lines)))
+        return " ".join((self.title, *(str(line) for line, _tone in self.lines)))
 
 
 def variant_boxes(variants: tuple[Variant, ...]) -> tuple[CardBox, ...]:
-    return tuple(CardBox(variant.title, (
-        (variant.sentence, TEXT), *(((variant.now, GREEN if variant.active else QUIET),) if variant.now else ()),
-    ), variant.symbol, variant.active)
+    """Each variant's name and line. Outside a match every tag is gold."""
+    return tuple(CardBox(variant.title, ((variant.line, LIT if variant.active or not variant.live else UNLIT),),
+                         variant.symbol, variant.active)
                  for variant in variants)
 
 
 def perk_lines(
     lead: FootballPlayer | None, on: Collection[FootballPlayerPerkKind] | None = None,
-) -> tuple[tuple[str, str], ...]:
-    """The lead's perks: each one's name and sentence. ``on`` (a play you could run now)
-    also says whether it is on; Iron Man changes no play, so he only has his sentence. A
-    defense call never says more than what the perk does."""
-    lines: list[tuple[str, str]] = []
+) -> tuple[BoxLine, ...]:
+    """The lead's perks: each one's name and line. ``on`` (in a match) holds the ones that
+    count on this play."""
+    lines: list[BoxLine] = []
     for perk in player_perks(lead) if lead is not None else ():
-        lines += [(perk.name.upper(), GOLD), (perk_sentence(perk), TEXT)]
-        if on is not None and perk.offense and perk.kind is not FootballPlayerPerkKind.IRON_MAN:
-            lines.append((ON_NOW, GREEN) if perk.kind in on else (OFF_NOW, QUIET))
+        lines += [(perk.name.upper(), GOLD), (perk_line(perk.kind), LIT if on is None or perk.kind in on else UNLIT)]
     return tuple(lines)
 
 
-def coach_lines(
-    definition: CardDefinition, roster: FootballRoster, on: bool | None = None,
-) -> tuple[tuple[str, str], ...]:
-    """The human's own head coach for a card's side, as ``perk_lines`` tells a perk: name,
-    sentence, and ``on`` for a card that could be used now. None for a bonus card."""
+def coach_lines(definition: CardDefinition, roster: FootballRoster, on: bool = True) -> tuple[BoxLine, ...]:
+    """The human's own head coach for a card's side: name and line. ``on`` is False in a match
+    while he doesn't count on this play. None for a bonus card."""
     if isinstance(definition, FootballBonusCardDefinition):
         return ()
     coach = coaches_for_assignment(roster.coach_assignment)[
         0 if isinstance(definition, FootballPlayDefinition) else 1]
     if coach is None:
         return ()
-    lines = ((f"{coach.name.upper()} COACH", GOLD), (coach_sentence(coach), TEXT))
-    return lines if on is None else (*lines, (ON_NOW, GREEN) if on else (OFF_NOW, QUIET))
+    return (f"{coach.name.upper()} COACH", GOLD), (head_coach_line(coach), LIT if on else UNLIT)
 
 
 def lead_of(
@@ -132,9 +133,8 @@ def lead_of(
 def card_boxes(
     definition: CardDefinition, variants: tuple[Variant, ...] = (), *, rarity: object | None = None,
     estimate: tuple[str, ...] = (), extra: tuple[str, ...] = (),
-    perks: tuple[tuple[str, str], ...] = (), coach: tuple[tuple[str, str], ...] = (),
-    lead: FootballPlayer | None = None, staff: tuple[tuple[str, str], ...] = (),
-    big_plays: tuple[float, float] | None = None,
+    perks: tuple[BoxLine, ...] = (), coach: tuple[BoxLine, ...] = (),
+    lead: FootballPlayer | None = None, staff: tuple[BoxLine, ...] = (),
 ) -> tuple[CardBox, ...]:
     """The card's box, then one per variant. ``estimate`` is the live estimate's lines
     (the last one says the rival's call is secret) in place of the card's standard
@@ -142,11 +142,11 @@ def card_boxes(
     ``perks`` are the lead's (``perk_lines``) and ``coach`` the head coach's
     (``coach_lines``), told after them, or in a box of their own when the card's would be
     too tall for the hand's rows. ``lead`` is the human's player: a defense card says their
-    Big Play, or ``big_plays`` when assistant coaches add to it (on runs, on passes).
+    Big Play.
     ``staff`` is a box for the assistant coaches that work on the card."""
 
-    def card_box(told: tuple[tuple[str, str], ...]) -> CardBox:
-        lines = [(definition.description, TEXT)]
+    def card_box(told: tuple[BoxLine, ...]) -> CardBox:
+        lines: list[BoxLine] = [(definition.description, TEXT)]
         if not isinstance(definition, FootballBonusCardDefinition):
             code = position_code(definition.lead)
             if isinstance(definition, FootballPlayDefinition):
@@ -160,11 +160,6 @@ def card_boxes(
                     lines.append((f"About {yards:.1f} yards, {definition.clock_seconds} seconds", TEXT))
             else:
                 big_play = f" · Big Play {lead.big_play * 100:.0f}%" if lead is not None else ""
-                if big_plays is not None and big_plays[0] == big_plays[1]:
-                    big_play = f" · Big Play {big_plays[0]:.0%}"
-                elif big_plays is not None:
-                    big_play = ""
-                    lines.insert(0, (f"Big Play {big_plays[0]:.0%} on runs, {big_plays[1]:.0%} on passes", TEXT))
                 lines.insert(0, (f"Led by your {code}{big_play}", TEXT))
                 lines += told
         lines += [(line, QUIET) for line in extra]
@@ -181,13 +176,8 @@ def card_boxes(
 
 
 def shop_facts(definition: CardDefinition, shop: FootballShopState, *extra: str, offered: bool = False) -> dict:
-    """What a shop or Playbook card's boxes add from the human's own team: a call's Big Play
-    with their assistant coaches, and what a Copies card is worth with their deck (an
-    ``offered`` one counts itself)."""
-    if isinstance(definition, FootballSchemeDefinition):
-        upgrades = tuple(card.coach_upgrade_effect for card in shop.owned_coach_upgrades
-                         if card.coach_upgrade_effect is not None)
-        return {"big_plays": call_big_plays(shop.roster.players[definition.lead], upgrades), "extra": extra}
+    """What a shop or Playbook card's boxes add from the human's own team: what a Copies card
+    is worth with their deck (an ``offered`` one counts itself)."""
     if isinstance(definition, FootballPlayDefinition) and definition.effect is FootballCardEffect.COPIES:
         count = owned_play_copies(shop.offensive_deck, definition.family) + offered
         yards = min(COPIES_CAP, count // COPIES_PER_YARD)
@@ -199,32 +189,30 @@ def shop_facts(definition: CardDefinition, shop: FootballShopState, *extra: str,
     return {"extra": extra}
 
 
-def service_boxes(name: str, description: str, upgrade: FootballCardUpgrade | None, *, rarity: object,
-                  reason: str | None = None) -> tuple[CardBox, ...]:
+def service_boxes(card: FootballShopCard, *, reason: str | None = None) -> tuple[CardBox, ...]:
     """Remove One Card, or a card upgrade: both pick one owned copy."""
-    if upgrade is not None:
-        how = ("Buy it to open your Playbook, then pick the exact copy to upgrade "
-               "(any play or defense call). AP is spent when you pick; cancel to keep it.")
-        name = CARD_UPGRADE_NAMES[upgrade]
+    if card.card_upgrade is not None:
+        name, line = CARD_UPGRADE_NAMES[card.card_upgrade], CARD_UPGRADE_LINES[card.card_upgrade]
+        how = "Works on any play or defense call. Buy it, then pick the exact copy: AP is spent when you pick."
     else:
-        how = ("Pay to open your Playbook, then pick the exact copy to remove. "
-               "Each deck keeps at least 4 cards.")
-    lines = [(description, TEXT), (how, QUIET)]
+        name, line = card.name, REMOVAL_LINE
+        how = "Pay, then pick the exact copy. Each deck keeps at least 4 cards."
+    lines = [(line, LIT), (how, QUIET)]
     if reason:
         lines.append((reason, GOLD))
-    return (CardBox(name.upper(), tuple(lines), rarity=rarity),)
+    return (CardBox(name.upper(), tuple(lines), rarity=card.rarity),)
 
 
 PAYDAY_WORDS = {
     FootballPayday.RUN: "run plays", FootballPayday.PASS: "pass plays",
-    FootballPayday.RUN_STOP: "calls that stop a run", FootballPayday.PASS_STOP: "calls that stop a pass",
+    FootballPayday.RUN_STOP: "run defenses", FootballPayday.PASS_STOP: "pass defenses",
 }
 
 
 def payday_boxes(card: FootballShopCard, shop: FootballShopState, *, bought: bool = False) -> tuple[CardBox, ...]:
-    """A Payday card: its rule and what it pays for the decks as they are."""
+    """A Payday card: its line and what it pays for the decks as they are."""
     assert card.payday is not None
-    lines = [(card.description, TEXT)]
+    lines = [(payday_line(), LIT)]
     if not bought:
         lines.append((f"Pays {shop.payday_payout(card)} AP now, for your {PAYDAY_WORDS[card.payday]}.", GOLD))
     lines.append((f"You need {card.cost} AP on hand. Each Payday shows up once per shop.", QUIET))
@@ -234,16 +222,34 @@ def payday_boxes(card: FootballShopCard, shop: FootballShopState, *, bought: boo
 # -- drawing --------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=256)
-def _layout(box: CardBox) -> tuple[pygame.font.Font, tuple[str, ...], tuple[tuple[str, str], ...], int]:
-    """(title font, title lines, (line, tone) rows, height) of a box."""
+@dataclass(frozen=True)
+class _Row:
+    """One row of text, or one effect line with its tag, and the room it takes."""
+
+    said: str | EffectLayout
+    tone: str
+    height: int
+
+
+def _layout(box: CardBox) -> tuple[pygame.font.Font, tuple[str, ...], tuple[_Row, ...], int]:
+    """(title font, title lines, rows, height) of a box."""
+    return _box_layout(box, plain_font(TEXT_13, False))
+
+
+@lru_cache(maxsize=256)  # keyed by the font too, so it never hands back one from before a restart
+def _box_layout(box: CardBox, font: pygame.font.Font) -> tuple[pygame.font.Font, tuple[str, ...], tuple[_Row, ...], int]:
     width = BOX_WIDTH - 2 * BOX_PAD - (BIG_SIDE + 8 if box.symbol else 0)
     title_font, title = fit_wrapped(box.title, width - (PLAY_SIDE + 4 if box.play else 0), (TEXT_16, TEXT_13), 2)
-    font = plain_font(TEXT_13, False)
-    rows = tuple((line, tone) for text, tone in box.lines for line in wrap_without_orphan(text, font, width))
+    rows: list[_Row] = []
+    for said, tone in box.lines:
+        if isinstance(said, EffectLine):
+            effect = effect_layout(said, font, width)
+            rows.append(_Row(effect, tone, effect.height + EFFECT_GAP))
+        else:
+            rows += [_Row(line, tone, LINE_STEP) for line in wrap_without_orphan(said, font, width)]
     height = (len(title) * TITLE_STEP + (LINE_STEP if box.rarity is not None else 0)
-              + len(rows) * LINE_STEP + 4)
-    return title_font, tuple(title), rows, max(height, BIG_SIDE if box.symbol else 0) + 2 * BOX_PAD
+              + sum(row.height for row in rows) + 4)
+    return title_font, tuple(title), tuple(rows), max(height, BIG_SIDE if box.symbol else 0) + 2 * BOX_PAD
 
 
 def place_boxes(
@@ -312,10 +318,13 @@ def draw_card_boxes(
             blit_text(surface, font, rarity_label(box.rarity), rarity_color(box.rarity), inside,
                       topleft=(x, y - 2))
             y += LINE_STEP
-        for line, tone in rows:
-            blit_text(surface, font, line, _TONES[tone], inside, topleft=(x, y - 1))
-            y += LINE_STEP
+        for row in rows:
+            if isinstance(row.said, EffectLayout):
+                draw_effect(surface, row.said, (x, y + 2), lit=row.tone == LIT)
+            else:
+                blit_text(surface, font, row.said, _TONES[row.tone], inside, topleft=(x, y - 1))
+            y += row.height
     return rects
 
 
-__all__ = ["CardBox", "card_boxes", "coach_lines", "draw_card_boxes", "lead_of", "payday_boxes", "perk_lines", "place_boxes", "service_boxes", "variant_boxes"]
+__all__ = ["LIT", "UNLIT", "BoxLine", "CardBox", "card_boxes", "coach_lines", "draw_card_boxes", "lead_of", "payday_boxes", "perk_lines", "place_boxes", "service_boxes", "variant_boxes"]

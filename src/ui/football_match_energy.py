@@ -15,7 +15,7 @@ import pygame
 from src.engine.football import FootballMatchState
 from src.engine.football_enums import FootballBonusCardAction, FootballPosition, FootballTeamSide
 from src.engine.football_fatigue import (
-    bars_text,
+    energy_text,
     energy_label,
     is_fresh,
     player_power_kept,
@@ -54,12 +54,12 @@ def refill_flash_start(match: FootballMatchState) -> dict[FootballPosition, floa
 
 
 def tooltip_energy_line(match: FootballMatchState, lead: FootballPosition) -> str | None:
-    """'QB 2 bars: 50% power' once the card's lead has lost energy; None while fresh."""
+    """'QB 2 energy: 50% power' once the card's lead has lost energy; None while fresh."""
     bars = human_energy(match)[lead]
     if is_fresh(bars):
         return None
     kept = round(player_power_kept(match, HUMAN_SIDE, lead) * 100)
-    return f"{POSITION_SHORT[lead]} {bars_text(bars)}: {kept}% power"
+    return f"{POSITION_SHORT[lead]} {energy_text(bars)}: {kept}% power"
 
 
 def draw_energy_row(surface: pygame.Surface, row: pygame.Rect, bars: float) -> None:

@@ -185,6 +185,7 @@ def test_badges_leave_with_their_play_and_only_perk_plays_last_two_seconds(tmp_p
     assert not playback.replaying and game.now == start + 6_000
 
 
+@pytest.mark.slow
 def test_a_play_with_only_quiet_perks_has_badges_a_plain_plate_and_one_second(tmp_path: Path) -> None:
     wild = act(K.WILD_CARD, B, 2.0)
     plain, power = drive(tmp_path / "a", (), ()), drive(tmp_path / "b", (QUIET, wild), ())
@@ -520,7 +521,7 @@ def test_a_half_ending_kickoff_after_a_score_is_drawn_the_right_way() -> None:
     import random
     from tests.football_run_driver import new_controller, step
 
-    controller, rng = new_controller(24), random.Random(24)  # a score, then the half's kickoff
+    controller, rng = new_controller(63), random.Random(63)  # a score, then the half's kickoff
     events = ()
     while step(controller, rng):
         match = controller.state.match

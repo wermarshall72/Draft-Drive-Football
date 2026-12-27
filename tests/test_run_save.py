@@ -778,6 +778,28 @@ def test_an_open_shop_keeps_its_offers_and_gets_the_coach_slot_next_time(tmp_pat
     assert first.coach_slot and first.card.coach_upgrade_effect is not None
 
 
+@pytest.mark.parametrize("where", ("shop", "match"))
+def test_a_run_from_before_the_one_line_rules_loads_and_continues(tmp_path: Path, where: str) -> None:
+    """Real saves from the build before plan step 31B, owning coaches whose rules changed. Every
+    id is still good, so the format is the same and nothing in the file changes."""
+    old = gzip.decompress((Path(__file__).parent / "fixtures" / f"format_23_{where}.json.gz").read_bytes())
+    envelope = json.loads(old)
+    assert envelope["schema_version"] == 23 == CURRENT_SCHEMA_VERSION
+    (tmp_path / RUN_FILE_NAME).write_bytes(old)
+    result = _store(tmp_path).load()
+    assert result.status is LoadStatus.OK and not result.moved_aside
+    controller = result.controller
+    assert json.loads(json.dumps(controller.to_save_data())) == envelope["payload"]["run"]
+    owned = {card.card_id: card for card in controller.state.shop.owned_coach_upgrades}
+    assert {"two_minute_drill", "run_blitz", "bend_dont_break", "air_show", "empty_hands"} <= set(owned)
+    assert owned["two_minute_drill"].coach_upgrade_effect.magnitude == 3  # today's rule
+    twin = FootballGameController.from_save_data(json.loads(json.dumps(controller.to_save_data())))
+    one, two = random.Random(3), random.Random(3)
+    for _ in range(60):
+        assert step(controller, one) == step(twin, two)
+    assert controller.to_save_data() == twin.to_save_data()
+
+
 def _mid_match_controller() -> FootballGameController:
     for seed in range(40):
         controller = new_controller(seed)

@@ -513,6 +513,7 @@ def test_pressing_pause_late_never_lets_the_next_play_in(tmp_path: Path, perk) -
     assert game.screen.playback.shown == shown and game.elapsed == length - 1
 
 
+@pytest.mark.slow
 def test_skip_while_paused_ends_both(tmp_path: Path) -> None:
     for use_key in (False, True):
         game = rival_drive(tmp_path / str(use_key))

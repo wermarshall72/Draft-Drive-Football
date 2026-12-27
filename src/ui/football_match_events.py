@@ -287,7 +287,7 @@ def _bonus_seconds(event: FootballMatchEvent) -> str:
 
 
 def _bonus_tail(bars: str, event: FootballMatchEvent) -> str:
-    """' · +1 STA · 10s' after a bonus line's effect (no seconds in overtime)."""
+    """' · +1 ENERGY · 10s' after a bonus line's effect (no seconds in overtime)."""
     tail = f"{bars}{_bonus_seconds(event)}".rstrip(" ·")
     return f" · {tail}" if tail else ""
 
@@ -424,7 +424,7 @@ def _base_outcome(
         # half is recorded after the half switched, so the possession may not be.
         side = owner if owner is not None else event.possession
         player = team_name(side, team_a, team_b).upper()
-        # The human's lines add their team's nominal stamina; a rival's never
+        # The human's lines add their team's nominal energy; a rival's never
         # mention it (a rival's energy is never shown).
         bars = f"{bars_gained_text(action)} · " if side is not RIVAL_SIDE else ""
         if action in DISCARD_ACTIONS:
@@ -728,10 +728,10 @@ def bonus_effect(action: FootballBonusCardAction) -> str:
 
 
 def bars_gained_text(action: FootballBonusCardAction) -> str:
-    """The nominal stamina (bars) a bonus card gives the team that played it
-    ('+1 STA', '+3 STA'), even when some were capped. Only for the human's own
+    """The nominal energy (bars) a bonus card gives the team that played it
+    ('+1 ENERGY', '+3 ENERGY'), even when some were capped. Only for the human's own
     lines and the card box."""
-    return f"+{bonus_offense_bars(action)} STA"
+    return f"+{bonus_offense_bars(action)} ENERGY"
 
 
 # -- the end of a rival drive: drive chart and result box ---------------------------

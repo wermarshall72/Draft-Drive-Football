@@ -33,13 +33,6 @@ from src.engine.football_estimates import calculate_blind_play_estimate, calcula
 from src.engine.football_fatigue import OFFENSE_BAR_COST, team_energy
 from src.engine.football_perk_context import opponent
 from src.engine.football_roster import MAX_BIG_PLAY
-from src.engine.football_rules import (
-    MAX_ALLOWED_FIRST_DOWN_YARDS,
-    MAX_CALL_STREAK_YARDS,
-    MAX_CALL_VARIETY_YARDS,
-    MAX_HAND_COUNT_YARDS,
-    MAX_RUN_STREAK_YARDS,
-)
 from src.engine.football_rules import MIN_PLAY_YARDAGE
 from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_shop import FootballShop
@@ -120,27 +113,32 @@ def test_seventeen_coaches_and_eight_versions() -> None:
 
 
 @SIDES
-def test_ground_game_counts_the_runs_just_before_this_one(team) -> None:
+def test_ground_game_needs_the_same_run_as_the_last_play(team) -> None:
     sim = _attack(team, "ground_game")
     assert _yards(sim.state, "inside_run_rb") == 0
-    for index, play in enumerate(("inside_run_rb", "outside_run_wr", "inside_run_ol", "inside_run_qb")):
-        _again(sim, play)
-        assert _yards(sim.state, "outside_run_rb") == min(MAX_RUN_STREAK_YARDS, size("ground_game") * (index + 1))
-        assert _yards(sim.state, "deep_pass_wr") == 0
-    _again(sim, "short_pass_wr")
-    assert _yards(sim.state, "inside_run_rb") == 0  # the pass broke the row
+    for _ in range(3):  # it never grows
+        _again(sim, "inside_run_wr")
+        assert _yards(sim.state, "inside_run_rb") == size("ground_game") == 1  # any lead
+        assert _yards(sim.state, "outside_run_rb") == _yards(sim.state, "deep_pass_wr") == 0
+    for _ in range(2):
+        _again(sim, "short_pass_wr")
+    assert _yards(sim.state, "short_pass_wr") == _yards(sim.state, "inside_run_rb") == 0  # runs only
 
 
 @SIDES
-def test_air_show_needs_a_completed_pass_just_before(team) -> None:
+def test_air_show_needs_the_last_pass_completed(team) -> None:
     sim = _attack(team, "air_show")
     assert _yards(sim.state, "short_pass_wr") == 0
     _again(sim, "deep_pass_qb")
     assert (_yards(sim.state, "short_pass_wr"), _yards(sim.state, "inside_run_rb")) == (size("air_show"), 0)
+    assert size("air_show") == 2
     _again(sim, "inside_run_rb")
-    assert _yards(sim.state, "short_pass_wr") == 0
+    assert _yards(sim.state, "short_pass_wr") == 2  # a run doesn't use it up
+    _drive(sim, opponent(team), "stop_deep_pass_dl")
+    assert _yards(sim.state, "short_pass_wr") == 2  # nor does a new drive
     for miss in ("incomplete", "loss"):  # a sack is no completed pass either
         sim = _attack(team, "air_show", offense_field_position=50.0)
+        _again(sim, "short_pass_wr")
         snap(sim, "deep_pass_wr", randoms=(miss,))
         assert _yards(sim.state, "short_pass_wr") == 0, miss
 
@@ -214,11 +212,11 @@ def test_star_treatment_needs_five_owned_cards_of_one_lead(team) -> None:
 
 @SIDES
 def test_card_counter_counts_the_hand_with_the_play_in_it(team) -> None:
-    for cards, extra in ((1, 0), (3, 0), (4, 1), (5, 2), (6, 3), (8, 3)):
+    for cards, yards in ((1, 0), (3, 0), (4, 1), (5, 1), (8, 1)):
         sim = _attack(team, "card_counter")
         with_hand(sim, team, (["inside_run_rb", "deep_pass_wr", "short_pass_wr", "bonus:breather"][:min(4, cards)]
                               + ["outside_run_wr"] * (cards - 4)))
-        assert _yards(sim.state, "inside_run_rb") == min(MAX_HAND_COUNT_YARDS, size("card_counter") * extra), cards
+        assert _yards(sim.state, "inside_run_rb") == yards, cards
 
 
 # -- the defense's coaches ---------------------------------------------------------------------
@@ -237,41 +235,38 @@ def test_run_stuffers_and_pass_blanket_add_their_points(team, coach, plays, fiel
 
 
 @SIDES
-@pytest.mark.parametrize(("coach", "plays"), (("run_blitz", RUNS), ("pass_rush", PASSES)))
-def test_run_blitz_and_pass_rush_wreck_more_plays(team, coach, plays) -> None:
+@pytest.mark.parametrize(("coach", "plays", "field", "chance"), (
+    ("run_blitz", RUNS, "turnover_probability", 0.02), ("pass_rush", PASSES, "loss_probability", 0.04)))
+def test_run_blitz_adds_fumbles_and_pass_rush_adds_sacks(team, coach, plays, field, chance) -> None:
     sim = _defend(team, coach)
+    assert size(coach) == chance
     for play in PLAIN:
         real, plain = (calculate_match_play_estimate(state, play) for state in (sim.state, _bare(sim.state)))
-        if play in plays:
-            assert real.loss_probability > plain.loss_probability
-            assert real.turnover_probability > plain.turnover_probability
-            assert real.loss_probability - plain.loss_probability > (
-                real.turnover_probability - plain.turnover_probability)
-        else:
+        if play not in plays:
             assert real == plain
+            continue
+        for one in ("turnover_probability", "loss_probability"):
+            added = getattr(real, one) - getattr(plain, one)
+            assert added == pytest.approx(chance if one == field else 0), (play, one)
 
 
 @SIDES
-def test_film_loop_counts_the_same_call_in_a_row(team) -> None:
+def test_film_loop_needs_the_last_drives_defense(team) -> None:
     sim = _defend(team, "film_loop", scheme=None)
-    size = COACHES["film_loop"].coach_upgrade_effect.magnitude
-    for index in range(5):
+    for index in range(4):
         _drive(sim, team, "stop_deep_pass_s" if index % 2 else "stop_deep_pass_dl")  # any lead
-        assert _yards(sim.state, "inside_run_rb") == -min(MAX_CALL_STREAK_YARDS, size * index)
+        assert _yards(sim.state, "inside_run_rb") == (-1 if index else 0)  # it never grows
     _drive(sim, team, "stop_inside_run_dl")
     assert _yards(sim.state, "inside_run_rb") == 0
-    _drive(sim, team, "stop_deep_pass_dl")
-    assert _yards(sim.state, "inside_run_rb") == 0  # the row was broken
 
 
 @SIDES
-def test_disguise_counts_different_plays_stopped_before_this_drive(team) -> None:
+def test_disguise_needs_a_different_defense_from_the_last_drives(team) -> None:
     sim = _defend(team, "disguise", scheme=None)
-    size = COACHES["disguise"].coach_upgrade_effect.magnitude
-    for call, seen in (("stop_deep_pass_dl", 0), ("stop_deep_pass_s", 1), ("stop_inside_run_dl", 1),
-                       ("stop_short_pass_lb", 2), ("stop_outside_run_cb", 3), ("stop_outside_run_s", 4)):
+    for call, yards in (("stop_deep_pass_dl", 0), ("stop_deep_pass_s", 0), ("stop_inside_run_dl", -1),
+                        ("stop_deep_pass_dl", -1), ("stop_deep_pass_cb", 0), ("stop_outside_run_s", -1)):
         _drive(sim, team, call)
-        assert _yards(sim.state, "inside_run_rb") == pytest.approx(-min(MAX_CALL_VARIETY_YARDS, size * seen)), call
+        assert _yards(sim.state, "inside_run_rb") == yards, call
 
 
 @SIDES
@@ -287,7 +282,7 @@ def test_hards_change_of_call_replaces_the_drives_call(team) -> None:
     sim.reset_defense(next(card.copy_id for card in hand if card.card_id == "stop_deep_pass_s"))
     assert _yards(sim.state, "inside_run_rb") == -size  # the drive before stopped a deep pass
     _drive(sim, team, "stop_deep_pass_dl")
-    assert _yards(sim.state, "inside_run_rb") == -2 * size
+    assert _yards(sim.state, "inside_run_rb") == -size
 
 
 @SIDES
@@ -318,12 +313,11 @@ def test_takeaway_spark_needs_a_takeaway(team) -> None:
 
 
 @SIDES
-def test_empty_hands_counts_the_cards_below_three(team) -> None:
+def test_empty_hands_needs_two_or_fewer_cards(team) -> None:
     for size in range(1, 5):
         sim = _defend(team, "empty_hands")
         with_hand(sim, opponent(team), ["inside_run_rb", "deep_pass_wr", "short_pass_wr", "deep_pass_qb"][:size])
-        each = COACHES["empty_hands"].coach_upgrade_effect.magnitude
-        assert _yards(sim.state, "inside_run_rb") == -each * max(0, 3 - size)
+        assert _yards(sim.state, "inside_run_rb") == (-1 if size <= 2 else 0)
 
 
 @SIDES
@@ -340,7 +334,7 @@ def test_heavy_legs_needs_a_tired_lead(team) -> None:
 def test_bend_dont_break_counts_this_drives_first_downs(team) -> None:
     sim = _defend(team, "bend_dont_break", offense_field_position=10.0)
     for index in range(5):
-        assert _yards(sim.state, "short_pass_wr") == -min(MAX_ALLOWED_FIRST_DOWN_YARDS, size("bend_dont_break") * index)
+        assert _yards(sim.state, "short_pass_wr") == -index  # one more each, with no limit
         snap(sim, "inside_run_rb", yards=11.0)
     _drive(sim, team, "stop_deep_pass_dl")
     assert _yards(sim.state, "short_pass_wr") == 0
@@ -418,7 +412,7 @@ def test_the_four_new_calls(team) -> None:
     for before, repeats in ((("stop_deep_pass_s",), True), (("stop_inside_run_dl",), False),
                             (("stop_deep_pass_s", "stop_inside_run_dl"), False)):
         assert _call_effect(team, same, *before)[0] == (-2 if repeats else 0)
-        assert _call_effect(team, new, *before)[0] == (0 if repeats else -1.5)
+        assert _call_effect(team, new, *before)[0] == (0 if repeats else -2)
     for spot, yards in ((69.9, 0), (70.0, -3), (95.0, -3)):
         assert _call_effect(team, "stop_deep_pass_dl_goal_line", spot=spot)[0] == yards
 
@@ -455,7 +449,7 @@ def test_everything_adds_up_with_perks_head_coaches_and_versions(team) -> None:
     with_hand(sim, team, ("inside_run_rb_same_lead", "inside_run_rb", "deep_pass_wr", "short_pass_wr", "deep_pass_qb"))
     together = calculate_match_play_estimate(sim.state, P("inside_run_rb_same_lead")).yards_on_success
     alone = calculate_match_play_estimate(_bare(sim.state), P("inside_run_rb")).yards_on_success
-    assert together - alone == pytest.approx(size("ground_game") + 2 * size("card_counter") + 3)
+    assert together - alone == pytest.approx(size("ground_game") + size("card_counter") + 3)
 
 
 @SIDES
@@ -464,6 +458,8 @@ def test_the_yard_limits_still_hold(team) -> None:
     sim = _hired(_defend(team, "film_loop", "bend_dont_break", "heavy_legs", "empty_hands", "disguise",
                          scheme=None), team, defense="run_wall")
     _drive(sim, team, *["stop_inside_run_dl"] * 4, "stop_inside_run_dl_goal_line")
+    for _ in range(3):
+        snap(sim, "outside_run_wr", yards=11.0)  # three first downs for Bend Don't Break
     with_hand(sim, opponent(team), ("inside_run_rb",))
     sim.state = replace(sim.state, offense_field_position=80.0)
     estimate = calculate_match_play_estimate(sim.state, P("inside_run_rb"))
@@ -562,8 +558,9 @@ def test_after_halftime_and_in_overtime(team, period) -> None:
     _drive(sim, team, "stop_deep_pass_dl")
     sim.state = replace(sim.state, **later)
     _drive(sim, team, "stop_deep_pass_s")  # the game's calls are remembered through both
-    sizes = [COACHES[card_id].coach_upgrade_effect.magnitude for card_id in SECRET]
-    assert _yards(sim.state, "inside_run_rb") == pytest.approx(-sum(sizes))
+    assert _yards(sim.state, "inside_run_rb") == -size("film_loop")
+    _drive(sim, team, "stop_inside_run_dl")
+    assert _yards(sim.state, "inside_run_rb") == -size("disguise")
     sim = _attack(team, "ground_game", "card_counter", **({"offense_field_position": 75.0} if period == 3 else {}))
     sim.state = replace(sim.state, **later)
     snap(sim, "inside_run_rb", yards=2.0)

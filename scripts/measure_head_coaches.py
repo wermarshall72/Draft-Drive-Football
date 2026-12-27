@@ -393,6 +393,8 @@ def times_worked(coach: str, state, side: FootballTeamSide) -> int:
     if kind == FootballCoachKind.TAKEAWAYS.value:
         return sum(snap.turnover for snap in history.snaps if snap.team is opponent(side))
     runs = (FootballCardFamily.INSIDE_RUN, FootballCardFamily.OUTSIDE_RUN)
+    saved = state.team_a_saved_ap if side is FootballTeamSide.TEAM_A else state.team_b_saved_ap
+    saves = saved >= _CATALOG["big_saver"].extra["step"]
     count, seen, previous, repeated, before = 0, set(), None, {}, None
     for drive, (owner, family) in enumerate(history.calls):
         if owner is side:
@@ -419,7 +421,7 @@ def times_worked(coach: str, state, side: FootballTeamSide) -> int:
                 "many_plays": new, "run_heavy": snap.family in runs, "pass_heavy": snap.family not in runs,
                 "same_play": last is not None and last.family is snap.family,
                 "star_player": last is not None and last.lead is snap.lead,
-                "fourth_down": snap.down == 4, "big_saver": True,
+                "fourth_down": snap.down == 4, "big_saver": saves,
             }.get(kind, False)
     return count
 

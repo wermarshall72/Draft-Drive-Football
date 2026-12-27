@@ -12,6 +12,7 @@ from collections.abc import Callable
 import pygame
 
 from src.ui import pixel
+from src.ui.effect_tags import draw_effect, effect_layout
 from src.ui.stat_text import format_power
 from src.ui.style import (
     TRANSFER_STAT_ARROW,
@@ -31,6 +32,7 @@ from src.ui.style import (
     TEXT_24,
     TEXT_26,
 )
+from src.engine.football_effect_lines import EffectLine, perk_line
 from src.engine.football_enums import FootballPosition, FootballTransferTier
 from src.engine.football_roster import FootballPlayer
 from src.engine.football_player_catalog import PLAYER_PERKS
@@ -40,7 +42,7 @@ from src.engine.football_shop_models import (
     FootballTransferLoss,
     SPONSOR_AP,
 )
-from src.ui.football_player_perks import perk_names, perk_sentence
+from src.ui.football_player_perks import perk_names
 from src.ui.football_ui_kit import (
     balanced_lines,
     blit_text,
@@ -79,9 +81,9 @@ def player_and_perks(player: FootballPlayer) -> str:
     return f"{player.name} ({perk_names(player)})" if len(player.perks) > 1 else player.name
 
 
-def perk_lines(player: FootballPlayer) -> tuple[str, ...]:
-    """'Clutch: Gains more yards on 4th down.' for each of the player's perks."""
-    return tuple(f"{PLAYER_PERKS[kind].name}: {perk_sentence(PLAYER_PERKS[kind])}" for kind in player.perks)
+def named_perks(player: FootballPlayer) -> tuple[tuple[str, EffectLine], ...]:
+    """Each of the player's perks: its name and line."""
+    return tuple((PLAYER_PERKS[kind].name, perk_line(kind)) for kind in player.perks)
 
 
 def confirm_question(current: FootballPlayer) -> str:
@@ -204,10 +206,17 @@ def draw_transfer_confirm(
     detail = pygame.Rect(rect.left + 26, rect.top + 84, rect.width - 52, 104)
     small, detail_lines = fit_wrapped(confirm_detail(incoming, loss), detail.width, (TEXT_15, TEXT_14, TEXT_13), 1)
     y = detail.top + (0 if loss.sponsor else 12)
-    for line, color in ((detail_lines[0], MATCH_TEXT), *((line, MATCH_GOLD) for line in perk_lines(incoming)), *(((SPONSOR_LOSS, MATCH_GOLD),) if loss.sponsor else ()),
+    step = small.get_height() + 2
+    blit_text(surface, small, detail_lines[0], MATCH_TEXT, detail, topleft=(detail.left, y))
+    y += step
+    for name, line in named_perks(incoming):
+        named = blit_text(surface, small, name, MATCH_GOLD, detail, topleft=(detail.left, y + 3))
+        layout = effect_layout(line, small, detail.right - named.right - 10)
+        y = draw_effect(surface, layout, (named.right + 10, y)) + 3
+    for line, color in (*(((SPONSOR_LOSS, MATCH_GOLD),) if loss.sponsor else ()),
                         ("This can't be undone.", MATCH_MUTED)):
         blit_text(surface, small, line, color, detail, topleft=(detail.left, y))
-        y += small.get_height() + 2
+        y += step
     width, height, gap = 170, 46, 20
     button_top = rect.bottom - 22 - height
     left = rect.centerx - width - gap // 2
