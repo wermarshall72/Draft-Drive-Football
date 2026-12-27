@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 from dataclasses import replace
 
+from src.engine.football_ai_settings import FootballAIDifficulty
 from src.engine.football_coaches import FootballCoachPair
 from src.engine.football_enums import FootballPlayerPerkKind, FootballPosition
 from src.engine.football_player_catalog import DRAFT_BASE_STATS, draft_offer, stat_trade, stat_worth
@@ -17,6 +19,10 @@ from src.engine.football_roster import (
 
 # How much a rival's taste varies from pick to pick, in power.
 DRAFT_TASTE = 8.0
+# The same for a rival with a plan: the better it follows one, the less it varies.
+PLAN_DRAFT_TASTE = {
+    FootballAIDifficulty.EASY: 8.0, FootballAIDifficulty.STANDARD: 4.0, FootballAIDifficulty.HARD: 1.5,
+}
 
 
 def draft_value(player: FootballPlayer) -> float:
@@ -29,11 +35,21 @@ def draft_value(player: FootballPlayer) -> float:
     return power + big_play + stamina
 
 
+def _worth(player: FootballPlayer, perk_power) -> float:
+    if perk_power is None:
+        return draft_value(player)
+    return sum(stat_worth(player)) + sum(perk_power(player.position, perk) for perk in player.perks)
+
+
 def draft_roster(
-    rng: random.Random, team_name: str, staff: FootballCoachPair | None = None,
+    rng: random.Random, team_name: str, staff: FootballCoachPair | None = None, *,
+    perk_power: Callable[[FootballPosition, FootballPlayerPerkKind], float] | None = None,
+    taste: float = DRAFT_TASTE,
 ) -> FootballRoster:
     """An AI team's draft on ``rng`` by the human's own draft rules (``draft_offer``): at each
-    position the choice worth most to it (``draft_value``) plus a random taste.
+    position the choice worth most to it (``draft_value``) plus a random ``taste``. With a plan
+    a perk counts too, at what ``perk_power`` says it is worth there, so a perk that fits wins
+    and otherwise the better player does.
     ``staff`` is its head coaches, chosen by the caller. No difficulty
     offset is applied."""
     if not isinstance(rng, random.Random):
@@ -44,7 +60,7 @@ def draft_roster(
     drafted: list[FootballPlayerPerkKind] = []
     for position in FootballPosition:
         offer = draft_offer(position, rng, drafted)
-        player = max(offer, key=lambda choice: draft_value(choice) + rng.uniform(0.0, DRAFT_TASTE))
+        player = max(offer, key=lambda choice: _worth(choice, perk_power) + rng.uniform(0.0, taste))
         players[position] = replace(player, name=f"{team_name} {player.name}")
         drafted += player.perks
     return FootballRoster(

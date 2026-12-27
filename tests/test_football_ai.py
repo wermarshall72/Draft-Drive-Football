@@ -155,8 +155,8 @@ def test_roster_generation_is_reproducible_and_seeded_differently() -> None:
 
 
 def test_difficulty_applies_only_the_documented_small_power_adjustment() -> None:
-    # Retuned in strategy step 6 (docs/strategy-proposal.md decision 39).
-    assert EASY_POWER_ADJUSTMENT == 3.75
+    # Standard and Hard: strategy step 6. Easy: plan step 32 (docs/rival-plans.md).
+    assert EASY_POWER_ADJUSTMENT == -8.0
     assert STANDARD_POWER_ADJUSTMENT == 0.5
     assert HARD_POWER_ADJUSTMENT == 0.25
     rosters = {

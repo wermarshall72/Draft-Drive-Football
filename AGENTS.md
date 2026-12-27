@@ -48,9 +48,10 @@ records finished steps (read only when you need the past).
   tooltips, callouts, Play Log, or replays. The strip says only "<RIVAL> SET THEIR
   DEFENSE" / "THEIR SCHEME IS HIDDEN"; a card tooltip ends "Rival call: secret". Whether
   the AI's call gave the human's play a big stop, a small stop, or nothing is secret too.
-* Previews and every AI offensive choice are blind: they use
-  `calculate_blind_play_estimate` and never read the opposing
-  `current_drive_defensive_scheme`. Only resolution uses the real call.
+* Previews and every AI offensive choice are blind: they never read the opposing
+  `current_drive_defensive_scheme`. The human's previews use `calculate_preview_play_estimate`, which also
+  ignores what defense the rival built; the AI uses `calculate_blind_play_estimate`. Only resolution uses the real call.
+* A rival's plans (`football_rival_plans.py`) are secret too: no screen, save, or log names or hints at one.
 * `scheme_keyed_defense` in `football_perk_context.py` classifies the perks whose firing
   would reveal the call: every rival defense perk, since each works only for the player leading
   the call. Never name or hint at one, nor at a rival's Same Defense or New Defense head

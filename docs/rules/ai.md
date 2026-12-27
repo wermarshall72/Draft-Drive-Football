@@ -2,7 +2,8 @@
 
 Code: `football_ai.py` and its mixins (`football_ai_offense.py`, `_defense`,
 `_kicking`), `football_ai_settings.py`, `football_ai_draft.py`, `football_ai_shop.py`.
-Spec: [ai-shopping-proposal.md](../ai-shopping-proposal.md).
+`football_rival_plans.py`, `football_ai_plan_values.py`.
+Spec: [ai-shopping-proposal.md](../ai-shopping-proposal.md). Every plan and its measurements: [rival-plans.md](../rival-plans.md).
 
 The game is offline-first against this AI, which controls the side the user is not
 controlling.
@@ -38,17 +39,34 @@ Always blind: nothing reads the human's defense call.
 * With **Same Defense** or **New Defense** a rival is twice as likely (`COACH_CALL_LEAN`) to pick each call
   the coach rewards, at every difficulty, Hard's mid-drive change included. Never certain, so the
   human can't read it.
+* With **Same Play** or **Star Player** a rival also counts what a play sets up (`_follow_up_yards`): the coach's
+  yards × how likely the next snap can follow it (a card for it in hand, else the deck's share) ×
+  `FOLLOW_UP_WEIGHT` (0.4). The situation (3rd and long, late, a tired lead) still counts as before.
 * It picks from whatever hand it has, so a Big Hand or a Hand Raid needs no special case.
 * A two-point try prefers a safe play.
 
 ## Drafting
 
 By the human's rules ([perks.md](perks.md#drafting)): three choices with different perks, never a
-perk it already has. At every difficulty it takes one of the three at random, weighted toward the
-better player (`draft_value`): the three stats at the side's own trade rate. Choices are worth about
-the same on purpose, so its picks stay varied. An Iron Man never tires, so more or less stamina than
-average counts for nothing. Building toward a plan is step 32. Its two head coaches are random too, one a side from all eight
+perk it already has, no extra looks. It takes the choice worth most: the three stats at the side's own trade
+rate, plus what each perk is worth in its plan (`draft_perk_power`), plus a random taste
+(`PLAN_DRAFT_TASTE`: 8 power on Easy, 4 on Standard, 1.5 on Hard). So a fitting perk wins between similar
+players, and a much better player still wins. Its two head coaches are random too, one a side from all eight
 ([shop.md](shop.md#head-coaches)). Drafts and rosters stay deterministic from their seeds.
+
+## Plans (plan step 32)
+
+* Every rival, at every difficulty, builds toward two plans: one of its offense head coach's and one of its
+  defense head coach's, each of a coach's plans equally likely. `football_rival_plans.py` is the only table.
+* `rival_plans(ai_seed, team_id)` draws them on their own stream (`"plans"`): the same all run, in a playoff
+  rematch, and at every difficulty.
+* A plan is the share of each play, how many players lead, perks, assistant coaches, special cards, and AP to save.
+  Every head coach has at least two. No offense plans more than 55% of one play; a defense may go to 70%.
+  A defense coach's plans favor different plays, so its name doesn't give the defense away.
+* **Secret:** only building a rival (and scripts and tests) may ask for a plan. `FootballRivalTeam`, saves, the
+  playtest log, and `src/ui/` never carry or name one, and no match code reads one: a plan works
+  through the cards, perks, and coaches the rival owns ([defense.md](defense.md)).
+* Building never reads the human's team, deck, or habits.
 
 ## Building a rival (save format 9)
 
@@ -61,7 +79,7 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
    upgrades). Its pretend games are not played; temporaries expire after each;
 3. the week's difficulty offset, then the playoff step ([run.md](run.md)).
 
-* Streams are `stable_seed(ai_seed, team_id, "draft" / "shop" / "policy", ...)` (SHA-256,
+* Streams are `stable_seed(ai_seed, team_id, "draft" / "coaches" / "plans" / "shop" / "policy", ...)` (SHA-256,
   never Python's `hash`). Building reads or advances no other stream (human shop, match,
   deck, bracket, AI decision). So the same inputs always give the same rival, and the
   first k shops of any rebuild are identical.
@@ -76,10 +94,12 @@ When a match starts, `build_rival(ai_seed, team_id, week, difficulty)` in
 ## Difficulty
 
 * `difficulty_power_offset` in `football_ai_settings.py` gives every rival player a power
-  offset. Week 1: Easy −1.0, Standard −0.5, Hard −1.0. It moves linearly to Easy +3.75,
-  Standard +0.5, Hard +0.25 by week 3 and holds. (Retuned so the greedy stand-in,
-  `measure_football_balance.py --season --proxy greedy`, wins about 75 / 60 / 45%; Easy
-  is never the strongest rival in week 1.)
+  offset. Week 1: Easy −16, Standard −0.5, Hard −1.0. It moves linearly to Easy −8,
+  Standard +0.5, Hard +0.25 by week 3 and holds. The greedy stand-in
+  (`measure_football_balance.py --season --proxy greedy`) wins about 75 / 48 / 41%. Only Easy was
+  retuned in plan step 32; the others wait for step 33.
+* How well a rival follows its plans also differs: `PLAN_PULL`, `PLAN_AHEAD`, `PLAN_PERK_POWER`,
+  `PLAN_COACH_YARDS`, and `SAVING_CARE` in `football_ai_plan_values.py` all grow from Easy to Hard.
 * Difficulty changes shopping smarts, not AP: every rival gets 12 AP a shop, carries over
   what it leaves, and pays 1, 2, 3, ... for Next Days, like the human.
 
@@ -89,8 +109,12 @@ Offers are valued in yards per game × games, and follow the rarity unlocks, so 
 rivals buy no Uncommon, Rare, or Very Rare cards. Rivals use the human's shop: the same
 prices, slots, five-coach limit, and selling.
 
-* Easy picks 40% at random, may stop early (the AP carries over), never unlocks or uses Next Day,
-  and never sees the Remove One Card offer.
+* **What an offer is worth** (`PlannedTeamValues`): what it adds to this team in its plan. Perks, head and
+  assistant coaches, and cards count at the engine's numbers × how often this deck lets them work, partly looking
+  ahead to the finished deck, plus a pull toward the plan. A strong offer outside the plan can still win.
+* Easy picks 25% at random (`EASY_PLAN_RANDOM_CHANCE`), may stop early once 6 AP or less is left, uses at most
+  1 Next Day, buys something anyway with more than 10 AP, never unlocks, and never sees the Remove
+  One Card offer. It ends week 11 with about 5 AP (55 before step 32).
 * Standard buys the best value per AP, and uses at most 1 Next Day.
 * Hard plans each visit (knapsack, Transfers first), uses up to 2 Next Days, values stats
   by their real simulator effect, and trims weak cards.
@@ -99,8 +123,10 @@ prices, slots, five-coach limit, and selling.
 * **How much is a buy worth?** Only a card's lead counts, so one player's upgrade is worth
   about 0.6 of what it was before step 24A. `BUY_THRESHOLD`, `UNLOCK_VALUE_PER_SHOP`, and
   `HARD_SAVE_VALUE` were scaled by the same 0.6, so rivals spend as much as they did.
-* **Saving AP** (plan step 22I). Easy and Standard never save on purpose; their leftovers
-  just carry over. Hard has a price for its AP by the shop's own week (`HARD_SAVE_VALUE`,
+* **Saving AP** (plan step 22I). A plan with `saved_ap` (Big Saver's) keeps AP on purpose at every
+  difficulty, up to the amount that still helps (`worth_keeping`; Easy sees half its worth). Otherwise Easy and
+  Standard never save on purpose; their leftovers just carry over. Hard has a price for its AP by
+  the shop's own week (`HARD_SAVE_VALUE`,
   yards per AP: 6 before weeks 3-9, 5 before week 10, 3.7 before week 11; none in weeks 1-2,
   since early buys help the most games). It passes on offers worth less, rerolls first, and
   carries up to `HARD_SAVE_LIMIT` (12) AP; above that it buys whatever helps. Later weeks
@@ -136,12 +162,12 @@ prices, slots, five-coach limit, and selling.
 * **Big Play** upgrades are valued in power at the side's trade rate (`stat_trade`: 1.5% on offense, 1% on
   defense), like the draft. Hard counts its own lead's Big Play in every play it weighs, through the
   blind estimate; the human's defenders count as average.
-* A Transfer is worth its better stats plus `PERK_POWER` (5 power, about a yard a snap) for each
-  perk more than the current player has. All 20 perks count the same (plan step 32 changes that).
+* A Transfer is worth its better stats plus what its perks are worth in this plan, less the current player's
+  (`perk_power`). The flat `PERK_POWER` is only for the balance scripts' stand-in, which has no plan.
 * **Moneybags and Bounty Hunter for a rival** (plan step 25): `FootballRivalTeam.unspent_ap`, the AP
   its last pretend shop really left, is what its Moneybags counts. Its pretend games are not
   played, so each Bounty Hunter it owns brings a flat `RIVAL_BOUNTY_AP` (1) after every one, about
-  what one earns in a real game. Neither changes how it shops.
+  what one earns in a real game.
 * Card upgrades (plan step 22G): a copy's value adds its players' extra power in yards a
   snap (`POWER_YARDAGE_MULTIPLIER` × power, for its lead; No-Tire counted as
   `NO_TIRE_POWER_EQUIVALENT`, 1.5 power on a play, and `NO_TIRE_CALL_POWER_EQUIVALENT`,
@@ -184,6 +210,8 @@ prices, slots, five-coach limit, and selling.
   (`CARD_CALL_LEAN`). Nothing else about a call's effect makes a rival more likely to pick it; the call is a weighted
   draw on the plays it stops ([defense.md](defense.md#the-rival-learns-the-humans-habits)). A
   rival's REPEATS calls come only from its normal shopping, never because of what the human does.
+* Bonus cards that fit the head coach: a Big Hand rival plays its Offensive Draw at once, for the choice all
+  drive; a Star Player rival plays an energy card as soon as its main leader is tired.
 * A Grows play needs nothing extra: the played copy's real count is in the blind estimate.
 * Card upgrades: the AI plays the best copy of the action it picks
   (`best_copy`, [cards-and-hands.md](cards-and-hands.md)) and scores that copy's upgrades. It

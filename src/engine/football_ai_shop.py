@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import random
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from functools import lru_cache
 from math import comb
@@ -45,7 +45,7 @@ from src.engine.football_roster import (
     FootballSpecialTeams,
 )
 from src.engine.football_coach_effects import main_leads, match_start_power, start_power
-from src.engine.football_ai_draft import draft_roster, with_power_bonus
+from src.engine.football_ai_draft import PLAN_DRAFT_TASTE, draft_roster, with_power_bonus
 from src.engine.football_ai_settings import (
     AI_BEHIND_MARGIN,
     AI_BEHIND_SHARE,
@@ -116,6 +116,7 @@ from src.engine.football_playoffs import (
     PLAYOFF_POWER_STEP,
     playoff_round_for_game,
 )
+from src.engine.football_rival_plans import RivalPlans, pick_plans
 from src.engine.football_shop import FootballShop
 from src.engine.football_shop_models import (
     FootballShopCard,
@@ -172,8 +173,8 @@ STAMINA_VALUE_STEP = 0.10
 # rate for the player's side (``stat_trade``). Hard values stamina by the power it protects.
 SCORE_STAT_WEIGHTS = (1.0, 40.0)
 HARD_STAT_WEIGHTS = (1.0, None)
-# Each perk a player has, in power on their own snaps: a yard or so a snap. All 20 count the
-# same; choosing perks that fit the team is plan step 32.
+# Each perk a player has, in power on their own snaps, to a shopper without a plan (the
+# balance scripts' stand-in for the human). Rivals have plans: ``football_ai_plan_values``.
 PERK_POWER = 5.0
 # What Bounty Hunter pays a rival: its pretend games are not played, so each of its Bounty
 # Hunters brings a flat 1 AP after every one.
@@ -297,6 +298,12 @@ NEXT_DAYS_PER_VISIT = {_D.EASY: 0, _D.STANDARD: 1, _D.HARD: 2}
 EASY_RANDOM_PICK_CHANCE = 0.40
 EASY_STOP_CHANCE = 0.30
 EASY_NOISE = (0.5, 1.5)
+# A planned Easy rival wastes less AP: it may only wander off once it has this little left, looks
+# at one Next Day if nothing helps before that, and with a pile left buys something anyway.
+EASY_STOP_AP = 6
+EASY_PILE_AP = 10
+EASY_PLAN_NEXT_DAYS = 1
+EASY_PLAN_RANDOM_CHANCE = 0.25
 STANDARD_NOISE = (0.85, 1.15)
 
 _K = FootballCoachUpgradeKind
@@ -348,6 +355,14 @@ def stable_seed(*parts: object) -> int:
 def rival_staff(ai_seed: int, team_id: str) -> FootballCoachPair:
     """A rival's two head coaches: the same all run, known before the rest is built."""
     return random_staff(random.Random(stable_seed(ai_seed, team_id, "coaches")))
+
+
+@lru_cache(maxsize=64)
+def rival_plans(ai_seed: int, team_id: str) -> RivalPlans | None:
+    """What a rival builds toward: the same all run and at every difficulty, on a stream of
+    its own. SECRET: only building a rival (and tests and balance scripts) may ask. None, which
+    only a script asks for, builds a rival as before plan step 32."""
+    return pick_plans(rival_staff(ai_seed, team_id), random.Random(stable_seed(ai_seed, team_id, "plans")))
 
 
 @dataclass(frozen=True)
@@ -432,10 +447,18 @@ def _build_steps(
         raise ValueError("The rival's week must be 1 to 13.")
     if not isinstance(difficulty, FootballAIDifficulty):
         raise ValueError("Difficulty must be a FootballAIDifficulty.")
+    from src.engine.football_ai_plan_values import draft_perk_power  # it builds on this module
+
     team = ai_team(team_id)
+    plans = rival_plans(ai_seed, team_id)
+    draft_style = {} if plans is None else dict(
+        perk_power=lambda position, perk: draft_perk_power(
+            plans.offense if position in OFFENSIVE_POSITIONS else plans.defense, perk, difficulty),
+        taste=PLAN_DRAFT_TASTE[difficulty],
+    )
     roster = draft_roster(
         random.Random(stable_seed(ai_seed, team_id, "draft")), team.name,
-        rival_staff(ai_seed, team_id),
+        rival_staff(ai_seed, team_id), **draft_style,
     )
     shop = FootballShop(
         roster,
@@ -444,7 +467,7 @@ def _build_steps(
         deck_owner=f"ai:{team_id}",
     )
     policy = FootballAIShopPolicy(
-        difficulty, random.Random(stable_seed(ai_seed, team_id, "policy", difficulty.value))
+        difficulty, random.Random(stable_seed(ai_seed, team_id, "policy", difficulty.value)), plans,
     )
     shops = game_number - 1
     for week in range(1, shops + 1):
@@ -785,6 +808,14 @@ class _TeamValues:
         return coach_power_floor(self.coach_effects(), offense=offense)
 
     # -- decks ------------------------------------------------------------------
+    def play_cards(self) -> list[FootballPlayDefinition]:
+        """The plays an assistant coach is valued for: the owned ones."""
+        return [OFFENSIVE_PLAY_CATALOG[card.card_id] for card in self.shop.offensive_deck
+                if card.card_id in OFFENSIVE_PLAY_CATALOG]
+
+    def call_cards(self) -> list:
+        return [DEFENSIVE_SCHEME_CATALOG[card.card_id] for card in self.shop.defensive_deck]
+
     def stamina_of(self, position: FootballPosition) -> float:
         offense = position in OFFENSIVE_POSITIONS
         return effective_player_stamina(
@@ -968,6 +999,10 @@ class _TeamValues:
             card.payday, self.shop.offensive_deck, self.shop.defensive_deck,
         ) - card.cost
 
+    def perks_power(self, player: FootballPlayer) -> float:
+        """A player's perks as power on the snaps they lead. Without a plan all 20 count the same."""
+        return PERK_POWER * len(player.perks)
+
     def _transfer_value(self, card: FootballShopCard, horizon: int) -> float | None:
         transfer = card.transfer
         assert transfer is not None
@@ -978,7 +1013,7 @@ class _TeamValues:
         equivalent = self.power_equivalent(
             transfer.position, player.power - current.power,
             player.stamina - current.stamina, player.big_play - current.big_play,
-        ) + PERK_POWER * (len(player.perks) - len(current.perks))
+        ) + self.perks_power(player) - self.perks_power(current)
         lost = sum(
             self.upgrade_per_game(upgrade)
             for upgrade in self.shop.state.pending_player_upgrades
@@ -1153,8 +1188,7 @@ class _TeamValues:
                 coaches=len(self.coach_effects()) + 1,
             ))
         if kind is _K.OFFENSIVE_FAMILY_YARDAGE_DELTA:
-            plays = [OFFENSIVE_PLAY_CATALOG[c.card_id] for c in self.shop.offensive_deck
-                     if c.card_id in OFFENSIVE_PLAY_CATALOG]
+            plays = self.play_cards()
             share = sum(p.family is effect.family for p in plays) / max(1, len(plays))
             # A play the deck has few of comes up oftener than its share when it is worth more.
             return SNAPS_PER_GAME * share * 1.5 * effect.magnitude * AI_COMPLETION_SHARE
@@ -1174,8 +1208,7 @@ class _TeamValues:
         and decks (``football_coach_effects`` has the rules)."""
         kind = effect.kind
         roster = self.roster
-        plays = [OFFENSIVE_PLAY_CATALOG[c.card_id] for c in self.shop.offensive_deck
-                 if c.card_id in OFFENSIVE_PLAY_CATALOG]
+        plays = self.play_cards()
         if kind is _K.HALFTIME_TRAILING_POWER:
             return HALFTIME_TRAIL_CHANCE * SECOND_HALF_SHARE * sum(
                 self.yards_per_game(p, effect.magnitude) for p in FootballPosition
@@ -1231,8 +1264,7 @@ class _TeamValues:
                 + (passes / total if passes >= IDENTITY_MIN_COPIES else 0.0)
             )
         if kind is _K.DEFENSIVE_IDENTITY_YARDS:
-            calls = [DEFENSIVE_SCHEME_CATALOG[c.card_id] for c in self.shop.defensive_deck
-                     if c.card_id in DEFENSIVE_SCHEME_CATALOG]
+            calls = self.call_cards()
             runs = sum(call.family in RUN_FAMILIES for call in calls)
             passes = sum(call.family in PASS_FAMILIES for call in calls)
             return SNAPS_PER_GAME * effect.magnitude * (
@@ -1269,7 +1301,7 @@ class _TeamValues:
             repeats = sum((count / max(1, len(plays))) ** 2 for count in counts.values())
             return later * _leaned(repeats) * NO_TIRE_POWER_EQUIVALENT * POWER_YARDAGE_MULTIPLIER
         if kind is _K.MAIN_LEAD_POWER:
-            leads = main_leads(self.shop.offensive_deck)
+            leads = main_leads(plays)
             return sum(p.lead in leads for p in plays) / max(1, len(plays)) * magnitude * POWER_YARDAGE_MULTIPLIER
         head = coaches_for_assignment(self.roster.coach_assignment)
         perks = Counter(perk for player in self.roster.players.values() for perk in player.perks)
@@ -1287,7 +1319,7 @@ class _TeamValues:
             if head[1] is not None and head[1].kind is FootballCoachKind.HAND_RAID:
                 short += head[1].value
             return magnitude * min(1.0, short)
-        calls = [DEFENSIVE_SCHEME_CATALOG[c.card_id] for c in self.shop.defensive_deck]
+        calls = self.call_cards()
         shares = [count / max(1, len(calls)) for count in Counter(call.family for call in calls).values()]
         # Every defensive drive but the first; a game has about as many as a drive has snaps.
         if kind is _K.SAME_CALL_STREAK_YARDS:
@@ -1311,8 +1343,11 @@ class _TeamValues:
         return 100 * big_play / stat_trade(position).big_play * POWER_YARDAGE_MULTIPLIER
 
 
-def _knapsack(options: list[tuple[float, int, tuple]], capacity: int) -> list:
-    """The most valuable set of options whose costs fit ``capacity`` (0/1)."""
+def _knapsack(
+    options: list[tuple[float, int, tuple]], capacity: int, keep: Callable[[int], float] | None = None,
+) -> list:
+    """The most valuable set of options whose costs fit ``capacity`` (0/1), with what the AP
+    left over is worth (``keep``)."""
     best: dict[int, tuple[float, list]] = {0: (0.0, [])}
     for option in options:
         value, cost, _action = option
@@ -1320,6 +1355,8 @@ def _knapsack(options: list[tuple[float, int, tuple]], capacity: int) -> list:
             spent = used + cost
             if spent <= capacity and (spent not in best or best[spent][0] < total + value):
                 best[spent] = (total + value, chosen + [option])
+    if keep is not None:
+        return max(best.items(), key=lambda item: item[1][0] + keep(capacity - item[0]))[1][1]
     return max(best.values(), key=lambda item: item[0])[1]
 
 
@@ -1330,11 +1367,15 @@ def rival_bounty_ap(roster: FootballRoster) -> int:
 
 
 class FootballAIShopPolicy:
-    """One difficulty's shopping (docs/ai-shopping-proposal.md §2.3)."""
+    """One difficulty's shopping (docs/ai-shopping-proposal.md §2.3), toward ``plans`` if it has
+    any (every rival does)."""
 
-    def __init__(self, difficulty: FootballAIDifficulty, rng: random.Random) -> None:
+    def __init__(
+        self, difficulty: FootballAIDifficulty, rng: random.Random, plans: RivalPlans | None = None,
+    ) -> None:
         self.difficulty = difficulty
         self.rng = rng
+        self.plans = plans
         self.purchases: list[tuple[int, str]] = []
         self.saved_ap: list[int] = []
         self.next_days = 0
@@ -1417,12 +1458,25 @@ class FootballAIShopPolicy:
         """Whether its rising price still leaves enough AP to use the new offers."""
         return days_left > 0 and shop.remaining_ap - shop.next_day_price >= NEXT_DAY_AP_LEFT
 
-    def _choose(self, options, ap: int, next_day: bool, week: int, war_chest: float = 0.0):
+    def _values(self, shop: FootballShop) -> _TeamValues:
+        last_saved = self.saved_ap[-1] if self.saved_ap else 0
+        if self.plans is None:
+            return _TeamValues(shop, self.difficulty, last_saved)
+        from src.engine.football_ai_plan_values import PlannedTeamValues
+
+        return PlannedTeamValues(shop, self.difficulty, last_saved, self.plans)
+
+    def _choose(
+        self, options, ap: int, next_day: bool, week: int, war_chest: float = 0.0,
+        keep: Callable[[int], float] | None = None,
+    ):
+        """The offer to take now, or None. ``keep`` is what a planned rival's unspent AP is
+        worth to it by the amount: an offer has to beat what spending it loses."""
         threshold = BUY_THRESHOLD[self.difficulty]
         if not options:
             return None
         if self.difficulty is _D.EASY:
-            if self.rng.random() < EASY_RANDOM_PICK_CHANCE:
+            if self.rng.random() < (EASY_RANDOM_PICK_CHANCE if keep is None else EASY_PLAN_RANDOM_CHANCE):
                 return self.rng.choice(options)
             low, high = EASY_NOISE
         elif self.difficulty is _D.STANDARD:
@@ -1437,31 +1491,36 @@ class FootballAIShopPolicy:
             chosen = _knapsack([
                 (value - saving * cost, cost, action) for value, cost, action in options
                 if value / cost >= threshold and value > saving * cost
-            ], ap)
+            ], ap, keep)
             if not chosen and not next_day and (not saving or ap > limit):
                 # Nothing to reroll or save for: anything that helps at all.
-                chosen = _knapsack([o for o in options if o[0] > 0], ap)
+                chosen = _knapsack([o for o in options if o[0] > 0], ap, keep)
             if not chosen:
                 return None
             return max(chosen, key=lambda o: (
                 o[2][3] is not None and o[2][3].transfer is not None, o[0],
             ))
-        scored = [(value * self.rng.uniform(low, high) / cost, (value, cost, action))
+        lost = {cost: keep(ap) - keep(ap - cost) if keep is not None else 0.0 for _v, cost, _a in options}
+        scored = [((value * self.rng.uniform(low, high) - lost[cost]) / cost, (value, cost, action))
                   for value, cost, action in options]
         best_score, best = max(scored, key=lambda item: item[0])
         if self.difficulty is _D.EASY:
-            return best if best_score > threshold else None
+            burning = keep is not None and not next_day and ap > EASY_PILE_AP
+            return best if best_score > threshold or burning else None
         return best if best_score >= threshold else None
 
     def shop_visit(self, shop: FootballShop) -> None:
-        values = _TeamValues(shop, self.difficulty, self.saved_ap[-1] if self.saved_ap else 0)
-        days_left = NEXT_DAYS_PER_VISIT[self.difficulty]
+        values = self._values(shop)
+        easy_planner = self.difficulty is _D.EASY and self.plans is not None
+        days_left = EASY_PLAN_NEXT_DAYS if easy_planner else NEXT_DAYS_PER_VISIT[self.difficulty]
         while not shop.finished:
             self._buy_profitable_paydays(shop, values)
-            next_day = self._next_day_worth_it(shop, days_left)
+            next_day = self._next_day_worth_it(shop, days_left) and (
+                not easy_planner or shop.remaining_ap > EASY_STOP_AP)
             choice = self._choose(
                 self._options(shop, values), shop.remaining_ap, next_day, shop.game_number,
-                values.war_chest_ap_value() if self.difficulty is _D.HARD else 0.0,
+                values.war_chest_ap_value() if self.difficulty is _D.HARD and self.plans is None else 0.0,
+                values.worth_keeping if self.plans is not None else None,
             )
             if choice is None:
                 if next_day:
@@ -1501,7 +1560,8 @@ class FootballAIShopPolicy:
                 values.rescore()
             else:
                 values.after_purchase()
-            if self.difficulty is _D.EASY and self.rng.random() < EASY_STOP_CHANCE:
+            if (self.difficulty is _D.EASY and self.rng.random() < EASY_STOP_CHANCE
+                    and (self.plans is None or shop.remaining_ap <= EASY_STOP_AP)):
                 break
         self.saved_ap.append(shop.remaining_ap)
         shop.finish()

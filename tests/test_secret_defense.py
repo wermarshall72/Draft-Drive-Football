@@ -27,6 +27,7 @@ from src.engine.football_player_catalog import DEFENSE_PERKS, OFFENSE_PERKS, PLA
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
     calculate_match_play_estimate,
+    calculate_preview_play_estimate,
     defense_call_weights,
 )
 from src.ui.football_match_hand import SECRET_DEFENSE_LINE
@@ -252,20 +253,20 @@ def test_blind_estimate_is_the_deck_weighted_average_and_ignores_the_real_call()
         assert all(scheme_keyed_defense(activation) is None for activation in blind.player_perks)
 
 
-def test_card_numbers_use_the_blind_estimate(tmp_path: Path) -> None:
+def test_card_numbers_use_the_preview_estimate(tmp_path: Path) -> None:
     desktop, controller, sim = _ai_defends_deep(tmp_path)
     texts = _texts(_show(desktop))
     assert not any("YDS" in text for text in texts)  # yards are only in the hover box
     hand = desktop.run_screen.match_screen.hand
     match_state = controller.state.match
     for card_id in ("deep_pass_qb", "short_pass_wr", "inside_run_rb"):
-        blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG[card_id].action)
+        blind = calculate_preview_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG[card_id].action)
         hovered = next(card for card in hand.hover_cards if card.card.card_id == card_id)
         lines = [line for line, _tone in hand.hover_boxes(match_state, hovered)[0].lines]
         assert f"~{whole_yards(blind.expected_yards)} yds expected" in lines
         assert lines[-1] == SECRET_DEFENSE_LINE
     real = calculate_match_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action)
-    blind = calculate_blind_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action)
+    blind = calculate_preview_play_estimate(match_state, OFFENSIVE_PLAY_CATALOG["deep_pass_qb"].action)
     assert f"{real.expected_yards:.1f}" != f"{blind.expected_yards:.1f}"
 
 

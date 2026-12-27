@@ -51,7 +51,7 @@ from src.engine.football_bonus_cards import bonus_card_required
 from src.engine.football_card_effects import play_clock_seconds, snap_situation
 from src.engine.football_card_upgrades import active_call_copy
 from src.engine.football_estimates import (
-    calculate_blind_play_estimate,
+    calculate_preview_play_estimate,
     calculate_standardized_play_estimate,
     open_big_play_chance,
 )
@@ -593,10 +593,9 @@ class HandView:
         # keeps its match and is used only for that very object.
         if cached is None or cached[0] is not match:
             conversion = match.conversion_team is not None
-            # The rival's call is secret: average over every call it owns.
-            estimate = calculate_blind_play_estimate(
-                match, definition.action, offense_side=FootballTeamSide.TEAM_A,
-                is_conversion=conversion, offense_copy=copy,
+            # The rival's call is secret, and so is the defense it built.
+            estimate = calculate_preview_play_estimate(
+                match, definition.action, is_conversion=conversion, offense_copy=copy,
             )
             # Two-point tries and overtime are untimed.
             untimed = conversion or match.period >= 3

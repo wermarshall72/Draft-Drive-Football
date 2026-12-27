@@ -22,7 +22,8 @@ from src.engine.football_enums import (
     OffensivePlayAction,
 )
 from src.engine.football_ai import FootballAI
-from src.engine.football_ai_draft import draft_roster
+from src.engine.football_ai_draft import PLAN_DRAFT_TASTE, draft_roster
+from src.engine.football_ai_plan_values import draft_perk_power
 from src.engine.football_ai_settings import (
     AI_BONUS_HOLD_UNTIL_SECONDS,
     DIFFICULTY_POWER_ADJUSTMENTS,
@@ -36,9 +37,11 @@ from src.engine.football_ai_shop import (
     RIVAL_BUILDER_VERSION,
     build_rival,
     expected_best,
+    rival_plans,
     stable_seed,
 )
 from src.engine.football_ai_teams import AI_TEAM_CATALOG, ai_team
+from src.engine.football_coaches import OFFENSIVE_POSITIONS
 from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_decks import BONUS_CARD_CATALOG, OFFENSIVE_PLAY_CATALOG
@@ -103,7 +106,11 @@ def test_building_reads_and_advances_no_other_stream() -> None:
 
 def test_week_one_is_a_fresh_draft_with_the_difficulty_offset() -> None:
     rival = build_rival(9, TEAM, 1, D.HARD)
-    draft = draft_roster(random.Random(stable_seed(9, TEAM, "draft")), ai_team(TEAM).name)
+    plans = rival_plans(9, TEAM)
+    draft = draft_roster(  # its own draft stream, and its plans' taste in perks
+        random.Random(stable_seed(9, TEAM, "draft")), ai_team(TEAM).name, taste=PLAN_DRAFT_TASTE[D.HARD],
+        perk_power=lambda position, perk: draft_perk_power(
+            plans.offense if position in OFFENSIVE_POSITIONS else plans.defense, perk, D.HARD))
     assert rival.shops == 0 and rival.purchases == () and rival.coach_upgrades == ()
     for position, player in rival.roster.players.items():
         assert player.power == pytest.approx(
@@ -171,26 +178,29 @@ def test_power_offsets_ease_in_from_week_one_to_the_tuned_values() -> None:
         for week in range(POWER_OFFSET_FULL_WEEK, 14):
             assert difficulty_power_offset(difficulty, week) == pytest.approx(
                 DIFFICULTY_POWER_ADJUSTMENTS[difficulty])
-    assert WEEK_ONE_POWER_ADJUSTMENTS == {D.EASY: -1.0, D.STANDARD: -0.5, D.HARD: -1.0}
+    assert WEEK_ONE_POWER_ADJUSTMENTS == {D.EASY: -16.0, D.STANDARD: -0.5, D.HARD: -1.0}
     assert POWER_OFFSET_FULL_WEEK == 3
     assert difficulty_power_offset(D.HARD, 2) == pytest.approx(-0.375)
-    assert DIFFICULTY_POWER_ADJUSTMENTS == {D.EASY: 3.75, D.STANDARD: 0.5, D.HARD: 0.25}
-    # Week 1: no shopping yet, so the offset alone orders the difficulties.
+    assert DIFFICULTY_POWER_ADJUSTMENTS == {D.EASY: -8.0, D.STANDARD: 0.5, D.HARD: 0.25}
+    # Easy is the weakest every week (plan step 32), and in week 1 nothing else tells them apart
+    # but their drafts.
+    assert all(difficulty_power_offset(D.EASY, week) < min(
+        difficulty_power_offset(D.STANDARD, week), difficulty_power_offset(D.HARD, week)) for week in range(1, 14))
     for seed in range(5):
         team = AI_TEAM_CATALOG[seed].team_id
         easy = build_rival(seed, team, 1, D.EASY).roster.players
         hard = build_rival(seed, team, 1, D.HARD).roster.players
-        for position, player in easy.items():
-            assert player.power <= hard[position].power
+        assert sum(player.power for player in easy.values()) < sum(player.power for player in hard.values())
 
 
 @pytest.mark.slow
 @shares_week13_rivals
-def test_easy_leaves_ap_unspent_and_hard_does_not() -> None:
+def test_nobody_leaves_much_ap_unspent_without_a_plan_to_save() -> None:
     # What each rival still holds after its last shop, never spent.
-    easy = sum(week13_rival(s, TEAM, D.EASY).saved_ap[-1] for s in range(4)) / 4
-    hard = sum(week13_rival(s, TEAM, D.HARD).saved_ap[-1] for s in range(4)) / 4
-    assert easy > 10 and hard <= 3
+    seeds = [seed for seed in range(12) if not rival_plans(seed, TEAM).offense.saved_ap]
+    assert len(seeds) > 5
+    for difficulty, most in ((D.EASY, 10), (D.HARD, 4)):  # Easy left about 50 before plan step 32
+        assert sum(week13_rival(s, TEAM, difficulty).saved_ap[-1] for s in seeds) / len(seeds) <= most
 
 
 def test_expected_best_of_a_hand() -> None:

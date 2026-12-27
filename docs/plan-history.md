@@ -343,6 +343,26 @@ The new player perks, the new draft, and Transfers. Rules: [perks.md](rules/perk
 * **Speed:** the hand draws in 0.93 ms, from 1.00 ms: the players' energy is now worked out
   once a frame, not once a card.
 
+## Plan step 32 (2026-12-27)
+
+Every rival builds around its own two head coaches. Plans, tables, and method: [rival-plans.md](rival-plans.md).
+No save format changed (23), and no item, price, or odds.
+
+- **Plans:** 17 for the offense coaches and 18 for the defense coaches, at least two each, drawn on their own
+  stream per team (`football_rival_plans.py`). Draft, shop, Transfers, removals, coach sales, and saved AP follow them
+  (`football_ai_plan_values.py`): Hard best, Standard well, Easy loosely.
+- **Teams, week 11, Hard:** Run Heavy runs 55 -> 74%, Pass Heavy 50 -> 28%; a Star Player's main leader leads
+  36 -> 53% of the cards; Same Defense's favorite call is 34 -> 60% of its deck; Big Saver keeps 4 -> 13 AP. Easy
+  leaves 55 -> 5 AP.
+- **Playing:** Same Play and Star Player rivals set up their next snap; Big Hand rivals draw at once; Star Player
+  rivals spend an energy card on a tired star. The defense call is still the same random draw.
+- **Difficulty:** Easy's power -1 / +3.75 -> -16 / -8. The greedy stand-in wins 58 -> 76% on Easy, 52 -> 48% on
+  Standard, 42 -> 41% on Hard (520 games each, give or take 4).
+- **Leak fixed:** the yards on the human's cards were averaged over the rival's real defense deck, so a deck built to stop one play
+  would have shown. They now ignore what the rival built (`calculate_preview_play_estimate`).
+- **Speed:** the slowest week-13 build 178 -> 179 ms on Hard, 65 -> 127 ms on Easy; the slowest single shop visit (one
+  idle frame) stays about 24 ms.
+
 ## Plan step 31B (2026-12-26)
 
 One line for every coach, perk, card, and service, with its real number, the same on every screen. The

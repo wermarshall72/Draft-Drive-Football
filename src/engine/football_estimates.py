@@ -4,6 +4,7 @@ previews and AI offense."""
 from __future__ import annotations
 
 from collections import Counter
+from copy import copy
 from dataclasses import dataclass
 from functools import lru_cache
 from math import isfinite
@@ -513,10 +514,11 @@ def calculate_blind_play_estimate(
     call (``current_drive_defensive_scheme``), so changing that call leaves the
     result unchanged. The offense's own players use their real energy; the
     defenders count as fully rested, because their real energy depends on their
-    past calls, and with average Big Play. Previews and AI offense use this; resolution uses the real call
+    past calls, and with average Big Play. AI offense uses this; resolution uses the real call
     and everyone's real energy. ``offense_copy`` is the copy to be played (the one
     the engine would play when left out): its own card upgrades and Grows count are
-    known to its owner, the call's upgrades never are.
+    known to its owner, the call's upgrades never are. The human's previews hide more: see
+    ``calculate_preview_play_estimate``.
     """
     if not isinstance(state, FootballMatchState):
         raise ValueError("Play estimate requires a FootballMatchState.")
@@ -540,4 +542,33 @@ def calculate_blind_play_estimate(
         family=first.family,
         components=components,
         player_perks=first.player_perks,
+    )
+
+
+# Rival assistant coaches that work against only runs or only passes: a preview that counted
+# one would say what the rival built its defense to stop.
+_ONE_KIND_DEFENSE_COACHES = frozenset((
+    FootballCoachUpgradeKind.DEFENSIVE_IDENTITY_YARDS,
+    FootballCoachUpgradeKind.RIVAL_RUN_LOSS, FootballCoachUpgradeKind.RIVAL_RUN_FUMBLE,
+    FootballCoachUpgradeKind.RIVAL_PASS_INCOMPLETE, FootballCoachUpgradeKind.RIVAL_PASS_SACK,
+))
+
+
+def calculate_preview_play_estimate(
+    state: FootballMatchState,
+    play: OffensivePlayAction,
+    *,
+    is_conversion: bool = False,
+    offense_copy: FootballCardCopy | None = None,
+) -> FootballBlindPlayEstimate:
+    """What the human (Team A) is shown for ``play``: the blind estimate, also blind to what
+    defense the rival built (plan step 32). It averages a call on each play evenly, whatever
+    the rival's deck holds, and leaves out its assistant coaches that work against only runs or
+    only passes."""
+    unseen = copy(state)  # not ``replace``: a preview needs no second check of the whole match
+    object.__setattr__(unseen, "team_b_defense_deck", None)
+    object.__setattr__(unseen, "team_b_coach_upgrades", tuple(
+        effect for effect in state.team_b_coach_upgrades if effect.kind not in _ONE_KIND_DEFENSE_COACHES))
+    return calculate_blind_play_estimate(
+        unseen, play, offense_side=FootballTeamSide.TEAM_A, is_conversion=is_conversion, offense_copy=offense_copy,
     )

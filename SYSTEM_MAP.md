@@ -143,6 +143,9 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   tuning). Tests: [test_football_ai.py](tests/test_football_ai.py).
 - **Rivals:** [football_ai_draft.py](src/engine/football_ai_draft.py) (`draft_roster`), [football_ai_shop.py](src/engine/football_ai_shop.py) (`build_rival`,
   `FootballAIShopPolicy`). Tests: [test_ai_shopping.py](tests/test_ai_shopping.py) (cached builds [rival_cache.py](tests/rival_cache.py)).
+- **Rival plans:** [football_rival_plans.py](src/engine/football_rival_plans.py) (the table), [football_ai_plan_values.py](src/engine/football_ai_plan_values.py)
+  (`PlannedTeamValues`, what offers are worth to a plan), [measure_rival_plans.py](scripts/measure_rival_plans.py) (builds, `--games`, `--time`).
+  Tests: [test_rival_plans.py](tests/test_rival_plans.py). Tables: [rival-plans.md](docs/rival-plans.md).
 
 ## Match screen
 
@@ -182,7 +185,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 - **Playtest log:** [playtest_log.py](src/persistence/playtest_log.py), [playtest_recorder.py](src/playtest_recorder.py), [playtest_settings.py](src/playtest_settings.py),
   [football_match_stats.py](src/engine/football_match_stats.py), [summarize_playtest_log.py](scripts/summarize_playtest_log.py). Tests: [test_playtest_log.py](tests/test_playtest_log.py).
 - **Balance:** [measure_football_balance.py](scripts/measure_football_balance.py): `--season` plays whole seasons (`--runs`,
-  `--workers`, `--proxy standard|greedy|mixer`, `--rivals shopping|legacy`); `--perks`,
+  `--workers`, `--proxy standard|greedy|mixer|learner`, `--rivals shopping|legacy`); `--perks`,
   `--transfers`, `--skip-plays` shape single-game samples. [measure_player_perks.py](scripts/measure_player_perks.py): each perk's win rate on one player. [measure_big_play.py](scripts/measure_big_play.py): each stat's worth, draft styles, a star, RED ZONE. [measure_head_coaches.py](scripts/measure_head_coaches.py): each head coach's (`--builds`: with decks that suit it; `+` played on purpose, `~` at random). [measure_shop_builds.py](scripts/measure_shop_builds.py): step 29's coaches, versions, and each head coach's strongest builds. [measure_shop_sightings.py](scripts/measure_shop_sightings.py): what a season of shops offers. [backtest_football_models.py](scripts/backtest_football_models.py)
   runs model and regression tests.
 - **Four-play fairness:** [check_four_play_fairness.py](scripts/check_four_play_fairness.py) plays the real engine (`--learning` for one-play

@@ -397,16 +397,19 @@ its rules files, and leaves a game that can be played from start to finish.
       [plan-history.md](docs/plan-history.md#plan-step-31b-2026-12-26).
     * [x] COPIES was misleading (it gives +1 yard for every four copies, not for each). It now says
       "START OF GAME: Every 4 copies you own gives +1 yard (max +3)".
-32. [ ] Smarter rivals: rivals draft, shop, and play toward a build of their own. Today a rival
-    drafts evenly, values all 20 perks the same (`PERK_POWER`), gets random head coaches, and
-    only leans toward the calls Same Call and Many Calls reward. It never saves AP for Big Saver.
-    **Then the playtest (was step 27).** The user and a friend play several whole runs once steps
+32. [x] Smarter rivals (done 2026-12-27): every rival drafts, shops, and plays around its two head coaches,
+    each with at least two secret plans; Easy's power lowered. Plans and measurements:
+    [docs/rival-plans.md](docs/rival-plans.md). Details in [plan-history.md](docs/plan-history.md#plan-step-32-2026-12-27).
+    **Next: the playtest (was step 27).** The user and a friend play several whole runs once steps
     28-32 show what the game is meant to be. Do the builds differ, and do they want another run?
 33. [ ] Difficulty retune and playtests (was step 23). From step 29 ([docs/shop-build-balance.md](docs/shop-build-balance.md)):
     Same Call + Stubborn and Many Calls + Shapeshifter builds win 97-99%, 82-88% from their old items alone;
     4th Down and Big Hand have weak sets (47% and 54%).
-    Known from 24A: Easy is hardly
-    easier than Standard now (stand-ins win about 54% and 51%), and Hard's mid-drive change drops
+    From step 32 ([docs/rival-plans.md](docs/rival-plans.md)): the greedy stand-in wins 76 / 48 / 41%. Standard's and Hard's
+    power are untouched. The stand-ins shop without a plan, so a person who builds around their coaches should do
+    better. Pass Wall rivals win most (about 62%) and Same Defense against short passes least (38%): look at
+    both after the playtest.
+    Known from 24A: Hard's mid-drive change drops
     one-play decks to 31-38%. Set every number from steps 23-32,
     re-measure, retune the rival offsets toward the greedy stand-in
     winning about 75 / 60 / 45%, then a full Standard and a full Hard run
@@ -423,8 +426,6 @@ its rules files, and leaves a game that can be played from start to finish.
     - Run length: revisit the 15-30 minute goal rather than cutting weeks,
       replays, or shops (decided 2026-12-06); the Hard log projects about
       70 active minutes for a 10-week run.
-    - Easy's early weeks play about as hard as Standard's; slow Easy's ramp
-      rather than lowering its held +3.75.
     - Mixing plays and sticking to one should both be able to win; look at the habit read
       before the power offsets.
     - Rivals have no fatigue logic on defense; revisit only if a rival
@@ -434,8 +435,7 @@ its rules files, and leaves a game that can be played from start to finish.
     - The 20 perks' values ([docs/player-perk-balance.md](docs/player-perk-balance.md)):
       Shapeshifter, Ball Hawk, Moneybags (56.4% at its cap), and
       Brick Wall are strongest; Iron Man, Clock Killer,
-      Clutch, Stubborn, and Pickpocket weakest. Easy rivals leave the most AP unspent, so a
-      Moneybags is strongest on them.
+      Clutch, Stubborn, and Pickpocket weakest.
     - AI shopping dials, Transfer strength,
       playoff difficulty, whether Hard feels distinct, and the coach
       mismatches from the rebalance.

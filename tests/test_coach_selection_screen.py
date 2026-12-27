@@ -28,7 +28,7 @@ from src.engine.football_enums import (
     FootballPosition,
     OffensivePlayAction,
 )
-from src.engine.football_estimates import calculate_blind_play_estimate
+from src.engine.football_estimates import calculate_preview_play_estimate
 from src.engine.football_roster import FootballCoachAssignment
 from src.engine.football_run_state import FootballRunPhase
 from src.engine.football_team_builder import PLAYER_DRAFT_ORDER
@@ -285,8 +285,8 @@ def test_the_box_estimate_is_the_play_itself_with_your_coach(tmp_path) -> None:
     for staff in (("many_plays", "same_call"), ("run_heavy", "same_call")):
         _hired(simulator, *staff, rival="takeaways")
         match = controller.state.match
-        estimate = calculate_blind_play_estimate(match, OffensivePlayAction.INSIDE_RUN_WR)
-        bare = calculate_blind_play_estimate(
+        estimate = calculate_preview_play_estimate(match, OffensivePlayAction.INSIDE_RUN_WR)
+        bare = calculate_preview_play_estimate(
             replace(match, team_a=replace(match.team_a, coach_assignment=None)), OffensivePlayAction.INSIDE_RUN_WR)
         assert estimate.yards_on_success > bare.yards_on_success
         _show(desktop)

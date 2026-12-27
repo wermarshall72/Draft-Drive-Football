@@ -71,6 +71,10 @@ hand, the Play Log, or in replays.
   shown nowhere at all. The other new coaches read only what both teams know (hand sizes, the snaps, first
   downs, takeaways, the lead's bars), so previews count them. `tests/test_secret_pictures.py` turns the
   two coaches and the four calls on and off and wants the same pixels.
+* **What defense a rival built is secret** (plan step 32). Its plan may go almost all in on one play; the human may
+  learn that only from the results. The human's yards never depend on the rival's defense deck or on its assistant
+  coaches against only runs or only passes ([plays.md](plays.md#estimates-are-blind-for-the-offense)).
+  `tests/test_rival_plans.py` builds two different defenses and wants the same pixels.
 * **A rival defender's Big Play is secret** (plan step 29): every estimate and AI offensive choice counts
   an average defender (6%), and a loss, sack, or takeaway it caused looks exactly like any other. The
   human's own defender gets a "WRECKED IT" note ([match-screen.md](match-screen.md)); the event's

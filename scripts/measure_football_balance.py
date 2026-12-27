@@ -20,9 +20,10 @@ playtest log (``scripts/summarize_playtest_log.py``) can be set beside them.
 ``--proxy`` picks how the proxy calls its plays (strategy step 6; it always
 drafts, shops, defends, kicks, and plays bonus cards like the Standard AI):
 ``standard`` (the Standard AI), ``greedy`` (always the biggest YDS LIVE
-number; your own stops are secret, so it remembers none), or ``mixer`` (YDS
+number; your own stops are secret, so it remembers none), ``mixer`` (YDS
 LIVE plus first-down odds, minus the yards it would lose to a rival leaning
-toward its recent plays). The report adds how often the
+toward its recent plays), or ``learner`` (greedy, and its defense always calls what stops
+the rival's most common play this game). The report adds how often the
 proxy's snaps ran into the rival's call.
 """
 
@@ -78,7 +79,7 @@ from src.engine.football_enums import (
     family_stop_result,
     stop_result,
 )
-from src.engine.football_estimates import calculate_blind_play_estimate, calculate_play_estimate
+from src.engine.football_estimates import calculate_play_estimate, calculate_preview_play_estimate
 from src.engine.football_fatigue import bonus_card_owners, energy_before_events, is_tired
 from src.engine.football_habits import call_weights, recent_families
 from src.engine.football_kicking import (
@@ -424,15 +425,30 @@ def _stop_yards() -> dict:
 
 STOP_YARDS = _stop_yards()
 MIXER_FIRST_DOWN_WEIGHT = 4.0  # yards a sure first down is worth to the mixer
-PROXIES = ("standard", "greedy", "mixer")
+PROXIES = ("standard", "greedy", "mixer", "learner")
+
+
+def _learner_call(state: FootballMatchState, schemes) -> DefensiveSchemeAction:
+    """The learner proxy's defense call: the one in its hand that stops the play the rival has
+    run most this game (then the one that slows it). It never varies on purpose."""
+    seen = Counter(recent_families(state.match_events, FootballTeamSide.TEAM_B, window=1000))
+
+    def stops(scheme) -> float:
+        family = CALL_KEYS[scheme].family
+        return sum(
+            count * {FootballStopResult.BIG_STOP: 1.0, FootballStopResult.SMALL_STOP: 0.5}.get(
+                family_stop_result(family, played), 0.0)
+            for played, count in seen.items())
+
+    return max(schemes, key=stops)
 
 
 def _proxy_play(proxy: str, state: FootballMatchState, plays) -> OffensivePlayAction:
     """The greedy or mixer proxy's call from its hand (blind estimates only)."""
     def blind(play):
-        return calculate_blind_play_estimate(state, play, offense_side=FootballTeamSide.TEAM_A)
+        return calculate_preview_play_estimate(state, play)  # what the human's screen says
 
-    if proxy == "greedy":
+    if proxy in ("greedy", "learner"):
         return max(plays, key=lambda play: blind(play).expected_yards)
     likes = call_weights(
         recent_families(state.match_events, FootballTeamSide.TEAM_A),
@@ -489,6 +505,10 @@ def _play_out(state: FootballMatchState, ais, proxy: str = "standard") -> Footba
                 and not ais[0].wants_early_field_goal(current)):
             plays = ais[0]._hand_plays(current) or (FALLBACK_PLAY,)
             action = _proxy_play(proxy, current, plays)
+        elif (actor == 0 and proxy == "learner"
+                and current.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME
+                and ais[0]._hand_schemes(current)):
+            action = _learner_call(current, ais[0]._hand_schemes(current))
         else:
             action = ais[actor].choose_action(current)
         if current.awaited_action is FootballAwaitedAction.DEFENSIVE_SCHEME:

@@ -27,7 +27,7 @@ from src.engine.football_enums import (
 from src.engine.football import FootballCardCopy
 from src.engine.football_decks import OFFENSIVE_PLAY_CATALOG
 from src.engine.football_shop_models import FootballShopRarity
-from src.engine.football_estimates import calculate_blind_play_estimate, calculate_standardized_play_estimate
+from src.engine.football_estimates import calculate_preview_play_estimate, calculate_standardized_play_estimate
 from src.ui import stat_icons
 from src.ui.football_card_faces import (
     card_edge,
@@ -229,7 +229,7 @@ def test_hand_cards_and_tooltip_show_whole_yards_in_a_match(tmp_path: Path) -> N
     match = simulator.state
     hand = desktop.run_screen.match_screen.hand
     for card_id in ("deep_pass_qb", "inside_run_rb", "short_pass_wr"):
-        estimate = calculate_blind_play_estimate(match, OFFENSIVE_PLAY_CATALOG[card_id].action)
+        estimate = calculate_preview_play_estimate(match, OFFENSIVE_PLAY_CATALOG[card_id].action)
         preview = hand.card_preview(match, card_id)
         assert preview.live and preview.yards == str(whole_yards(estimate.expected_yards))
         assert preview.tooltip[0] == f"~{whole_yards(estimate.expected_yards)} yds expected"
@@ -247,7 +247,7 @@ def test_hand_cards_and_tooltip_show_whole_yards_in_a_match(tmp_path: Path) -> N
 def test_tooltip_line_keeps_the_tilde_with_a_whole_number(tmp_path: Path) -> None:
     desktop, controller, simulator = _scenario(tmp_path)
     _select(simulator, "stop_inside_run_dl")
-    estimate = calculate_blind_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
+    estimate = calculate_preview_play_estimate(simulator.state, OffensivePlayAction.INSIDE_RUN_RB)
     line = tooltip_lines(simulator.state, estimate, 25)[0]
     assert re.fullmatch(r"~-?\d+ yds expected", line)
 

@@ -48,24 +48,25 @@ CLOCK_KIND_BARS = 1.5  # late: a pass when behind, a run when ahead
 BARS_PER_YARD = 0.5
 PERK_PLAY_BARS = 0.3  # the least a working perk of the lead's is worth to Easy and Standard
 FREE_SNAP_BARS = 0.2  # what a snap that does not tire its lead is worth (Run It Back): more teaches the rival
+# What a play sets up for the next snap (Same Play, Star Player), beside the yards it gains now:
+# the drive may end first, and the rival may stop it.
+FOLLOW_UP_WEIGHT = 0.4
 DRAWS_BARS = 0.1  # a Draws card: a card only if it makes a first down (0.3 lost games)
 # Easy is looser: a random amount up to this many bars on every card.
 EASY_PLAY_NOISE_BARS = 3.0
 
 
 # Additive power offsets applied to every rival player after its shopping
-# (docs/ai-shopping-proposal.md §6.4, §8 #2), retuned in strategy step 6 so the
-# greedy stand-in (``measure_football_balance.py --season --proxy greedy``)
-# wins about 75% / 60% / 45% against Easy / Standard / Hard: Easy plays and
-# shops loosely, so it gets the most power; Hard plays best and gets the
-# least. A rival has shopped little early on, so each offset eases in: it
-# starts at the week-1 value and moves linearly to the tuned value by
-# ``POWER_OFFSET_FULL_WEEK`` (``difficulty_power_offset``). Win rates are
-# gentle here: one point of power moves a win rate about 3-7 points.
-EASY_POWER_ADJUSTMENT = 3.75
+# (docs/ai-shopping-proposal.md §6.4, §8 #2). Plan step 32 lowered only Easy's, so the
+# greedy stand-in (``measure_football_balance.py --season --proxy greedy``) wins about 75%
+# against it (docs/rival-plans.md); Standard's and Hard's are from strategy step 6. A rival
+# has shopped little early on, so each offset eases in: it starts at the week-1 value and moves linearly to the tuned value by
+# ``POWER_OFFSET_FULL_WEEK`` (``difficulty_power_offset``). One point of power moves Easy's
+# win rate about 2 points.
+EASY_POWER_ADJUSTMENT = -8.0
 STANDARD_POWER_ADJUSTMENT = 0.5
 HARD_POWER_ADJUSTMENT = 0.25
-EASY_WEEK_ONE_POWER_ADJUSTMENT = -1.0
+EASY_WEEK_ONE_POWER_ADJUSTMENT = -16.0
 STANDARD_WEEK_ONE_POWER_ADJUSTMENT = -0.5
 HARD_WEEK_ONE_POWER_ADJUSTMENT = -1.0
 POWER_OFFSET_FULL_WEEK = 3

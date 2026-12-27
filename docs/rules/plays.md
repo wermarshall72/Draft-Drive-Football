@@ -196,8 +196,11 @@ Rare, variant GROWS (a "+N" count once N > 0), any play and lead.
   defending team's possible calls, weighted by its whole owned defensive deck
   (how many copies stop each play, with which lead). It never reads the opposing
   `current_drive_defensive_scheme`.
-* These use it: the human's live yards ("YDS LIVE" in these rules: the expected yards in
-  the hand's hover box, two-point tries included) and every AI offensive choice
+* **The human's live yards** ("YDS LIVE" in these rules: the expected yards in the hand's hover box, two-point
+  tries included) use `calculate_preview_play_estimate`, which is also blind to what defense the rival built
+  (plan step 32): it averages one call on each play evenly, whatever the rival's deck holds, and leaves out its
+  Identity Defense, Run Stuffers, Run Blitz, Pass Blanket, and Pass Rush.
+* Every AI offensive choice uses `calculate_blind_play_estimate`
   (Easy and Standard's card-effect yards, Hard's play score, the two-point card). Fourth-down choices
   never read it.
 * It includes the lead's own offense perks and leaves out every defense perk, which works only for

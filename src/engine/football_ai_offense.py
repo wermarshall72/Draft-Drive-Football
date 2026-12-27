@@ -11,6 +11,7 @@ from src.engine.football_ai_settings import (
     AI_OFFENSIVE_DRAW_FIELD_POSITION,
     BARS_PER_YARD,
     DRAWS_BARS,
+    FOLLOW_UP_WEIGHT,
     FREE_SNAP_BARS,
     PERK_PLAY_BARS,
     CLOCK_KIND_BARS,
@@ -32,9 +33,10 @@ from src.engine.football_card_effects import hand_play_copy, play_reading, scale
 from src.engine.football_coach_effects import (
     coach_upgrades,
     main_lead_power,
+    main_leads,
     offense_strategy_yards,
 )
-from src.engine.football_coaches import OFFENSIVE_POSITIONS
+from src.engine.football_coaches import OFFENSIVE_POSITIONS, FootballCoachKind
 from src.engine.football_decks import (
     BONUS_CARD_CATALOG,
     BONUS_CARD_TEAM_BARS,
@@ -51,9 +53,9 @@ from src.engine.football_enums import (
 from src.engine.football_estimates import (
     calculate_blind_play_estimate,
 )
-from src.engine.football_fatigue import FULL_BARS, run_it_back_sides, team_energy
+from src.engine.football_fatigue import FULL_BARS, is_tired, run_it_back_sides, team_energy
 from src.engine.football_perk_context import YARD_PERKS, offense_perk_effects
-from src.engine.football_head_coaches import offense_coach_yards
+from src.engine.football_head_coaches import head_coaches, offense_coach_yards
 from src.engine.football_rules import POWER_YARDAGE_MULTIPLIER
 
 
@@ -93,7 +95,8 @@ class AIOffenseMixin:
           lost call stays gone until halftime, so early lasts longest.
         * Offensive Draw (and an Offensive Draw & Discard with nothing to
           discard) waits for a moment that matters in a drive (its extra card
-          lasts only that drive): 3rd down or inside the rival's 40.
+          lasts only that drive): 3rd down or inside the rival's 40, or right away with a Big
+          Hand head coach, whose team wants the choice all drive.
         * Defensive Draw (and a Defensive Draw & Discard with nothing to discard)
           waits until its own defense hand is short (a lost call to replace).
         * Any held Draw is spent once ``AI_BONUS_HOLD_UNTIL_SECONDS`` or less
@@ -102,7 +105,8 @@ class AIOffenseMixin:
           it would actually restore to its four offensive players (each player's
           min(card bars, 4 - bars), the +1 every bonus card gives included) are at
           least its own bars + 1, or, once the late-half spend window opens, when
-          any offensive player is below four bars; never at a drive's first snap.
+          any offensive player is below four bars, or, with a Star Player head coach, when
+          the player its deck leans on is tired; never at a drive's first snap.
           The biggest card that qualifies goes first.
 
         Discards come first, then energy cards, then offensive, then defensive
@@ -142,13 +146,18 @@ class AIOffenseMixin:
         opponent_defense = getattr(state, f"{self._opponent(self.team_side).value}_defense_deck")
         can_discard = isinstance(opponent_defense, FootballDeckState) and bool(opponent_defense.hand)
         spend_now = state.period >= 3 or state.game_clock_seconds <= AI_BONUS_HOLD_UNTIL_SECONDS
+        coach = head_coaches(state, self.team_side)[0]
         offense_moment = (
             state.down >= 3
+            or coach is not None and coach.kind is FootballCoachKind.BIG_HAND  # a choice all drive
             or state.offense_field_position >= AI_OFFENSIVE_DRAW_FIELD_POSITION
         )
         defense_short = len(own_defense.hand) < 2
         energy = team_energy(state, self.team_side)
         tired = any(energy[position] < FULL_BARS for position in OFFENSIVE_POSITIONS)
+        star_tired = coach is not None and coach.kind is FootballCoachKind.STAR_PLAYER and any(
+            is_tired(energy[position]) for position in main_leads(deck.owned)
+        )
         first_snap = snap_situation(state, self.team_side).drive_snap == 1
 
         def priority(card) -> tuple[int, int] | None:
@@ -161,7 +170,7 @@ class AIOffenseMixin:
                     return None
                 own = definition.offense_bars
                 restores = energy_card_restores(energy, BONUS_CARD_TEAM_BARS + own)
-                if restores >= own + 1 or (spend_now and tired):
+                if restores >= own + 1 or star_tired or (spend_now and tired):
                     return (1, -own)
                 return None
             if action in AI_DISCARD_ACTIONS and can_discard:
@@ -285,10 +294,29 @@ class AIOffenseMixin:
             return 0.0
         return BARS_PER_YARD * (
             offense_coach_yards(state, self.team_side, play) + self._strategy_coach_yards(state, play)
+            + self._follow_up_yards(state, play)
         ) + self._free_play_bars(state, play) + sum(
             max(PERK_PLAY_BARS, BARS_PER_YARD * effect.value if effect.kind in YARD_PERKS else 0.0)
             for effect in offense_perk_effects(state, self.team_side, play)
         )
+
+    def _follow_up_yards(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
+        """What ``play`` sets up for a Same Play or Star Player head coach: the yards it pays when
+        the next snap runs the same play, or uses the same leader, times how likely that is. A
+        card for it already in hand makes it likely; otherwise it is the deck's share."""
+        coach = head_coaches(state, self.team_side)[0]
+        if coach is None or coach.kind not in (FootballCoachKind.SAME_PLAY, FootballCoachKind.STAR_PLAYER):
+            return 0.0
+        same_play = coach.kind is FootballCoachKind.SAME_PLAY
+        chosen, deck = OFFENSIVE_PLAY_CATALOG[play.value], self._deck_for_state(state, offensive=True)
+
+        def follows(cards) -> list[bool]:
+            plays = [OFFENSIVE_PLAY_CATALOG[card.card_id] for card in cards if card.card_id in OFFENSIVE_PLAY_CATALOG]
+            return [(other.family is chosen.family) if same_play else (other.lead is chosen.lead) for other in plays]
+
+        owned = follows(deck.owned)
+        chance = 1.0 if sum(follows(deck.hand)) > 1 else sum(owned) / max(1, len(owned))
+        return FOLLOW_UP_WEIGHT * chance * coach.value
 
     def _strategy_coach_yards(self, state: FootballMatchState, play: OffensivePlayAction) -> float:
         """What this AI's own assistant coaches add to ``play`` now (plan step 29): yards, and
@@ -351,7 +379,7 @@ class AIOffenseMixin:
             POWER_YARDAGE_MULTIPLIER * NO_TIRE_POWER_EQUIVALENT if copy_no_tire(copy) else 0.0
         )
         if state.awaited_action is not FootballAwaitedAction.CONVERSION:
-            no_tire_yards += self._free_play_bars(state, play) / BARS_PER_YARD
+            no_tire_yards += self._free_play_bars(state, play) / BARS_PER_YARD + self._follow_up_yards(state, play)
         clock_value = 0.0
         if (
             state.awaited_action is not FootballAwaitedAction.CONVERSION

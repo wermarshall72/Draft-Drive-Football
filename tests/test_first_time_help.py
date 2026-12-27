@@ -30,7 +30,7 @@ from src.engine.football_enums import (
 from src.engine.football_run_state import FootballHumanDecision
 from src.engine.football_decks import DEFENSIVE_SCHEME_CATALOG, OFFENSIVE_PLAY_CATALOG
 from src.engine.football_clock import adjusted_offensive_play_clock_seconds
-from src.engine.football_estimates import calculate_blind_play_estimate, open_big_play_chance
+from src.engine.football_estimates import calculate_preview_play_estimate, open_big_play_chance
 from src.ui.application import DesktopApplication
 from src.ui.football_match_events import whole_yards
 from src.ui.football_card_boxes import card_boxes
@@ -216,7 +216,7 @@ def test_card_tooltip_lines_match_the_blind_estimate(tmp_path: Path) -> None:
     hand = desktop.run_screen.match_screen.hand
     for card_id in ("deep_pass_qb", "inside_run_rb", "short_pass_wr"):
         definition = OFFENSIVE_PLAY_CATALOG[card_id]
-        estimate = calculate_blind_play_estimate(match, definition.action)
+        estimate = calculate_preview_play_estimate(match, definition.action)
         seconds = adjusted_offensive_play_clock_seconds(
             definition.clock_seconds, match.team_a_coach_upgrades)
         lines = hand.card_preview(match, card_id).tooltip
