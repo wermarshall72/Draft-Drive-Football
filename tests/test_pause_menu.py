@@ -548,8 +548,8 @@ def test_continue_run_button_shows_the_summary_and_fits(tmp_path: Path, monkeypa
     assert main_menu.HELP_BAR.contains(shown[-1][1])
     buttons = menu.buttons
     assert [b.label for b in buttons] == [
-        "CONTINUE RUN", "START RUN", "EASY", "STANDARD", "HARD", "SETTINGS", "HOW TO PLAY",
-        "COLLECTION", "QUIT",
+        "CONTINUE RUN", "START RUN", "EASY", "STANDARD", "HARD", "PRACTICE MATCH", "SETTINGS",
+        "HOW TO PLAY", "COLLECTION", "QUIT",
     ]
     # Selected, CONTINUE RUN shows the same summary there.
     menu.hover_index = 0

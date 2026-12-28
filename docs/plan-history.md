@@ -1143,6 +1143,53 @@ one run should take 15-30 minutes, so defense stays light.
   gained 20 yards and none 40. Perk fire rates stay in their bands (Downhill
   Fill 3.8 with Inside Run only; Deep Lock 1.4 with its new 8-yard cap).
 
+## Practice match on the simpler rules (2026-12-27)
+
+The first piece of [simpler-game.md](simpler-game.md): PRACTICE MATCH on the main menu, with its own engine
+(`src/engine/practice_*.py`) and screens (`src/ui/practice_*.py`). The run is unchanged but for its RETURN and KICKOFF buttons.
+Screenshots of the real window: [mockups/simpler/build/](mockups/simpler/build/).
+
+The rough model's yards (4 / 5 / 5 / 7) became 5 / 6 / 6 / 8; a scheme still takes 5 and gives 3. Measured with
+`scripts/measure_practice_match.py --games 6000` (about 1.3 points either way):
+
+| Player | Wins | Touchdowns a drive, user / rival |
+|---|---|---|
+| Choosing well: BALANCED / RUN / PASS | 59 / 61 / 58% | 46-49% / 38-40% |
+| Random cards: BALANCED / RUN / PASS | 35 / 42 / 39% | 30-37% / 45-47% |
+| Choosing well, +1 / +2 yards on every play | 65 / 68% | 54 / 58% |
+| Only one play, over and over | 11-21% | 6-19% |
+| Choosing well without the scheme in the yards | 48% | 36% |
+
+* **Open: exact yards name the rival's scheme** to anyone who compares cards: the first hand of a drive settles it 98% of the time, worth
+  about 11 points of wins. See FUTURE_WORK.md.
+* Filled in, not asked for: no tries, safeties, blocks, or coin-toss popup; next score wins in overtime (14% of matches tied before it);
+  players rest and hands are new each drive.
+
+### Green boxes and matrices (2026-12-27, after the user played it)
+
+"It makes much more sense." Then, agreed with the user: a fixed range per play with a green box that the scheme, power, stamina, and bonuses
+move; chances that follow the box; fixed player matchups; a small matrix for each play and each scheme instead of arrows; hidden power for the
+rival's defenders. `--games 3000`, about 1.8 points either way:
+
+| Player | Wins | Touchdowns a drive, user / rival |
+|---|---|---|
+| Choosing well: BALANCED / RUN / PASS | 62 / 62 / 61% | 48-50% / 38-41% |
+| Random cards: BALANCED / RUN / PASS | 26 / 31 / 27% | 28-31% / 51-53% |
+| Choosing well, -10 / +10 / +20 / +50 power on all four players | 49 / 68 / 75 / 83% | 38 / 56 / 64 / 75% |
+| Only one play, over and over | 21-26% | 12-20% |
+
+* Chances moving 1% a yard made a good player win 70-73%, so they move half as fast. The rest was information (the user sees the box and the rival
+  can't), so rivals got 10 more power, in the open.
+* The first hand still proves the rival's scheme in 89% of drives (97-98% before): a BAD or GOOD scheme moves a box further than any defender can.
+
+## Godot trial: rebuild step 0 (2026-12-27)
+
+The practice match rebuilt in Godot 4.8 (`godot/`) in the approved look, with perks and tries added. The user: speed perfect, no confusion, "10 times better" than
+today's version. **The game moves to Godot**; the plan is [simpler-game-plan.md](simpler-game-plan.md).
+
+* Rechecked: 754 rule checks, 6,000 random matches finished, 300 matches the same as Python's, all in 13 seconds.
+* A careful simulated player wins about 59% without perks and 70% with them (2,100 matches each); rivals have none.
+
 ## Known bugs
 
 - [x] The end-of-drive trim could discard the human's Challenge card right

@@ -273,7 +273,7 @@ def test_animations_keep_frames_coming_and_a_settled_match_does_not(tmp_path: Pa
     assert frame_clock.due(0)  # the coin is spinning
     screen.skip_toss_spin()
     for button in list(screen.toss_buttons):
-        if button.label in ("RECEIVE", "CONTINUE"):
+        if button.label in ("RECEIVE", "KICKOFF", "RETURN"):
             button.action()
     _skip_match_playback(desktop)
     start[0] += 60_000

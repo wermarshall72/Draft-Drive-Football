@@ -176,6 +176,17 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [test_play_symbols.py](tests/test_play_symbols.py) (symbols, boxes against the engine, secrecy, upgrade symbols), [test_lead_cards.py](tests/test_lead_cards.py) (all 32 cards at every size, tired leads), [test_new_look.py](tests/test_new_look.py) (22J: roles, team colors, art, variants, boxes, secrets), [test_whole_text.py](tests/test_whole_text.py), [test_match_reskin.py](tests/test_match_reskin.py) (end zones, defense title size,
   the pixel coin).
 
+## Practice match
+
+One unsaved match on the simpler rules ([practice-match.md](docs/rules/practice-match.md)); nothing here is shared with a run.
+
+- **Rules:** [practice_rules.py](src/engine/practice_rules.py) (numbers, special cards, the green box, matrices, `read_card`), [practice_match.py](src/engine/practice_match.py)
+  (`PracticeMatch`, its `Event`s), [practice_teams.py](src/engine/practice_teams.py) (three teams, the rival and its labels),
+  [practice_ai.py](src/engine/practice_ai.py). Tests: [test_practice_match.py](tests/test_practice_match.py). Balance: [measure_practice_match.py](scripts/measure_practice_match.py).
+- **Screens:** [practice_screen.py](src/ui/practice_screen.py) (flow, hand, buttons), [practice_panels.py](src/ui/practice_panels.py) (setup, picture page,
+  playbook, scheme popup, result box), [practice_card.py](src/ui/practice_card.py) (card face, patterns, range bar, matrix), [practice_field.py](src/ui/practice_field.py) (top bar, field,
+  result words). Tests: [test_practice_screen.py](tests/test_practice_screen.py). Picture page seen: [practice_settings.py](src/practice_settings.py).
+
 ## Saving and tools
 
 - **Saves:** [run_save.py](src/persistence/run_save.py) (`RunSaveStore`), [migrations.py](src/persistence/migrations.py) (`CURRENT_SCHEMA_VERSION`),

@@ -1,0 +1,625 @@
+extends Control
+## Every part the match is drawn from, once: field, score, cards, matrix, buttons, and panels (parts_page.gd shows them all).
+## A part is given what to show and draws it; it knows no rules and keeps no state. "paint" is what this layer draws.
+
+const Kit = preload("res://parts/kit.gd")
+const Faces = preload("res://parts/faces.gd")
+const Rules = preload("res://rules/play_rules.gd")
+const Perks = preload("res://rules/perks.gd")
+const SPUR = preload("res://art/fonts/Wide-Spur.ttf")
+
+const BLACK := Color("07090d")
+const FACE := Color("0e1016")
+const GOLD := Color("ffd60a")
+const RED := Color("f0201c")
+const BLUE := Color("0c6cf2")
+const GOOD := Color("1b9a49")
+const BAD := Color("d0231f")
+const GRAY := Color("525c6b")
+const QUIET := Color("dde3ea")
+const TIRED := Color("ff6a5e")
+const BAR := Color("46505e")
+const BARS := Color("35e06a")
+const LINE := Color("59b4ff")
+const YOU := Color("2340c4")
+const RATINGS := {"GOOD": GOOD, "BAD": BAD, "OK": GRAY}
+const CARD := Vector2(236, 326)
+const GAP := 18.0
+const ZONE := 116.0  # an end zone's width
+
+static var lean: FontVariation  # the big letters, leaning forward
+static var _heads := {}
+static var _bursts := {}
+
+var safe := Rect2()  # clear of a phone's notch and home bar
+var phone := false
+var paint := Callable()
+
+
+func _init(what := Callable()) -> void:
+	paint = what
+	mouse_filter = MOUSE_FILTER_IGNORE
+	if lean == null:
+		lean = FontVariation.new()
+		lean.base_font = SPUR
+		lean.variation_transform = Transform2D(Vector2(1, 0.16), Vector2(0, 1), Vector2.ZERO)
+
+
+func fit_to(whole: Vector2, area: Rect2, on_phone: bool) -> void:
+	size = whole
+	safe = area
+	phone = on_phone
+	queue_redraw()
+
+
+func _draw() -> void:
+	if paint.is_valid():
+		paint.call(self)
+
+
+# -- where things go -------------------------------------------------------------------------
+
+
+func card_rect(index: int) -> Rect2:
+	return Rect2(Vector2(safe.get_center().x - 2 * CARD.x - 1.5 * GAP + index * (CARD.x + GAP), safe.end.y - CARD.y - 4), CARD)
+
+
+func bottom_rect() -> Rect2:
+	return Rect2(card_rect(0).position, card_rect(3).end - card_rect(0).position)
+
+
+func field_rect() -> Rect2:
+	var top := safe.position.y + (60 if phone else 74)
+	return Rect2(safe.position.x, top, safe.size.x - 4, card_rect(0).position.y - top - 16)
+
+
+## "yard" is from your own goal line, whoever has the ball.
+func yard_x(yard: float) -> float:
+	var area := field_rect()
+	return area.position.x + ZONE + yard * (area.size.x - 2 * ZONE) / 100.0
+
+
+## The choices beside the hand, bottom first.
+func side_rect(tall: float, from_bottom: float) -> Rect2:
+	return Rect2(card_rect(3).end.x + (9 if phone else 8), safe.end.y - 8 - from_bottom - tall, 88.0 if phone else 100.0, tall)
+
+
+func playbook_rect() -> Rect2:
+	return Rect2(safe.position.x - (14 if phone else 0), safe.end.y - 58, 102 if phone else 112, 50)
+
+
+## A panel's buttons: one large, or two.
+func answer_rect(index: int, count: int) -> Rect2:
+	var area := bottom_rect()
+	if count == 1:
+		return Rect2(area.end.x - 296, area.get_center().y - 75, 268, 150)
+	return Rect2(area.end.x - 296, area.position.y + 26 + index * 142, 268, 126)
+
+
+func skip_rect() -> Rect2:
+	var area := bottom_rect()
+	return Rect2(area.end.x - 218, area.end.y - 66, 196, 48)
+
+
+# -- shapes and letters ----------------------------------------------------------------------
+
+
+static func play_color(family: int) -> Color:
+	return RED if Rules.is_run(family) else BLUE
+
+
+func cut(r: Rect2, c: float) -> PackedVector2Array:  # two corners sliced off
+	return PackedVector2Array([r.position + Vector2(c, 0), Vector2(r.end.x, r.position.y), r.end - Vector2(0, c), r.end - Vector2(c, 0),
+		Vector2(r.position.x, r.end.y), r.position + Vector2(0, c)])
+
+
+func slant(r: Rect2, by: float) -> PackedVector2Array:
+	return PackedVector2Array([r.position + Vector2(by, 0), Vector2(r.end.x + by, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+
+
+func poly(points: PackedVector2Array, color: Color, edge := Color.TRANSPARENT, width := 0.0) -> void:
+	draw_colored_polygon(points, color)
+	if width > 0:
+		var ring := points.duplicate()
+		ring.append(points[0])
+		ring.append(points[1])
+		draw_polyline(ring, edge, width)
+
+
+func panel(r: Rect2, color := FACE, hot := false) -> void:
+	poly(slant(Rect2(r.position + Vector2(6, 8), r.size), 8), BLACK)
+	poly(slant(r, 8), color, GOLD if hot else Color.WHITE, 5 if hot else 3)
+
+
+## The largest size, up to the one asked for, that fits.
+static func fit(words: String, tall: int, room: float) -> int:
+	while tall > 20 and Kit.width(lean, words, tall) > room:
+		tall -= 1
+	return tall
+
+
+## Letters with a black edge.
+func loud(words: String, x: float, y: float, tall: int, color := Color.WHITE, side := -1, edge := 8, font: Font = lean) -> void:
+	var wide := Kit.width(font, words, tall)
+	if edge:
+		draw_string_outline(font, Vector2(x - wide * (side + 1) / 2.0, y + tall * 0.35), words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, edge, BLACK)
+	Kit.text(self, font, words, x, y, tall, color, side)
+
+
+## A slanted label with words in it.
+func chip(r: Rect2, words: String, color: Color, tall := 22) -> void:
+	poly(slant(r, 6), color)
+	Kit.text(self, lean, words, r.get_center().x + 3, r.get_center().y, fit(words, tall, r.size.x - 12), Color.WHITE, 0, r.size.x)
+
+
+## {rect, words: [line, ...], small: words under them, gold: the main choice}
+func button(what: Dictionary, hot := false, down := false) -> void:
+	var r: Rect2 = what.rect
+	if down:
+		r.position += Vector2(3, 4)
+	elif hot:
+		r.position -= Vector2(2, 3)
+	var gold: bool = what.get("gold", false)
+	var ink := BLACK if gold else Color.WHITE
+	var color := GOLD if gold else BLUE
+	panel(r, color.lightened(0.18) if hot else color)
+	var middle := r.get_center() + Vector2(3, 0)
+	var small: String = what.get("small", "")
+	if r.size.y >= 110:
+		Kit.text(self, lean, what.words[0], middle.x, middle.y - (14 if small else 0), fit(what.words[0], 42, r.size.x - 28), ink, 0)
+		Kit.text(self, Kit.BOLD, small, middle.x, middle.y + 28, 24, ink, 0, r.size.x - 18)
+		return
+	var lines: Array = what.words
+	var top := middle.y - (lines.size() - 1) * 10.5 - (15 if small else 0)
+	for i in lines.size():
+		if lines.size() == 1 and r.size.x > 150:
+			Kit.text(self, lean, lines[0], middle.x, top, 26, ink, 0, r.size.x)
+		else:
+			Kit.text(self, Kit.BOLD, lines[i], middle.x, top + i * 21, 22 if r.size.x < 101 and Kit.width(Kit.BOLD, lines[i], 22) < r.size.x - 6 else 20, ink, 0, r.size.x)
+	if small:
+		Kit.text(self, lean, small, middle.x, r.end.y - 22, 26, GOLD, 0, r.size.x)
+
+
+# -- the field -------------------------------------------------------------------------------
+
+
+func turf() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("0b2417"))
+	var step := size.x / 10.0
+	for i in range(0, 11, 2):
+		draw_rect(Rect2(i * step, 0, step, size.y), Color("0e2b1c"))
+	var chalk := Color(0.75, 0.92, 0.8, 0.3)
+	for i in 11:
+		draw_line(Vector2(i * step, 0), Vector2(i * step, size.y), chalk, 4)
+		for j in range(1, 5):
+			for y in [size.y * 0.13, size.y * 0.54, size.y * 0.7, size.y * 0.86]:
+				draw_line(Vector2((i + j / 5.0) * step, y), Vector2((i + j / 5.0) * step, y + 13), chalk, 3)
+	draw_line(Vector2(0, size.y - 7), Vector2(size.x, size.y - 7), chalk, 7)
+	draw_line(Vector2(0, 7), Vector2(size.x, 7), chalk, 7)
+
+
+## "teams" is [[name, color], [name, color]], you first. "has_ball" is a side, or -1.
+func score(teams: Array, points: Array, has_ball: int, headline: String, clock: String) -> void:
+	var tall := 50.0 if phone else 60.0
+	var wide := 384.0
+	for side in 2:
+		var area := Rect2(safe.position.x if side == 0 else safe.end.x - wide - 8, safe.position.y, wide, tall)
+		panel(area, teams[side][1])
+		var mid := area.get_center().y
+		var plate := Rect2(area.end.x - 92 if side == 0 else area.position.x + 10, area.position.y + 4, 76, tall - 8)
+		poly(slant(plate, 8), BLACK)
+		loud(str(points[side]), plate.get_center().x + 4, mid, 42, Color.WHITE, 0)
+		var name: String = teams[side][0]
+		var big := fit(name, 34, 210)
+		loud(name, area.position.x + 24 if side == 0 else area.end.x - 18, mid, big, Color.WHITE, -1 if side == 0 else 1)
+		if side == has_ball:
+			var past := 52 + Kit.width(lean, name, big)
+			Kit.football(self, Vector2(area.position.x + past if side == 0 else area.end.x - past + 4, mid), 36, -0.3)
+	var middle := safe.get_center().x
+	loud(headline, middle, safe.position.y + tall * 0.33, fit(headline, 34 if phone else 38, safe.size.x - 830), GOLD, 0, 10)
+	loud(clock, middle, safe.position.y + tall * 0.88, 22, Color.WHITE, 0, 6, Kit.BOLD)
+
+
+func grass(teams: Array) -> void:
+	var area := field_rect()
+	var green := Color("1f7a38")
+	draw_rect(Rect2(area.position + Vector2(6, 7), area.size), BLACK)
+	draw_rect(area, green)
+	for ten in range(1, 10, 2):
+		draw_rect(Rect2(yard_x(ten * 10), area.position.y, yard_x(10) - yard_x(0), area.size.y), green.darkened(0.2))
+	var chalk := Color(1, 1, 1, 0.8)
+	for yard in range(1, 100):
+		var at := yard_x(yard)
+		if yard % 5 == 0:
+			draw_line(Vector2(at, area.position.y), Vector2(at, area.end.y), Color(1, 1, 1, 0.7 if yard % 10 == 0 else 0.38), 3)
+		else:
+			for y in [0.02, 0.36, 0.6, 0.94]:
+				draw_line(Vector2(at, area.position.y + area.size.y * y), Vector2(at, area.position.y + area.size.y * y + 9), Color(1, 1, 1, 0.4), 2)
+		if yard % 10 == 0:
+			var number := str(yard if yard <= 50 else 100 - yard)
+			for y in [area.position.y + area.size.y * 0.19, area.end.y - area.size.y * 0.19]:
+				Kit.text(self, Kit.HEAVY, number[0], at - 5, y, 42, chalk, 1)
+				Kit.text(self, Kit.HEAVY, "0", at + 5, y, 42, chalk)
+				if number != "50":
+					var way := -1.0 if yard < 50 else 1.0
+					var tip := at + way * (Kit.width(Kit.HEAVY, number[0] if yard < 50 else "0", 42) + 21)
+					draw_colored_polygon(PackedVector2Array([Vector2(tip, y), Vector2(tip - way * 10, y - 7), Vector2(tip - way * 10, y + 7)]), chalk)
+	for side in 2:
+		var end := Rect2(area.position.x if side == 0 else area.end.x - ZONE, area.position.y, ZONE, area.size.y)
+		var color: Color = teams[side][1]
+		draw_rect(end, color)
+		for i in range(-3, 9):
+			var slash := PackedVector2Array([Vector2(end.position.x, end.position.y + i * 44 + 96), Vector2(end.end.x, end.position.y + i * 44),
+				Vector2(end.end.x, end.position.y + i * 44 + 20), Vector2(end.position.x, end.position.y + i * 44 + 116)])
+			for piece in Geometry2D.intersect_polygons(slash, PackedVector2Array([end.position, Vector2(end.end.x, end.position.y), end.end, Vector2(end.position.x, end.end.y)])):
+				draw_colored_polygon(piece, color.darkened(0.4))
+		var line := end.end.x if side == 0 else end.position.x
+		draw_line(Vector2(line, end.position.y), Vector2(line, end.end.y), Color.WHITE, 6)
+		draw_set_transform(end.get_center(), -PI / 2 if side == 0 else PI / 2)
+		var name: String = teams[side][0]
+		loud(name, 0, 0, fit(name, 46 if phone else 58, end.size.y - 26), Color.WHITE, 0, 12)
+		draw_set_transform(Vector2.ZERO)
+	draw_rect(area, BLACK, false, 8)
+	draw_rect(area.grow(2), Color.WHITE, false, 3)
+
+
+## Where a play lands, across the whole field.
+func field_window(from: float, to: float, strength := 1.0) -> void:
+	var area := field_rect().grow(-4)
+	var left := yard_x(from)
+	draw_rect(Rect2(left, area.position.y, minf(yard_x(to), area.end.x) - left, area.size.y), Color(GOLD, 0.85 * strength))
+
+
+func field_line(yard: float, color: Color, edged := false) -> void:
+	var area := field_rect().grow(-4)
+	var x := yard_x(yard)
+	if edged:
+		draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), BLACK, 10)
+	draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), color, 5)
+
+
+## One solid arrow for the whole gain, then the ball. "y" is 0 (top of the field) to 1; "up" lifts a ball in the air.
+func ball(from: float, to: float, y := 0.5, up := 0.0, arrow := true) -> void:
+	var area := field_rect()
+	var at := area.position.y + area.size.y * y
+	var a := yard_x(from)
+	var b := yard_x(to)
+	var way := signf(b - a)
+	var tip := b - way * 32
+	if arrow and absf(b - a) > 80:
+		for edge in [6.0, 0.0]:
+			var ink: Color = BLACK if edge else GOLD
+			draw_line(Vector2(a, at), Vector2(tip - way * 30, at), ink, 16 + edge)
+			draw_colored_polygon(PackedVector2Array([Vector2(tip - way * (34 + edge / 2), at - 22 - edge), Vector2(tip + way * edge, at), Vector2(tip - way * (34 + edge / 2), at + 22 + edge)]), ink)
+	elif arrow and absf(b - a) > 6:
+		for edge in [6.0, 0.0]:
+			draw_line(Vector2(a, at), Vector2(b, at), BLACK if edge else GOLD, 16 + edge)
+	if up > 0:
+		draw_circle(Vector2(b, at + 8), 12, Color(0, 0, 0, 0.35))
+	Kit.football(self, Vector2(b, at - up), 52 + up * 0.2, -0.5 * way if up > 2 else 0.0)
+
+
+## Big words over the field. "grow" is their size, 1 when settled.
+func shout(words: String, color := GOLD, y := 0.4, tall := 0, grow := 1.0) -> void:
+	var area := field_rect()
+	var big := fit(words, tall if tall else 104 if phone else 124, area.size.x - (330 if tall == 0 else 200))
+	draw_set_transform(Vector2(area.get_center().x, area.position.y + area.size.y * y), 0, Vector2.ONE * grow)
+	loud(words, 0, 0, big, color, 0, clampi(big / 5, 12, 26))
+	draw_set_transform(Vector2.ZERO)
+
+
+## Asks one question about the rival, on the emptier side of the ball. "labels" are [words, is it about runs].
+func question(words: String, about: String, labels: Array, ball_yard: float) -> void:
+	var field := field_rect()
+	var ball_at := yard_x(ball_yard)
+	var on_left := ball_at - field.position.x > field.end.x - ball_at
+	var left := field.position.x + 14 if on_left else ball_at + 44
+	var right := ball_at - 44 if on_left else field.end.x - 20
+	var room := right - left
+	var widths := labels.map(func(label): return Kit.width(lean, label[0], 21) + 26)
+	var chips: float = widths.reduce(func(a, b): return a + b + 12, 0.0)
+	var lead := "THE %s ARE" % about
+	if Kit.width(Kit.BOLD, lead, 22) + 12 + chips > room - 44:
+		lead = "THEY ARE"
+	var wide := Kit.width(Kit.BOLD, lead, 22) + 12 + chips
+	var area := Rect2(0, field.get_center().y - 64, clampf(wide + 60, 520, room), 128)
+	area.position.x = clampf((left + right - area.size.x) / 2, left, right - area.size.x)
+	panel(area)
+	var middle := area.get_center().x + 3
+	loud(words, middle, area.position.y + 38, fit(words, 46, area.size.x - 40), GOLD, 0, 0)
+	var x := middle - wide / 2 + 8
+	Kit.text(self, Kit.BOLD, lead, x, area.end.y - 32, 22, Color.WHITE)
+	x += Kit.width(Kit.BOLD, lead, 22) + 12
+	for i in labels.size():
+		chip(Rect2(x, area.end.y - 48, widths[i], 32), labels[i][0], RED if labels[i][1] else BLUE, 21)
+		x += widths[i] + 12
+
+
+# -- players ---------------------------------------------------------------------------------
+
+
+static func face_name(perk: String, defense: bool) -> String:
+	return ("linebacker-" if defense else "close_up-") + perk.to_lower().replace(" ", "_")
+
+
+## A player's head and shoulders, framed by the face: its middle, chin, and height. Nothing shows past "edge" or "bottom".
+func head(name: String, middle: float, chin: float, tall: float, bottom: float, edge: Rect2) -> void:
+	if not _heads.has(name):
+		_heads[name] = load("res://art/heads/%s.png" % name)
+	var art: Texture2D = _heads[name]
+	var face: Rect2 = Faces.FACES[name]
+	var by := tall / face.size.y
+	var top := chin - face.end.y * by
+	var kept := minf(art.get_height(), (bottom - top) / by)
+	var left := middle - face.get_center().x * by
+	var start := maxf(0, (edge.position.x - left) / by)
+	var from := Rect2(start, 0, minf(art.get_width(), (edge.end.x - left) / by) - start, kept)
+	draw_texture_rect_region(art, Rect2(left + from.position.x * by, top, from.size.x * by, kept * by), from)
+
+
+## Speed lines behind a player.
+func burst(photo: Rect2, color: Color) -> void:
+	var back := PackedVector2Array([Vector2(8, 2), Vector2(photo.size.x + 7, 2), Vector2(photo.size.x + 3, photo.size.y), Vector2(4, photo.size.y)])
+	if not _bursts.has(photo.size):  # the slow part: worked out once for each size
+		var pieces := []
+		var from := photo.size / 2
+		for i in 18:
+			var a := TAU * i / 18
+			pieces.append_array(Geometry2D.intersect_polygons(PackedVector2Array([from, from + Vector2.from_angle(a) * 420, from + Vector2.from_angle(a + 0.17) * 420]), back))
+		_bursts[photo.size] = pieces
+	draw_set_transform(photo.position)
+	draw_colored_polygon(back, color.darkened(0.3))
+	for piece in _bursts[photo.size]:
+		draw_colored_polygon(piece, color)
+	draw_set_transform(Vector2.ZERO)
+
+
+## A perk's trigger as a tag, gold when it counts right now, then what it does.
+func perk_line(perk: String, on: bool, middle: float, y: float, room: float) -> void:
+	var tag := Kit.width(Kit.BOLD, Perks.when(perk), 20) + 14
+	var wide := tag + 8 + Kit.width(Kit.BOLD, Perks.line(perk), 20)
+	var left := middle - wide / 2
+	draw_rect(Rect2(left, y - 10, tag, 20), GOLD if on else GRAY)
+	Kit.text(self, Kit.BOLD, Perks.when(perk), left + 7, y, 20, BLACK if on else Color.WHITE)
+	Kit.text(self, Kit.BOLD, Perks.line(perk), left + tag + 8, y, 20, Color.WHITE)
+	if wide > room:
+		Kit.problems["perk line too wide: " + perk] = true
+
+
+# -- cards (drawn from this layer's own corner, so the layer can move and tilt) --------------
+
+
+func _card_top(name: String, family: int, position_name: String, power: int, tired: bool, face: String, area: Rect2) -> Rect2:
+	var photo := Rect2(Vector2(3, 3), Vector2(area.size.x - 6, 136))
+	if face:
+		burst(photo, play_color(family))
+		head(face, area.get_center().x - 6, photo.end.y - 42, 84, photo.end.y - 4, area.grow(5))
+		var plate := Rect2(area.end.x - 66, photo.position.y + 4, 64, 48)
+		poly(slant(plate, 5), BLACK)
+		Kit.text(self, Kit.BOLD, position_name, plate.get_center().x + 3, plate.position.y + 13, 20, Color.WHITE, 0)
+		Kit.text(self, lean, str(power), plate.get_center().x + 1, plate.position.y + 34, 24, TIRED if tired else Color.WHITE, 0)
+	var band := Rect2(-7, photo.end.y - 34, area.size.x + 10, 38)
+	poly(slant(band, 10), BLACK)
+	poly(slant(band.grow_individual(-4, -4, -4, -4), 9), play_color(family))
+	loud(name, area.get_center().x + 2, photo.end.y - 15, fit(name, 27, 214), Color.WHITE, 0, 9)
+	return photo
+
+
+## One play. "look" can hold: hot, low and high (the window as it slides), landed (yards: where the ball came down in it).
+func play_card(card: Dictionary, look := {}) -> void:
+	var area := Rect2(Vector2.ZERO, CARD)
+	var play: Dictionary = Rules.PLAYS[card.family]
+	var middle := area.get_center().x
+	panel(area, FACE, look.get("hot", false))
+	var photo := _card_top(Rules.NAMES[card.family], card.family, Rules.LEADS[card.family], card.power, card.power < card.full_power, face_name(card.perk, false), area)
+	Kit.symbol(self, card.family, Vector2(26, photo.position.y + 27), 34, BLACK, BLACK, BLACK)
+	Kit.symbol(self, card.family, Vector2(24, photo.position.y + 25), 31, Color.WHITE, play_color(card.family).darkened(0.5))
+	for good in 2:
+		var scheme: int = Rules.OPPOSITES[card.family] if good == 1 else card.family
+		var tile := Rect2(8 if good == 1 else area.end.x - 41, photo.end.y - 76, 34, 37)
+		poly(cut(tile.grow(2), 8), BLACK)
+		poly(cut(tile, 7), Color("1fae54") if good == 1 else Color("e02a26"), Color.WHITE, 2)
+		Kit.shield(self, scheme, tile.get_center(), 30, play_color(scheme), Color.WHITE)
+	var y := photo.end.y + 4
+	var words := "%d TO %d" % [card.low, card.high]
+	var tall := fit(words, 41, 158)
+	var span := Kit.width(lean, words, tall) + 9 + Kit.width(Kit.BOLD, "YARDS", 20)
+	loud(words, middle - span / 2, y + 24, tall, GOLD, -1, 9)
+	Kit.text(self, Kit.BOLD, "YARDS", middle + span / 2, y + 17 + tall * 0.35, 20, QUIET, 1)
+	var bar := Rect2(42, y + 50, area.size.x - 84, 15)
+	draw_rect(bar.grow(3), BLACK)
+	draw_rect(bar, BAR)
+	var step: float = bar.size.x / (play.high - play.low + 1)
+	var low: float = look.get("low", card.low)
+	var window := Rect2(bar.position.x + (low - play.low) * step, bar.position.y - 5, (look.get("high", card.high) - low + 1) * step, 25)
+	draw_rect(window.grow(3), BLACK)
+	draw_rect(window, GOLD)
+	Kit.text(self, Kit.BOLD, str(play.low), bar.position.x - 9, bar.get_center().y, 21, QUIET, 1)
+	Kit.text(self, Kit.BOLD, str(play.high), bar.end.x + 9, bar.get_center().y, 21, QUIET)
+	if look.has("landed"):
+		Kit.football(self, Vector2(bar.position.x + (look.landed - play.low + 0.5) * step, bar.get_center().y), 40, -0.3)
+	var rows := [["BIG PLAY", card.big_play], ["TURNOVER", card.turnover]]
+	if card.miss:
+		rows.append(["INCOMPLETION", card.miss])
+	for i in rows.size():
+		Kit.text(self, Kit.BOLD, rows[i][0], 13, y + 83 + i * 19.5, 20, QUIET)
+		Kit.text(self, Kit.HEAVY, "%d%%" % rows[i][1], area.end.x - 44, y + 83 + i * 19.5, 22, Color.WHITE, 1)
+	for pip in 4:
+		var spot := Rect2(area.end.x - 33, y + 121 - pip * 14.5, 20, 11)
+		draw_rect(spot.grow(2), BLACK)
+		draw_rect(spot, BAR)
+		draw_rect(Rect2(spot.position, Vector2(20 * clampf(card.half_bars / 2.0 - pip, 0, 1), 11)), BARS)
+	if card.effect:
+		var foot := Rect2(3, area.end.y - 45, area.size.x - 6, 42)
+		draw_colored_polygon(PackedVector2Array([foot.position + Vector2(1, 0), Vector2(foot.end.x + 2, foot.position.y), foot.end, Vector2(foot.position.x, foot.end.y)]), GOLD if card.effect_on else GRAY)
+		var ink := BLACK if card.effect_on else Color.WHITE
+		Kit.text(self, lean, card.effect, middle, foot.position.y + 12, 20, ink, 0)
+		Kit.text(self, Kit.BOLD, Rules.effect_line(card.family, card.effect), middle, foot.position.y + 31, 20, ink, 0, foot.size.x - 4)
+
+
+## One scheme: what it stops, what beats it, and how strong it is (one bar is one yard). Picked, its matrix takes the picture's place.
+func scheme_card(scheme: Dictionary, hot := false) -> void:
+	var area := Rect2(Vector2.ZERO, CARD)
+	var family: int = scheme.family
+	var middle := area.get_center().x
+	panel(area, FACE, hot)
+	if hot:
+		for play in 4:
+			var rating: String = {"GOOD": "BAD", "BAD": "GOOD", "OK": "OK"}[Rules.play_rating(play, family)]
+			var spot := Rect2(Vector2(11 + (play % 2) * 113, 7 + (play / 2) * 50), Vector2(110, 47))
+			poly(cut(spot, 8), RATINGS[rating])
+			Kit.symbol(self, play, spot.position + Vector2(19, 15), 23, Color.WHITE, BLACK)
+			Kit.text(self, lean, rating, spot.position.x + 38, spot.position.y + 15, 21, Color.WHITE)
+			Kit.text(self, Kit.MEDIUM, Rules.NAMES[play], spot.get_center().x, spot.position.y + 37, 20, Color.WHITE, 0, 110)
+	var photo := _card_top(Rules.NAMES[family] + " D", family, Rules.DEFENDERS[family], scheme.power, false, "" if hot else face_name(scheme.perk, true), area)
+	if not hot:
+		Kit.shield(self, family, Vector2(32, photo.position.y + 33), 48, play_color(family), Color.WHITE)
+	var y := photo.end.y + 4
+	for good in 2:
+		var row := Rect2(8, y + 5 + good * 34, area.size.x - 16, 30)
+		poly(cut(row, 7), GOOD if good == 0 else BAD)
+		Kit.text(self, Kit.BOLD, ["STOPS", "BEATEN BY"][good], row.position.x + 9, row.get_center().y, 20, Color.WHITE)
+		Kit.text(self, Kit.HEAVY, Rules.NAMES[family if good == 0 else Rules.OPPOSITES[family]], row.end.x - 7, row.get_center().y, 20, Color.WHITE, 1, 110)
+	var tired: bool = scheme.bars < Rules.FULL_BARS
+	Kit.text(self, Kit.BOLD, "TIRED" if tired else "STRENGTH", 13, y + 88, 20, TIRED if tired else QUIET)
+	var count := maxi(Rules.SCHEME_STOP, scheme.stops)
+	var step := minf(15, 118.0 / count)
+	for pip in count:
+		var spot := Rect2(area.end.x - 9 - (count - pip) * step, y + 79, step - 4, 18)
+		draw_rect(spot.grow(2), BLACK)
+		draw_rect(spot, BAR if pip >= scheme.stops else GOLD if pip >= Rules.SCHEME_STOP else BARS)
+	var top := area.end.y - 82
+	draw_rect(Rect2(11, top, area.size.x - 18, 2), GRAY)
+	Kit.text(self, lean, scheme.perk, middle, top + 17, fit(scheme.perk, 22, 214), Color.WHITE, 0)
+	var when := Perks.when(scheme.perk)
+	var tag := Kit.width(Kit.BOLD, when, 20) + 14
+	draw_rect(Rect2(middle - tag / 2, top + 30, tag, 21), GOLD if scheme.perk_on else GRAY)
+	Kit.text(self, Kit.BOLD, when, middle, top + 40.5, 20, BLACK if scheme.perk_on else Color.WHITE, 0)
+	Kit.text(self, Kit.BOLD, Perks.line(scheme.perk), middle, top + 64, 20, Color.WHITE, 0, area.size.x - 10)
+
+
+## A picked play's details, above its card, clear of the ball and the window it would land in.
+func matrix(card: Dictionary, index: int, spot: int) -> void:
+	var over := card_rect(index)
+	var wide := 352.0
+	var tall := 200.0
+	var area := Rect2(clampf(over.get_center().x - wide / 2, safe.position.x + 4, safe.end.x - wide - 4), maxf(over.position.y - 24 - tall, safe.position.y + (56 if phone else 64)), wide, tall)
+	var from := yard_x(spot) - 36
+	var to := yard_x(minf(spot + card.high + 0.5, 104)) + 12
+	if area.position.x < to and area.end.x > from:
+		var left := from - wide - 6
+		var go_left := left >= safe.position.x and (area.position.x - left < to - area.position.x or to + wide > safe.end.x - 4)
+		area.position.x = left if go_left else to
+	panel(area, FACE, true)
+	var middle := area.get_center().x + 3
+	var name := "%s %s" % [card.perk, Rules.LEADS[card.family]]
+	loud(name, middle, area.position.y + 18, fit(name, 25, wide - 24), Color.WHITE, 0, 0)
+	perk_line(card.perk, card.perk_on, middle, area.position.y + 42, wide - 12)
+	var play: Dictionary = Rules.PLAYS[card.family]
+	var lines := ["BIG PLAY: %d TO %d MORE YARDS" % play.big_yards,
+		"%s %d%%: LOSE %d TO %d YARDS" % ["LOSS" if Rules.is_run(card.family) else "SACK", card.loss, play.loss_yards[0], play.loss_yards[1]], "USES %d SECONDS" % card.seconds if card.seconds else "USES NO TIME"]
+	for i in 3:
+		Kit.text(self, Kit.BOLD, lines[i], middle, area.position.y + 62 + i * 18.5, 20, QUIET, 0, wide - 16)
+	var cell := Vector2((wide - 24) / 2, 41)
+	for scheme in 4:
+		var rating := Rules.play_rating(card.family, scheme)
+		var box := Rect2(area.position + Vector2(10 + (scheme % 2) * (cell.x + 4), 111 + (scheme / 2) * (cell.y + 3)), cell)
+		poly(cut(box, 9), RATINGS[rating])
+		Kit.shield(self, scheme, box.position + Vector2(22, 20), 33, play_color(scheme), Color.WHITE)
+		Kit.text(self, lean, rating, box.position.x + 43, box.position.y + 11, 20, Color.WHITE)
+		Kit.text(self, Kit.MEDIUM, Rules.NAMES[scheme] + " D", box.position.x + 43, box.position.y + 30, 20, Color.WHITE, -1, cell.x - 44)
+
+
+# -- panels under the field ------------------------------------------------------------------
+
+
+func _star(face: String, family: int, area: Rect2, wide: float, tall: float) -> void:
+	var photo := Rect2(area.position + Vector2(3, 3), Vector2(wide, area.size.y - 6))
+	burst(photo, play_color(family))
+	head(face, photo.get_center().x - 4, photo.end.y - tall * 0.32, tall, photo.end.y, Rect2(area.position.x + 3, 0, wide + 3, 9999))
+
+
+## What happened, with the player it was about. "what" is {face, family, title, band ("play", "scheme", or none), big, note, and
+## maybe perk and perk_on}. Its buttons are drawn on top.
+func result(what: Dictionary) -> void:
+	var area := bottom_rect()
+	panel(area)
+	_star(what.face, what.family, area, 340, 196)
+	var middle := area.position.x + 520
+	loud(what.title, middle, area.position.y + 42, fit(what.title, 30, 330), Color.WHITE, 0, 0)
+	if what.get("band", ""):
+		var on_defense: bool = what.band == "scheme"
+		var color := play_color(what.family)
+		var band := Rect2(middle - 155, area.position.y + 72, 310, 46)
+		poly(slant(band, 10), color)
+		var name: String = Rules.NAMES[what.family] + (" D" if on_defense else "")
+		var tall := fit(name, 29, 235)
+		var left := middle - (Kit.width(lean, name, tall) + 46) / 2
+		if on_defense:
+			Kit.shield(self, what.family, Vector2(left + 18, band.get_center().y), 38, color, Color.WHITE)
+		else:
+			Kit.symbol(self, what.family, Vector2(left + 18, band.get_center().y), 34, Color.WHITE, color.darkened(0.5))
+		loud(name, left + 46, band.get_center().y, tall)
+	var up := 0 if what.get("band", "") else 26  # nothing above it
+	loud(what.big, middle, area.position.y + 172 - up, fit(what.big, 56, 330), GOLD, 0, 0)
+	var note: String = what.get("note", "")
+	Kit.text(self, lean if what.get("loud_note", false) else Kit.BOLD, note, middle, area.position.y + 228 - up, 24, Color.WHITE, 0, 336)
+	var labels: Array = what.get("labels", [])
+	for i in labels.size():
+		chip(Rect2(middle - 120, area.position.y + 196 + i * 44, 240, 36), labels[i][0], RED if labels[i][1] else BLUE, 23)
+	if what.get("perk", ""):
+		perk_line(what.perk, what.perk_on, middle, area.position.y + 278, 336)
+
+
+## The rival's last plays, newest last: {when, family (-1 for a kick), name, yards, label, good (for you)}. Yards come once they are known.
+func drive(face: String, scheme: int, plays: Array) -> void:
+	var area := bottom_rect()
+	panel(area)
+	_star(face, scheme, area, 250, 150)
+	var left := area.position.x + 276
+	loud("YOUR SCHEME:", left, area.position.y + 34, 26, Color.WHITE, -1, 0)
+	var after := left + Kit.width(lean, "YOUR SCHEME:", 26) + 34
+	Kit.shield(self, scheme, Vector2(after, area.position.y + 34), 38, play_color(scheme), Color.WHITE)
+	loud(Rules.NAMES[scheme] + " D", after + 28, area.position.y + 34, 26, GOLD, -1, 0)
+	var shown := plays.slice(-3)
+	for i in shown.size():
+		var play: Dictionary = shown[i]
+		var fresh := i == shown.size() - 1
+		var row := Rect2(left - 4, area.position.y + 66 + i * 60, area.end.x - left - 14, 52)
+		poly(cut(row, 10), Color("2c3542") if fresh else Color("1a2029"), GOLD if fresh else Color("1a2029"), 3)
+		var y := row.get_center().y
+		Kit.text(self, Kit.BOLD, play.when, row.position.x + 14, y, 22, QUIET, -1, 106)
+		if play.family >= 0:
+			Kit.symbol(self, play.family, Vector2(row.position.x + 138, y), 30, Color.WHITE, BLACK)
+		else:
+			Kit.football(self, Vector2(row.position.x + 138, y), 34, -0.3)
+		loud(play.name, row.position.x + 162, y, 23, Color.WHITE, -1, 0)
+		loud(play.yards, row.position.x + 430, y, 30, GOLD, 1, 0)
+		if play.label:
+			chip(Rect2(row.end.x - 238, y - 17, 222, 34), play.label, GOOD if play.good else BAD)
+	Kit.text(self, Kit.BOLD, "THEIR PLAYS RUN ON THEIR OWN", left, skip_rect().get_center().y, 22, QUIET)
+
+
+## Every play in an even matchup, over everything.
+func playbook() -> Rect2:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
+	var area := Rect2(safe.get_center().x - 520, safe.get_center().y - 205, 1040, 396)
+	panel(area, FACE, true)
+	loud("PLAYBOOK", area.position.x + 34, area.position.y + 42, 40, GOLD, -1, 0)
+	Kit.text(self, Kit.BOLD, "WHEN NOTHING HELPS OR HURTS A PLAY", area.position.x + 300, area.position.y + 44, 22, QUIET)
+	var columns := [330.0, 440.0, 560.0, 690.0, 830.0, 950.0]
+	for i in 6:
+		Kit.text(self, Kit.BOLD, ["WINDOW", "RANGE", "BIG PLAY", "TURNOVER", "INCOMPLETE", "SACK/LOSS"][i], area.position.x + columns[i], area.position.y + 92, 20, QUIET, 0)
+	for family in 4:
+		var play: Dictionary = Rules.PLAYS[family]
+		var row := Rect2(area.position.x + 24, area.position.y + 112 + family * 66, area.size.x - 48, 58)
+		poly(cut(row, 10), Color("1a2029"))
+		var y := row.get_center().y
+		poly(slant(Rect2(row.position.x + 6, row.position.y + 7, 230, 44), 8), play_color(family))
+		Kit.symbol(self, family, Vector2(row.position.x + 32, y), 30, Color.WHITE, play_color(family).darkened(0.5))
+		loud(Rules.NAMES[family], row.position.x + 54, y, 22)
+		var cells := ["%d TO %d" % [play.middle - play.spread, play.middle + play.spread], "%d TO %d" % [play.low, play.high], "%d%%" % play.big_play,
+			"%d%%" % play.turnover, "%d%%" % play.miss if play.miss else "-", "%d%%" % play.loss]
+		for i in 6:
+			Kit.text(self, Kit.HEAVY, cells[i], area.position.x + columns[i], y, 25, GOLD if i == 0 else Color.WHITE, 0)
+	return area

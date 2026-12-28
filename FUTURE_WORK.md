@@ -400,8 +400,17 @@ its rules files, and leaves a game that can be played from start to finish.
 32. [x] Smarter rivals (done 2026-12-27): every rival drafts, shops, and plays around its two head coaches,
     each with at least two secret plans; Easy's power lowered. Plans and measurements:
     [docs/rival-plans.md](docs/rival-plans.md). Details in [plan-history.md](docs/plan-history.md#plan-step-32-2026-12-27).
-    **Next: the playtest (was step 27).** The user and a friend play several whole runs once steps
-    28-32 show what the game is meant to be. Do the builds differ, and do they want another run?
+    The playtest (was step 27) was played 2026-12-27: better bones, but too confusing to play again.
+    **Next, before step 33: the simpler game**, [docs/simpler-game.md](docs/simpler-game.md).
+    * [x] New match only, as a separate PRACTICE MATCH (built 2026-12-27; rules in
+          [practice-match.md](docs/rules/practice-match.md), details in
+          [plan-history.md](docs/plan-history.md#practice-match-on-the-simpler-rules-2026-12-27)).
+    * [x] The user played it (2026-12-27): it makes much more sense. Green boxes and matrices built from that feedback.
+    * [x] The user played the green-box version, then the same match rebuilt in Godot (step 0, 2026-12-27), and **moved the game to Godot**.
+    * [ ] Every step from here: [docs/simpler-game-plan.md](docs/simpler-game-plan.md), section 12. Next is step 1, the rest of the match rules.
+    * [ ] Open: windows still prove the rival's scheme on 89% of first hands. Measured again in step 3.
+    * [ ] A tutorial. Show one play side by side, its box and its turnover and big play chances moving together: a good scheme
+          (higher), a bad scheme (lower), low stamina (lower), a better player (higher). The cards don't color this, so it teaches it.
 33. [ ] Difficulty retune and playtests (was step 23). From step 29 ([docs/shop-build-balance.md](docs/shop-build-balance.md)):
     Same Call + Stubborn and Many Calls + Shapeshifter builds win 97-99%, 82-88% from their old items alone;
     4th Down and Big Hand have weak sets (47% and 54%).

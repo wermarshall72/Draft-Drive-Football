@@ -110,7 +110,9 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * A rival drive replays, then stops before the possession change: the kickoff after its
   score, its punt, turnover, failed fourth down, or missed field goal.
 * It shows a drive chart (one line-and-symbol row per play, no text) under a result box
-  with the outcome, the score, and one button (KICKOFF, TAKE THE BALL, or CONTINUE). The
+  with the outcome, the score, and one button that says what happens next: RETURN when the
+  rival kicks off or punts to you, KICKOFF when you kick off, TAKE THE BALL after a turnover,
+  failed fourth down, missed field goal, or blocked punt, else CONTINUE. The
   button plays the possession change. One click per rival drive; Enter or Space presses
   it.
 * SKIP TO END OF DRIVE (S) jumps to the box, never past it. A 2:00 warning inside the
@@ -118,12 +120,12 @@ Code: `src/ui/football_match_*.py`, `football_card_faces.py`. Spec for card face
 * The box is skipped when a run is resumed.
 * When the possession change is on the snap that also ends a period, the box keeps its
   headline, adds the period end to the detail ("INTERCEPTION · HALFTIME", "END OF
-  REGULATION"), and its button matches what comes next: KICKOFF at halftime (the
-  second-half kickoff; the team that received the opening kickoff kicks), CONTINUE into
+  REGULATION"), and its button matches what comes next: KICKOFF or RETURN at halftime (the
+  team that received the opening kickoff kicks), CONTINUE into
   overtime (no kickoff) or at the end of the game; never TAKE THE BALL.
 * Every rival drive box in overtime says CONTINUE; a round that ends tied adds "END OF
   OT1" to the detail.
-* A drive that simply runs out the half also shows KICKOFF.
+* A drive that simply runs out the half also shows KICKOFF or RETURN.
 * The box and Play Log add the same period end ("· HALFTIME") to the snap's detail line.
 
 ## Replays

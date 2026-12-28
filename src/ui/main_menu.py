@@ -44,6 +44,7 @@ START_NEW_RUN = "START NEW RUN"
 CANCEL = "CANCEL"
 REPLACE_TITLE = "START A NEW RUN?"
 ABANDON_SAVE = "ABANDON SAVE"
+PRACTICE_MATCH = "PRACTICE MATCH"
 HOW_TO_PLAY = "HOW TO PLAY"
 COLLECTION = "COLLECTION"
 GAME_TITLE = GAME_NAME.upper()
@@ -58,8 +59,8 @@ TITLE_TOP = 18
 TITLE_SIZE = TEXT_66  # the 5x7 font at 6x
 TAGLINE_TOP = 142
 SIDE_PANEL = pygame.Rect(MARGIN, 172, 500, 0)  # its height follows the buttons
-BUTTON_HEIGHT = 42
-BUTTON_GAP = 8
+BUTTON_HEIGHT = 40
+BUTTON_GAP = 6
 DIFFICULTY_HEIGHT = 34
 PANEL_PAD = 18
 BADGE = pygame.Rect(840, 24, 400, 0)  # YOUR PROGRAM; its height follows the name
@@ -230,7 +231,7 @@ class FootballMainMenuScreen(Screen):
             button.topright = (notice_rect.right - 14, notice_rect.top + 14)
             buttons.append(Button(ABANDON_SAVE, self._abandon_save, button, variant="abandon"))
         if self.focus_index == 0 and self.menu_state is None:
-            self.focus_index = 4 if self.profile_error is None else 7  # CREATE PROFILE, or QUIT
+            self.focus_index = 5 if self.profile_error is None else 8  # CREATE PROFILE, or QUIT
         if not self.confirm_replace:
             self._set_buttons(buttons)
         else:
@@ -248,6 +249,7 @@ class FootballMainMenuScreen(Screen):
             ),
             ABANDON_SAVE: "Set the saved run aside (its file is kept) and start fresh.",
             "SETTINGS": "Edit your team, colors, and audio volume.",
+            PRACTICE_MATCH: "One short match on new, simpler rules. It never touches your run.",
             HOW_TO_PLAY: "Learn the basics: the run, the shop, offense vs defense, and players.",
             COLLECTION: "Look up every play, defense call, card, player, coach, and upgrade.",
             "CREATE PROFILE": "Create a team before starting a run.",
@@ -341,6 +343,8 @@ class FootballMainMenuScreen(Screen):
             ))
         y += 6
         buttons.extend((
+            Button(PRACTICE_MATCH, lambda: self.navigate("practice"), row(),
+                   enabled=self.menu_state is not None, role="go"),
             Button("SETTINGS" if self.menu_state else "CREATE PROFILE",
                    lambda: self.navigate("settings"), row(),
                    enabled=self.profile_error is None, role="open"),

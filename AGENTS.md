@@ -30,6 +30,7 @@ The short core: rules that apply to every change. Detailed rules live in
 | Schedule, playoffs, rival teams, the champion screen | [docs/rules/run.md](docs/rules/run.md) |
 | Card faces, rival drive box, replays, perk tray | [docs/rules/match-screen.md](docs/rules/match-screen.md) |
 | Any drawing or menu: styles, redraw rules, pause, tips | [docs/rules/screens.md](docs/rules/screens.md) |
+| The practice match (its own simpler rules) | [docs/rules/practice-match.md](docs/rules/practice-match.md) |
 | A new save format, or the playtest log | [docs/rules/saves.md](docs/rules/saves.md) |
 
 When a rule changes, update its rules file in the same change. Proposal docs in `docs/`
@@ -129,7 +130,8 @@ records finished steps (read only when you need the past).
   paths, user/machine names, or local times.
 * `src/persistence/` does all file I/O and imports no pygame.
 * `settings.json` (music and sound-effect volumes, `src/audio_settings.py`; the RECORD
-  PLAYTEST LOG switch, `src/playtest_settings.py`) sits beside `profile.json` and is not
+  PLAYTEST LOG switch, `src/playtest_settings.py`; whether the practice match's picture page was seen,
+  `src/practice_settings.py`) sits beside `profile.json` and is not
   part of the run save (no schema version or migration). A missing or damaged file falls
   back to the defaults (bad volumes clamp to 0-100 in steps of 5; any switch value but
   `true` means off) and is never deleted, only rewritten (keeping its other keys) by the

@@ -1,0 +1,28 @@
+extends RefCounted
+## Made by make/make_heads.py: each picture's face, so a card can frame it.
+const FACES := {
+	"lineman-iron_man": Rect2(379, 70, 214, 248),
+	"running_back-home_run": Rect2(237, 94, 188, 226),
+	"quarterback-clutch": Rect2(255, 14, 188, 226),
+	"wide_receiver-wild_card": Rect2(185, 88, 188, 226),
+	"close_up-iron_man": Rect2(246, 99, 282, 339),
+	"close_up-home_run": Rect2(246, 138, 282, 339),
+	"close_up-clutch": Rect2(246, 19, 282, 339),
+	"close_up-wild_card": Rect2(246, 130, 282, 339),
+	"close_up-broken_record": Rect2(246, 143, 282, 339),
+	"close_up-bulldozer": Rect2(246, 4, 282, 339),
+	"close_up-sky_high": Rect2(246, 90, 282, 339),
+	"close_up-spark_plug": Rect2(246, 147, 282, 339),
+	"close_up-moneybags": Rect2(246, 19, 282, 339),
+	"close_up-clock_killer": Rect2(246, 1, 282, 339),
+	"linebacker-last_stand": Rect2(186, 61, 282, 339),
+	"linebacker-bruiser": Rect2(186, 1, 282, 339),
+	"linebacker-shapeshifter": Rect2(186, 28, 282, 339),
+	"linebacker-ball_hawk": Rect2(186, 95, 282, 339),
+	"linebacker-closer": Rect2(186, 1, 282, 339),
+	"linebacker-stubborn": Rect2(186, 10, 282, 339),
+	"linebacker-brick_wall": Rect2(186, 34, 282, 339),
+	"linebacker-no_fly": Rect2(186, 36, 282, 339),
+	"linebacker-pickpocket": Rect2(186, 51, 282, 339),
+	"linebacker-bounty_hunter": Rect2(186, 19, 282, 339),
+}

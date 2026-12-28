@@ -20,6 +20,8 @@ from src.engine.football_controller import FootballGameController
 from src.engine.football_run_state import FootballHumanDecision
 from src.ui.football_coin_toss import (
     CONTINUE_LABEL,
+    KICKOFF_LABEL,
+    RETURN_LABEL,
     HEADS_LABEL,
     KICK_OFF_LABEL,
     RECEIVE_LABEL,
@@ -104,7 +106,8 @@ def test_keys_call_spin_skip_and_choose(tmp_path: Path) -> None:
         assert desktop.football_controller.state.match.opening_possession is B
         assert screen.toss is None
     else:
-        assert screen.toss.phase is TossPhase.RIVAL and _labels(screen) == [CONTINUE_LABEL]
+        assert screen.toss.phase is TossPhase.RIVAL and _labels(screen) == [
+            KICKOFF_LABEL if screen.toss.rival_choice is C.RECEIVE else RETURN_LABEL]
         assert state.human_decision is not FootballHumanDecision.TOSS_CHOICE
         _key(desktop, pygame.K_SPACE)
         assert screen.toss is None
@@ -124,7 +127,7 @@ def test_clicks_call_and_a_click_skips_the_spin(tmp_path: Path) -> None:
         _click(desktop, receive.rect.center)
         assert desktop.football_controller.state.match.opening_possession is A
     else:
-        _click(desktop, screen.toss_buttons[0].rect.center)  # CONTINUE
+        _click(desktop, screen.toss_buttons[0].rect.center)  # KICKOFF or RETURN
     assert screen.toss is None
 
 
@@ -261,3 +264,11 @@ def test_the_rival_drive_box_says_continue_in_overtime() -> None:
     assert drive is not None and drive.headline == "HAWKS PUNT"
     assert drive.button == CONTINUE_BUTTON
     assert sim.state.status is FootballMatchStatus.IN_PROGRESS
+
+
+@pytest.mark.parametrize("choice, overtime, label", [
+    (C.RECEIVE, False, KICKOFF_LABEL), (C.KICK, False, RETURN_LABEL), (C.DEFENSE_FIRST, True, CONTINUE_LABEL)])
+def test_the_rivals_choice_names_what_happens_next(choice, overtime, label) -> None:
+    from src.ui.football_coin_toss import TossView, button_labels
+
+    assert button_labels(TossView(TossPhase.RIVAL, overtime, rival_choice=choice)) == (label,)

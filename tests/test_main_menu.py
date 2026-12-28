@@ -71,7 +71,7 @@ def test_keyboard_and_mouse_press_release_leave_and_redraw(
     menu = desktop.menu_screen
     settings = _button(desktop, "SETTINGS")
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=settings.rect.center))
-    assert menu.hover_index == menu.focus_index == 4
+    assert menu.hover_index == menu.focus_index == 5
     desktop.router.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=settings.rect.center, button=1))
     _draw(desktop)
     desktop.router.handle_event(pygame.event.Event(pygame.WINDOWLEAVE))
@@ -90,11 +90,11 @@ def test_keyboard_and_mouse_press_release_leave_and_redraw(
     _draw(desktop)
     assert not active_labels
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
-    assert menu.focus_index == 5 and menu.buttons[5].label == "HOW TO PLAY"
+    assert menu.focus_index == 6 and menu.buttons[6].label == "HOW TO PLAY"
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
-    assert menu.focus_index == 6 and menu.buttons[6].label == "COLLECTION"
+    assert menu.focus_index == 7 and menu.buttons[7].label == "COLLECTION"
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB))
-    assert menu.focus_index == 7 and menu.buttons[7].label == "QUIT"
+    assert menu.focus_index == 8 and menu.buttons[8].label == "QUIT"
     desktop.running = True
     desktop.router.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
     assert not desktop.running

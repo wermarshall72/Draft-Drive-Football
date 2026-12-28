@@ -30,6 +30,7 @@ from src.ui.football_match_replay import (
     CONTINUE_BUTTON,
     drive_chart_lines,
     KICKOFF_BUTTON,
+    RETURN_BUTTON,
     rival_drive_end,
     TAKE_BALL_BUTTON,
 )
@@ -78,9 +79,15 @@ def test_punt_is_held_back_and_the_drive_starts_at_the_scheme_call() -> None:
     drive = rival_drive_end(tuple(events), 1, "Hawks")
     assert drive is not None
     assert (drive.start, drive.hold) == (1, 4)
-    assert (drive.headline, drive.detail, drive.button) == ("HAWKS PUNT", "", TAKE_BALL_BUTTON)
+    assert (drive.headline, drive.detail, drive.button) == ("HAWKS PUNT", "", RETURN_BUTTON)
     # The chart is the two snaps; the punt is not part of it.
     assert len(drive_chart_lines(tuple(events), drive.start, drive.hold)) == 2
+
+
+def test_a_blocked_punt_is_not_a_return() -> None:
+    blocked = _event(5, FootballFourthDownAction.PUNT, A, 60.0, gross_yards=0.0, blocked=True)
+    drive = rival_drive_end(tuple(_drive_opening() + [blocked]), 1, "Hawks")
+    assert drive is not None and (drive.detail, drive.button) == ("BLOCKED", TAKE_BALL_BUTTON)
 
 
 def test_touchdown_keeps_its_conversion_and_holds_the_kickoff() -> None:
@@ -93,7 +100,7 @@ def test_touchdown_keeps_its_conversion_and_holds_the_kickoff() -> None:
     drive = rival_drive_end(tuple(events), 1, "Hawks")
     assert drive is not None and drive.hold == 6
     assert (drive.headline, drive.detail, drive.button) == (
-        "HAWKS TOUCHDOWN", "EXTRA POINT GOOD", KICKOFF_BUTTON,
+        "HAWKS TOUCHDOWN", "EXTRA POINT GOOD", RETURN_BUTTON,
     )
     assert len(drive_chart_lines(tuple(events), drive.start, drive.hold)) == 4  # 3 snaps + PAT
 
@@ -103,7 +110,7 @@ def test_touchdown_keeps_its_conversion_and_holds_the_kickoff() -> None:
     [
         (_event(5, FootballFourthDownAction.FIELD_GOAL, A, 25.0, points_scored=3,
                 scoring_team=B, field_goal_distance=40.0),
-         "HAWKS FIELD GOAL", "", KICKOFF_BUTTON, False),
+         "HAWKS FIELD GOAL", "", RETURN_BUTTON, False),
         (_event(5, FootballFourthDownAction.FIELD_GOAL, A, 40.0, field_goal_distance=50.0),
          "HAWKS MISSED FIELD GOAL", "", TAKE_BALL_BUTTON, True),
         (_snap(5, PASS, A, 60.0, 3.0, turnover=True, possession_changed=True,
@@ -139,7 +146,9 @@ def test_halftime_holds_the_kickoff_and_end_of_game_continues() -> None:
     ]
     drive = rival_drive_end(tuple(half), 1, "Hawks")
     assert drive is not None and drive.headline == "HALFTIME" and drive.hold == 5
-    assert drive.button == KICKOFF_BUTTON  # the second-half kickoff comes next
+    assert drive.button == RETURN_BUTTON  # the rival kicks off to start the second half
+    half[-1] = _event(6, FootballAutomaticAction.KICKOFF, B, 25.0, period=2)
+    assert rival_drive_end(tuple(half), 1, "Hawks").button == KICKOFF_BUTTON  # you do
     final = _drive_opening() + [
         replace(_snap(5, RUN, B, 47.0, 4.0), status=FootballMatchStatus.COMPLETED),
     ]
@@ -378,7 +387,7 @@ def test_the_strip_and_play_log_say_the_half_ended_on_the_turnover() -> None:
 
 def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
     """Seeded AI-vs-AI games: every rival possession change on the half's last snap
-    is announced with KICKOFF and a HALFTIME detail, and the kickoff follows."""
+    is announced with KICKOFF or RETURN (whoever kicks) and a HALFTIME detail, and the kickoff follows."""
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -397,7 +406,9 @@ def test_a_real_halftime_turnover_box_never_offers_the_ball() -> None:
             if drive is None or drive.hold != index:
                 continue
             assert events[index + 1].action is FootballAutomaticAction.KICKOFF
-            assert drive.button == KICKOFF_BUTTON and drive.detail.endswith("HALFTIME")
+            you_kick = events[index + 1].possession is B
+            assert drive.button == (KICKOFF_BUTTON if you_kick else RETURN_BUTTON)
+            assert drive.detail.endswith("HALFTIME")
             assert drive.button != TAKE_BALL_BUTTON
             checked += 1
     assert checked == 2

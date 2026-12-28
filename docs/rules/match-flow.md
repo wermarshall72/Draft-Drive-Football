@@ -103,7 +103,8 @@ popups' kit panel):
 * A spinning pixel coin (stepped frames) for about 1.5 s (`SPIN_MS`); a click, Enter,
   or Space skips it.
 * Then "HEADS · YOU WON THE TOSS" with RECEIVE / KICK OFF, or "TAILS · <RIVAL> WON
-  THE TOSS" with "<RIVAL> WILL RECEIVE" / "WILL KICK OFF" and one CONTINUE.
+  THE TOSS" with "<RIVAL> WILL RECEIVE" / "WILL KICK OFF" and one button: KICKOFF when
+  you kick off next, RETURN when they do (CONTINUE before overtime, which has no kickoff).
 * Esc opens the pause menu. The popup takes every input while shown, and waits for
   any replay or drive box first. First-time tips wait behind it.
 * Everything shown is derived from the events (`toss_view`, `pending_toss`): a run

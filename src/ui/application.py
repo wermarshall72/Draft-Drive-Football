@@ -20,6 +20,7 @@ from src.persistence.playtest_log import PLAYTEST_DIR_NAME, open_run_log
 from src.persistence.run_save import LoadResult, LoadStatus, RunSaveStore, SaveBlocked
 from src.playtest_recorder import PlaytestRecorder
 from src.playtest_settings import load_playtest_log_enabled, save_playtest_log_enabled
+from src.practice_settings import load_practice_intro_seen, save_practice_intro_seen
 from src.profile import ProfileController, ProfileError, TeamProfile, validate_team_name
 from src.ui.collection_view import CollectionScreen
 from src.ui.football_run_screen import ENDED_PHASES, FootballRunScreen
@@ -31,6 +32,7 @@ from src.ui import font_cache, frame_clock
 from src.ui.layout import LOGICAL_SIZE
 from src.ui.main_menu import FootballMainMenuScreen, MenuSaveNotice
 from src.ui.navigation import ScreenManager
+from src.ui.practice_screen import PracticeMatchScreen
 from src.ui.profile_screen import ProfileScreen, PlaytestBinding
 from src.ui.scaling import SharpScaler
 from src.ui.screens import GAME_NAME
@@ -136,6 +138,17 @@ class DesktopApplication:
         self.router.register("how_to_play", HowToPlayScreen(self.theme, navigate, self.quit))
         self.collection_screen = CollectionScreen(self.theme, navigate, self.quit)
         self.router.register("collection", self.collection_screen)
+        # The practice match: its own rules, never saved, and no part of the run.
+        self.practice_intro_seen = load_practice_intro_seen(self.settings_path)
+        self.practice_screen = PracticeMatchScreen(
+            self.theme,
+            lambda: self.profile.team_name if self.profile is not None else team_name,
+            lambda: self.profile.primary_color_id if self.profile is not None else None,
+            navigate, self.quit, seed=lambda: secrets.randbits(64),
+            intro_seen=lambda: self.practice_intro_seen,
+            on_intro_seen=lambda: self._set_practice_intro_seen(True),
+        )
+        self.router.register("practice", self.practice_screen)
         self.tips = TipState(
             self.profile.seen_tips if self.profile is not None else (), self._remember_tip,
         )
@@ -374,6 +387,7 @@ class DesktopApplication:
         self.profile_screen.profile = profile
         self.profile_screen.theme = self.theme
         self.collection_screen.theme = self.theme
+        self.practice_screen.theme = self.theme
         if not self.run_screen.resumable:
             # A remembered run keeps its own team name; only the colors change.
             self.run_screen.team_name = profile.team_name
@@ -391,8 +405,18 @@ class DesktopApplication:
     def reset_tips(self) -> None:
         """Settings > SHOW TIPS AGAIN: forget every seen tip so each shows again."""
         self.tips.reset_seen()
+        if self.practice_intro_seen:
+            self._set_practice_intro_seen(False)
         if self.profile is not None:
             self._store_seen_tips(())
+
+    def _set_practice_intro_seen(self, seen: bool) -> None:
+        """The practice match's picture page shows once; kept in settings.json, not the profile."""
+        self.practice_intro_seen = seen
+        try:
+            save_practice_intro_seen(seen, self.settings_path)
+        except OSError as error:
+            LOGGER.warning("Could not save the practice picture page: %s", error)
 
     def _store_seen_tips(self, seen: tuple[str, ...]) -> None:
         assert self.profile is not None

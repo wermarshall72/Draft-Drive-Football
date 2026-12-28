@@ -5,7 +5,7 @@ tails in a popup drawn over the field in the 2:00 WARNING style
 (``draw_alert_frame``). The coin spins for about ``SPIN_MS`` (a click or Enter
 skips it), then the result shows: "HEADS · YOU WON THE TOSS" with RECEIVE /
 KICK OFF (OFFENSE FIRST / DEFENSE FIRST before overtime), or
-"TAILS · <RIVAL> WON THE TOSS" with the rival's choice and one CONTINUE.
+"TAILS · <RIVAL> WON THE TOSS" with the rival's choice and one button (KICKOFF, RETURN, or CONTINUE).
 
 Everything shown is derived from the controller state and the match events
 (``toss_view``); the only local state is when the current spin began and which
@@ -60,6 +60,8 @@ KICK_OFF_LABEL = "KICK OFF"
 OFFENSE_FIRST_LABEL = "OFFENSE FIRST"
 DEFENSE_FIRST_LABEL = "DEFENSE FIRST"
 CONTINUE_LABEL = "CONTINUE"
+KICKOFF_LABEL = "KICKOFF"
+RETURN_LABEL = "RETURN"
 TOSS_BUTTON_VARIANT = "popup-toss"
 COIN_RADIUS = 46
 SPIN_HALF_TURNS = 7  # an odd count: the coin lands on the face it started away from
@@ -69,7 +71,7 @@ class TossPhase(Enum):
     CALL = "call"  # HEADS / TAILS
     SPIN = "spin"  # the coin in the air (click or Enter skips)
     CHOICE = "choice"  # the human won: RECEIVE / KICK OFF or OFFENSE / DEFENSE FIRST
-    RIVAL = "rival"  # the rival won and chose: CONTINUE
+    RIVAL = "rival"  # the rival won and chose: KICKOFF, RETURN, or (overtime) CONTINUE
 
 
 @dataclass(frozen=True)
@@ -318,5 +320,8 @@ def button_labels(view: TossView) -> tuple[str, ...]:
     if view.phase is TossPhase.CHOICE:
         return tuple(label for label, _choice in choice_buttons(view.overtime))
     if view.phase is TossPhase.RIVAL:
-        return (CONTINUE_LABEL,)
+        return ({
+            FootballCoinTossAction.RECEIVE: KICKOFF_LABEL,  # so the human kicks off next
+            FootballCoinTossAction.KICK: RETURN_LABEL,
+        }.get(view.rival_choice, CONTINUE_LABEL),)
     return ()

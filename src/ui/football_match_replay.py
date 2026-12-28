@@ -254,7 +254,8 @@ def overturned_sequences(events: tuple[FootballMatchEvent, ...]) -> frozenset[in
     )
 
 
-KICKOFF_BUTTON = "KICKOFF"
+KICKOFF_BUTTON = "KICKOFF"  # the human kicks off next
+RETURN_BUTTON = "RETURN"  # the rival kicks off or punts to the human next
 TAKE_BALL_BUTTON = "TAKE THE BALL"
 CONTINUE_BUTTON = "CONTINUE"
 
@@ -276,6 +277,15 @@ class RivalDriveEnd:
     headline: str
     detail: str
     button: str
+
+
+def _next_kick_button(events: tuple[FootballMatchEvent, ...], start: int) -> str:
+    """KICKOFF or RETURN, by who kicks in the first kickoff from ``events[start]`` on."""
+    for index in range(max(1, start), len(events)):
+        if events[index].action is FootballAutomaticAction.KICKOFF:
+            human_kicks = kicking_side(events[index], events[index - 1]) is HUMAN_SIDE
+            return KICKOFF_BUTTON if human_kicks else RETURN_BUTTON
+    return CONTINUE_BUTTON
 
 
 def _rival_snap(events: tuple[FootballMatchEvent, ...], index: int) -> bool:
@@ -343,7 +353,8 @@ def rival_drive_end(
             ended = _clock_end_label(events[last], previous)
             if ended is not None and ended != headline:
                 detail = f"{detail} · {ended}" if detail else ended
-                button = KICKOFF_BUTTON if events[last].period == 2 else CONTINUE_BUTTON
+                button = (_next_kick_button(events, last + 1) if events[last].period == 2
+                          else CONTINUE_BUTTON)
             if (
                 hold >= total or events[-1].status is FootballMatchStatus.COMPLETED
                 or previous.period >= 3
@@ -363,7 +374,7 @@ def rival_drive_end(
         if human_scored and event.points_scored != SAFETY_POINTS:
             return ends(index + 1, "DEFENSIVE TOUCHDOWN", "", CONTINUE_BUTTON)
         if human_scored:
-            return ends(kickoff_after(index + 1), "SAFETY", "", KICKOFF_BUTTON)
+            return ends(kickoff_after(index + 1), "SAFETY", "", RETURN_BUTTON)
         if isinstance(action, OffensivePlayAction):
             result = event.play_result
             assert result is not None
@@ -373,7 +384,7 @@ def rival_drive_end(
                 if following < total and isinstance(events[following].action, FootballConversionAction):
                     detail = _conversion_detail(events[following])
                     following += 1
-                return ends(kickoff_after(following), f"{rival} TOUCHDOWN", detail, KICKOFF_BUTTON)
+                return ends(kickoff_after(following), f"{rival} TOUCHDOWN", detail, RETURN_BUTTON)
             if result.turnover:
                 if result.turnover_type is not None:
                     interception = result.turnover_type is FootballTurnoverType.INTERCEPTION
@@ -384,15 +395,16 @@ def rival_drive_end(
             if result.turnover_on_downs:
                 return ends(index, f"{rival} TURNOVER ON DOWNS", "", TAKE_BALL_BUTTON)
         elif action is FootballFourthDownAction.PUNT:
-            return ends(index, f"{rival} PUNT", "BLOCKED" if event.blocked else "", TAKE_BALL_BUTTON)
+            return ends(index, f"{rival} PUNT", "BLOCKED" if event.blocked else "",
+                        TAKE_BALL_BUTTON if event.blocked else RETURN_BUTTON)
         elif action is FootballFourthDownAction.FIELD_GOAL:
             if rival_scored:
-                return ends(kickoff_after(index + 1), f"{rival} FIELD GOAL", "", KICKOFF_BUTTON)
+                return ends(kickoff_after(index + 1), f"{rival} FIELD GOAL", "", RETURN_BUTTON)
             return ends(index, f"{rival} MISSED FIELD GOAL",
                         "BLOCKED" if event.blocked else "", TAKE_BALL_BUTTON)
         clock = period_end_label(event, previous)
         if clock is not None:
-            button = KICKOFF_BUTTON if clock == "HALFTIME" else CONTINUE_BUTTON
+            button = _next_kick_button(events, index + 1) if clock == "HALFTIME" else CONTINUE_BUTTON
             return ends(index + 1, clock, "", button)
     return None
 

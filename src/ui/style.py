@@ -608,6 +608,33 @@ RUN_SCREEN_CANVAS = BG0
 WINDOW_LETTERBOX = (0, 0, 0)
 
 
+# -- Practice match (practice_*.py; docs/mockups/simpler/) -------------------------
+
+# A special card's color: its foot (white words read on each) and, darker, its picture's pattern.
+PRACTICE_GROWS = pygame.Color(30, 122, 54)
+PRACTICE_COPIES = pygame.Color(16, 114, 122)
+PRACTICE_REPEAT = pygame.Color(178, 48, 122)
+PRACTICE_SWITCH = pygame.Color(72, 82, 170)
+PRACTICE_RED_ZONE = pygame.Color(176, 36, 44)
+PRACTICE_LAST_TWO = pygame.Color(166, 88, 8)
+PRACTICE_WEAR_DOWN = pygame.Color(112, 74, 192)
+PRACTICE_FRESH_LEGS = pygame.Color(92, 112, 20)
+PRACTICE_PATTERN_SHADE = 0.6  # the pattern's back, this much of its color ...
+PRACTICE_PATTERN_LIGHT = 0.22  # ... and its marks, this far toward white
+PRACTICE_VEIL = (*INK[:3], 175)  # over the field behind a popup
+PRACTICE_GOOD = pygame.Color(26, 112, 50)  # a matrix square: white words read on all three
+PRACTICE_OK = pygame.Color(82, 92, 100)
+PRACTICE_BAD = pygame.Color(168, 34, 42)
+PRACTICE_BAR_OFF = PANEL_EDGE  # a stamina bar that is gone
+PRACTICE_CARD_GAP = 30
+# How long things show, in ms.
+PRACTICE_MOVE_MS = 450  # the ball travels, on the user's plays and kicks ...
+PRACTICE_RESULT_MS = 1000  # ... then the result stays
+PRACTICE_RIVAL_MOVE_MS = 300  # a rival play is quicker
+PRACTICE_RIVAL_RESULT_MS = 600
+PRACTICE_MOMENT_MS = 1150  # STOPPED! and BEAT YOU DEEP! stay longer
+
+
 ################################################################################
 # ILLUSTRATIONS
 ################################################################################
