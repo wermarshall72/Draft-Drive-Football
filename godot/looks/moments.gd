@@ -2,7 +2,7 @@ extends RefCounted
 ## The real moments the final mockup shows, read by the real rules. The players' perks are the plan's lines (docs/simpler-game-plan.md,
 ## section 4), and their yards and chances are counted here until the real perks exist.
 
-const Rules = preload("res://rules/play_rules.gd")
+const Rules = preload("res://looks/old_play_rules.gd")
 const Sample = preload("res://looks/sample.gd")
 
 ## face, name, position, trigger, line

@@ -7,13 +7,19 @@ const Parts = preload("res://parts/parts.gd")
 const Match = preload("res://rules/match.gd")
 const Rules = preload("res://rules/play_rules.gd")
 const Teams = preload("res://rules/teams.gd")
+const Perks = preload("res://rules/perks.gd")
 const P = Match.Phase
 const NAME := "OWLS"
 ## Seconds the ball moves, then how long the result stays. A click or tap skips both.
-const TIMES := {play = [0.45, 0.75], big = [0.8, 1.1], rival = [0.4, 0.55], kick = [0.75, 0.3], field_goal = [0.8, 0.9]}
+const TIMES := {play = [0.45, 0.75], big = [0.8, 1.1], rival = [0.4, 0.55], kick = [0.75, 0.3], field_goal = [0.8, 0.9], toss = [0.9, 0.0], challenge = [0.0, 0.8]}
 const SETTLE := 0.2  # after a skip, a second quick click can't pick the next card
 
+const FLASH := 0.9  # how long the coaches who helped stay lit once a play lands
+
+signal leave  # back to the try-out page
+
 var game: RefCounted
+var team := {}  # yours: the one the match was started with
 var shown := {}
 var mode := "panel"  # "panel": an answer is needed. "choose": a card or scheme. "act": something is playing
 var cards := []  # the hand or schemes on show
@@ -34,14 +40,19 @@ var chosen_at := 0.0
 var clock := 0.0
 var shake := 0.0
 var bits := []  # paper in the air after a touchdown
+var coaches := []  # on the sideline: {kind, name, rect}
+var coach := -1  # the one being pointed at or tapped
+var flash := {}  # who helped the play that just landed: {name: what they added}
+var flash_at := 0.0
 
 var stage := Control.new()
 var turf := Parts.new(func(p): p.turf())
 var field := Parts.new(_paint_field)
 var marks := Parts.new(_paint_marks)
+var sides := Parts.new(_paint_sides)
 var hand := []
 var top := Parts.new(_paint_top)
-var _slide := [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]  # each card's window as it is drawn
+var _slide := range(5).map(func(_i): return [0.0, 0.0])  # each card's window as it is drawn
 var _field_slide := []
 
 
@@ -50,11 +61,10 @@ func _init() -> void:
 	add_child(turf)
 	stage.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(stage)
-	for layer in [field, marks]:
+	for layer in [field, marks, sides]:
 		stage.add_child(layer)
-	for i in 4:
+	for i in 5:
 		var card := Parts.new(_paint_card.bind(i))
-		card.pivot_offset = Parts.CARD / 2
 		hand.append(card)
 		stage.add_child(card)
 	stage.add_child(top)
@@ -62,28 +72,57 @@ func _init() -> void:
 
 func fit_to(whole: Vector2, area: Rect2, on_phone: bool) -> void:
 	size = whole
-	for layer in [turf, field, marks, top] + hand:
+	for layer in _layers():
 		layer.fit_to(whole, area, on_phone)
-	for i in 4:
-		hand[i].size = Parts.CARD
+	_stand()
 	_place(true)
 
 
-func start(number: int) -> void:
-	game = Match.new(Teams.balanced(), Teams.rival(number), number)
+func _layers() -> Array:
+	return [turf, field, marks, sides, top] + hand
+
+
+## Where each coach stands. Without any, everything is where it was before there were coaches.
+func _stand() -> void:
+	var heads: Array = team.get("heads", [])
+	var assistants: Array = team.get("assistants", [])
+	for layer in _layers():
+		layer.coached = heads.size() + assistants.size() > 0
+	coaches = range(heads.size()).map(func(i): return {kind = Perks.HEAD, name = heads[i], rect = top.head_rect(i, team.get("challenge", false))})
+	coaches += range(assistants.size()).map(func(i): return {kind = Perks.ASSISTANT, name = assistants[i], rect = top.assistant_rect(i)})
+
+
+## A new match, starting with the coin toss. Without a "with", you keep the team you have.
+func start(number: int, with := {}) -> void:
+	if with or not team:
+		team = with if with else Teams.balanced()
+	game = Match.new(team, Teams.rival(number), number)
+	_stand()
+	flash = {}
+	coach = -1
 	shown = game.scene()
 	queue = []
 	cards = []
 	plays = []
 	bits = []
 	book = false
-	var yours: bool = game.kicker == Match.RIVAL
-	var who := 2 if yours else 0
-	panels = [{shout = "KICKOFF!", title = "%s VS %s" % [NAME, game.rival.name], big = "YOUR BALL" if yours else "THEIR BALL", family = who,
-		face = _face(who, not yours), labels = game.rival.labels,
-		answers = [_answer("go", "LET'S GO", "THEY KICK OFF" if yours else "YOU KICK OFF")]}]
+	panels = [_toss_panel("HEADS OR TAILS?", "CALL IT!", 2, false, [_answer("heads", "HEADS", ""), _answer("tails", "TAILS", "")])]
 	mode = "panel"
 	_redraw()
+
+
+func _toss_panel(shout: String, big: String, family: int, defense: bool, answers: Array, heads := true) -> Dictionary:
+	return {shout = shout, big = big, title = "%s VS %s" % [NAME, game.rival.name], family = family, face = _face(family, defense), labels = game.rival.labels, headline = "COIN TOSS",
+		coin = heads, answers = answers}
+
+
+## The coin has landed: choose, or see what they chose.
+func _toss_result(event: Dictionary) -> Dictionary:
+	if event.won:
+		return _toss_panel("YOU WIN THE TOSS!", "YOUR CHOICE", 2, false, [_answer("receive", "RECEIVE", "BALL FIRST"), _answer("kick_first", "KICK", "BALL IN 2ND HALF", false)], event.heads)
+	var yours: bool = game.kicker == Match.RIVAL
+	return _toss_panel("%s WIN THE TOSS" % game.rival.name, "THEY KICK" if yours else "THEY RECEIVE", 2 if yours else 0, not yours,
+		[_answer("go", "LET'S GO", "YOUR BALL" if yours else "YOU KICK OFF")], event.heads)
 
 
 # -- what is on show -------------------------------------------------------------------------
@@ -136,9 +175,12 @@ func _rival_drive() -> bool:
 
 func buttons() -> Array:
 	if book:
-		return [{id = "book", rect = Rect2(top.safe.get_center().x + 340, top.safe.get_center().y - 188, 152, 48), words = ["CLOSE"], gold = true}]
+		var corner: Vector2 = top.safe.get_center() + Vector2(340, -188)
+		return [{id = "book", rect = Rect2(corner, Vector2(152, 48)), words = ["CLOSE"], gold = true}, {id = "leave", rect = Rect2(corner - Vector2(168, 0), Vector2(152, 48)), words = ["TRY-OUT"]}]
+	var made := []
+	if mode != "act" and game.can_challenge():
+		made.append({id = "challenge", rect = top.challenge_rect(), words = ["CHALLENGE"], gold = true})
 	if mode == "panel":
-		var made := []
 		var answers: Array = panels[0].answers
 		for i in answers.size():
 			made.append(answers[i].merged({rect = top.answer_rect(i, answers.size())}))
@@ -146,23 +188,52 @@ func buttons() -> Array:
 	if _rival_drive():
 		return [{id = "skip", rect = top.skip_rect(), words = ["SKIP"]}]
 	if mode != "choose" or game.phase == P.SCHEME:
-		return []
-	var made := [{id = "book", rect = top.playbook_rect(), words = ["PLAYBOOK"]}]
+		return made
+	made.append({id = "book", rect = top.playbook_rect(), words = ["PLAYBOOK"]})
 	if game.phase == P.TWO:
-		made.append({id = "kick_try", rect = top.side_rect(88, 0), words = ["KICK", "INSTEAD"], small = "+1"})
+		made.append({id = "kick_try", rect = top.kick_rect(88, 0), words = ["KICK", "INSTEAD"], small = "+1"})
 	if game.can_punt():
-		made.append({id = "punt", rect = top.side_rect(50, 0), words = ["PUNT"]})
+		made.append({id = "punt", rect = top.kick_rect(50, 0), words = ["PUNT"]})
 	if game.can_field_goal():
-		made.append({id = "field_goal", rect = top.side_rect(88, 62 if game.can_punt() else 0), words = ["FIELD", "GOAL"], small = "%d%%" % game.field_goal().percent})
+		made.append({id = "field_goal", rect = top.kick_rect(88, 62 if game.can_punt() else 0), words = ["FIELD", "GOAL"], small = "%d%%" % game.field_goal().percent})
 	return made
 
 
 func card_at(point: Vector2) -> int:
 	if mode == "choose" and not book:
-		for i in 4:
-			if top.card_rect(i).has_point(point):
+		for i in cards.size():
+			if top.card_rect(i, cards.size()).has_point(point):
 				return i
 	return -1
+
+
+func coach_at(point: Vector2) -> int:
+	if mode != "act" and not book:
+		for i in coaches.size():
+			if coaches[i].rect.has_point(point):
+				return i
+	return -1
+
+
+## A kick is one of the choices on show.
+func _kicks() -> bool:
+	return mode == "choose" and (game.phase == P.TWO or game.can_punt() or game.can_field_goal())
+
+
+## Who is helping, and what they add: {name: "+1 YARD"}. The rules say so (rules/perks.gd); nothing here works it out.
+func _lit() -> Dictionary:
+	if mode == "choose" and picked >= 0:
+		return _gains(cards[picked].helpers)
+	if mode == "choose" and not touching and button_at(pointer) == "field_goal":
+		return _gains(game.field_goal().helpers)
+	return flash
+
+
+static func _gains(helpers: Array) -> Dictionary:
+	var made := {}
+	for one in helpers:
+		made[one.name] = Perks.gain(one)
+	return made
 
 
 func button_at(point: Vector2) -> String:
@@ -183,9 +254,9 @@ func _paint_field(p: Parts) -> void:
 	if scene.to_go + scene.spot == 100 and scene.to_go < 10:
 		headline = headline.split("&")[0] + "& GOAL"
 	var has_ball: int = scene.ball
-	if mode == "act" and queue[0].kind in ["kickoff", "punt", "field_goal", "kick_try"]:
-		headline = {kickoff = "KICKOFF", punt = "PUNT", field_goal = "FIELD GOAL", kick_try = "EXTRA POINT"}[queue[0].kind]
-		has_ball = -1 if queue[0].kind == "kickoff" else has_ball
+	if mode == "act" and queue[0].kind in ["kickoff", "punt", "field_goal", "kick_try", "toss", "challenge"]:
+		headline = {kickoff = "KICKOFF", punt = "PUNT", field_goal = "FIELD GOAL", kick_try = "EXTRA POINT", toss = "COIN TOSS", challenge = "CHALLENGE"}[queue[0].kind]
+		has_ball = -1 if queue[0].kind in ["kickoff", "toss"] else has_ball
 	elif mode == "panel" and panels[0].has("headline"):
 		headline = panels[0].headline
 		has_ball = panels[0].get("has_ball", -1)
@@ -198,7 +269,7 @@ func _paint_field(p: Parts) -> void:
 		headline = game.rival.name + " BALL"
 	var when: String = "OVERTIME" if scene.half > 2 else "%s HALF  %d:%02d" % [["1ST", "2ND"][scene.half - 1], scene.clock / 60, scene.clock % 60]
 	p.score(_teams(), scene.score, has_ball, headline, when)
-	p.grass(_teams())
+	p.grass(_teams(), not (_kicks() and p.coached))
 
 
 func _paint_marks(p: Parts) -> void:
@@ -214,6 +285,10 @@ func _paint_marks(p: Parts) -> void:
 			p.field_line(panel.from, Parts.LINE)
 			p.ball(panel.from, panel.to, 0.83)
 		var age := clampf((clock - chosen_at) / 0.22, 0, 1)
+		if panel.has("coin"):
+			p.coin(area.position + area.size * Vector2(0.5, 0.36), area.size.y * 0.25, 0, panel.coin)
+			p.shout(panel.shout, Parts.GOLD, 0.8, 58)
+			return
 		p.shout(panel.shout, panel.get("color", Parts.GOLD), 0.4, 0, 1.0 + 0.5 * (1 - age) ** 2)
 	else:
 		_paint_lines(p, shown)
@@ -246,6 +321,13 @@ func _paint_act(p: Parts, event: Dictionary, seconds: float) -> void:
 	var grow := 1.0 + 0.4 * maxf(0, 1 - (seconds - times[0]) / 0.18)
 	var tall := 74
 	match event.kind:
+		"toss":
+			var area := p.field_rect()
+			p.coin(area.position + area.size * Vector2(0.5, 0.36) - Vector2(0, sin(part * PI) * area.size.y * 0.3), area.size.y * 0.25, 10 * eased, event.heads)
+		"challenge":
+			_paint_lines(p, event.after)
+			p.ball(yard(side, event.after.spot), yard(side, event.after.spot))
+			p.shout("PLAY IT AGAIN!", Parts.GOLD, 0.2, 74, 1.0 + 0.4 * maxf(0, 1 - seconds / 0.18))
 		"kickoff", "punt":
 			var from := yard(side, 35 if event.kind == "kickoff" else event.before.spot)
 			var to := yard(event.after.ball, event.after.spot)
@@ -314,7 +396,11 @@ func _paint_top(p: Parts) -> void:
 	elif _rival_drive():
 		p.drive(_face(scheme, true), scheme, plays)
 	elif mode == "choose" and picked >= 0 and game.phase != P.SCHEME:
-		p.matrix(cards[picked], picked, shown.spot)
+		p.matrix(cards[picked], picked, shown.spot, _kicks())
+	elif _picking_defense() and picked >= 0 and coach < 0:
+		p.again(cards[picked], picked)
+	if coach >= 0 and not book:
+		p.coach_box(coaches[coach].kind, coaches[coach].name)
 	if book:
 		p.playbook()
 	var over := button_at(pointer) if not touching or held else ""
@@ -322,8 +408,21 @@ func _paint_top(p: Parts) -> void:
 		p.button(one, one.id == over, one.id == held and one.id == over)
 
 
+func _paint_sides(p: Parts) -> void:
+	var lit := _lit()
+	var picking := not lit.is_empty() or mode == "choose" and picked >= 0
+	for i in coaches.size():
+		var one: Dictionary = coaches[i]
+		var gain: String = lit.get(one.name, "")
+		var look := [one.rect, one.name, gain, picking and not gain and i != coach, i == coach]
+		if one.kind == Perks.HEAD:
+			p.head_coach.callv(look)
+		else:
+			p.assistant.callv(look)
+
+
 func _redraw() -> void:
-	for layer in [field, marks, top] + hand:
+	for layer in [field, marks, sides, top] + hand:
 		layer.queue_redraw()
 
 
@@ -334,7 +433,7 @@ func _times(event: Dictionary) -> Array:
 	match event.kind:
 		"punt_next": return [0.0, 0.0]
 		"kickoff", "punt": return TIMES.kick
-		"field_goal": return TIMES.field_goal
+		"field_goal", "toss", "challenge": return TIMES[event.kind]
 		"kick_try": return [0.0, 0.0] if event.side == Match.RIVAL else [0.5, 0.5]
 	if event.side == Match.RIVAL:
 		return TIMES.rival
@@ -346,6 +445,7 @@ func _run(events: Array) -> void:
 	time = 0
 	mode = "act"
 	picked = -1
+	coach = -1
 	_begin()
 	_redraw()
 
@@ -353,10 +453,12 @@ func _run(events: Array) -> void:
 func _begin() -> void:  # an event starts to show
 	var event: Dictionary = queue[0]
 	shown = event.before
+	flash = {}
 	field.queue_redraw()
+	sides.queue_redraw()
 	if event.side != Match.RIVAL or event.kind not in ["play", "two", "field_goal"]:
 		return
-	var row := {when = "%s & %d" % [["1ST", "2ND", "3RD", "4TH"][shown.down - 1], shown.to_go], family = event.get("family", -1), yards = "", label = "", good = true}
+	var row := {when = "%s & %d" % [["1ST", "2ND", "3RD", "4TH"][shown.down - 1], shown.to_go], family = event.get("family", -1), yards = "", label = "", color = Parts.GOOD}
 	row.name = "FIELD GOAL" if event.kind == "field_goal" else Rules.NAMES[event.family]
 	if event.kind == "two":
 		row.when = "FOR 2"
@@ -365,11 +467,12 @@ func _begin() -> void:  # an event starts to show
 
 
 func _known(event: Dictionary) -> void:  # its ball has come down
+	_flash(event.get("helpers", []))
 	if event.side == Match.RIVAL and plays and event.kind in ["play", "two", "field_goal"]:
 		var row: Dictionary = plays[-1]
 		if event.kind == "field_goal":
 			row.label = "GOOD" if event.good else "NO GOOD"
-			row.good = not event.good
+			row.color = Parts.BAD if event.good else Parts.GOOD
 			row.yards = "%d" % event.distance
 		else:
 			row.yards = "%+d" % event.yards if event.yards else "0"
@@ -382,19 +485,25 @@ func _known(event: Dictionary) -> void:  # its ball has come down
 		shake = 0.7
 
 
+func _flash(helpers: Array) -> void:
+	flash = _gains(helpers)
+	flash_at = clock
+	sides.queue_redraw()
+
+
 ## How a rival play went against your scheme, in one label.
 func _verdict(event: Dictionary) -> Dictionary:
 	if event.kind == "two":
-		return {label = "2 POINTS" if event.good else "NO GOOD", good = not event.good}
+		return {label = "2 POINTS" if event.good else "NO GOOD", color = Parts.BAD if event.good else Parts.GOOD}
 	match event.result:
-		"turnover": return {label = "TURNOVER!", good = true}
-		"incompletion": return {label = "INCOMPLETION", good = true}
-		"loss": return {label = "LOSS" if Rules.is_run(event.family) else "SACK!", good = true}
+		"turnover": return {label = "TURNOVER!", color = Parts.GOOD}
+		"incompletion": return {label = "INCOMPLETION", color = Parts.GOOD}
+		"loss": return {label = "LOSS" if Rules.is_run(event.family) else "SACK!", color = Parts.GOOD}
 	if event.end == "touchdown":
-		return {label = "TOUCHDOWN", good = false}
+		return {label = "TOUCHDOWN", color = Parts.BAD}
 	if event.result == "big_play":
-		return {label = "BIG PLAY", good = false}
-	return {label = {stopped = "STOPPED!", beaten = "BEAT YOU"}.get(event.matchup, ""), good = event.matchup == "stopped"}
+		return {label = "BIG PLAY", color = Parts.BAD}
+	return {stopped = {label = "STOPPED!", color = Parts.GOOD}, slowed = {label = "SLOWED", color = Parts.RATINGS.OK}, beaten = {label = "BEAT YOU", color = Parts.BAD}}.get(event.matchup, {})
 
 
 func _process(delta: float) -> void:
@@ -414,6 +523,9 @@ func _process(delta: float) -> void:
 			_next()
 	elif clock - chosen_at < 0.4:
 		marks.queue_redraw()
+	if flash and clock - flash_at > FLASH and not (mode == "act" and queue.size() == 1):  # the last play's stay until it is done
+		flash = {}
+		sides.queue_redraw()
 	_place(false, delta)
 	if shake > 0:
 		shake = maxf(0, shake - delta * 3)
@@ -471,21 +583,26 @@ func _go_on() -> void:  # whatever the rules need next
 	if game.phase == P.OVER:
 		start(randi())
 		return
+	if game.phase == P.TOSS or game.phase == P.CHOICE:
+		return
 	mode = "choose"
 	chosen_at = clock
 	shown = game.scene()
 	picked = -1
 	var old := cards
 	cards = game.schemes() if game.phase == P.SCHEME else game.hand()
-	for i in 4:
-		var stays: bool = old.size() == 4 and old[i].get("id", -1) == cards[i].get("id", -2)
+	top.held = cards.size()
+	for i in cards.size():
+		var stays: bool = old.size() == cards.size() and old[i].get("id", -1) == cards[i].get("id", -2)
 		if not stays:  # dealt from below
 			hand[i].position.y = size.y + 30 + i * 26
 			hand[i].rotation = 0.12
 			if cards[i].has("low"):
 				_slide[i] = [float(cards[i].low), float(cards[i].high)]
+	if old.is_empty() and game.phase == P.OFFENSE and game.down == 1 and game.hand_helpers():
+		_flash(game.hand_helpers())
 	if not touching:
-		_pick(card_at(pointer))
+		_pick(card_at(pointer), coach_at(pointer))
 	_redraw()
 
 
@@ -495,6 +612,11 @@ func _results(event: Dictionary) -> Array:
 	var end: String = event.end
 	var yours: bool = event.side == Match.YOU
 	var over: bool = game.phase == P.OVER
+	if event.kind == "toss":
+		return [_toss_result(event)]
+	if yours and event.kind == "two" and not event.good and game.can_challenge():  # wait, in case they want it back
+		return [{shout = "NO GOOD!", color = Color.WHITE, face = _face(event.family, false), family = event.family, title = _player(event.family, false), band = "play", headline = NAME + " BALL",
+			has_ball = 0, big = _gain(event.yards), note = "YOU NEEDED %d" % event.before.to_go, answers = [_answer("go", "KICK OFF", "THEIR BALL")]}]
 	if yours and event.kind == "play" and end in ["touchdown", "interception", "fumble", "downs"]:
 		var card := {face = _face(event.family, false), family = event.family, title = _player(event.family, false), band = "play", headline = "%s BALL" % game.rival.name,
 			has_ball = 1, from = yard(0, event.before.spot), to = yard(0, event.before.spot + event.yards), big = _gain(event.yards)}
@@ -518,7 +640,7 @@ func _results(event: Dictionary) -> Array:
 	if over:
 		var won: bool = game.score[0] > game.score[1]
 		made.append({shout = "YOU WIN!" if won else "%s WIN" % game.rival.name, color = Parts.GOLD if won else Color.WHITE, title = "FINAL SCORE", face = _face(1 if won else 0, not won),
-			family = 1 if won else 0, big = "%d TO %d" % game.score, note = "", headline = "FINAL", answers = [_answer("go", "PLAY AGAIN", "A NEW RIVAL")]})
+			family = 1 if won else 0, big = "%d TO %d" % game.score, note = "", headline = "FINAL", answers = [_answer("go", "PLAY AGAIN", "A NEW RIVAL"), _answer("leave", "TRY-OUT", "CHANGE YOUR TEAM", false)]})
 	elif event.before.half != event.after.half:
 		var you_kick: bool = game.kicker == Match.YOU
 		made.append({shout = "HALFTIME" if event.after.half == 2 else "OVERTIME", title = "%s VS %s" % [NAME, game.rival.name], face = _face(3, false), family = 3,
@@ -575,6 +697,20 @@ func press(id: String) -> void:
 			book = not book
 		"skip":
 			skip()
+		"leave":
+			book = false
+			leave.emit()
+		"heads", "tails":
+			panels = []
+			_run(game.call_toss(id == "heads"))
+		"receive", "kick_first":
+			panels = []
+			game.choose_ball(id == "receive")
+			_go_on()
+		"challenge":
+			panels = []
+			cards = []
+			_run(game.challenge())
 		"go":
 			panels.pop_front()
 			shown = game.scene()
@@ -611,7 +747,12 @@ func play(index: int) -> void:
 	_run(game.play(cards[index].id))
 
 
-func _pick(index: int) -> void:
+## A card to look into, or a coach: never both.
+func _pick(index: int, which_coach := -1) -> void:
+	if which_coach != coach:
+		coach = which_coach
+		top.queue_redraw()
+		sides.queue_redraw()
 	if index == picked:
 		return
 	picked = index
@@ -630,9 +771,10 @@ func hear(event: InputEvent) -> void:
 		var was := button_at(pointer)
 		pointer = event.position
 		touching = false
-		_pick(card_at(pointer))
+		_pick(card_at(pointer), coach_at(pointer))
 		if was != button_at(pointer):
 			top.queue_redraw()
+			sides.queue_redraw()
 	elif event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		touching = event is InputEventScreenTouch
 		pointer = event.position
@@ -640,8 +782,8 @@ func hear(event: InputEvent) -> void:
 			_down()
 		else:
 			_up()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and book:
-		press("book")
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		press("book" if book else "leave")
 
 
 func _down() -> void:
@@ -653,14 +795,19 @@ func _down() -> void:
 	elif book:
 		press("book")
 	elif clock - chosen_at >= SETTLE:
-		held = "card %d" % card_at(pointer)
+		held = "coach %d" % coach_at(pointer) if coach_at(pointer) >= 0 else "card %d" % card_at(pointer)
 
 
 func _up() -> void:
 	var was := held
 	held = ""
 	var card := card_at(pointer)
-	if was == "card %d" % card and mode == "choose":
+	if was.begins_with("coach"):
+		if was == "coach %d" % coach_at(pointer):
+			_pick(-1, coach_at(pointer))
+	elif was.begins_with("card") and mode == "panel" and touching:
+		_pick(-1)
+	elif was == "card %d" % card and mode == "choose":
 		if card >= 0 and (picked == card or not touching):
 			play(card)
 		elif touching:
@@ -676,13 +823,17 @@ func _up() -> void:
 ## Cards lift, lean toward the pointer, and settle; windows slide to where they belong.
 func _place(at_once: bool, delta := 0.0) -> void:
 	var near := 1.0 if at_once else 1.0 - exp(-16.0 * delta)
-	for i in 4:
+	for i in 5:
 		var card: Parts = hand[i]
-		var home: Rect2 = top.card_rect(i)
+		var home: Rect2 = top.card_rect(i, maxi(4, cards.size()))
+		if card.size != home.size:
+			card.size = home.size
+			card.pivot_offset = home.size / 2
+			card.queue_redraw()
 		var goal := home.position
 		var turn := 0.0
 		var big := 1.0
-		card.visible = cards.size() == 4 and (mode == "choose" or played >= 0)
+		card.visible = i < cards.size() and (mode == "choose" or played >= 0)
 		card.z_index = 1 if i in [picked, played] else 0
 		if i == played:
 			goal.y -= 20
@@ -697,7 +848,7 @@ func _place(at_once: bool, delta := 0.0) -> void:
 		card.position = card.position.lerp(goal, near)
 		card.rotation = lerpf(card.rotation, turn, near)
 		card.scale = card.scale.lerp(Vector2.ONE * big, near)
-		if cards.size() == 4 and cards[i].has("low"):
+		if i < cards.size() and cards[i].has("low"):
 			if _slid(_slide[i], cards[i], near):
 				card.queue_redraw()
 			if i == picked and _field_slide and _slid(_field_slide, cards[i], near):

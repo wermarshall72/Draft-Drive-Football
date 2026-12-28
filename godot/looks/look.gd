@@ -2,7 +2,7 @@ extends Control
 ## What every look shares: the real moment, its safe area, and which card is picked (pointed at, or tapped once).
 
 const Kit = preload("res://parts/kit.gd")
-const Rules = preload("res://rules/play_rules.gd")
+const Rules = preload("res://looks/old_play_rules.gd")
 
 var now := {}
 var safe := Rect2()  # clear of a phone's notch and home bar

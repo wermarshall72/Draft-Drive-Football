@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a card gains and risks right now, and what a scheme does to it. No state, dice, or screen here.
-## The same rules and numbers as docs/rules/practice-match.md (src/engine/practice_rules.py).
+## The numbers are explained in docs/rules/match.md.
 
 enum { INSIDE_RUN, OUTSIDE_RUN, SHORT_PASS, DEEP_PASS }
 const FAMILIES := [INSIDE_RUN, OUTSIDE_RUN, SHORT_PASS, DEEP_PASS]
@@ -10,12 +10,17 @@ const DEFENDERS := ["D-LINE", "LB", "SAFETY", "CB"]
 ## Each play's opposite beats the scheme that stops it.
 const OPPOSITES := [DEEP_PASS, SHORT_PASS, OUTSIDE_RUN, INSIDE_RUN]
 
+const HAND_SIZE := 4
 const HALF_SECONDS := 480
-const FULL_BARS := 4
-const RED_ZONE_START := 80
+const FULL_BARS := 4  # everyone's, at the start of a drive
+## A player's stamina is how fast he tires: the half bars a play costs him, and the yards a defender's scheme loses when it is
+## used twice in a row. Nothing brings either under the GOOD one, except what stops the cost altogether.
+const STAMINA := ["GOOD", "NORMAL", "BAD"]
+const PLAY_COSTS := {GOOD = 1, NORMAL = 2, BAD = 4}
+const TIRED_COSTS := {GOOD = 1, NORMAL = 2, BAD = 3}
+const STOPPED_YARDS := 3  # the most a play can gain and still be STOPPED
 const SCHEME_STOP := 5
 const SCHEME_GIVE := 4
-const TIRED_SCHEME_BARS := 2
 const AVERAGE_POWER := 50
 const MOST_CHANCE_PUSH := 10
 
@@ -27,20 +32,9 @@ const PLAYS := [
 	{low = 4, high = 22, middle = 13, spread = 4, big_play = 10, big_yards = [15, 45], turnover = 4, miss = 45, loss = 6, loss_yards = [4, 8], seconds = 25},
 ]
 
-const EFFECT_LINES := {
-	"GROWS": "+1 YARD EACH USE", "COPIES": "+1 YARD PER 2 IN DECK", "REPEAT": "+2 IF JUST PLAYED", "SWITCH": "+2 AFTER A RUN",
-	"RED ZONE": "+3 INSIDE THE 20", "LAST 2:00": "HALF THE CLOCK", "WEAR DOWN": "NEXT SCHEME STOPS +2", "FRESH LEGS": "COSTS NO STAMINA",
-}
-
 
 static func is_run(family: int) -> bool:
 	return family <= OUTSIDE_RUN
-
-
-static func effect_line(family: int, effect: String) -> String:
-	if effect == "SWITCH":
-		return "+2 AFTER A " + ("PASS" if is_run(family) else "RUN")
-	return EFFECT_LINES.get(effect, "")
 
 
 ## "GOOD", "OK", or "BAD": how a play does against a scheme.
@@ -48,9 +42,16 @@ static func play_rating(play: int, scheme: int) -> String:
 	return "BAD" if play == scheme else "GOOD" if play == OPPOSITES[scheme] else "OK"
 
 
-static func read_scheme(family: int, used_last_drive: bool, wear_down: int) -> Dictionary:
-	var tired := TIRED_SCHEME_BARS if used_last_drive else 0
-	return {family = family, stops = maxi(0, SCHEME_STOP - tired + wear_down), bars = FULL_BARS - tired}
+## How a rival play went against your scheme: "stopped", "slowed", "beaten", or "". Every screen asks this, and nothing else.
+static func matchup(play: int, scheme: int, yards: int, to_go: int) -> String:
+	if play == scheme:
+		return "stopped" if yards <= STOPPED_YARDS and yards < to_go else "slowed"
+	return "beaten" if play == OPPOSITES[scheme] else ""
+
+
+## "lost" is what being tired costs it, in yards; "more" is everything that helps it.
+static func read_scheme(family: int, lost: int, more: int) -> Dictionary:
+	return {family = family, stops = maxi(0, SCHEME_STOP - lost + more), bars = FULL_BARS - lost}
 
 
 static func scheme_yards(scheme: Dictionary, play: int) -> int:
@@ -59,57 +60,48 @@ static func scheme_yards(scheme: Dictionary, play: int) -> int:
 	return SCHEME_GIVE if play == OPPOSITES[scheme.family] else 0
 
 
-## "now" is {spot, clock, last_play (-1 for none), uses, copies}.
-static func bonus_yards(family: int, effect: String, now: Dictionary) -> int:
-	match effect:
-		"GROWS": return now.uses
-		"COPIES": return now.copies / 2
-		"REPEAT": return 2 if now.last_play == family else 0
-		"SWITCH": return 2 if now.last_play >= 0 and is_run(now.last_play) != is_run(family) else 0
-		"RED ZONE": return 3 if now.spot >= RED_ZONE_START else 0
-	return 0
-
-
 static func power_yards(power: int, against: int) -> int:
 	var yards := (absi(power - against) + 5) / 10
 	return yards if power >= against else -yards
 
 
-static func _chance(normal: int, moved_by: int) -> int:
+## Each whole bar lost is 10 less power.
+static func tired_power(half_bars: int) -> int:
+	return 10 * ((2 * FULL_BARS - half_bars) / 2)
+
+
+static func _chance(normal: int, moved_by: int, extra: int) -> int:
 	if normal == 0:
 		return 0
 	var moved := (absi(moved_by) + 1) / 2
-	return maxi(1, normal + (moved if moved_by > 0 else -moved))
+	return maxi(1, maxi(1, normal + (moved if moved_by > 0 else -moved)) + extra)
 
 
-## Everything a card shows, and exactly what its snap rolls. "scheme" is empty for a blind reading. "perks" adds
-## {window, big_play, turnover} on top.
-static func read_card(family: int, effect: String, now: Dictionary, power: int, against: int, half_bars: int, scheme: Dictionary, perks := {}) -> Dictionary:
-	var play: Dictionary = PLAYS[family]
-	var tired := power - 10 * ((2 * FULL_BARS - half_bars) / 2)
-	var bonus := bonus_yards(family, effect, now)
-	var push: int = power_yards(tired, against) + bonus + perks.get("window", 0)
-	if not scheme.is_empty():
-		push += scheme_yards(scheme, family)
-	var halved: bool = effect == "LAST 2:00" and now.clock <= 120
-	var card := {family = family, effect = effect, power = tired, full_power = power, half_bars = half_bars,
-		seconds = (play.seconds + 1) / 2 if halved else play.seconds, effect_on = bonus > 0 or halved or effect in ["WEAR DOWN", "FRESH LEGS"]}
-	card = pushed(card, push)
-	card.big_play += perks.get("big_play", 0)
-	card.turnover += perks.get("turnover", 0)
-	return card
+## Everything a card shows, and exactly what its snap rolls. "who" is {power, against, half_bars, scheme (empty for a
+## blind reading), yards (moved by coaches, perks, and the card), and what they add: max_yards, big_play, turnover, miss, loss}.
+## "inside" is never for a screen: it could tell the rival's scheme.
+static func read_card(family: int, who: Dictionary) -> Dictionary:
+	var tired: int = who.power - tired_power(who.half_bars)
+	var push: int = power_yards(tired, who.against) + who.yards
+	if who.scheme:
+		push += scheme_yards(who.scheme, family)
+	return pushed({family = family, power = tired, full_power = who.power, half_bars = who.half_bars, inside = who}, push)
 
 
+## The window moves with "push", and never leaves the range. More max yards moves the range's end and the window's top alike.
 static func pushed(card: Dictionary, push: int) -> Dictionary:
 	var play: Dictionary = PLAYS[card.family]
 	var moved := card.duplicate()
+	var more: Dictionary = card.inside.duplicate()
+	more.push = push
+	moved.inside = more
 	var middle: int = play.middle + push
 	var change := clampi(push, -MOST_CHANCE_PUSH, MOST_CHANCE_PUSH)
-	moved.push = push
+	moved.range_high = play.high + more.max_yards
 	moved.low = maxi(play.low, mini(middle - play.spread, play.high - 1))
-	moved.high = mini(play.high, maxi(middle + play.spread, play.low + 1))
-	moved.big_play = _chance(play.big_play, change)
-	moved.turnover = _chance(play.turnover, -change)
-	moved.miss = _chance(play.miss, -2 * change)
-	moved.loss = _chance(play.loss, -change)
+	moved.high = mini(play.high, maxi(middle + play.spread, play.low + 1)) + more.max_yards
+	moved.big_play = _chance(play.big_play, change, more.big_play)
+	moved.turnover = _chance(play.turnover, -change, more.turnover)
+	moved.miss = _chance(play.miss, -2 * change, more.miss)
+	moved.loss = _chance(play.loss, -change, more.loss)
 	return moved

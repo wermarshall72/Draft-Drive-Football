@@ -26,6 +26,7 @@ func _initialize() -> void:
 	root.add_child(room)
 	room.add_child(screen)
 	screen.fit_to(made[0], made[1], made[2])
+	await process_frame  # a node starts its own clock when it is ready, so stop it after that
 	screen.set_process(false)
 	for number in range(1, 40):
 		screen.start(number)
@@ -37,7 +38,7 @@ func _initialize() -> void:
 
 
 func _save(name: String) -> void:
-	if saved.has(name):
+	if saved.has(name) or name.length() > 60:
 		return
 	saved[name] = true
 	screen.settle()
@@ -57,10 +58,11 @@ func _match(number: int) -> void:
 			"panel":
 				var panel: Dictionary = screen.panels[0]
 				screen.pointer = Vector2(-1, -1)
-				await _save("panel-" + panel.shout.replace(screen.game.rival.name, "rival").to_lower().replace(" ", "-").replace("!", "").replace("'", ""))
+				await _save("panel-" + panel.shout.replace(screen.game.rival.name, "rival").to_lower().replace(" ", "-").replace("!", "").replace("?", "").replace("'", ""))
 				if panel.shout.ends_with("WIN!") or panel.shout.ends_with(" WIN"):
 					return
-				screen.press("two" if panel.answers.size() == 2 and rng.randf() < 0.6 else panel.answers[0].id)
+				var other: bool = panel.answers.size() == 2 and rng.randf() < 0.6
+				screen.press(panel.answers[int(other)].id)
 			"choose":
 				var kind := "defense" if screen.game.phase == P.SCHEME else "two" if screen.game.phase == P.TWO else "fourth-down" if screen.game.down == 4 else "late" if screen.game.can_field_goal() else "offense"
 				screen.pointer = Vector2(-1, -1)

@@ -1,45 +1,244 @@
 extends RefCounted
-## Every perk is one row: when it works, what it moves, and how much. The same row changes the numbers and writes the
-## words, so they can't disagree. A perk always works for its own player, whatever the scheme.
+## The one table: every coach, perk, special card, and upgrade that acts in a match. The same row changes the numbers,
+## writes the words, and lights up the coach, so they can't disagree. No item has code of its own.
+##
+## A row is [when it works, which plays, what it moves, how much]. An item with two effects has two rows.
+## Whose plays: ANY, RUN, PASS, DEEP PASS, and FIELD GOAL are yours; RIVAL ... are theirs; SCHEME is your own defense.
+## A perk and a player's upgrade work for that player's own play, a card's row for that card, and a coach's for the whole team.
 
-## name: [when, what it moves, how much]
-const ROWS := {
-	"IRON MAN": ["ALWAYS", "never_tired", 1], "HOME RUN": ["ALWAYS", "big_play", 5],
-	"CLUTCH": ["4TH DOWN", "window", 3], "WILD CARD": ["NEW PLAY", "window", 2],
-	"LAST STAND": ["GOAL LINE", "rival_window", -2], "BRUISER": ["RIVAL PLAY", "rival_bars", 1],
-	"SHAPESHIFTER": ["NEW SCHEME", "stops", 2], "BALL HAWK": ["RIVAL PLAY", "rival_turnover", 3],
+const Rules = preload("res://rules/play_rules.gd")
+
+const HEAD := "HEAD"
+const ASSISTANT := "ASSISTANT"
+const PERK := "PERK"
+const CARD := "CARD"  # a special card
+const CARD_UPGRADE := "CARD UPGRADE"
+const PLAYER := "PLAYER"  # an upgrade for an offense player
+const DEFENDER := "DEFENDER"  # ... and for a defender, or his scheme
+
+const TABLE := {
+	HEAD: {
+		"RUN HEAVY": [["ALWAYS", "RUN", "window", 1]],
+		"PASS HEAVY": [["ALWAYS", "PASS", "window", 1]],
+		"MANY PLAYS": [["NEW PLAY", "ANY", "window", 2]],
+		"SAME PLAY": [["REPEAT", "ANY", "window", 2]],
+		"4TH DOWN": [["4TH DOWN", "ANY", "window", 3], ["ALWAYS", "FIELD GOAL", "field_goal", 5]],
+		"BIG HAND": [["START OF DRIVE", "ANY", "hand", 1]],
+		"RUN WALL": [["ALWAYS", "RIVAL RUN", "window", -1]],
+		"PASS WALL": [["ALWAYS", "RIVAL PASS", "window", -1]],
+		"NEW DEFENSE": [["NEW SCHEME", "SCHEME", "stops", 2]],
+		"SAME DEFENSE": [["SAME SCHEME", "SCHEME", "tired_most", 0]],
+		"TAKEAWAYS": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
+		"WEAR DOWN": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 1]],
+	},
+	ASSISTANT: {
+		"TWO-MINUTE DRILL": [["ALWAYS", "ANY", "power", 10]],
+		"FRONT SEVEN FILM": [["ALWAYS", "SCHEME", "power", 10]],
+		"FOURTH-QUARTER CONDITIONING": [["ALWAYS", "ANY", "half_bars", -1]],
+		"IRON LUNGS": [["ALWAYS", "SCHEME", "tired_most", 1]],
+		"GO-FOR-IT COACH": [["4TH DOWN", "ANY", "window", 2]],
+		"GROUND GAME": [["ALWAYS", "RUN", "window", 1]],
+		"BALANCED ATTACK": [["SWITCH", "ANY", "window", 1]],
+		"VERTICAL THREAT": [["ALWAYS", "DEEP PASS", "max_yards", 3]],
+		"OPEN FIELD": [["ALWAYS", "RUN", "big_play", 3]],
+		"BOMBS AWAY": [["ALWAYS", "PASS", "big_play", 3]],
+		"BALL-SECURITY CLINIC": [["ALWAYS", "PASS", "turnover", -2]],
+		"AIR SHOW": [["ALWAYS", "PASS", "miss", -5]],
+		"RUN STUFFERS": [["ALWAYS", "RIVAL RUN", "loss", 4]],
+		"PASS BLANKET": [["ALWAYS", "RIVAL PASS", "miss", 5]],
+	},
+	PERK: {
+		"CLUTCH": [["4TH DOWN", "ANY", "window", 3]],
+		"BROKEN RECORD": [["REPEAT", "ANY", "window", 2]],
+		"WILD CARD": [["NEW PLAY", "ANY", "window", 2]],
+		"IRON MAN": [["ALWAYS", "ANY", "free", 1]],
+		"HOME RUN": [["ALWAYS", "ANY", "big_play", 5]],
+		"SURE HANDS": [["ALWAYS", "ANY", "turnover", -2]],
+		"CLOSER": [["AHEAD", "RIVAL PLAY", "window", -2]],
+		"LAST STAND": [["GOAL LINE", "RIVAL PLAY", "window", -2]],
+		"BALL HAWK": [["ALWAYS", "RIVAL PLAY", "turnover", 3]],
+		"BRUISER": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 2]],
+		"STUBBORN": [["SAME SCHEME", "SCHEME", "tired_most", 0]],
+		"SHAPESHIFTER": [["NEW SCHEME", "SCHEME", "stops", 2]],
+	},
+	CARD: {
+		"GROWS": [["EACH USE", "ANY", "window", 1]],
+		"COPIES": [["EACH 2 IN DECK", "ANY", "window", 1]],
+		"REPEAT": [["REPEAT", "ANY", "window", 2]],
+		"SWITCH": [["SWITCH", "ANY", "window", 2]],
+		"RED ZONE": [["RED ZONE", "ANY", "window", 3]],
+		"LAST 2:00": [["LAST 2:00", "ANY", "half_clock", 1]],
+		"WEAR DOWN": [["ALWAYS", "ANY", "next_scheme", 2]],
+		"FRESH LEGS": [["ALWAYS", "ANY", "free", 1]],
+	},
+	CARD_UPGRADE: {"WINDOW": [["ALWAYS", "ANY", "window", 1]]},
+	PLAYER: {
+		"POWER": [["ALWAYS", "ANY", "power", 10]],
+		"STAMINA": [["ALWAYS", "ANY", "half_bars", -1]],
+		"BIG PLAY": [["ALWAYS", "ANY", "big_play", 3]],
+	},
+	DEFENDER: {
+		"POWER": [["ALWAYS", "SCHEME", "power", 10]],
+		"STAMINA": [["ALWAYS", "SCHEME", "tired_less", 1]],
+		"TURNOVER": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
+		"SCHEME": [["ALWAYS", "SCHEME", "stops", 1]],
+	},
 }
-const GOAL_LINE_ZONE := 30  # yards: the rival is inside your 30
+const NO_PLAY := -1
+const FIELD_GOAL := -2
+const RED_ZONE_START := 80
+const GOAL_LINE_START := 70  # the rival is inside your 30
+const LATE := 120
+const CHANCES := {"big_play": "BIG PLAY", "turnover": "TURNOVER", "miss": "INCOMPLETION", "loss": "LOSS"}
 
 
-static func when(perk: String) -> String:
-	return ROWS[perk][0]
+static func rows(kind: String, name: String) -> Array:
+	return TABLE[kind][name] if name else []
 
 
-static func line(perk: String) -> String:
-	var by: int = ROWS[perk][2]
-	match ROWS[perk][1]:
-		"never_tired": return "NEVER LOSES STAMINA"
-		"big_play": return "%+d%% BIG PLAY" % by
-		"window": return "WINDOW %+d YARDS" % by
-		"rival_window": return "RIVAL WINDOW %+d YARDS" % by
-		"rival_bars": return "THEY LOSE %d MORE BAR" % by
-		"stops": return "STOPS %d MORE YARDS" % by
-		"rival_turnover": return "%+d%% TURNOVER" % by
-	return ""
+static func names(kind: String, defense := false) -> Array:
+	return TABLE[kind].keys().filter(func(name): return for_defense(kind, name) == defense)
 
 
-## "now" is {down, new_play, new_scheme, to_goal (the offense's yards to go for a touchdown)}, whichever matter.
-static func counts(perk: String, now: Dictionary) -> bool:
-	match when(perk) if perk else "NEVER":
-		"ALWAYS", "RIVAL PLAY": return true
-		"4TH DOWN": return now.get("down", 0) == 4
-		"NEW PLAY": return now.get("new_play", false)
-		"NEW SCHEME": return now.get("new_scheme", false)
-		"GOAL LINE": return now.get("to_goal", 100) <= GOAL_LINE_ZONE
-	return false
+static func for_defense(kind: String, name: String) -> bool:
+	return rows(kind, name)[0][1].begins_with("RIVAL") or rows(kind, name)[0][1] == "SCHEME"
 
 
-## How much this perk moves "what" right now: 0 when it doesn't count, or moves something else.
-static func amount(perk: String, what: String, now: Dictionary) -> int:
-	return ROWS[perk][2] if perk and ROWS[perk][1] == what and counts(perk, now) else 0
+# -- what it does ----------------------------------------------------------------------------
+
+
+## How many times a trigger counts right now: 0 when it isn't true. Each means one thing everywhere. "now" holds whichever
+## of these matter: {spot (from the offense's own goal line), clock, down, last_play, plays (this drive), uses, copies,
+## lead (the owner's), same_scheme}.
+static func times(when: String, family: int, now: Dictionary) -> int:
+	match when:
+		"ALWAYS", "START OF DRIVE": return 1
+		"REPEAT": return int(now.get("last_play", NO_PLAY) == family)
+		"SWITCH": return int(now.get("last_play", NO_PLAY) >= 0 and Rules.is_run(now.last_play) != Rules.is_run(family))
+		"NEW PLAY": return int(family not in now.get("plays", []))
+		"4TH DOWN": return int(now.get("down", 0) == 4)
+		"RED ZONE": return int(now.get("spot", 0) >= RED_ZONE_START)
+		"GOAL LINE": return int(now.get("spot", 0) >= GOAL_LINE_START)
+		"LAST 2:00": return int(now.get("clock", 999) <= LATE)
+		"AHEAD": return int(now.get("lead", 0) > 0)
+		"SAME SCHEME": return int(now.get("same_scheme") == true)
+		"NEW SCHEME": return int(now.get("same_scheme") == false)
+		"EACH USE": return now.get("uses", 0)
+		"EACH 2 IN DECK": return now.get("copies", 0) / 2
+	return 0
+
+
+static func _for_play(plays: String, family: int) -> bool:
+	match plays:
+		"FIELD GOAL": return family == FIELD_GOAL
+		"DEEP PASS": return family == Rules.DEEP_PASS
+		"RUN", "RIVAL RUN": return family >= 0 and Rules.is_run(family)
+		"PASS", "RIVAL PASS": return family >= 0 and not Rules.is_run(family)
+	return family >= 0
+
+
+## An item's rows that can matter to this play, ready to ask about often: [when, its effect once].
+static func ready(kind: String, name: String, family: int) -> Array:
+	return rows(kind, name).filter(func(row): return _for_play(row[1], family)).map(func(row):
+		return [row[0], {kind = kind, name = name, moves = row[2], by = row[3]}])
+
+
+## Which of them count right now: [{kind, name, moves, by}].
+static func active(readied: Array, family: int, now: Dictionary) -> Array:
+	var found := []
+	for one in readied:
+		var count := 1 if one[0] == "ALWAYS" else times(one[0], family, now)
+		if count == 1:
+			found.append(one[1])
+		elif count:
+			found.append(one[1].merged({by = one[1].by * count}, true))
+	return found
+
+
+## {what it moves: how much, all added up}
+static func totals(effects: Array) -> Dictionary:
+	var sums := {}
+	for one in effects:
+		sums[one.moves] = sums.get(one.moves, 0) + one.by
+	return sums
+
+
+static func total(effects: Array, moves: String) -> int:
+	return totals(effects).get(moves, 0)
+
+
+## Whether an effect had a part in how a play ended: more big plays only in a big play, more turnovers only in a turnover,
+## and everything else when the ball moved.
+static func helped(effect: Dictionary, result: String) -> bool:
+	match effect.moves:
+		"big_play": return result == "big_play"
+		"rival_half_bars": return true
+		"half_bars": return result != "turnover"
+	var bad: String = {"turnover": "turnover", "miss": "incompletion", "loss": "loss"}.get(effect.moves, "")
+	return result == bad if bad and effect.by > 0 else result in ["gain", "big_play"]
+
+
+# -- its words -------------------------------------------------------------------------------
+
+
+static func _tag(row: Array) -> String:
+	return row[1] if row[0] == "ALWAYS" and row[1] not in ["ANY", "SCHEME", "FIELD GOAL"] else row[0]
+
+
+## The trigger: "4TH DOWN", "RIVAL RUN", or "ALWAYS".
+static func when(kind: String, name: String) -> String:
+	return _tag(rows(kind, name)[0]) if name else ""
+
+
+## What happens, with its real numbers. "family" matters only to a card.
+static func line(kind: String, name: String, family := 0) -> String:
+	return ". ".join(rows(kind, name).map(func(row): return _words(kind, row, family)))
+
+
+static func _words(kind: String, row: Array, family: int) -> String:
+	var by: int = row[3]
+	if kind == CARD:
+		match row[0]:
+			"EACH USE": return "%+d YARD EACH USE" % by
+			"EACH 2 IN DECK": return "%+d YARD PER 2 IN DECK" % by
+			"REPEAT": return "%+d IF JUST PLAYED" % by
+			"SWITCH": return "%+d AFTER A %s" % [by, "PASS" if Rules.is_run(family) else "RUN"]
+			"RED ZONE": return "%+d INSIDE THE %d" % [by, 100 - RED_ZONE_START]
+		if row[2] == "free":
+			return "COSTS NO STAMINA"
+	var team := kind in [HEAD, ASSISTANT]
+	var yards := "YARD" if absi(by) == 1 else "YARDS"
+	var players := "" if not team else "DEFENSE PLAYERS " if row[1] == "SCHEME" else "OFFENSE PLAYERS "
+	match row[2]:
+		"window": return "%sWINDOW %+d %s" % ["RIVAL " if row[1].begins_with("RIVAL") and not _tag(row).begins_with("RIVAL") else "", by, yards]
+		"max_yards": return "MAX YARDS %+d" % by
+		"power": return "%s%+d POWER" % [players, by]
+		"half_bars": return ("YOUR PLAYER " if team else "") + "LOSES HALF A BAR LESS"
+		"tired_less": return "TIRED SCHEME STOPS %d MORE %s" % [by, yards]
+		"stops": return "%sSTOPS %d MORE %s" % ["HIS SCHEME " if kind == PERK else "", by, yards]
+		"tired_most":
+			if by:
+				return "TIRED SCHEMES STOP ONLY %d FEWER %s" % [by, yards]
+			return "HIS SCHEME NEVER GETS TIRED" if kind == PERK else "NEVER TIRED"
+		"rival_half_bars": return "THEIR PLAYER LOSES " + ("HALF A BAR MORE" if by == 1 else "%d EXTRA STAMINA BAR" % (by / 2))
+		"free": return "NEVER LOSES STAMINA"
+		"hand": return "HOLD %d CARDS, NOT %d" % [Rules.HAND_SIZE + by, Rules.HAND_SIZE]
+		"field_goal": return "FIELD GOALS %+d%%" % by
+		"next_scheme": return "NEXT SCHEME STOPS %+d" % by
+		"half_clock": return "HALF THE CLOCK"
+	return "%+d%% %s" % [by, CHANCES[row[2]]]
+
+
+## What a coach on the sideline adds, as short as it can be said.
+static func gain(effect: Dictionary) -> String:
+	var by: int = effect.by
+	match effect.moves:
+		"window": return "%+d YARD%s" % [by, "" if absi(by) == 1 else "S"]
+		"max_yards": return "%+d MAX YARDS" % by
+		"power": return "%+d POWER" % by
+		"half_bars": return "+HALF A BAR"
+		"stops": return "STOPS %+d" % by
+		"rival_half_bars": return "-HALF A BAR" if by == 1 else "-%d BAR" % (by / 2)
+		"hand": return "%+d CARD" % by
+		"field_goal": return "%+d%% KICK" % by
+	return "%+d%% %s" % [by, CHANCES[effect.moves]]

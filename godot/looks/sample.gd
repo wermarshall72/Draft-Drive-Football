@@ -1,7 +1,7 @@
 extends RefCounted
 ## One real moment for all three looks: the BALANCED team, 2nd & 6 after a 4-yard Short Pass, read by the real rules.
 
-const Rules = preload("res://rules/play_rules.gd")
+const Rules = preload("res://looks/old_play_rules.gd")
 
 
 static func moment() -> Dictionary:

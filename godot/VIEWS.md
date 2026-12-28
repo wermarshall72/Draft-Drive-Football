@@ -13,10 +13,14 @@ Anything that doesn't help answer the question is hidden until asked for, or rem
 | Big play, turnover, and incompletion chances | What could go very right or wrong |
 | The player's face | Who is in the play; every player has a perk, so always a face |
 | The scheme it beats in a green shield, the one that stops it in red | The matrix's two big answers at a glance |
-| Stamina bars, and power (red only when tired) | Why a play is getting worse, and what using it costs |
+| Stamina bars, and power (red only when tired) | Why a play is getting worse. On a picked card, the bars its play will use turn hollow |
 | A special card's name and line | Why this copy differs |
 | Score, half, and clock | How much risk you need; kept small |
 | PUNT (4th down) and FIELD GOAL (4th down, or any down in the last 2:00 of a half) | They are also choices |
+| Your coaches on the sideline: head coaches left, assistants right. With a card picked, the ones changing it are gold with what they add (a head coach keeps his name); the rest dim | What your team adds, and to which plays |
+| CHALLENGE, when your last play can be undone | It is also a choice |
+
+With coaches, the kick buttons stand in the rival's end zone, whose name is hidden meanwhile. Five cards are narrower, with letters the same size.
 
 Asked for (point, or first tap): the player's name and perk (its tag gold when it counts now, else gray), the play's matrix, loss or sack yards, big play yards, and seconds used.
 Asked for (button): PLAYBOOK, pause.
@@ -32,8 +36,9 @@ Removed: anything about the rival's scheme or their defenders' power, in words o
 | STRENGTH bars, one a yard, never a number (gray when tired, gold when boosted) | Why one stops more or less this drive |
 | The defender's face, power, and perk | Which matchup is strong |
 | Score, half, clock, and where they start | How much a score would hurt; kept small |
+| Your coaches, as on offense | Which scheme they help |
 
-Asked for (point, or first tap): the scheme's matrix, in place of its picture.
+Asked for (point, or first tap): the scheme's matrix, in place of its picture, and USED AGAIN: what using it two drives in a row costs. A coach: its name and one line, on either side of the ball.
 Hidden: your hand, PLAYBOOK, and every offense number.
 
 ## Result: "What happened, and why?"
@@ -43,9 +48,11 @@ Hidden: your hand, PLAYBOOK, and every offense number.
 | One headline: the yards, or INCOMPLETION, TURNOVER, SACK, TOUCHDOWN | What happened |
 | A big close-up of the player, the play, the yards, BIG PLAY!, and the perk | Who did it and how |
 | One solid yellow arrow to the ball's new spot | What it means for the drive |
-| On rival plays: STOPPED! or how it beat your scheme | Whether your choice worked |
+| On rival plays: STOPPED! (3 yards or fewer, no first down), SLOWED, or how it beat your scheme | Whether your choice worked |
 
 While the rival has the ball their plays run on their own in a list, with SKIP. The big close-up comes only when the drive ends, with one button: TAKE BALL.
+
+The coaches who had a part in it flash.
 
 Hidden: the other cards' details, until the next choice.
 Never shown: that the rival's scheme helped or hurt your play.
@@ -54,15 +61,27 @@ Never shown: that the rival's scheme helped or hurt your play.
 
 KICK (always good) and GO FOR 2, over the touchdown. GO FOR 2 shows your hand from the 3, with KICK INSTEAD until a card is played.
 
+## Coin toss: "Heads or tails?", then "Ball first?"
+
+HEADS and TAILS, a quick spin that a tap skips, then RECEIVE and KICK if you won. The rival's two labels show here too.
+
+## Try-out page (testing only)
+
+Five tabs turn any item on, with its line. PLAY starts a match with that team. Back to it: PLAYBOOK, the final result, or Esc.
+
 # Where things are
 
 | File | What |
 |---|---|
 | `rules/match.gd` | The match: state, dice, decisions. Knows nothing about the screen |
-| `rules/play_rules.gd`, `perks.gd`, `teams.gd`, `rival_ai.gd`, `dice.gd` | Card numbers, perks (one row each), teams, the rival's choices, seeded chance |
+| `rules/play_rules.gd`, `perks.gd`, `teams.gd`, `rival_ai.gd`, `dice.gd` | Card numbers, the one table of items, teams, the rival's choices, seeded chance |
 | `parts/parts.gd` | Every part, drawn once; `parts_page.tscn` shows them all |
+| `match_main.gd`, `try_out.gd` | What opens first, and the try-out page |
 | `match_screen.gd` | What is on show, movement, mouse and touch |
 | `make/check_rules.sh` | Every rules check, with 300 whole matches replayed against the Python game |
+| `tests/test_items.gd`, `test_rules.gd`, `random_matches.gd`, `test_screen.gd` | Every row; the rules; matches with random items; where everything stands on the screen |
 | `make/pictures.sh` | Every moment at three sizes, into `docs/mockups/godot/match/` |
+| `make/step_pictures.sh` | Coaches, coin toss, Challenge, five cards, and the try-out page, into `docs/mockups/godot/step1/` |
+| `make/measure.sh` | How much each coach and perk moves a careful player's wins |
 | `tests/play_window.gd` | Whole matches by mouse or touch in the real window |
 | `looks/`, `main.tscn` | The looks that were compared; nothing in the match uses them |

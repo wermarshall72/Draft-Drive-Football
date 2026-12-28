@@ -76,4 +76,5 @@ func _page(p) -> void:
 	p.button({rect = Rect2(590, 1080, 196, 48), words = ["SKIP"]})
 	p.chip(Rect2(590, 1148, 222, 34), "STOPPED!", Parts.GOOD)
 	p.chip(Rect2(826, 1148, 222, 34), "BEAT YOU", Parts.BAD)
+	p.chip(Rect2(1062, 1148, 200, 34), "SLOWED", Parts.RATINGS.OK)
 	p.perk_line("CLUTCH", true, 940, 1100, 340)

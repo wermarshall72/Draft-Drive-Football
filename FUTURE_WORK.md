@@ -407,7 +407,10 @@ its rules files, and leaves a game that can be played from start to finish.
           [plan-history.md](docs/plan-history.md#practice-match-on-the-simpler-rules-2026-12-27)).
     * [x] The user played it (2026-12-27): it makes much more sense. Green boxes and matrices built from that feedback.
     * [x] The user played the green-box version, then the same match rebuilt in Godot (step 0, 2026-12-27), and **moved the game to Godot**.
-    * [ ] Every step from here: [docs/simpler-game-plan.md](docs/simpler-game-plan.md), section 12. Next is step 1, the rest of the match rules.
+    * [ ] Every step from here: [docs/simpler-game-plan.md](docs/simpler-game-plan.md), section 12.
+    * [ ] Step 1, the rest of the match rules: built 2026-12-27. The user tried it, and stamina, SLOWED, and head coach names changed 2026-12-28; waiting for another try. Rules: [match.md](docs/rules/match.md). Next is 1B (a real iPhone) or 2 (the run).
+    * [ ] In step 2, never offer a stamina upgrade to a player with GOOD stamina: it does nothing for him.
+    * [ ] Assistant coaches have no art in the Godot match: a name and a symbol stand in.
     * [ ] Open: windows still prove the rival's scheme on 89% of first hands. Measured again in step 3.
     * [ ] A tutorial. Show one play side by side, its box and its turnover and big play chances moving together: a good scheme
           (higher), a bad scheme (lower), low stamina (lower), a better player (higher). The cards don't color this, so it teaches it.

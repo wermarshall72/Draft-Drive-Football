@@ -44,11 +44,12 @@ func _initialize() -> void:
 		if Ai.field_goal_percent(spot) != int(all.field_goals[spot]):
 			wrong.append("field goal from %d" % spot)
 	for one in all.matches:
-		var dice := {toss = Replay.new([one.toss])}
+		var dice := {}
 		for name in one.streams:
 			dice[name] = Replay.new(one.streams[name])
 		var game := Match.new(_whole(one.team), _whole(one.rival), 0, dice)
 		game.tries = false
+		game.start_with(int(one.toss))  # the coin toss is new, so only it isn't compared
 		for i in one.steps.size():
 			var step: Dictionary = one.steps[i]
 			var hand := game.hand().map(func(c): return [c.id, c.low, c.high, c.big_play, c.turnover, c.miss, c.loss, c.power, c.half_bars, c.seconds])

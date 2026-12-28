@@ -1,18 +1,47 @@
 extends Control
-## The window: it gives the match a safe area for this shape of screen, and passes on the mouse and touch.
+## The window: the try-out page, then the match. It gives them a safe area for this shape of screen, and passes on the
+## mouse and touch.
 
 const Screen = preload("res://match_screen.gd")
+const TryOut = preload("res://try_out.gd")
 
 var screen := Screen.new()
+var try_out := TryOut.new()
 
 
 func _ready() -> void:
-	get_window().title = "Draft Drive Football: match trial"
-	get_window().size_changed.connect(_fit)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(screen)
-	_fit()
-	screen.start(randi())
+	for page in [screen, try_out]:
+		add_child(page)
+	try_out.play.connect(_play)
+	try_out.back.connect(show_match)
+	screen.leave.connect(show_try_out)
+	show_try_out()
+	if get_viewport() == get_window():
+		get_window().title = "Draft Drive Football: match trial"
+		get_window().size_changed.connect(_fit)
+		_fit()
+
+
+func _play(team: Dictionary) -> void:
+	screen.start(randi(), team)
+	show_match()
+
+
+func show_match() -> void:
+	_show(true)
+
+
+func show_try_out() -> void:
+	try_out.playing = screen.game != null and screen.game.phase != screen.P.OVER
+	_show(false)
+
+
+func _show(playing: bool) -> void:
+	screen.visible = playing
+	screen.set_process(playing)
+	try_out.visible = not playing
+	try_out.page.queue_redraw()
 
 
 ## A phone held sideways is laid out less tall, so everything is bigger on it.
@@ -26,8 +55,13 @@ func _fit() -> void:
 	var made := shape(Vector2(get_window().size))
 	if Vector2(get_window().content_scale_size) != made[0]:
 		get_window().content_scale_size = Vector2i(made[0])
-	screen.fit_to(made[0], made[1], made[2])
+	lay_out(made)
+
+
+func lay_out(made: Array) -> void:
+	for page in [screen, try_out]:
+		page.fit_to(made[0], made[1], made[2])
 
 
 func _input(event: InputEvent) -> void:
-	screen.hear(event)
+	(screen if screen.visible else try_out).hear(event)

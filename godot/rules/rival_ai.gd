@@ -41,7 +41,7 @@ static func choose_card(rival: Dictionary, hand: Array, to_go: int, seen: Dictio
 	var best := 0
 	var most := -INF
 	for i in hand.size():
-		var now := Rules.pushed(hand[i], hand[i].push + seen.get(hand[i].family, 0))
+		var now := Rules.pushed(hand[i], hand[i].inside.push + seen.get(hand[i].family, 0))
 		var worth := expected_gain(now)
 		if Rules.is_run(now.family) == rival.run_heavy:
 			worth += KEEP_LABEL if keep_to_type else LIKED_PLAY

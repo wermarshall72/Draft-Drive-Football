@@ -1190,6 +1190,54 @@ today's version. **The game moves to Godot**; the plan is [simpler-game-plan.md]
 * Rechecked: 754 rule checks, 6,000 random matches finished, 300 matches the same as Python's, all in 13 seconds.
 * A careful simulated player wins about 59% without perks and 70% with them (2,100 matches each); rivals have none.
 
+## Rebuild step 1: the rest of the match rules (built 2026-12-27, not yet tried by the user)
+
+One table for 12 head coaches, 14 assistants, 12 perks, 8 cards, and the upgrades; player stats; coin toss; Challenge; five cards; coaches on the
+sideline; a try-out page. Rules: [rules/match.md](rules/match.md). Pictures: `mockups/godot/step1/`.
+
+* Only the coin toss stopped being compared with Python (its match has none). The comparison starts from the kickoff Python chose.
+* The rejected looks now use their own frozen copy of step 0's numbers (`godot/looks/old_play_rules.gd`), so the rules can change without breaking them.
+* With coaches beside them the cards sit slightly closer together, same size. Five cards are narrower: five full-width ones can't fit.
+* **How much each moves a careful player's wins** (`godot/make/measure.sh 5000`: 5,000 matches each, the same ones for every team; 63.7% with nothing on;
+  margins 0.5 to 1.7 points). One item at a time, on the balanced deck, against a rival with no items. A perk is on one player, each in turn.
+
+| | Over 7 points | 3 to 7 | 1 to 3 | Under 1 |
+|---|---|---|---|---|
+| Head coaches | Takeaways 9.0, Many Plays 8.6 | Big Hand 5.9, Run Heavy 5.7, Pass Wall 5.5, Pass Heavy 4.9, 4th Down 4.6, Same Play 4.5, Run Wall 4.2, New Defense 3.6 | Wear Down 2.7 | Same Defense 0.8 |
+| Assistants | Two-Minute Drill 9.5, Front Seven Film 8.7 | Balanced Attack 6.5, Ground Game 5.7, Pass Blanket 4.8, Fourth-Quarter Conditioning 3.9, Air Show 3.8, Ball-Security Clinic 3.8, Run Stuffers 3.4, Go-For-It Coach 3.1 | Open Field 1.6, Bombs Away 1.5 | Vertical Threat 0.3, Iron Lungs 0.3 |
+| Perks | - | Ball Hawk 4.4 | Closer 2.8, Wild Card 2.1, Shapeshifter 1.9, Bruiser 1.6, Sure Hands 1.6, Last Stand 1.5, Clutch 1.3, Broken Record 1.2, Iron Man 1.1, Home Run 1.0 | Stubborn 0.9 |
+
+* The simulated player ignores stamina and doesn't build around an item, so items that need a plan (Same Defense, Iron Lungs, Stubborn, Same Play) read low.
+  Nothing was rebalanced: that is step 3.
+
+### Stamina, SLOWED, and coach names (2026-12-28, after the user tried step 1; not yet tried again)
+
+* **Everyone has 4 bars, and stamina (GOOD, NORMAL, BAD) is how fast they drain:** half a bar, 1, or 2 a play. It replaces 3, 4, or 5 bars and their
+  special rule. A picked card shows its cost as hollow bars. "+1 stamina bar" became "Loses half a bar less"; a defender's became "Tired scheme stops
+  1 more yard". The numbers in the step 1 table above for Fourth-Quarter Conditioning, Iron Man, and tired schemes are from before this.
+* **STOPPED!** now needs 3 yards or fewer and no first down; otherwise the right scheme says **SLOWED**. One rule, `Rules.matchup`.
+* A lit head coach shows his name as well as what he adds.
+* `godot/make/measure.sh 6000 stamina`: 6,000 matches each, the same ones for every team, 63.9% with everyone NORMAL and nothing on. Not rebalanced.
+
+| Against NORMAL | Win rate, in points | Margin |
+|---|---|---|
+| All four offense players GOOD / BAD | +3.6 / -6.2 | 1.1 / 1.4 |
+| One offense player GOOD / BAD | +0.7 / -1.3 | 0.7 / 0.9 |
+| All four defenders GOOD / BAD | 0.0 / 0.0 | 0.8 / 0.5 |
+| One defender GOOD / BAD | +0.3 / +0.2 | 0.4 / 0.2 |
+| Fourth-Quarter Conditioning | +3.6 | 1.1 |
+| Wear Down (head coach) | +2.7 | 1.1 |
+| Bruiser | +1.4 | 0.9 |
+| Iron Man | +0.8 | 0.7 |
+| Same Defense | +0.8 | 1.0 |
+| Stubborn | +0.7 | 0.5 |
+| Player's stamina upgrade | +0.7 | 0.7 |
+| Fresh Legs, on one card | +0.3 | 0.5 |
+| Defender's stamina upgrade | +0.3 | 0.4 |
+| Iron Lungs | 0.0 | 0.8 |
+
+* **A defender's stamina hardly matters** to this simulated player, who just picks another scheme when one is tired. Step 3 should look at it.
+
 ## Known bugs
 
 - [x] The end-of-drive trim could discard the human's Challenge card right

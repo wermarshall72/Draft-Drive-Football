@@ -1,5 +1,5 @@
 extends SceneTree
-## Plays whole matches in the real window with a simulated mouse or finger, checking what each press does.
+## Picks a team on the try-out page and plays whole matches in the real window with a simulated mouse or finger, checking what each press does.
 ##     Godot --path godot --script tests/play_window.gd -- mouse | touch [1280x720 or another window]
 
 const P = preload("res://rules/match.gd").Phase
@@ -11,6 +11,7 @@ var presses := 0
 var kinds := {}
 var slowest := 0.0
 var frames := 0
+var main_
 var total := 0.0
 
 
@@ -28,15 +29,16 @@ func _initialize() -> void:
 	main.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(main)
 	screen = main.screen
+	main_ = main
 	await _wait(3)
 	if args.size() > 1:
 		root.size = Vector2i(int(args[1].split("x")[0]), int(args[1].split("x")[1]))
 		await _wait(4)
 	var number := 0
-	var limit := Time.get_ticks_msec() + 30000
-	while Time.get_ticks_msec() < limit and (number < 3 or not (kinds.has("KICK INSTEAD") and kinds.has("two played"))):
+	var limit := Time.get_ticks_msec() + 40000
+	while Time.get_ticks_msec() < limit and (number < 6 or not (kinds.has("KICK INSTEAD") and kinds.has("two played") and kinds.has("CHALLENGE") and kinds.has("coach box"))):
 		number += 1
-		screen.start(number * 11)
+		await _pick_team(number)
 		screen.speed = 1.0 if number == 1 else 25.0  # the first at its real pace, cut short by presses
 		if not await _match(number):
 			_bad("match %d never ended" % number)
@@ -86,6 +88,62 @@ func _button(id: String) -> void:
 	_bad("no button " + id)
 
 
+## The try-out page by hand: the first match plain, then random teams, changed by pressing things.
+func _pick_team(number: int) -> void:
+	main_.show_try_out()
+	await _wait(2)
+	var page = main_.try_out
+	var press := func(title: String):
+		for one in page.cells():
+			if one.title == title:
+				await _press(one.rect.get_center())
+				return
+		_bad("no %s on the try-out page" % title)
+	await press.call("CLEAR")
+	if number > 1:
+		await press.call("RANDOM TEAM")
+		var rng := RandomNumberGenerator.new()
+		rng.seed = number
+		for tab in 5:
+			await _press(page.cells()[tab].rect.get_center())
+			if page.tab != tab:
+				_bad("tab %d didn't open" % tab)
+			var all: Array = page.cells()
+			var choices := range(all.size()).filter(func(i): return all[i].rect.position.y > page.page.safe.position.y + 50 and all[i].rect.end.y < page.page.safe.end.y - 52)
+			for i in 3:
+				var at: int = choices[rng.randi_range(0, choices.size() - 1)]
+				var before := str(page.team)
+				await _press(page.cells()[at].rect.get_center())
+				if str(page.team) == before and not page.cells()[at].get("dim", false):
+					_bad("%s did nothing" % page.cells()[at].title)
+		if number % 3 == 0 and not page.team.challenge:
+			await press.call("CHALLENGE")
+		if number == 2:
+			page.team.heads = ["BIG HAND", "WEAR DOWN"]
+	if number == 3:  # there and back again
+		await press.call("BACK TO MATCH") if page.playing else null
+		if screen.visible:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.pressed = true
+			key.device = SIMULATED
+			root.push_input(key)
+			await _wait(2)
+			if screen.visible: _bad("escape didn't open the try-out page")
+	await press.call("PLAY")
+	if not screen.visible or screen.game.phase != P.TOSS or str(screen.team) != str(page.team):
+		_bad("PLAY didn't start your team")
+
+
+## The coaches who light up are exactly the ones the rules name for the card picked.
+func _check_lights(helpers: Array) -> void:
+	var names := {}
+	for one in helpers: names[one.name] = true
+	if screen._lit().keys() != names.keys():
+		_bad("lit %s, not %s" % [screen._lit().keys(), names.keys()])
+	kinds["lit"] = kinds.has("lit") or not helpers.is_empty()
+
+
 func _match(number: int) -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = number
@@ -98,6 +156,9 @@ func _match(number: int) -> bool:
 				var before: Array = screen.panels
 				var id: String = panel.answers[-1].id if panel.answers.size() == 2 and rng.randf() < 0.8 else panel.answers[0].id
 				kinds[panel.shout.replace(screen.game.rival.name, "RIVAL")] = true
+				if screen.game.can_challenge() and rng.randf() < 0.5:
+					id = "challenge"
+					kinds["CHALLENGE " + panel.shout] = true
 				await _button(id)
 				if screen.mode == "panel" and not screen.panels.is_empty() and screen.panels[0] == panel:
 					_bad("%s did nothing" % id)
@@ -113,8 +174,9 @@ func _match(number: int) -> bool:
 					await _wait()
 				var game = screen.game
 				var place: Dictionary = game.scene()
-				var at := rng.randi_range(0, 3)
-				var where: Vector2 = screen.top.card_rect(at).get_center()
+				var at := rng.randi_range(0, screen.cards.size() - 1)
+				var where: Vector2 = screen.top.card_rect(at, screen.cards.size()).get_center()
+				if screen.cards.size() == 5: kinds["five cards"] = true
 				# first the details, and nothing is played
 				if touch:
 					if screen.picked == at:
@@ -124,7 +186,20 @@ func _match(number: int) -> bool:
 					await _send(InputEventMouseMotion.new(), where)
 				if screen.picked != at or screen.mode != "choose" or game.scene() != place:
 					_bad("first look at card %d: picked %d, %s, pointer %s for %s" % [at, screen.picked, screen.mode, screen.pointer, where])
-				if rng.randf() < 0.05 and game.phase != P.SCHEME:
+				_check_lights(screen.cards[at].helpers)
+				if screen.coaches and rng.randf() < 0.1:
+					var who := rng.randi_range(0, screen.coaches.size() - 1)
+					await _press(screen.coaches[who].rect.get_center())
+					if screen.coach != who or screen.picked != -1 or game.scene() != place:
+						_bad("coach %d didn't show" % who)
+					kinds["coach box"] = true
+				elif game.can_challenge() and rng.randf() < 0.3:
+					var before: Dictionary = game._undo
+					await _button("challenge")
+					kinds["CHALLENGE"] = true
+					if game.can_challenge() or game.spot != before.spot or game.down != before.down or game.score != before.score:
+						_bad("the challenge undid nothing")
+				elif rng.randf() < 0.05 and game.phase != P.SCHEME:
 					await _button("book")
 					if not screen.book: _bad("the playbook didn't open")
 					await _button("book")

@@ -14,6 +14,19 @@ The short core: rules that apply to every change. Detailed rules live in
   play, and one defensive scheme at the start of each defensive drive that stays active
   for the drive. The AI controls the side the user is not controlling.
 
+## The move to Godot
+
+* The game is moving to `godot/` (plan: [docs/simpler-game-plan.md](docs/simpler-game-plan.md)). **The Python game is frozen until step 5:** change
+  nothing in `src/`, `tests/`, or `scripts/` unless the user asks for it by name. Rules below that name Python files, "energy", or "defense call" are the Python game's.
+* The Godot match's rules: [docs/rules/match.md](docs/rules/match.md). What each view shows and where things are: [godot/VIEWS.md](godot/VIEWS.md).
+* Every coach, perk, card, and upgrade is a row in `godot/rules/perks.gd`, never code of its own. `godot/rules/` knows nothing about the screen.
+* The rival's scheme and its defenders' power are never shown, named, or logged there either.
+* Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA.
+* Checks, when only `godot/` and docs change (they replace the Python suite):
+  * `godot/make/check_rules.sh` (about 20 s) after every change.
+  * `godot/make/pictures.sh` and `godot/make/step_pictures.sh` after a change to what is drawn. Look at the pictures.
+  * `godot/tests/play_window.gd`, by mouse and by touch, after a change to input or movement.
+
 ## Before touching X, read Y
 
 | Before touching | Read |
@@ -30,6 +43,7 @@ The short core: rules that apply to every change. Detailed rules live in
 | Schedule, playoffs, rival teams, the champion screen | [docs/rules/run.md](docs/rules/run.md) |
 | Card faces, rival drive box, replays, perk tray | [docs/rules/match-screen.md](docs/rules/match-screen.md) |
 | Any drawing or menu: styles, redraw rules, pause, tips | [docs/rules/screens.md](docs/rules/screens.md) |
+| The Godot match: plays, items, stats, coin toss, Challenge | [docs/rules/match.md](docs/rules/match.md) |
 | The practice match (its own simpler rules) | [docs/rules/practice-match.md](docs/rules/practice-match.md) |
 | A new save format, or the playtest log | [docs/rules/saves.md](docs/rules/saves.md) |
 

@@ -7,6 +7,16 @@ Where the code is: main files, entry points, and tests per feature. Rules live i
 Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 `src/persistence/` (all file I/O), `tests/`, `scripts/`.
 
+## Godot (`godot/`, where the game is moving)
+
+- **Rules:** [match.gd](godot/rules/match.gd) (state and decisions), [perks.gd](godot/rules/perks.gd) (the one table of items), [play_rules.gd](godot/rules/play_rules.gd),
+  [teams.gd](godot/rules/teams.gd), [rival_ai.gd](godot/rules/rival_ai.gd), [dice.gd](godot/rules/dice.gd). Tests: [test_items.gd](godot/tests/test_items.gd),
+  [test_rules.gd](godot/tests/test_rules.gd), [random_matches.gd](godot/tests/random_matches.gd), [compare_python.gd](godot/tests/compare_python.gd).
+- **Screens:** [match_main.gd](godot/match_main.gd) (entry point), [try_out.gd](godot/try_out.gd), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd).
+  Tests: [test_screen.gd](godot/tests/test_screen.gd), [play_window.gd](godot/tests/play_window.gd).
+- **Scripts:** `godot/make/` ([check_rules.sh](godot/make/check_rules.sh), [pictures.sh](godot/make/pictures.sh), [step_pictures.sh](godot/make/step_pictures.sh),
+  [measure.sh](godot/make/measure.sh)).
+
 ## Shell and menus
 
 - **Launch and run loop:** [desktop.py](src/desktop.py) (`python -m src.desktop`, `--data-dir`,

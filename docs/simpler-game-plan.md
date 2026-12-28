@@ -15,12 +15,12 @@ new work: it stays playable as the reference until step 5 deletes it.
    rounds, three losses and you are fired.
 4. **Much less code.** The Python game today, the Godot match today, and the goal for the whole Godot game, in lines:
 
-   | | Python game | Godot match | Goal |
-   |---|---|---|---|
-   | Rules | 17,900 | 900 | 5,000 or less |
-   | Screens | 29,900 | 1,600 | 10,000 or less |
-   | Saving, settings, sound | 1,900 | - | 1,000 or less |
-   | Tests | 44,300 | 700 | 5,000 or less |
+   | | Python game | Godot match, step 0 | After step 1 | Goal |
+   |---|---|---|---|---|
+   | Rules | 17,900 | 900 | 1,300 | 5,000 or less |
+   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | 10,000 or less |
+   | Saving, settings, sound | 1,900 | - | - | 1,000 or less |
+   | Tests | 44,300 | 700 | 1,600 | 5,000 or less |
 
    The goals are estimates and a check, not a reason to squeeze code: a step that goes over says why.
 
@@ -37,7 +37,9 @@ The tutorial teaches it, and every screen uses only that word.
 | A pass not caught | INCOMPLETION (never "miss") | DEEP PASS: -5% incompletion |
 | The other chances | BIG PLAY, TURNOVER, SACK, LOSS | RUN: +3% big play |
 | How strong a player is | POWER | RB: +10 power |
-| How rested | STAMINA, in bars | QB: +1 stamina bar |
+| How rested | STAMINA, in bars | QB: Loses half a bar less |
+| How fast a player tires | GOOD, NORMAL, or BAD stamina | |
+| Your scheme matched their play | STOPPED! (3 yards or fewer, no first down) or SLOWED | |
 | What a defense picks | SCHEME | Your schemes stop 1 more yard |
 
 * Chances always say which way helps. For your own pass, minus is good (-5% incompletion). On defense, plus is good (RIVAL PASS: +5% incompletion).
@@ -49,12 +51,12 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 
 `when it works` + `which plays` + `what it moves` + `how much`
 
-* **What it moves**, the only seven: power, stamina bars, window, max or min yards, a chance, a scheme's stop, the clock. (Hand size is the one exception, for Big Hand.)
+* **What it moves**, the only seven: power, the stamina a play costs, window, max or min yards, a chance, a scheme's stop, the clock. (Hand size is the one exception, for Big Hand.)
 * **When:** ALWAYS, REPEAT, SWITCH, NEW PLAY, 4TH DOWN, RED ZONE, LAST 2:00, EACH USE, AHEAD, SAME SCHEME, NEW SCHEME, GOAL LINE. Any other
   trigger waits for the "Later" list.
 * The engine reads the row to change the card, and the same row writes its line. So the words can't be wrong, and no item needs code of its own.
 * Anything that doesn't fit a row is not in the base game.
-* `godot/rules/perks.gd` already works this way for eight perks. Step 1 grows it into the one table for everything.
+* `godot/rules/perks.gd` is that table (step 1). No item needed code of its own; Challenge is a button, not a row.
 * **"Max yards +3" moves two things:** the end of the bar and the top of the window. Moving only the end of the bar would almost never be felt.
 
 **Power comes only in tens.** 10 power is 1 yard, so every bought or drafted point is seen. Today's +2, +3, and +5 power would often show nothing.
@@ -63,9 +65,11 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 
 * Eight positions, one play or defender each: O-line and D-line (Inside Run), RB and linebackers (Outside Run), QB and safeties (Short
   Pass), WR and cornerbacks (Deep Pass).
-* Three stats: **power** (40, 50, or 60 when drafted), **stamina** (3, 4, or 5 bars), **big play** (normal, or a few % more or less). Every draft
-  choice trades one for another, as today. A defender's big play stat becomes **takeaways**. His stamina is how well his scheme handles being used twice
-  in a row: it stops 3 fewer yards with 3 bars, 2 fewer with 4, 1 fewer with 5.
+* Three stats: **power** (40, 50, or 60 when drafted), **stamina** (GOOD, NORMAL, or BAD), **big play** (normal, or a few % more or less). Every draft
+  choice trades one for another, as today. A defender's big play stat becomes **takeaways**.
+* **Everyone has 4 stamina bars; the stat is how fast they drain.** A play costs half a bar with GOOD, 1 with NORMAL, 2 with BAD, and each whole bar lost is
+  10 power. The card shows the cost before you play it. A defender's is how well his scheme handles being used twice in a row: it stops 1 fewer yard
+  with GOOD, 2 with NORMAL, 3 with BAD.
 * **One perk each.** A perk always works for its own player, whatever the scheme.
 * Every perk has a face already made in `godot/art/heads/`. Sure Hands is new and borrows the unused Bulldozer face for now. Unused faces are kept for later perks.
 * Draft: eight picks, three choices each, three different perks, no perk twice. Six perks a side is enough for that.
@@ -117,7 +121,7 @@ At most five owned, sold for half, one always on offer, as today.
 |---|---|---|
 | Two-Minute Drill | ALWAYS: Offense players +10 power | Power |
 | Front Seven Film | ALWAYS: Defense players +10 power | Power |
-| Fourth-Quarter Conditioning | ALWAYS: Offense players +1 stamina bar | Stamina |
+| Fourth-Quarter Conditioning | ALWAYS: Your player loses half a bar less | Stamina |
 | Iron Lungs | ALWAYS: Tired schemes stop only 1 fewer yard | Schemes |
 | Go-For-It Coach | 4TH DOWN: Window +2 yards | Window |
 | Ground Game | RUN: Window +1 yard | Window |
@@ -161,7 +165,7 @@ At most five owned, sold for half, one always on offer, as today.
 |---|---|
 | TEAM and PLAYBOOK, 12 AP a week, AP carries over, Next Day, two more slots a section | Keep |
 | Rarities unlock at weeks 3, 5, and 7 | Keep |
-| Player upgrades, whole run | Change: only "+10 power", "+1 stamina bar", or "+3% big play" (defenders: "+2% turnover") |
+| Player upgrades, whole run | Change: only "+10 power", "Loses half a bar less", or "+3% big play" (defenders: "+10 power", "Tired scheme stops 1 more yard", or "+2% turnover"). Don't offer the stamina one to a player who already has GOOD |
 | Player upgrades, next game only | Cut |
 | Transfers | Keep the Rare one, with one perk. Cut the two-perk Very Rare one |
 | **Scheme upgrades** | **New:** "INSIDE RUN D: Stops 1 more yard", one for each scheme |
@@ -173,7 +177,9 @@ At most five owned, sold for half, one always on offer, as today.
 * As the practice match: two 8:00 halves, downs, windows, schemes, kicks, and next score wins in overtime (instead of today's college overtime).
 * **Built in step 0:** two halves, overtime, perks for the user, tries, mouse and touch, in the approved look ([../godot/VIEWS.md](../godot/VIEWS.md)). After a touchdown the result box shows two big buttons, KICK (always good, 7 points) and GO FOR 2.
   GO FOR 2 shows your hand, with KICK INSTEAD still there **until you play a card**: looking at your plays never costs you the kick.
-* **Still to come, in step 1:** the coin toss, Challenge, and a fifth card for Big Hand.
+* **Built in step 1** ([rules/match.md](rules/match.md)): Challenge, a fifth card for Big Hand, and the coin toss: call HEADS or TAILS, and the winner picks RECEIVE or KICK.
+* **Your coaches stand on the sideline**, beside your cards, all match: head coaches left, assistants right. Pick a card or a scheme and the ones
+  helping it light up with what they add ("+1 YARD"). The rest are dim. Sketch: look C in [mockups/godot/step1/who-helped.png](mockups/godot/step1/who-helped.png).
 * An incompletion never looks like yards gained and then taken back.
 * **Not in the base game:** blocked kicks, kick return touchdowns, safeties, early punts, the 2:00 warning popup, trailing hands from drive to drive.
 * A run is 10 to 13 matches of about 3 minutes, plus shops. Step 3 measures the whole run against the 15 to 30 minute goal, which is still being revisited.
@@ -204,7 +210,7 @@ One session and one prompt each, committed only after the user has checked it. T
 | Step | What | Done when |
 |---|---|---|
 | 0. Prove Godot | The match, playable, in the approved look | **Done 2026-12-27.** "10 times better": the user moved the game to Godot |
-| 1. Finish the match rules | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
+| 1. Finish the match rules. **Built 2026-12-27, waiting for the user to try it** | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
 | 1B. A real iPhone | The match on the user's own phone. Needs Xcode (free) installed by the user. Before step 4, so a surprise is cheap | It is smooth, and readable at arm's length |
 | 2. Run core | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
 | 3. Balance | Simulated seasons with good and random players | Targets in section 13 |
@@ -217,7 +223,7 @@ One session and one prompt each, committed only after the user has checked it. T
 
 Order matters: the old game is deleted only after the user likes the new one, and screens are polished only after the rules stop moving.
 
-**Checks in Godot.** `make/check_rules.sh` runs every rules check in about 13 seconds, `make/pictures.sh` draws every moment at three sizes, and `tests/play_window.gd`
+**Checks in Godot.** `make/check_rules.sh` runs every rules check in about 20 seconds, `make/pictures.sh` draws every moment at three sizes, and `tests/play_window.gd`
 plays whole matches by mouse or touch. The comparison with the Python match stays as a safety net, with new features off, until a rule changes on purpose.
 A step that changes no Python file doesn't need the Python tests.
 
@@ -229,6 +235,10 @@ A step that changes no Python file doesn't need the Python tests.
 
 * **Where it stands** (2,100 matches each, 2026-12-27): a careful simulated player wins about 59% without perks and 70% with eight, against a rival that has none.
   Section 10's growing rivals must absorb that; the rules don't need weakening for it.
+* **After step 1**, four items move wins more than 7 points (Two-Minute Drill, Takeaways, Front Seven Film, Many Plays) and four less than 1 (Same Defense,
+  Vertical Threat, Iron Lungs, Stubborn). The whole table: [plan-history.md](plan-history.md#rebuild-step-1-the-rest-of-the-match-rules-built-2026-12-27-not-yet-tried-by-the-user).
+* **Stamina** (2026-12-28): all four offense players GOOD is +3.6 points and all four BAD is -6.2, but a defender's stamina and the items that keep schemes
+  from tiring move almost nothing.
 * **Open: windows still give the rival's scheme away** on 89% of first hands (measured in the Python match). The user reported no confusion, so step 3 measures it again
   with rivals that differ more before changing anything.
 * A good player wins 55 to 60% of matches at the start of a run on Standard. Whole-run targets (playoffs, titles) are set in step 3; a real player already beat today's
@@ -264,3 +274,9 @@ gaining boxes. The idea for step 6:
 | Old saved runs | Clear them at the switch |
 | Tools | Open to whatever reaches Steam and iPhone and looks at least as good as Balatro: decide first, in step 0 |
 | Godot or Python, after playing step 0 | Godot: "10 times better", perfect speed, no confusion |
+| How a coach shows it is helping | On the sideline, lighting up |
+| Size of effects | Small when always on (+1 yard), +2 or +3 when it needs the right moment |
+| Coin toss | Call it, and the winner chooses RECEIVE or KICK |
+| What Challenge undoes | Your last play or missed field goal |
+| Stamina bars | 4 for everyone. A player's stamina, GOOD, NORMAL, or BAD, is how fast they drain (2026-12-28) |
+| When your scheme matches their play | STOPPED! for 3 yards or fewer and no first down, else SLOWED (2026-12-28) |
