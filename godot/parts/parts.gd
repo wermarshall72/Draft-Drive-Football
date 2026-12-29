@@ -25,8 +25,6 @@ const YOU := Color("2340c4")
 const RATINGS := {"GOOD": GOOD, "BAD": BAD, "OK": GRAY}
 const CARD := Vector2(236, 326)
 const GAP := 18.0
-const FIVE := Vector2(194, 326)  # a card when there are five: narrower, with letters the same size
-const FIVE_GAP := 6.0
 const COACH_GAP := 14.0  # between cards while coaches stand beside them
 const TILE := 62.0  # an assistant coach's height
 const ZONE := 116.0  # an end zone's width
@@ -41,7 +39,7 @@ static var _bursts := {}
 
 var safe := Rect2()  # clear of a phone's notch and home bar
 var phone := false
-var held := 4  # how many cards a hand holds
+var held := 3  # how many cards a hand holds
 var coached := false  # coaches stand on the sideline
 var paint := Callable()
 
@@ -70,13 +68,13 @@ func _draw() -> void:
 # -- where things go -------------------------------------------------------------------------
 
 
-## Among "count" cards: a hand of five takes the same room as four.
+## Among "count" cards, in the middle.
 func card_rect(index: int, count := 4) -> Rect2:
-	var card := CARD if count < 5 else FIVE
-	var gap := FIVE_GAP if count == 5 else COACH_GAP if coached else GAP
-	return Rect2(Vector2(safe.get_center().x - (count * (card.x + gap) - gap) / 2 + index * (card.x + gap), safe.end.y - card.y - 4), card)
+	var gap := COACH_GAP if coached else GAP
+	return Rect2(Vector2(safe.get_center().x - (count * (CARD.x + gap) - gap) / 2 + index * (CARD.x + gap), safe.end.y - CARD.y - 4), CARD)
 
 
+## The room four cards take, as schemes always do. Coaches and buttons stand beside it, so they stay put for a hand of three.
 func bottom_rect() -> Rect2:
 	return Rect2(card_rect(0).position, card_rect(3).end - card_rect(0).position)
 
@@ -438,10 +436,10 @@ func burst(photo: Rect2, color: Color) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## A perk's trigger as a tag, gold when it counts right now, then what it does.
-func perk_line(perk: String, on: bool, middle: float, y: float, room: float) -> void:
+## A perk's trigger as a tag, gold when it counts right now, then what it does ("chance": what being tired left of it).
+func perk_line(perk: String, on: bool, middle: float, y: float, room: float, chance := -1) -> void:
 	var when := Perks.when(Perks.PERK, perk)
-	var line := Perks.line(Perks.PERK, perk)
+	var line := Perks.line(Perks.PERK, perk, 0, chance)
 	var tag := Kit.width(Kit.BOLD, when, 20) + 14
 	var wide := tag + 8 + Kit.width(Kit.BOLD, line, 20)
 	var left := middle - wide / 2
@@ -475,7 +473,6 @@ func _card_top(name: String, family: int, position_name: String, power: int, tir
 ## One play, as wide as this layer. "look" can hold: hot, low and high (the window as it slides), landed (yards: where the ball came down in it).
 func play_card(card: Dictionary, look := {}) -> void:
 	var area := Rect2(Vector2.ZERO, size)
-	var small := size.x < CARD.x  # one of five
 	var play: Dictionary = Rules.PLAYS[card.family]
 	var middle := area.get_center().x
 	panel(area, FACE, look.get("hot", false))
@@ -493,7 +490,7 @@ func play_card(card: Dictionary, look := {}) -> void:
 		Kit.shield(self, scheme, tile.get_center(), 30, play_color(scheme), Color.WHITE)
 	var y := photo.end.y + 4
 	var words := "%d TO %d" % [card.low, card.high]
-	var tall := fit(words, 41, area.size.x - (70 if small else 78))
+	var tall := fit(words, 41, area.size.x - 78)
 	var span := Kit.width(lean, words, tall) + 9 + Kit.width(Kit.BOLD, "YARDS", 20)
 	loud(words, middle - span / 2, y + 24, tall, GOLD, -1, 9)
 	Kit.text(self, Kit.BOLD, "YARDS", middle + span / 2, y + 17 + tall * 0.35, 20, QUIET, 1)
@@ -513,11 +510,11 @@ func play_card(card: Dictionary, look := {}) -> void:
 	if card.miss:
 		rows.append(["INCOMPLETION", card.miss])
 	for i in rows.size():
-		Kit.text(self, Kit.BOLD, rows[i][0], 8 if small else 13, y + 83 + i * 19.5, 20, QUIET)
-		Kit.text(self, Kit.HEAVY, "%d%%" % rows[i][1], area.end.x - (27 if small else 44), y + 83 + i * 19.5, 22, Color.WHITE, 1)
+		Kit.text(self, Kit.BOLD, rows[i][0], 13, y + 83 + i * 19.5, 20, QUIET)
+		Kit.text(self, Kit.HEAVY, "%d%%" % rows[i][1], area.end.x - 44, y + 83 + i * 19.5, 22, Color.WHITE, 1)
 	var uses: int = card.uses if look.get("hot", false) else 0  # picked: what this play will take turns hollow
 	for pip in Rules.FULL_BARS:
-		var spot := Rect2(area.end.x - (19 if small else 33), y + 121 - pip * 14.5, 13 if small else 20, 11)
+		var spot := Rect2(area.end.x - 33, y + 121 - pip * 14.5, 20, 11)
 		draw_rect(spot.grow(2), BLACK)
 		draw_rect(spot, BAR)
 		for half in 2:
@@ -570,7 +567,7 @@ func scheme_card(scheme: Dictionary, hot := false) -> void:
 	var top := area.end.y - 82
 	draw_rect(Rect2(11, top, area.size.x - 18, 2), GRAY)
 	var when := Perks.when(Perks.PERK, scheme.perk)
-	var lines := break_lines(Kit.BOLD, Perks.line(Perks.PERK, scheme.perk), 20, area.size.x - 10)
+	var lines := break_lines(Kit.BOLD, Perks.line(Perks.PERK, scheme.perk, 0, scheme.perk_chance), 20, area.size.x - 10)
 	var up := 0 if lines.size() == 1 else 6  # two lines need the room
 	Kit.text(self, lean, scheme.perk, middle, top + 17 - up / 2.0, fit(scheme.perk, 22, 214), Color.WHITE, 0)
 	var tag := Kit.width(Kit.BOLD, when, 20) + 14
@@ -583,6 +580,8 @@ func scheme_card(scheme: Dictionary, hot := false) -> void:
 ## What a picked scheme loses if it is used two drives in a row, on the field's edge above its card.
 func again(scheme: Dictionary, index: int) -> void:
 	var words := "USED AGAIN: STOPS %d FEWER YARD%s" % [scheme.again, "" if scheme.again == 1 else "S"] if scheme.again else "USED AGAIN: NEVER TIRED"
+	if scheme.again_turnover:
+		words += ", -%d%% TURNOVER" % scheme.again_turnover
 	var wide := Kit.width(Kit.BOLD, words, 21) + 28
 	var over := card_rect(index)
 	var area := Rect2(clampf(over.get_center().x - wide / 2, safe.position.x + 6, safe.end.x - wide - 12), over.position.y - 43, wide, 28)
@@ -607,7 +606,7 @@ func matrix(card: Dictionary, index: int, spot: int, kicks := false) -> void:
 	var middle := area.get_center().x + 3
 	var name := "%s %s" % [card.perk, Rules.LEADS[card.family]]
 	loud(name, middle, area.position.y + 18, fit(name, 25, wide - 24), Color.WHITE, 0, 0)
-	perk_line(card.perk, card.perk_on, middle, area.position.y + 42, wide - 12)
+	perk_line(card.perk, card.perk_on, middle, area.position.y + 42, wide - 12, card.perk_chance)
 	var play: Dictionary = Rules.PLAYS[card.family]
 	var lines := ["BIG PLAY: %d TO %d MORE YARDS" % play.big_yards,
 		"%s %d%%: LOSE %d TO %d YARDS" % ["LOSS" if Rules.is_run(card.family) else "SACK", card.loss, play.loss_yards[0], play.loss_yards[1]], "USES %d SECONDS" % card.seconds if card.seconds else "USES NO TIME"]
@@ -719,7 +718,7 @@ func _star(face: String, family: int, area: Rect2, wide: float, tall: float) -> 
 
 
 ## What happened, with the player it was about. "what" is {face, family, title, band ("play", "scheme", or none), big, note, and
-## maybe perk and perk_on}. Its buttons are drawn on top.
+## maybe perk, perk_on, and perk_chance}. Its buttons are drawn on top.
 func result(what: Dictionary) -> void:
 	var area := bottom_rect()
 	panel(area)
@@ -747,7 +746,7 @@ func result(what: Dictionary) -> void:
 	for i in labels.size():
 		chip(Rect2(middle - 120, area.position.y + 196 + i * 44, 240, 36), labels[i][0], RED if labels[i][1] else BLUE, 23)
 	if what.get("perk", ""):
-		perk_line(what.perk, what.perk_on, middle, area.position.y + 278, 336)
+		perk_line(what.perk, what.perk_on, middle, area.position.y + 278, 336, what.get("perk_chance", -1))
 
 
 ## The rival's last plays, newest last: {when, family (-1 for a kick), name, yards, label, color}. Yards come once they are known.

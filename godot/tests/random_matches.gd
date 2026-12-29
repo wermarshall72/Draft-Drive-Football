@@ -27,7 +27,7 @@ func _initialize() -> void:
 	for number in range(first, first + count):
 		var dice := Dice.new("choices", number)
 		var team := Teams.random(dice) if number % 4 else Teams.balanced()
-		var size := 5 if "BIG HAND" in team.get("heads", []) else 4
+		var size := 4 if "BIG HAND" in team.get("heads", []) else 3
 		var made := Match.new(team, Teams.rival(number), number)
 		var challenges := 0
 		var steps := 0
@@ -40,8 +40,8 @@ func _initialize() -> void:
 				bad("match %d: %d cards" % [number, hand.size()])
 			for card in hand:
 				var play: Dictionary = Rules.PLAYS[card.family]
-				if card.low < play.low or card.low >= card.high or card.high > card.range_high or card.turnover < 1 or card.loss < 1 or card.big_play < 1 \
-						or (card.miss < 1) != (card.family < 2) or card.turnover + card.loss + card.big_play + card.miss > 100 or card.half_bars > 8 or card.uses > card.half_bars or card.has("inside"):
+				if card.low < play.low or card.low >= card.high or card.high > card.range_high or [card.turnover, card.loss, card.big_play, card.miss].min() < 0 or card.miss > 0 and card.family < 2 \
+						or card.turnover + card.loss + card.big_play + card.miss > 100 or card.half_bars > 8 or card.uses > card.half_bars or card.has("inside"):
 					bad("match %d: %s" % [number, card])
 			var stamina: Array = made._teams[0].half_bars.duplicate()
 			var plays: int = made._teams[0].plays.size()

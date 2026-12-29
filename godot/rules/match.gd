@@ -67,18 +67,10 @@ class Team:
 		return Perks.active(_defense[family], family, now)
 
 	func _ready_effects() -> void:
-		var coaches: Array = team.heads.map(func(name): return [Perks.HEAD, name]) + team.assistants.map(func(name): return [Perks.ASSISTANT, name])
 		for family in Rules.FAMILIES + [Perks.FIELD_GOAL]:
-			var own := []
-			var defender := []
-			if family >= 0:
-				own = [[Perks.PERK, team.offense_perks[family]]] + team.offense_upgrades[family].map(func(name): return [Perks.PLAYER, name])
-				defender = [[Perks.PERK, team.defense_perks[family]]] + team.defense_upgrades[family].map(func(name): return [Perks.DEFENDER, name])
-			for one in coaches:
-				(defender if Perks.for_defense(one[0], one[1]) else own).append(one)
-			for side in [[_offense, own], [_defense, defender]]:
+			for side in [[_offense, "offense"], [_defense, "defense"]]:
 				side[0][family] = []
-				for one in side[1]:
+				for one in Teams.items_on(team, side[1], family):
 					side[0][family] += Perks.ready(one[0], one[1], family)
 		for card in team.cards:
 			_cards[card.id] = Perks.ready(Perks.CARD, card.effect, card.family)
@@ -109,7 +101,7 @@ class Team:
 		return kept
 
 
-var rival: Dictionary
+var rival: Dictionary  # {name, color, labels, ...}, without its team
 var phase := Phase.TOSS
 var score := [0, 0]
 var half := 1
@@ -141,7 +133,8 @@ const UNDONE := ["phase", "score", "ball", "spot", "down", "to_go", "kicker", "k
 
 ## "dice" can replace the streams (tests replay recorded ones): {toss, rival_toss, plays, kicks, rival_plays, rival_schemes, deck, rival_deck}.
 func _init(team: Dictionary, against: Dictionary, number: int, dice := {}) -> void:
-	rival = against
+	rival = against.duplicate()
+	rival.erase("team")  # a screen may read this
 	var stream := func(name: String): return dice[name] if dice.has(name) else Dice.new(name, number)
 	_dice = stream.call("plays")
 	_kicks = stream.call("kicks")
@@ -173,12 +166,16 @@ func hand() -> Array:
 	return shown
 
 
-## Your four schemes for the next defensive drive. "stops" is in yards; "helpers" are what your coaches add to it, or
-## against the play it stops; "again" is the yards it loses when it is used two drives in a row.
+## Your four schemes for the next defensive drive. "stops" is in yards, "turnover" the defender's extra chance; "helpers" are
+## what your coaches add to it, or against the play it stops; "again" and "again_turnover" are what it loses when it is used
+## two drives in a row.
 func schemes() -> Array:
 	var made := _read_schemes(YOU)
 	for one in made:
-		one.again = _read_scheme(YOU, one.family, false).stops - _read_scheme(YOU, one.family, true).stops
+		var fresh := _read_scheme(YOU, one.family, false)
+		var again := _read_scheme(YOU, one.family, true)
+		one.again = fresh.stops - again.stops
+		one.again_turnover = fresh.turnover - again.turnover
 	return made
 
 
@@ -209,6 +206,22 @@ func can_field_goal() -> bool:
 ## Until you decide anything else, your last play or missed field goal can be done over, once a match.
 func can_challenge() -> bool:
 	return not _undo.is_empty()
+
+
+## Whether this decision, one of the functions below, can be made now.
+func may(what: String, with := []) -> bool:
+	match what:
+		"call_toss": return phase == Phase.TOSS and with.size() == 1
+		"choose_ball": return phase == Phase.CHOICE and with.size() == 1
+		"kick": return phase == Phase.KICK
+		"play": return phase in [Phase.OFFENSE, Phase.TWO] and _teams[YOU].hand.any(func(card): return with == [card.id])
+		"punt": return can_punt()
+		"kick_field_goal": return can_field_goal()
+		"challenge": return can_challenge()
+		"kick_try": return phase in [Phase.TRY, Phase.TWO]
+		"go_for_two": return phase == Phase.TRY
+		"choose_scheme": return phase == Phase.SCHEME and with.size() == 1 and with[0] in Rules.FAMILIES
+	return false
 
 
 # -- decisions -------------------------------------------------------------------------------
@@ -387,14 +400,18 @@ func _read_card(side: int, card: Dictionary, blind: bool) -> Dictionary:
 	now.copies = team.copies[family]
 	var own := team.offense_effects(family, card.id, now)
 	var against := [] if blind else other.defense_effects(family, _now(1 - side, side))
+	var tired := Rules.bars_lost(team.half_bars[family])
+	var tired_scheme := 0 if blind else _scheme_quarters(_schemes[1 - side], family)
+	own = _fade(own, "big_play", team.team.big_play[family], tired)
+	against = _fade(against, "turnover", other.team.takeaways[family], tired_scheme)
 	var ours := Perks.totals(own)
 	var foes := Perks.totals(against)
 	var who := {power = team.team.offense[family] + ours.get("power", 0), against = Rules.AVERAGE_POWER if blind else other.team.defense[family] + foes.get("power", 0),
 		half_bars = team.half_bars[family], scheme = {} if blind else _schemes[1 - side], yards = ours.get("window", 0) + foes.get("window", 0)}
 	for moves in ["max_yards", "big_play", "turnover", "miss", "loss"]:
 		who[moves] = ours.get(moves, 0) + foes.get(moves, 0)
-	who.big_play += team.team.big_play[family]
-	who.turnover += 0 if blind else other.team.takeaways[family]
+	who.big_play += _stat(team.team.big_play[family], tired)
+	who.turnover += 0 if blind else _stat(other.team.takeaways[family], tired_scheme)
 	who.next_scheme = ours.get("next_scheme", 0)
 	var normal: int = 0 if ours.has("free") else Rules.PLAY_COSTS[team.team.offense_stamina[family]]  # in half bars
 	who.cost = maxi(Rules.PLAY_COSTS.GOOD, normal + ours.get("half_bars", 0)) + foes.get("rival_half_bars", 0) if normal else 0
@@ -409,8 +426,44 @@ func _read_card(side: int, card: Dictionary, blind: bool) -> Dictionary:
 	shown.upgraded = card.get("upgrades", []).size()
 	shown.perk = team.team.offense_perks[family]
 	shown.perk_on = own.any(func(one): return one.kind == Perks.PERK)
+	shown.perk_chance = _perk_chance(own, "big_play")
+	if side == RIVAL:
+		shown.your_perk_chance = _perk_chance(against, "turnover")
 	shown.helpers = _coaches_of(own if side == YOU else against.filter(func(one): return who.cost or one.moves != "rival_half_bars"))
 	return shown
+
+
+## A quarter of his extra big play chance goes with each whole bar lost, and half of a defender's extra turnover chance while
+## the scheme he leads is tired. A minus stat never fades.
+static func _stat(stat: int, quarters: int) -> int:
+	return stat if stat < 0 else Rules.left_of(stat, quarters)
+
+
+static func _scheme_quarters(scheme: Dictionary, family: int) -> int:
+	return Rules.TIRED_SCHEME_QUARTERS if scheme and scheme.family == family and scheme.bars < Rules.FULL_BARS else 0
+
+
+## The same for his items, each with what it really still adds after the stat and the ones before it, so they add up to the
+## number on the card. One with nothing left is gone.
+static func _fade(effects: Array, moves: String, stat: int, quarters: int) -> Array:
+	if not quarters:
+		return effects
+	var sum := maxi(0, stat)
+	var kept := []
+	for one in effects:
+		if one.moves == moves and one.by > 0:
+			var left := Rules.left_of(sum + one.by, quarters) - Rules.left_of(sum, quarters)
+			sum += one.by
+			if left:
+				kept.append(one.merged({by = left}, true))
+		else:
+			kept.append(one)
+	return kept
+
+
+## What his perk really adds to that chance now, for its line.
+static func _perk_chance(effects: Array, moves: String) -> int:
+	return Perks.total(effects.filter(func(one): return one.kind == Perks.PERK), moves)
 
 
 ## Leaves out what saves no stamina: a play never costs less than half a bar, whoever helps, or more than he has left.
@@ -437,6 +490,9 @@ func _read_scheme(side: int, family: int, same: bool) -> Dictionary:
 	now.same_scheme = same
 	var effects := team.defense_effects(family, now)
 	var lost := maxi(Rules.TIRED_COSTS.GOOD, Rules.TIRED_COSTS[team.team.defense_stamina[family]] - Perks.total(effects, "tired_less")) if same else 0
+	var never := effects.any(func(one): return one.moves == "tired_most" and one.by == 0)
+	var tired := Rules.TIRED_SCHEME_QUARTERS if lost and not never else 0
+	effects = _fade(effects, "turnover", team.team.takeaways[family], tired)
 	var helpers := []
 	for one in effects:
 		if one.moves == "tired_most":  # what it really saves, after the ones before it
@@ -450,6 +506,8 @@ func _read_scheme(side: int, family: int, same: bool) -> Dictionary:
 	scheme.power = team.team.defense[family] + Perks.total(effects, "power")
 	scheme.perk = team.team.defense_perks[family]
 	scheme.perk_on = effects.any(func(one): return one.kind == Perks.PERK)
+	scheme.perk_chance = _perk_chance(effects, "turnover")
+	scheme.turnover = _stat(team.team.takeaways[family], tired) + Perks.total(effects, "turnover")
 	scheme.helpers = _coaches_of(helpers)
 	return scheme
 
@@ -481,8 +539,10 @@ func _run(side: int, card: Dictionary) -> Dictionary:
 	rolled.family = card.family
 	rolled.perk = card.perk
 	rolled.perk_on = card.perk_on
+	rolled.perk_chance = card.perk_chance
 	rolled.helpers = card.helpers.filter(func(one): return Perks.helped(one, rolled.result))
 	if side == RIVAL:
+		rolled.your_perk_chance = card.your_perk_chance
 		_rival_plays.append(card.family)
 		if rolled.result == "gain":  # what anyone watching saw: better or worse than usual
 			_rival_seen[card.family] = Ai.surprise(card.guess, rolled.yards)
@@ -648,3 +708,70 @@ func _event(kind: String, side: int, before: Dictionary, end: String, details :=
 	var event := {kind = kind, side = side, before = before, after = scene(), end = end}
 	event.merge(details)
 	return event
+
+
+# -- saving ----------------------------------------------------------------------------------
+
+
+const SAVED := ["phase", "score", "half", "clock", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "tries", "_opening_kicker", "_schemes",
+	"_rival_past", "_rival_plays", "_rival_seen", "_challenges"]
+const STREAMS := ["_dice", "_kicks", "_toss", "_rival_toss", "_rival_plays_dice", "_rival_schemes_dice"]
+
+
+## Everything that isn't the two teams, to carry on from exactly here.
+func to_save() -> Dictionary:
+	var made := {undo = _undo.duplicate(true)}
+	for name in SAVED:
+		made[name] = get(name).duplicate(true) if get(name) is Array or get(name) is Dictionary else get(name)
+	for name in STREAMS:
+		made[name] = get(name).to_text()
+	made.decks = _teams.map(func(team): return team.dice.to_text())
+	made.teams = _teams.map(func(team): return _ids(team.remember()))
+	if _undo:
+		made.undo.teams = _undo.teams.map(_ids)
+	return made
+
+
+## The match as it was, with the same two teams.
+static func from_save(team: Dictionary, against: Dictionary, made: Dictionary) -> RefCounted:
+	var game: RefCounted = new(team, against, 0)
+	for name in SAVED:
+		game.set(name, made[name])
+	game._rival_seen = _numbered(made._rival_seen)
+	for name in STREAMS:
+		game.get(name).from_text(made[name])
+	for side in 2:
+		game._teams[side].dice.from_text(made.decks[side])
+		var kept := _cards(made.teams[side], game._teams[side].team.cards)
+		for name in kept:
+			game._teams[side].set(name, kept[name])
+	if made.undo:
+		game._undo = made.undo
+		game._undo._rival_seen = _numbered(made.undo._rival_seen)
+		game._undo.teams = [0, 1].map(func(side): return _cards(made.undo.teams[side], game._teams[side].team.cards))
+	return game
+
+
+## A card is saved as its id...
+static func _ids(kept: Dictionary) -> Dictionary:
+	var made := kept.duplicate(true)
+	for pile in ["draw", "hand", "discard"]:
+		made[pile] = kept[pile].map(func(card): return card.id)
+	return made
+
+
+## ... and is the team's own card again.
+static func _cards(kept: Dictionary, all: Array) -> Dictionary:
+	var made := kept.duplicate(true)
+	for pile in ["draw", "hand", "discard"]:
+		made[pile] = kept[pile].map(func(id): return all.filter(func(card): return card.id == id)[0])
+	made.uses = _numbered(kept.uses)
+	return made
+
+
+## A file turns numbers that name things into text.
+static func _numbered(what: Dictionary) -> Dictionary:
+	var made := {}
+	for key in what:
+		made[int(str(key))] = what[key]
+	return made

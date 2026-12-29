@@ -15,12 +15,12 @@ new work: it stays playable as the reference until step 5 deletes it.
    rounds, three losses and you are fired.
 4. **Much less code.** The Python game today, the Godot match today, and the goal for the whole Godot game, in lines:
 
-   | | Python game | Godot match, step 0 | After step 1 | Goal |
-   |---|---|---|---|---|
-   | Rules | 17,900 | 900 | 1,300 | 5,000 or less |
-   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | 10,000 or less |
-   | Saving, settings, sound | 1,900 | - | - | 1,000 or less |
-   | Tests | 44,300 | 700 | 1,600 | 5,000 or less |
+   | | Python game | Godot match, step 0 | After step 1 | After step 2 | Goal |
+   |---|---|---|---|---|---|
+   | Rules | 17,900 | 900 | 1,300 | 2,300 | 5,000 or less |
+   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | The same | 10,000 or less |
+   | Saving, settings, sound | 1,900 | - | - | 150 | 1,000 or less |
+   | Tests | 44,300 | 700 | 1,600 | 3,000 | 5,000 or less |
 
    The goals are estimates and a check, not a reason to squeeze code: a step that goes over says why.
 
@@ -109,7 +109,7 @@ Two for the run, three offered a side, as today. Six a side instead of eight.
 | Many Plays | Change | NEW PLAY: Window +2 yards | New Defense | Change | NEW SCHEME: Stops 2 more yards |
 | Same Play | Change | REPEAT: Window +2 yards | Same Defense | Change | SAME SCHEME: Never tired |
 | 4th Down | Change | 4TH DOWN: Window +3 yards. Field goals +5% | Takeaways | Keep | RIVAL PLAY: +2% turnover |
-| Big Hand | Change | START OF DRIVE: Hold 5 cards, not 4 | Wear Down | Change | RIVAL PLAY: Their player loses half a bar more |
+| Big Hand | Change | START OF DRIVE: Hold 4 cards, not 3 | Wear Down | Change | RIVAL PLAY: Their player loses half a bar more |
 | Star Player | Cut (now the same as Same Play) | | Hand Raid | Cut (hands are smaller and matter more) | |
 | Big Saver | Later | | Last Line | Later (Last Stand does it) | |
 
@@ -142,8 +142,9 @@ At most five owned, sold for half, one always on offer, as today.
 
 ## 7. Cards
 
-* **Deck:** 10 offense cards to start, all plain (3 Inside Run, 2 Outside Run, 3 Short Pass, 2 Deep Pass). Hand of 4. A played card is replaced.
-* **No defense cards.** You pick one of four schemes each defensive drive.
+* **Deck:** 8 offense cards to start, all plain: 2 of each play. Hand of 3 (4 with Big Hand). A played card is replaced. New plays bought in the
+  shop join the deck; Remove One Card takes one out, never below 4.
+* **No defense cards or deck.** You pick one of four schemes each defensive drive, and buy upgrades for them in the shop.
 * **Eight special cards**, as in the practice match: GROWS, COPIES, REPEAT, SWITCH, RED ZONE, LAST 2:00, WEAR DOWN, FRESH LEGS.
 
 | Today | Decision |
@@ -151,7 +152,7 @@ At most five owned, sold for half, one always on offer, as today.
 | Red Zone, Last 2:00, Grows, Copies | Keep, in their practice match form |
 | No-Tire Upgrade | Becomes the FRESH LEGS card |
 | Power Upgrade | Change: "Pick 1 card: Window +1 yard" |
-| Remove One Card | Keep |
+| Remove One Card | Keep, always at the same price. Idea for later: always on offer, or more often ([FUTURE_WORK.md](../FUTURE_WORK.md)) |
 | 3rd & 4th Down, New Play, When Behind, Tires | Later |
 | Same Leader, Draws | Cut |
 | All special defense cards | Cut; their best ideas are scheme upgrades and perks |
@@ -165,19 +166,24 @@ At most five owned, sold for half, one always on offer, as today.
 |---|---|
 | TEAM and PLAYBOOK, 12 AP a week, AP carries over, Next Day, two more slots a section | Keep |
 | Rarities unlock at weeks 3, 5, and 7 | Keep |
-| Player upgrades, whole run | Change: only "+10 power", "Loses half a bar less", or "+3% big play" (defenders: "+10 power", "Tired scheme stops 1 more yard", or "+2% turnover"). Don't offer the stamina one to a player who already has GOOD |
+| Player upgrades, whole run | Change: only "+10 power", "Loses half a bar less", or "+3% big play" (defenders: "+10 power", "Tired scheme stops 1 more yard", or "+2% turnover"). Don't offer the stamina one to a player who already has GOOD. **No limit on how many one player holds**, but never sell one that would do nothing |
 | Player upgrades, next game only | Cut |
-| Transfers | Keep the Rare one, with one perk. Cut the two-perk Very Rare one |
+| Transfers | Keep the Rare one, with one perk. Cut the two-perk Very Rare one. The old player's upgrades are lost, as today, so a Transfer has two strengths and no weakness |
 | **Scheme upgrades** | **New:** "INSIDE RUN D: Stops 1 more yard", one for each scheme |
 | Bye Week | Keep: skip this week's match |
 | Sponsor, four Paydays | Later |
+
+**Its layout and feel stay today's** (the user, 2026-12-29; picture: [week-8-shop.png](mockups/balatro/step32/week-8-shop.png)): TEAM on the left, whose first
+slot always offers an assistant coach under its own tab; PLAYBOOK in the middle, where scheme upgrades take the old defense calls' place; YOUR PLAYERS on
+the right with the assistant coaches you own under them, each with SELL. The season, next opponent, and AP stay along the top, and NEXT DAY, PLAYBOOK,
+DEPTH CHART, and START MATCH along the bottom.
 
 ## 9. The match
 
 * As the practice match: two 8:00 halves, downs, windows, schemes, kicks, and next score wins in overtime (instead of today's college overtime).
 * **Built in step 0:** two halves, overtime, perks for the user, tries, mouse and touch, in the approved look ([../godot/VIEWS.md](../godot/VIEWS.md)). After a touchdown the result box shows two big buttons, KICK (always good, 7 points) and GO FOR 2.
   GO FOR 2 shows your hand, with KICK INSTEAD still there **until you play a card**: looking at your plays never costs you the kick.
-* **Built in step 1** ([rules/match.md](rules/match.md)): Challenge, a fifth card for Big Hand, and the coin toss: call HEADS or TAILS, and the winner picks RECEIVE or KICK.
+* **Built in step 1** ([rules/match.md](rules/match.md)): Challenge, one more card for Big Hand, and the coin toss: call HEADS or TAILS, and the winner picks RECEIVE or KICK.
 * **Your coaches stand on the sideline**, beside your cards, all match: head coaches left, assistants right. Pick a card or a scheme and the ones
   helping it light up with what they add ("+1 YARD"). The rest are dim. Sketch: look C in [mockups/godot/step1/who-helped.png](mockups/godot/step1/who-helped.png).
 * An incompletion never looks like yards gained and then taken back.
@@ -210,20 +216,21 @@ One session and one prompt each, committed only after the user has checked it. T
 | Step | What | Done when |
 |---|---|---|
 | 0. Prove Godot | The match, playable, in the approved look | **Done 2026-12-27.** "10 times better": the user moved the game to Godot |
-| 1. Finish the match rules. **Built 2026-12-27, waiting for the user to try it** | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
+| 1. Finish the match rules. **Done 2026-12-28** | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
 | 1B. A real iPhone | The match on the user's own phone. Needs Xcode (free) installed by the user. Before step 4, so a surprise is cheap | It is smooth, and readable at arm's length |
-| 2. Run core | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
+| 2. Run core. **Built 2026-12-29, waiting for the user to check it** ([rules/season.md](rules/season.md)) | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
 | 3. Balance | Simulated seasons with good and random players | Targets in section 13 |
-| 4. Rough playable run | Every screen a run needs, from the approved parts, plain on purpose. Its own save folder | **The user plays full runs and says if the game is right.** Rules change here, not after |
+| 4. Every screen, then the big playtest | Every screen a run needs, built once in its proper look: section 14, a few screens at a time, from the current game's layouts and the match's approved parts. No sound yet. Its own save folder | The user approves each screen, then **plays full runs of the whole game and says if it is right.** Rules change here, not after |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
-| 6. Screens and sound | Section 14, one screen at a time. Sounds and music move over | The user approves each |
+| 6. Sound | Sounds and music move over | The user approves them |
 | 7. Tutorial | One play side by side: good scheme, bad scheme, low stamina, better player, with its window and chances moving | Someone new plays a match without help |
-| 8. Playtest | The user and friends play whole runs | Then pick from the "Later" list |
+| 8. Friends' playtest | Friends who have never seen it play whole runs | Then pick from the "Later" list |
 | 9. Stores | Mac and Windows builds for Steam, then the App Store | Both stores accept a build |
 
-Order matters: the old game is deleted only after the user likes the new one, and screens are polished only after the rules stop moving.
+Order matters: the user wants one big playtest of the whole game, not feedback on pieces, so steps 2 to 4 come first (2026-12-29). The old game is deleted only
+after the user likes the new one, and the tutorial waits because the playtest may change what it teaches.
 
-**Checks in Godot.** `make/check_rules.sh` runs every rules check in about 20 seconds, `make/pictures.sh` draws every moment at three sizes, and `tests/play_window.gd`
+**Checks in Godot.** `make/check_rules.sh` runs every rules check in about 30 seconds, `make/pictures.sh` draws every moment at three sizes, and `tests/play_window.gd`
 plays whole matches by mouse or touch. The comparison with the Python match stays as a safety net, with new features off, until a rule changes on purpose.
 A step that changes no Python file doesn't need the Python tests.
 
@@ -243,6 +250,10 @@ A step that changes no Python file doesn't need the Python tests.
   with rivals that differ more before changing anything.
 * A good player wins 55 to 60% of matches at the start of a run on Standard. Whole-run targets (playoffs, titles) are set in step 3; a real player already beat today's
   simulations, so don't ease difficulty from them alone.
+* **Decks** (2026-12-29, 1,500 matches each, against a rival with the same deck; hand of 3): a careful player wins 63% with 8 plain cards, 69% with Big Hand, and
+  74% cut down to 4 plain cards. **Adding 4 GROWS cards does nothing (61%), while a deck of only 4 GROWS wins 84%.** So a small deck beats new cards today; step 3 must
+  make buying cards worth it.
+* **Big chances:** 5 turnover upgrades on every defender win 88%. 30 big play upgrades on the RB win 84% with the tired rule in section 15.
 * Choosing a scheme and a play matters more than any single purchase. No single item moves wins by more than about 7 points.
 * Run, pass, and balanced builds finish within about 6 points of each other. One play over and over loses.
 * Every head coach and perk is worth taking in some build.
@@ -250,7 +261,7 @@ A step that changes no Python file doesn't need the Python tests.
 ## 14. Doing the screens better this time
 
 Why it has been hard, looking back: each screen was fixed many times in small pieces, pictures were approved in one tool and rebuilt by hand in another, and screens kept
-gaining boxes. The idea for step 6:
+gaining boxes. The idea for step 4:
 
 1. **One question per screen.** Write what the player must decide there and what they must see to do it. Everything else is hover or gone. The hover matrix worked
    because it answered one question at the moment it came up.
@@ -280,3 +291,10 @@ gaining boxes. The idea for step 6:
 | What Challenge undoes | Your last play or missed field goal |
 | Stamina bars | 4 for everyone. A player's stamina, GOOD, NORMAL, or BAD, is how fast they drain (2026-12-28) |
 | When your scheme matches their play | STOPPED! for 3 yards or fewer and no first down, else SLOWED (2026-12-28) |
+| Upgrades on one player | No limit (2026-12-29) |
+| Upgrades when a Transfer replaces a player | Lost, as today: signing one is still a big win, above all for a player without upgrades (2026-12-29) |
+| Season length | 10 weeks and three playoff rounds. Judge it in the big playtest (2026-12-29) |
+| What the big playtest needs | The whole game with real screens. Sound and the tutorial come after (2026-12-29) |
+| The starting deck | 8 cards, 2 of each play, and a hand of 3; Big Hand holds 4. Something to work on from the first shop (2026-12-29) |
+| Limits on big play and turnover chances | None. Being tired cuts them instead: each whole bar lost takes away a quarter of a player's extra big play chance, and a scheme used twice in a row gives half its defender's extra turnover chance (2026-12-29) |
+| Where assistant coaches are bought | As today: TEAM's first slot (2026-12-29) |

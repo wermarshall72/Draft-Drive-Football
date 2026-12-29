@@ -29,6 +29,74 @@ static func make(deck: Array, offense: Array, defense: Array, offense_perks := [
 	return {cards = cards, offense = offense, defense = defense, offense_perks = offense_perks, defense_perks = defense_perks}
 
 
+# -- a player, and what his team makes of him -------------------------------------------------
+
+
+## A new player: {perk, power, stamina, chance}. "strong" and "weak" are lists of "power", "stamina", and "chance" (his big
+## play, or a defender's takeaways). Anything in neither is normal.
+static func player(perk: String, defense: bool, strong: Array, weak := []) -> Dictionary:
+	var which := func(stat: String): return 0 if stat in strong else 2 if stat in weak else 1
+	return {perk = perk, power = [60, 50, 40][which.call("power")], stamina = Rules.STAMINA[which.call("stamina")], chance = ([2, 0, -2] if defense else [3, 0, -3])[which.call("chance")]}
+
+
+static func _lists(side: String) -> Array:
+	return [["perk", side + "_perks"], ["power", side], ["stamina", side + "_stamina"], ["chance", "big_play" if side == "offense" else "takeaways"]]
+
+
+static func sign(team: Dictionary, side: String, family: int, who: Dictionary) -> void:
+	for one in _lists(side):
+		team[one[1]][family] = who[one[0]]
+
+
+static func player_at(team: Dictionary, side: String, family: int) -> Dictionary:
+	var who := {}
+	for one in _lists(side):
+		who[one[0]] = team[one[1]][family]
+	return who
+
+
+## Every item that could act on this play, as [kind, name], for the player who runs it or the defender he faces.
+static func items_on(team: Dictionary, side: String, family: int) -> Array:
+	var defense := side == "defense"
+	var found := []
+	if family >= 0:
+		found.append([Perks.PERK, team[side + "_perks"][family]])
+		found += team[side + "_upgrades"][family].map(func(name): return [Perks.DEFENDER if defense else Perks.PLAYER, name])
+	for one in team.heads.map(func(name): return [Perks.HEAD, name]) + team.assistants.map(func(name): return [Perks.ASSISTANT, name]):
+		if Perks.for_defense(one[0], one[1]) == defense:
+			found.append(one)
+	return found
+
+
+static func _effects(team: Dictionary, side: String, family: int) -> Array:
+	var ready := []
+	for one in items_on(team, side, family):
+		ready += Perks.ready(one[0], one[1], family)
+	return Perks.active(ready, family, {same_scheme = true})
+
+
+## His power with everything bought for him, when he is rested.
+static func power(team: Dictionary, side: String, family: int) -> int:
+	return team[side][family] + Perks.total(_effects(team, side, family), "power")
+
+
+## What being tired costs him now: the half bars a play takes, or the yards his scheme loses when it is used twice in a row.
+static func tires(team: Dictionary, side: String, family: int) -> int:
+	var effects := _effects(team, side, family)
+	var sums := Perks.totals(effects)
+	var level: String = team[side + "_stamina"][family]
+	if side == "offense":
+		return 0 if sums.has("free") else maxi(Rules.PLAY_COSTS.GOOD, Rules.PLAY_COSTS[level] + sums.get("half_bars", 0))
+	var lost := maxi(Rules.TIRED_COSTS.GOOD, Rules.TIRED_COSTS[level] - sums.get("tired_less", 0))
+	for one in effects:
+		if one.moves == "tired_most":
+			lost = mini(lost, one.by)
+	return lost
+
+
+# -- whole teams ------------------------------------------------------------------------------
+
+
 ## The player's: the BALANCED deck, everyone average, and a perk each.
 static func balanced(with_perks := true) -> Dictionary:
 	if not with_perks:

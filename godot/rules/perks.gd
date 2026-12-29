@@ -89,6 +89,7 @@ const FIELD_GOAL := -2
 const RED_ZONE_START := 80
 const GOAL_LINE_START := 70  # the rival is inside your 30
 const LATE := 120
+const FADES := ["big_play", "turnover"]  # extra chances that being tired cuts
 const CHANCES := {"big_play": "BIG PLAY", "turnover": "TURNOVER", "miss": "INCOMPLETION", "loss": "LOSS"}
 
 
@@ -190,9 +191,11 @@ static func when(kind: String, name: String) -> String:
 	return _tag(rows(kind, name)[0]) if name else ""
 
 
-## What happens, with its real numbers. "family" matters only to a card.
-static func line(kind: String, name: String, family := 0) -> String:
-	return ". ".join(rows(kind, name).map(func(row): return _words(kind, row, family)))
+## What happens, with its real numbers. "family" matters only to a card. "chance" is what being tired has left of an extra
+## big play or turnover chance; without it, the line says all of it.
+static func line(kind: String, name: String, family := 0, chance := -1) -> String:
+	return ". ".join(rows(kind, name).map(func(row):
+		return _words(kind, row if chance < 0 or row[2] not in FADES or row[3] < 0 else [row[0], row[1], row[2], chance], family)))
 
 
 static func _words(kind: String, row: Array, family: int) -> String:

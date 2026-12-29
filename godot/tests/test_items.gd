@@ -16,7 +16,7 @@ const ITEMS := [
 	["HEAD", "MANY PLAYS", "NEW PLAY: WINDOW +2 YARDS", [[IN, {}, {window = 2}], [IN, {plays = [1, 2]}, {window = 2}], [IN, {plays = [0, 2]}, {}]]],
 	["HEAD", "SAME PLAY", "REPEAT: WINDOW +2 YARDS", [[OUT, {plays = [1]}, {window = 2}], [OUT, {plays = [1, 0]}, {}], [OUT, {}, {}]]],
 	["HEAD", "4TH DOWN", "4TH DOWN: WINDOW +3 YARDS. FIELD GOALS +5%", [[SHORT, {down = 4}, {window = 3, kick = 5}], [SHORT, {down = 3}, {kick = 5}]]],
-	["HEAD", "BIG HAND", "START OF DRIVE: HOLD 5 CARDS, NOT 4", [[IN, {}, {hand = 1}]]],
+	["HEAD", "BIG HAND", "START OF DRIVE: HOLD 4 CARDS, NOT 3", [[IN, {}, {hand = 1}]]],
 	["HEAD", "RUN WALL", "RIVAL RUN: WINDOW -1 YARD", [[IN, {}, {window = -1}], [OUT, {}, {window = -1}], [SHORT, {}, {}]]],
 	["HEAD", "PASS WALL", "RIVAL PASS: WINDOW -1 YARD", [[SHORT, {}, {window = -1}], [DEEP, {}, {window = -1}], [OUT, {}, {}]]],
 	["HEAD", "NEW DEFENSE", "NEW SCHEME: STOPS 2 MORE YARDS", [[IN, {}, {stops = 2}], [IN, {last_scheme = 1}, {stops = 2}], [IN, {last_scheme = 0}, {}]]],

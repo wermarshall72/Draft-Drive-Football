@@ -49,6 +49,8 @@ func _initialize() -> void:
 			dice[name] = Replay.new(one.streams[name])
 		var game := Match.new(_whole(one.team), _whole(one.rival), 0, dice)
 		game.tries = false
+		for team in game._teams:  # that match holds 4 cards
+			team.hand_size = 4
 		game.start_with(int(one.toss))  # the coin toss is new, so only it isn't compared
 		for i in one.steps.size():
 			var step: Dictionary = one.steps[i]

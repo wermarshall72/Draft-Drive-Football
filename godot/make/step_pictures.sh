@@ -1,5 +1,5 @@
 #!/bin/sh
-# What coaches, the coin, Challenge, five cards, and the try-out page look like at three sizes, into docs/mockups/godot/step1 (or $SHOTS_TO).
+# What coaches, the coin, Challenge, three and four cards, and the try-out page look like at three sizes, into docs/mockups/godot/step1 (or $SHOTS_TO).
 cd "$(dirname "$0")/.." || exit 1
 godot=tools/Godot.app/Contents/MacOS/Godot
 limit() { perl -e 'alarm 70; exec @ARGV' "$@"; }

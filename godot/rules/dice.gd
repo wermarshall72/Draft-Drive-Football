@@ -16,8 +16,17 @@ static func number_from(words: String) -> int:
 	return made
 
 
+## Exactly where the stream is, as text: JSON would round a number this large.
+func to_text() -> String:
+	return str(_rng.state)
+
+
+func from_text(text: String) -> void:
+	_rng.state = text.to_int()
+
+
 func roll() -> float:  # 0 up to 1
-	return _rng.randf()
+	return minf(_rng.randf(), 0.99999999)  # Godot's own can be exactly 1, and 100% must mean every time
 
 
 func between(low: int, high: int) -> int:  # both ends count

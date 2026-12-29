@@ -1,5 +1,5 @@
 extends SceneTree
-## The moments the coaches, coin, Challenge, five cards, and try-out page add, at one size.
+## The moments the coaches, coin, Challenge, three and four cards, tired chances, and try-out page add, at one size.
 ##     SHOTS_TO=folder Godot --path godot --script tests/step_pictures.gd -- 1280x720 | 960x540 | iphone-2556x1179
 
 const Main = preload("res://match_main.gd")
@@ -53,7 +53,7 @@ func _team(changes := {}) -> Dictionary:
 	return Teams.whole(Teams.balanced()).merged(changes, true)
 
 
-## Your drive: one card of each play and an upgraded one, at this spot and down.
+## Your drive: one card of each play (the hand holds the first three, or all four), at this spot and down.
 func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 	screen.start(8, _team(changes))
 	screen.game.start_with(Match.YOU)
@@ -65,7 +65,7 @@ func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 	game.score = [7, 3]
 	var team = game._teams[0]
 	var cards: Array = team.team.cards
-	team.hand = [cards[0], cards[4], cards[6], cards[9], cards[2]].slice(0, team.hand_size)
+	team.hand = [cards[0], cards[4], cards[6], cards[9]].slice(0, team.hand_size)
 	team.half_bars[2] -= 3
 	screen.panels = []
 	screen.cards = []
@@ -136,9 +136,9 @@ func _all() -> void:
 	await _save("sideline-two-lit")
 	_drive(SEVEN)
 	await _save("sideline-seven-calm")
-	for card in [1, 3]:
+	for card in [1, 2]:
 		_look(card)
-		await _save("sideline-seven-lit-" + ["", "run", "", "pass"][card])
+		await _save("sideline-seven-lit-" + ["", "run", "pass"][card])
 	_look(-1, 0)
 	await _save("sideline-head-coach-box")
 	_look(-1, 4)
@@ -146,7 +146,7 @@ func _all() -> void:
 	_drive(SEVEN.merged({assistants = ["TWO-MINUTE DRILL", "VERTICAL THREAT", "GO-FOR-IT COACH", "BALANCED ATTACK", "FRONT SEVEN FILM"], heads = ["4TH DOWN", "SAME DEFENSE"]}, true), 64, 4)
 	await _save("sideline-seven-kicks")
 	screen.game._undo = {teams = []}
-	_look(3)
+	_look(2)
 	await _save("challenge-seven-kicks")
 	_drive({challenge = true}, 64, 4)
 	screen.game._undo = {teams = []}
@@ -172,20 +172,31 @@ func _all() -> void:
 	await _save("stamina-iron-man")
 	_look(2)
 	await _save("stamina-bad-tired")
-	# five cards, with everything at once
-	var five := SEVEN.merged({heads = ["BIG HAND", "RUN WALL"], offense_stamina = ["BAD", "NORMAL", "GOOD", "NORMAL"]}, true)
-	five.cards = Teams.balanced().cards.duplicate(true)
-	for i in five.cards.size():
-		five.cards[i].effect = ["COPIES", "", "WEAR DOWN", "", "GROWS", "", "FRESH LEGS", "", "", "LAST 2:00"][i]
-		five.cards[i].upgrades = ["WINDOW"] if i in [0, 4, 9] else []
-	_drive(five)
-	await _save("five-calm")
-	for card in [0, 4]:
+	# extra big play chance, rested and with 2 bars lost; then a scheme used again, whose Ball Hawk is tired
+	for tired in [false, true]:
+		_drive({big_play = [0, 3, 0, 0], offense_upgrades = [[], ["BIG PLAY", "BIG PLAY", "BIG PLAY"], [], []], heads = ["RUN HEAVY", "TAKEAWAYS"], assistants = ["OPEN FIELD"]})
+		screen.game._teams[0].half_bars[1] = 4 if tired else 8
+		screen._go_on()
+		_look(1)
+		await _save("big-play-" + ["rested", "tired"][int(tired)])
+	_defend({heads = ["RUN HEAVY", "TAKEAWAYS"], defense_perks = ["LAST STAND", "BALL HAWK", "SHAPESHIFTER", "BRUISER"], defense_upgrades = [[], ["TURNOVER"], [], []]})
+	await _save("scheme-again-calm")
+	_look(1)
+	await _save("scheme-again-picked")
+	# Big Hand's four cards, with everything at once
+	var four := SEVEN.merged({heads = ["BIG HAND", "RUN WALL"], offense_stamina = ["BAD", "NORMAL", "GOOD", "NORMAL"]}, true)
+	four.cards = Teams.balanced().cards.duplicate(true)
+	for i in four.cards.size():
+		four.cards[i].effect = ["COPIES", "", "WEAR DOWN", "", "GROWS", "", "FRESH LEGS", "", "", "LAST 2:00"][i]
+		four.cards[i].upgrades = ["WINDOW"] if i in [0, 4, 9] else []
+	_drive(four)
+	await _save("four-calm")
+	for card in [0, 3]:
 		_look(card)
-		await _save("five-picked-%d" % (card + 1))
-	_drive(five, 64, 4)
+		await _save("four-picked-%d" % (card + 1))
+	_drive(four, 64, 4)
 	_look(3)
-	await _save("five-kicks")
+	await _save("four-kicks")
 	# a play that lands, and a play you want back
 	_drive(SEVEN)
 	screen.game._dice = Fixed.new(0.7, 0.13)

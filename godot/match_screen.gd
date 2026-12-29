@@ -52,7 +52,7 @@ var marks := Parts.new(_paint_marks)
 var sides := Parts.new(_paint_sides)
 var hand := []
 var top := Parts.new(_paint_top)
-var _slide := range(5).map(func(_i): return [0.0, 0.0])  # each card's window as it is drawn
+var _slide := range(4).map(func(_i): return [0.0, 0.0])  # each card's window as it is drawn
 var _field_slide := []
 
 
@@ -63,7 +63,7 @@ func _init() -> void:
 	add_child(stage)
 	for layer in [field, marks, sides]:
 		stage.add_child(layer)
-	for i in 5:
+	for i in 4:
 		var card := Parts.new(_paint_card.bind(i))
 		hand.append(card)
 		stage.add_child(card)
@@ -595,7 +595,7 @@ func _go_on() -> void:  # whatever the rules need next
 	for i in cards.size():
 		var stays: bool = old.size() == cards.size() and old[i].get("id", -1) == cards[i].get("id", -2)
 		if not stays:  # dealt from below
-			hand[i].position.y = size.y + 30 + i * 26
+			hand[i].position = Vector2(top.card_rect(i, cards.size()).position.x, size.y + 30 + i * 26)
 			hand[i].rotation = 0.12
 			if cards[i].has("low"):
 				_slide[i] = [float(cards[i].low), float(cards[i].high)]
@@ -621,7 +621,7 @@ func _results(event: Dictionary) -> Array:
 		var card := {face = _face(event.family, false), family = event.family, title = _player(event.family, false), band = "play", headline = "%s BALL" % game.rival.name,
 			has_ball = 1, from = yard(0, event.before.spot), to = yard(0, event.before.spot + event.yards), big = _gain(event.yards)}
 		if end == "touchdown":
-			card.merge({shout = "TOUCHDOWN!", perk = event.perk, perk_on = event.perk_on, headline = NAME + " SCORE", has_ball = 0, note = "BIG PLAY!" if event.result == "big_play" else "", loud_note = true,
+			card.merge({shout = "TOUCHDOWN!", perk = event.perk, perk_on = event.perk_on, perk_chance = event.perk_chance, headline = NAME + " SCORE", has_ball = 0, note = "BIG PLAY!" if event.result == "big_play" else "", loud_note = true,
 				answers = [_answer("kick_try", "KICK", "+1, ALWAYS GOOD"), _answer("two", "GO FOR 2", "1 PLAY FROM THE 3", false)]}, true)
 			card.to = 102
 			if game.phase != P.TRY:
@@ -670,7 +670,7 @@ func _rival_ending(event: Dictionary) -> Dictionary:
 		"missed_field_goal":
 			card.merge({shout = "THEY MISSED!", big = "NO GOOD!", band = "", from = yard(1, event.before.spot), to = yard(1, event.before.spot), note = "A %d-YARD KICK" % event.distance}, true)
 		"interception", "fumble":
-			card.merge({shout = "INTERCEPTED!" if end == "interception" else "FUMBLE!", big = "YOUR BALL!", perk = _perk(family, true) if _perk(family, true) == "BALL HAWK" else "", perk_on = true}, true)
+			card.merge({shout = "INTERCEPTED!" if end == "interception" else "FUMBLE!", big = "YOUR BALL!", perk = _perk(family, true) if _perk(family, true) == "BALL HAWK" else "", perk_on = true, perk_chance = last.get("your_perk_chance", -1)}, true)
 		"downs":
 			card.merge({shout = "STOPPED!", big = "ONLY " + _gain(last.yards).trim_prefix("+") if last.yards > 0 else _gain(last.yards), note = "THEY NEEDED %d ON 4TH DOWN" % last.before.to_go}, true)
 		"punt":
@@ -823,9 +823,9 @@ func _up() -> void:
 ## Cards lift, lean toward the pointer, and settle; windows slide to where they belong.
 func _place(at_once: bool, delta := 0.0) -> void:
 	var near := 1.0 if at_once else 1.0 - exp(-16.0 * delta)
-	for i in 5:
+	for i in 4:
 		var card: Parts = hand[i]
-		var home: Rect2 = top.card_rect(i, maxi(4, cards.size()))
+		var home: Rect2 = top.card_rect(i, cards.size() if cards else top.held)
 		if card.size != home.size:
 			card.size = home.size
 			card.pivot_offset = home.size / 2

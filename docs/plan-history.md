@@ -1238,6 +1238,23 @@ sideline; a try-out page. Rules: [rules/match.md](rules/match.md). Pictures: `mo
 
 * **A defender's stamina hardly matters** to this simulated player, who just picks another scheme when one is tired. Step 3 should look at it.
 
+## Rebuild step 2: the run core (built 2026-12-29, not yet checked by the user)
+
+The draft, deck, shop, rivals, season, playoffs, and saving, with no screens. Rules: [rules/season.md](rules/season.md). About 1,170 new lines of rules and saving, against
+an estimate of 1,500. `godot/make/season.sh` prints a whole run.
+
+* **In the match:** a hand of 3 (4 with Big Hand); no ceilings on chances, only 100% in all; tired players lose extra big play chance, and tired schemes half their
+  defender's extra turnover chance. The Python comparison still passes, asking for a hand of 4.
+* **First guesses, not balance.** A simple simulated player that shops sensibly but without a plan, 200 runs each (`make/seasons.sh`):
+
+  | | FIRED | ELIMINATED | CHAMPION | Average record |
+  |---|---|---|---|---|
+  | Easy | 4% | 44% | 51% | 8.8-1.0 |
+  | Standard | 40% | 46% | 14% | 6.8-2.1 |
+  | Hard | 79% | 17% | 4% | 4.8-2.7 |
+
+* **For step 3:** on Standard this player wins 84% of week 1 and 58% of week 10, so the start is easier than the plan's 55 to 60%.
+
 ## Known bugs
 
 - [x] The end-of-drive trim could discard the human's Challenge card right

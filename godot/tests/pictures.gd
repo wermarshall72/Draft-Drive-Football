@@ -68,8 +68,8 @@ func _match(number: int) -> void:
 				screen.pointer = Vector2(-1, -1)
 				screen._pick(-1)
 				await _save("choose-" + kind)
-				var at := rng.randi_range(0, 3)
-				screen.pointer = screen.top.card_rect(at).get_center() + Vector2(50, 0)
+				var at := rng.randi_range(0, screen.cards.size() - 1)
+				screen.pointer = screen.top.card_rect(at, screen.cards.size()).get_center() + Vector2(50, 0)
 				screen._pick(at)
 				await _save("choose-%s-picked" % kind)
 				if kind == "offense" and number == 2:

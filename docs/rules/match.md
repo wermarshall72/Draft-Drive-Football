@@ -2,8 +2,8 @@
 
 The rules of the match in `godot/`, the game this project is moving to. No other file in `docs/rules/` applies to it, except
 the wording, secrecy, and code rules in AGENTS.md. Code: `godot/rules/`. What each view shows: [godot/VIEWS.md](../../godot/VIEWS.md).
-With no coaches, stats, or upgrades it plays exactly like the Python [practice match](practice-match.md), plus perks and tries.
-Nothing is saved yet.
+With no coaches, stats, or upgrades, and a hand of 4, it plays exactly like the Python [practice match](practice-match.md), plus perks and tries.
+The run around it, and saving: [season.md](season.md).
 
 ## A play
 
@@ -21,6 +21,8 @@ Nothing is saved yet.
   is +1), and every item. It never leaves its bar and stays at least two yards wide.
 * The chances follow the push: about 1% per 2 yards, 1% a yard for incompletions, for the first 10 yards. Items are added after that.
   A chance that exists never goes under 1%; one that doesn't (a run's incompletion) stays 0.
+* **No chance has a ceiling**, but a play's four add up to 100% at most. When they would pass it, incompletion gives way first, then loss or sack, then the smaller
+  of big play and turnover (`_make_room`, the one place).
 * **"Max yards +3"** raises the end of the bar and the top of the window alike.
 * The card and the snap read the same numbers (`Match._read_card`).
 
@@ -62,6 +64,9 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
   just played gets half a bar back.
 * Items that save stamina never bring a play under half a bar. Wear Down and Bruiser add their loss after that. Iron Man and Fresh Legs cost nothing,
   whoever he faces. A play never takes more than he has left.
+* **Being tired cuts extra big plays too.** Each whole bar lost takes away a quarter of everything that raises his big play chance: his stat, perk, upgrades, coaches, and
+  card. A minus never fades, and neither does the play's own chance. **A tired scheme** gives half its defender's extra turnover chance, unless something keeps it
+  from tiring (Stubborn, Same Defense). Rounded once, to a whole percent (`left_of`). Cards, schemes, and coaches show what is really left.
 * A defender's stamina upgrade is BAD to NORMAL, or NORMAL to GOOD. It does nothing for GOOD, and neither does the offense one.
 * A picked card shows as hollow bars exactly what its play will take (`uses` on the card).
 
@@ -70,7 +75,7 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
 One a drive. GOOD, OK, and BAD come from opposites: Inside Run and Deep Pass, Outside Run and Short Pass. A scheme stops its own play and
 is beaten by that play's opposite. What makes a scheme stop more yards counts only against the play it stops.
 
-* A picked scheme says what using it two drives in a row costs: "USED AGAIN: STOPS 2 FEWER YARDS". That counts everything, so it includes a bonus
+* A picked scheme says what using it two drives in a row costs: "USED AGAIN: STOPS 2 FEWER YARDS, -3% TURNOVER". That counts everything, so it includes a bonus
   for a new scheme (New Defense, Shapeshifter) that would be gone.
 * **STOPPED! or SLOWED** (`Rules.matchup`, the one place): when the scheme matches the rival's play, STOPPED! if they gain 3 yards or fewer and get no
   first down, else SLOWED. BIG PLAY, TOUCHDOWN, TURNOVER!, INCOMPLETION, LOSS, and SACK! win over both. A failed 4th down's headline is always STOPPED!.
@@ -83,7 +88,7 @@ is beaten by that play's opposite. What makes a scheme stop more yards counts on
 * Two 8:00 halves; the clock stops once at 2:00. Overtime has no clock, and the next score wins. No safeties, blocks, or return touchdowns.
 * **After a touchdown:** KICK (always good) or GO FOR 2 (one play from the 3, no clock). KICK INSTEAD stays until a card is played.
 * **Kicks:** PUNT on 4th down. FIELD GOAL on 4th down, or any down in the last 2:00, from 10% up.
-* **Hands:** a fresh 4 cards each drive (5 with Big Hand), and a played card is replaced.
+* **Hands:** a fresh 3 cards each drive (4 with Big Hand), and a played card is replaced.
 * **CHALLENGE**, once a match, only for a team that has it: undoes your last play (a 2-point try too) or missed field goal, until your next decision.
   Everything goes back, the rival's scheme too, except the clock and the dice: the next roll is new. Not after a made field goal, a punt, or the
   kick after a touchdown, or once the half or match has ended.
@@ -92,7 +97,7 @@ is beaten by that play's opposite. What makes a scheme stop more yards counts on
 
 * **The rival's scheme and its defenders' power are never shown, named, or logged.** They live in `Match`'s private parts and a card's `inside`,
   which `Match.hand()` removes. Nothing lights up, dims, or changes color because of them.
-* The rival guesses: it reads its hand without your scheme, defenders, or items, and picks its schemes without your hand. It has no items yet.
+* The rival guesses: it reads its hand without your scheme, defenders, or items, and picks its schemes without your hand. It has special cards and scheme upgrades, but no coaches or perks.
 * Its two labels are true in nearly every match. RUN HEAVY or PASS HEAVY is its plays, BLITZ HEAVY (run) or COVERAGE HEAVY (pass) its schemes.
 
 ## Your coaches on the sideline

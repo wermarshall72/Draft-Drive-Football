@@ -44,11 +44,13 @@ func _lay_out(on: Node) -> void:
 	on.add_child(page)
 	for i in 4:
 		for row in 2:
+			if row == 0 and i >= _hand.size():
+				continue
 			var card: Control = Parts.new(func(q): q.play_card(_hand[i], {hot = i == 1}) if row == 0 else q.scheme_card(_schemes[i], i == 2))
-			card.position = Vector2(147 + i * 254, 374 + row * 350)
+			card.position = Vector2(147 + i * 254 + (127 * (4 - _hand.size()) if row == 0 else 0), 374 + row * 350)
 			card.size = Parts.CARD
 			on.add_child(card)
-	var over: Control = Parts.new(func(q): q.matrix(_hand[3], 3, 42))
+	var over: Control = Parts.new(func(q): q.matrix(_hand[2], 2, 42))
 	over.fit_to(TALL, Rect2(16, 12, 1248, 692), false)
 	on.add_child(over)
 	var result: Control = Parts.new(func(q): q.result({face = "close_up-wild_card", family = 3, title = "WILD CARD WR", band = "play", big = "+58 YARDS", note = "BIG PLAY!", loud_note = true, perk = "WILD CARD", perk_on = true}))

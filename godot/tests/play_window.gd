@@ -176,7 +176,7 @@ func _match(number: int) -> bool:
 				var place: Dictionary = game.scene()
 				var at := rng.randi_range(0, screen.cards.size() - 1)
 				var where: Vector2 = screen.top.card_rect(at, screen.cards.size()).get_center()
-				if screen.cards.size() == 5: kinds["five cards"] = true
+				if game.phase == P.OFFENSE: kinds["%d cards" % screen.cards.size()] = true
 				# first the details, and nothing is played
 				if touch:
 					if screen.picked == at:

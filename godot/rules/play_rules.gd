@@ -10,7 +10,7 @@ const DEFENDERS := ["D-LINE", "LB", "SAFETY", "CB"]
 ## Each play's opposite beats the scheme that stops it.
 const OPPOSITES := [DEEP_PASS, SHORT_PASS, OUTSIDE_RUN, INSIDE_RUN]
 
-const HAND_SIZE := 4
+const HAND_SIZE := 3
 const HALF_SECONDS := 480
 const FULL_BARS := 4  # everyone's, at the start of a drive
 ## A player's stamina is how fast he tires: the half bars a play costs him, and the yards a defender's scheme loses when it is
@@ -23,6 +23,7 @@ const SCHEME_STOP := 5
 const SCHEME_GIVE := 4
 const AVERAGE_POWER := 50
 const MOST_CHANCE_PUSH := 10
+const TIRED_SCHEME_QUARTERS := 2  # a tired scheme's defender loses half of his extra turnover chance
 
 ## The range (low to high) never changes; an even matchup lands within "spread" of "middle".
 const PLAYS := [
@@ -65,9 +66,18 @@ static func power_yards(power: int, against: int) -> int:
 	return yards if power >= against else -yards
 
 
+static func bars_lost(half_bars: int) -> int:  # whole ones
+	return (2 * FULL_BARS - half_bars) / 2
+
+
 ## Each whole bar lost is 10 less power.
 static func tired_power(half_bars: int) -> int:
-	return 10 * ((2 * FULL_BARS - half_bars) / 2)
+	return 10 * bars_lost(half_bars)
+
+
+## What being tired leaves of an extra chance, once it has lost this many quarters. The one place it is rounded, to whole percents.
+static func left_of(extra: int, quarters: int) -> int:
+	return (extra * (4 - quarters) + 2) / 4
 
 
 static func _chance(normal: int, moved_by: int, extra: int) -> int:
@@ -75,6 +85,16 @@ static func _chance(normal: int, moved_by: int, extra: int) -> int:
 		return 0
 	var moved := (absi(moved_by) + 1) / 2
 	return maxi(1, maxi(1, normal + (moved if moved_by > 0 else -moved)) + extra)
+
+
+## The only limit on chances: together they are never over 100%. An incompletion makes room first, then a loss or sack, then the
+## smaller of big play and turnover. So a 100% big play leaves room for nothing else.
+static func _make_room(card: Dictionary) -> void:
+	var over: int = card.big_play + card.turnover + card.miss + card.loss - 100
+	for chance in ["miss", "loss"] + (["big_play", "turnover"] if card.big_play < card.turnover else ["turnover", "big_play"]):
+		var less := clampi(over, 0, card[chance])
+		card[chance] -= less
+		over -= less
 
 
 ## Everything a card shows, and exactly what its snap rolls. "who" is {power, against, half_bars, scheme (empty for a
@@ -104,4 +124,5 @@ static func pushed(card: Dictionary, push: int) -> Dictionary:
 	moved.turnover = _chance(play.turnover, -change, more.turnover)
 	moved.miss = _chance(play.miss, -2 * change, more.miss)
 	moved.loss = _chance(play.loss, -change, more.loss)
+	_make_room(moved)
 	return moved
