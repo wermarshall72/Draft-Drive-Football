@@ -1425,3 +1425,37 @@ Standard rival, so don't compare with step 3's list.
 - [x] After Remove One Card is used in a shop visit, a Next Day reroll could
   offer it again. It is now excluded from rerolled offers (and new slot
   unlocks) for the rest of that visit and returns at the next visit.
+
+## Rebuild step 4A: pictures of the main screens (2026-12-29)
+
+Pictures only, for the user to pick from: shop A, B, and C, draft A and B, coach pick A and B, and one result. In `docs/mockups/godot/step4/`, with each screen's versions side by side
+in `compare-*.png`. The match and the rules did not change. What each screen shows: [VIEWS.md](../godot/VIEWS.md).
+
+* **Content** comes from a real run (number 1199) through the real rules, set to week 1 or 8. The result's scores and team stats are made up, because the match doesn't count them yet.
+* **Every offer the shop can sell** was drawn into every shop version at every size, and all fit.
+* **Assistant coaches** have pictures in Godot now, 288 pixels, drawn by the Python game's own code. They are flatter than the painted faces.
+* **Left out so nothing is crowded:** the next opponent's power numbers in the shop, and the next opponent on the result.
+* **Too small for a thumb on an iPhone** (44 points suggested): PAUSE is 70 by 37, SELL 41 by 27.
+
+### Round 2 (2026-12-29)
+
+The user picked coach pick A, draft A, and shop A, and asked for changes. In `docs/mockups/godot/step4/round2/`, with `compare-*.png` side by side. The versions not picked are gone from `godot/screens/`; round 1's pictures stay.
+
+* **Every screen:** the Python game's plain green field and gray boxes, one flat color behind each face, and the season's progress bar on top.
+* **Coach pick:** a picked coach gets a lighter gray, a gold edge, and HIRED.
+* **Draft:** your two coaches along the top, real stats with small arrows, power in the list, and a drafted player's whole card when you point at him.
+* **Result:** both helmets and WIN or LOSS on one scoreboard; the season as ten tiles, green or red, under each team's color. A match can't end in a tie.
+* **Shop:** thick rarity borders, faded locked slots, a see-through BOUGHT window, and SELL only on the coach you select. Still to pick: the second rarity mark (diamonds, word, or color tab) and the bought look (window, stamp, or check).
+* **The match** is drawn both ways in `compare-match.png`. Its own files did not change.
+
+### Final picks (2026-12-29)
+
+Pictures in `docs/mockups/godot/step4/round3/`. The coach pick, result, and both shop pop-ups were right as drawn. Picked or changed:
+
+* **Rarity:** a thick border with the rarity's name on a tab of its color (option C). **Bought:** the slanted stamp (option 2), gray instead of green.
+* **Full of coaches:** the offer says only SELL A COACH FIRST; the game never suggests which one.
+* **Progress bar:** the draft is a plate that says DRAFT, with a gap before week 1 like the one before the playoffs.
+* **Draft:** the players behind a drafted player's card are dimmed about half as much.
+* **The match** takes the new look (`round2/compare-match.png`). It is built in step 4B; the match has not changed yet.
+* **Colors (added the same day):** offense is red and defense is blue everywhere, in place of runs red and passes blue. In the draft the picked player is bright and the others faded.
+  `round3/compare-match.png` shows the match this way; it replaces round 2's.

@@ -18,7 +18,10 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   [new_player.gd](godot/tests/new_player.gd), run by [season_player.gd](godot/tests/season_player.gd).
 - **Screens:** [match_main.gd](godot/match_main.gd) (entry point), [try_out.gd](godot/try_out.gd), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd).
   Tests: [test_screen.gd](godot/tests/test_screen.gd), [play_window.gd](godot/tests/play_window.gd).
-- **Scripts:** `godot/make/` ([check_rules.sh](godot/make/check_rules.sh), [pictures.sh](godot/make/pictures.sh), [step_pictures.sh](godot/make/step_pictures.sh),
+- **The run's screens (pictures only until step 4B):** `godot/screens/` (content from [samples.gd](godot/screens/samples.gd)), shared parts in
+  [screen_parts.gd](godot/parts/screen_parts.gd). Drawn by [screen_pictures.gd](godot/tests/screen_pictures.gd); the match in their look by [match_look.gd](godot/tests/match_look.gd).
+- **Scripts:** `godot/make/` ([check_rules.sh](godot/make/check_rules.sh), [pictures.sh](godot/make/pictures.sh), [step_pictures.sh](godot/make/step_pictures.sh), [screen_pictures.sh](godot/make/screen_pictures.sh),
+  [make_badges.py](godot/make/make_badges.py),
   [measure.sh](godot/make/measure.sh), [season.sh](godot/make/season.sh), [seasons.sh](godot/make/seasons.sh); how strong rivals are: `LEVELS` in rivals.gd).
 
 ## Shell and menus

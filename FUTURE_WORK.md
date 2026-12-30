@@ -408,7 +408,7 @@ its rules files, and leaves a game that can be played from start to finish.
     * [x] The user played it (2026-12-27): it makes much more sense. Green boxes and matrices built from that feedback.
     * [x] The user played the green-box version, then the same match rebuilt in Godot (step 0, 2026-12-27), and **moved the game to Godot**.
     * [ ] Every step from here: [docs/simpler-game-plan.md](docs/simpler-game-plan.md), section 12.
-    * [ ] Step 1, the rest of the match rules: built 2026-12-27. The user tried it, and stamina, SLOWED, and head coach names changed 2026-12-28; waiting for another try. Rules: [match.md](docs/rules/match.md). Next is 1B (a real iPhone) or 2 (the run).
+    * [ ] Step 1, the rest of the match rules: built 2026-12-27. The user tried it, and stamina, SLOWED, and head coach names changed 2026-12-28; waiting for another try. Rules: [match.md](docs/rules/match.md). 1B (a real iPhone) waits until after the big playtest.
     * [x] Step 2, the run core (done 2026-12-29): draft, shop, rivals, season, playoffs, and saving, with no screens. Rules:
           [season.md](docs/rules/season.md). Details: [plan-history.md](docs/plan-history.md#rebuild-step-2-the-run-core-2026-12-29).
     * [x] A stamina upgrade is never offered to a player it can't help (step 2).
@@ -417,6 +417,14 @@ its rules files, and leaves a game that can be played from start to finish.
           [plan-history.md](docs/plan-history.md#rebuild-step-3-balance-2026-12-29).
     * [x] Step 3B, smaller upgrades and equal rarities: done 2026-12-29. Details:
           [plan-history.md](docs/plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29).
+    * [x] Step 4A, pictures of the shop, draft, coach pick, and result, picked 2026-12-29. Next: 4B, every screen. Decisions: the plan's section 15.
+          Details: [plan-history.md](docs/plan-history.md#rebuild-step-4a-pictures-of-the-main-screens-2026-12-29).
+    * [ ] Step 4B: give the match the look picked for it (`godot/tests/match_look.gd` shows how: green field, gray boxes, flat colors, offense red and defense blue instead of runs red and passes blue), count each team's yards, big plays, and turnovers in the match for the result, and use the new assistant pictures in the match.
+    * [ ] Step 4B, player stats in the shop must match his play card: `stats()` in `screen_parts.gd` counts coaches in POWER but not in STAMINA or BIG PLAY. The week 8 picture says
+          the QB loses 2 bars, but with FOURTH-QUARTER CONDITIONING he loses 1 and a half.
+    * [ ] Step 4B, on an iPhone: SELL covers part of the line of the coach above, and CHALLENGE's flag is squeezed.
+    * [ ] Too small for a thumb on an iPhone (Apple suggests 44 points): PAUSE is 37 tall, and rows of the shop's coaches and the draft's list are shorter too. Decide in step 4B.
+    * [ ] Step 4B, the shop must keep these animations: the football crossing the SHOP sign, the new week's intro, the week's progress with its win or loss, the next opponent's swap, and offers rising and settling about every 5 seconds (timings: [docs/rules/screens.md](docs/rules/screens.md)).
     * [ ] Open: the first hand's windows prove the rival's scheme on about 60% of drives, all run long. Rivals whose defenders differ more would hide it better.
     * [ ] Open: in the playoffs a mix of upgrades wins more than any one kind (68, 61, 64% against about 57, 50, 45%). Look again after the big playtest.
     * [ ] Open: a Very Rare stamina upgrade helps no more than a Rare one, and buying plays rarely pays because they are only ever added to the deck. Look again after the big playtest.

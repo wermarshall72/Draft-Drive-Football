@@ -235,11 +235,12 @@ One session and one prompt each, committed only after the user has checked it. T
 |---|---|---|
 | 0. Prove Godot | The match, playable, in the approved look | **Done 2026-12-27.** "10 times better": the user moved the game to Godot |
 | 1. Finish the match rules. **Done 2026-12-28** | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
-| 1B. A real iPhone | The match on the user's own phone. Needs Xcode (free) installed by the user. Before step 4, so a surprise is cheap | It is smooth, and readable at arm's length |
+| 1B. A real iPhone, **after the big playtest** (the user, 2026-12-29) | The game on the user's own phone. Needs Xcode (free) installed by the user. Until then every screen is drawn at an iPhone's shape and tested by touch | It is smooth, and readable at arm's length |
 | 2. Run core. **Done 2026-12-29** ([rules/season.md](rules/season.md)) | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
 | 3. Balance. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3-balance-2026-12-29)) | Simulated seasons with a good player and a new one | Targets in section 13 |
 | 3B. Smaller upgrades. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29)) | Power +2 to +8, every unlocked rarity equally likely, and no kind of upgrade that beats the rest | Players who favor any one kind win about as much |
-| 4. Every screen, then the big playtest | Every screen a run needs, built once in its proper look: section 14, a few screens at a time, from the current game's layouts and the match's approved parts. No sound yet. Its own save folder | The user approves each screen, then **plays full runs of the whole game and says if it is right.** Rules change here, not after |
+| 4A. Pictures first. **Done 2026-12-29: every screen and the match's new look are picked** ([final pictures](mockups/godot/step4/round3/), [the match](mockups/godot/step4/round3/compare-match.png)) | Real pictures, not playable, of the shop, draft, coach pick, and match result in the match's style, with side-by-side choices | The user picks one of each |
+| 4B. Every screen, then the big playtest | Every screen a run needs, built once in the picked style: main menu, coach pick, draft, shop, playbook, depth chart, result, bracket, endings, pause, and the Collection, plus the playtest log. No sound or How to Play yet. Its own save folder | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
 | 6. Sound | Sounds and music move over | The user approves them |
 | 7. Tutorial | One play side by side: good scheme, bad scheme, low stamina, better player, with its window and chances moving | Someone new plays a match without help |
@@ -324,3 +325,14 @@ gaining boxes. The idea for step 4:
 | Defenders' stamina upgrade | Not sold (2026-12-29) |
 | Selling an assistant coach | Still half price (2026-12-29) |
 | How often a good player wins it all | Standard about 1 in 5, Easy 1 in 2, Hard 1 in 15 (2026-12-29) |
+| How step 4's looks are approved | Pictures of the main screens first, then everything is built in the picked style (2026-12-29) |
+| The new shop's style | Today's layout, drawn in the match's style (2026-12-29) |
+| Pointing at a player upgrade in the shop | His stats before and after: POWER 50 becomes 54 (2026-12-29) |
+| Players on the draft screen | Big faces, like the match (2026-12-29) |
+| The result screen | Keep the old one's content: score, team stats, and season. Add big plays for both teams; it already has turnovers. Picture: [result](mockups/retro/step22/05-result-win-bright-after-1280x720.png) (2026-12-29) |
+| Team colors | One, picked at the start (2026-12-29) |
+| Extras before the big playtest | The playtest log and the Collection. No How to Play page (2026-12-29) |
+| Colors | Everything for the offense is red and everything for the defense is blue, the match included, in place of runs red and passes blue (2026-12-29) |
+| Background and boxes | The old game's plain green field, gray boxes, and one flat color behind each face, the match included (2026-12-29) |
+| Rarity and bought offers | A thick border with the rarity's name on a tab of its color; a gray BOUGHT stamp. The game never suggests which coach to sell (2026-12-29) |
+| The season's progress bar | On top of every screen of a run but the match, with DRAFT set apart from week 1 (2026-12-29) |

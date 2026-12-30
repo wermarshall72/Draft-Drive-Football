@@ -65,6 +65,41 @@ KICK (always good) and GO FOR 2, over the touchdown. GO FOR 2 shows your hand fr
 
 HEADS and TAILS, a quick spin that a tap skips, then RECEIVE and KICK if you won. The rival's two labels show here too.
 
+# The run's screens (pictures only until step 4B)
+
+Drawn by `make/screen_pictures.sh`, in the look the user picked. All four show the season's progress bar (DRAFT in a plate of its own, then the weeks, then the playoffs) and PAUSE on top.
+
+**Colors:** everything for the offense is red and everything for the defense is blue: players, plays, schemes, upgrades, coaches' pictures in the shop, and a rival's two labels. Runs and
+passes differ only by symbol. In the draft the picked player's color is bright and the others' faded. The match gets the same colors in step 4B.
+
+## Shop: "What do I buy with my AP?"
+
+| Always shown | Why it helps choose |
+|---|---|
+| My AP, and each offer's price; an offer I can't have is dim, its price red, or it says why (SELL A COACH FIRST) | What I can afford |
+| Each offer: its kind, what it does, its picture, and its rarity as a thick colored border with its name on a tab; one I bought is dark under a gray BOUGHT stamp | What I am choosing between |
+| Slots 5 and 6 with their unlock price | Another way to spend AP |
+| My eight players with power, and my five coach spots with their lines | What the offers would add to |
+| The week, wins, losses, and the next opponent's name and labels | What I am getting ready for |
+| NEXT DAY with its price, PLAYBOOK, DEPTH CHART, START MATCH | The other choices |
+
+Asked for (point, or first tap): a player upgrade's stats before and after; a Transfer beside the player he replaces, and which upgrades are lost; a coach's SELL and what it pays.
+Left out: the next opponent's power numbers. Never shown: anything about their defenders or scheme.
+
+## Draft: "Who do I want?"
+
+Always shown: my two coaches with their lines, three big faces with perk, line, and three stats (a small arrow where one is above or below average), which pick this is, who I have with his power, and one DRAFT button.
+Asked for: the whole card of a player I drafted.
+
+## Coach pick: "Which two coaches?"
+
+Always shown: three coaches a side with picture, name, and line; HIRED on the two I picked; HIRE STAFF, gray until both are.
+
+## Match result: "Did I win, and how is my season going?"
+
+Always shown: WIN or LOSS between both helmets, names, and scores, seven team stats with bars, a tile a week (green for a win, red for a loss, its bar in the rival's color, the latest edged in gold), my record, losses out of three, and one button.
+Left out: the next opponent, who is at the top of the shop one press later.
+
 ## Try-out page (testing only)
 
 Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes through every kind and size. PLAY starts a match with that team. Back to it: PLAYBOOK, the final result, or Esc.
@@ -78,6 +113,13 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `rules/season.gd`, `shop.gd`, `shop_items.gd`, `rivals.gd` | The run: draft, season, and playoffs; the shop; its prices and chances; how strong each week's rival is |
 | `saving/saved_run.gd` | The saved run, and all the file work |
 | `parts/parts.gd` | Every part, drawn once; `parts_page.tscn` shows them all |
+| `parts/screen_parts.gd` | The parts the run's screens share, on top of `parts.gd` |
+| `screens/shop.gd`, `offer.gd` | The shop, and one offer in it with its rarity border |
+| `screens/draft.gd`, `coaches.gd`, `result.gd` | The other screens |
+| `screens/samples.gd` | The team, week, and offers in the pictures, from the real rules. The result's scores and stats are made up |
+| `make/screen_pictures.sh` | Those screens at three sizes, and side by side, into `docs/mockups/godot/step4/round3/`; also checks that every offer fits |
+| `tests/match_look.gd` | The match as it is and in the run's screens' look, which the user picked. Changes it only in memory; delete it once step 4B builds that look |
+| `make/make_badges.py` | Assistant coach pictures and the team helmet, from the Python game's art, into `art/assistants/` and `art/helmet/` |
 | `match_main.gd`, `try_out.gd` | What opens first, and the try-out page |
 | `match_screen.gd` | What is on show, movement, mouse and touch |
 | `make/check_rules.sh` | Every rules check, whole random runs, and 300 whole matches replayed against the Python game |
