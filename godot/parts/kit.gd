@@ -108,3 +108,28 @@ static func football(on: CanvasItem, center: Vector2, long: float, turn := 0.0) 
 
 static func ordinal(down: int) -> String:
 	return ["1ST", "2ND", "3RD", "4TH"][down - 1]
+
+
+## The screen's own size, where it is clear of a phone's notch and home bar, and whether it is a phone. A phone held sideways is laid out less
+## tall, so everything is bigger on it.
+static func shape(pixels: Vector2) -> Array:
+	var on_phone := pixels.x / pixels.y > 1.9
+	var whole := Vector2(roundf(640 * pixels.x / pixels.y), 640) if on_phone else Vector2(1280, 720).max(Vector2(roundf(720 * pixels.x / pixels.y), roundf(1280 * pixels.y / pixels.x)))
+	return [whole, Rect2(98, 10, whole.x - 196, whole.y - 46) if on_phone else Rect2(Vector2(16, 12), whole - Vector2(32, 28)), on_phone]
+
+
+## Which of these {rect} a point is on, or -1. On a phone a thumb gets 44 points for each (72 here): past its edges a button still counts, unless
+## another is nearer. One with "first" wins over those beside it.
+static func touched(all: Array, point: Vector2, on_phone: bool) -> int:
+	var best := -1
+	var near := INF
+	for i in all.size():
+		var r: Rect2 = all[i].rect
+		var room := (Vector2(72, 72) - r.size).max(Vector2.ZERO) / 2 if on_phone else Vector2.ZERO
+		if not r.grow_individual(room.x, room.y, room.x, room.y).has_point(point):
+			continue
+		var far := -1.0 if all[i].get("first", false) else point.distance_to(point.clamp(r.position, r.end))
+		if far < near:
+			best = i
+			near = far
+	return best

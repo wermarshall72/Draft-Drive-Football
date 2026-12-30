@@ -18,7 +18,7 @@ func _initialize() -> void:
 	size_name = OS.get_cmdline_user_args()[0]
 	var numbers := size_name.trim_prefix("iphone-").split("x")
 	room.size = Vector2i(int(numbers[0]), int(numbers[1]))
-	var made := Main.shape(Vector2(room.size))
+	var made := Kit.shape(Vector2(room.size))
 	room.size_2d_override = Vector2i(made[0])
 	room.size_2d_override_stretch = true
 	room.msaa_2d = Viewport.MSAA_4X
@@ -72,10 +72,6 @@ func _match(number: int) -> void:
 				screen.pointer = screen.top.card_rect(at, screen.cards.size()).get_center() + Vector2(50, 0)
 				screen._pick(at)
 				await _save("choose-%s-picked" % kind)
-				if kind == "offense" and number == 2:
-					screen.press("book")
-					await _save("playbook")
-					screen.press("book") if screen.book else null
 				if screen.game.can_field_goal() and rng.randf() < 0.5:
 					screen.press("field_goal")
 				elif screen.game.can_punt() and rng.randf() < 0.5:

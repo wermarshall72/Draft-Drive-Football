@@ -65,12 +65,15 @@ KICK (always good) and GO FOR 2, over the touchdown. GO FOR 2 shows your hand fr
 
 HEADS and TAILS, a quick spin that a tap skips, then RECEIVE and KICK if you won. The rival's two labels show here too.
 
-# The run's screens (pictures only until step 4B)
+# The run's screens
 
-Drawn by `make/screen_pictures.sh`, in the look the user picked. All four show the season's progress bar (DRAFT in a plate of its own, then the weeks, then the playoffs) and PAUSE on top.
+In the look the user picked (`docs/mockups/godot/step4/round3/`). Coach pick, draft, shop, and result show the season's progress bar (DRAFT in a plate of its own, then the weeks, then the playoffs) and PAUSE on top.
 
 **Colors:** everything for the offense is red and everything for the defense is blue: players, plays, schemes, upgrades, coaches' pictures in the shop, and a rival's two labels. Runs and
-passes differ only by symbol. In the draft the picked player's color is bright and the others' faded. The match gets the same colors in step 4B.
+passes differ only by symbol. In the draft the picked player's color is bright and the others' faded. The match has the same colors.
+
+**Pressing:** a mouse points for details, a finger taps for them (or slides over a list). An offer, a coach, or a locked slot is selected first, and its box has the button that does it; a press
+elsewhere cancels. A press while something moves only finishes the movement. PAUSE and Esc work on every screen of a run.
 
 ## Shop: "What do I buy with my AP?"
 
@@ -100,9 +103,15 @@ Always shown: three coaches a side with picture, name, and line; HIRED on the tw
 Always shown: WIN or LOSS between both helmets, names, and scores, seven team stats with bars, a tile a week (green for a win, red for a loss, its bar in the rival's color, the latest edged in gold), my record, losses out of three, and one button.
 Left out: the next opponent, who is at the top of the shop one press later.
 
+After a Bye Week: BYE WEEK, no score, and the season. In the playoffs the season box shows the three rounds.
+
+## Stand-ins (plain, until step 4C)
+
+Main menu, team page, playbook and pick a card, depth chart, bracket, the three endings, and pause, all in `screens/stand_ins.gd`. Each is one small class that can be replaced alone.
+
 ## Try-out page (testing only)
 
-Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes through every kind and size. PLAY starts a match with that team. Back to it: PLAYBOOK, the final result, or Esc.
+Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes through every kind and size. PLAY starts a match with that team. It opens with `match.tscn`, not on the way into the game. Back to it: PLAYBOOK, the final result, or Esc.
 
 # Where things are
 
@@ -111,16 +120,22 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `rules/match.gd` | The match: state, dice, decisions. Knows nothing about the screen |
 | `rules/play_rules.gd`, `perks.gd`, `teams.gd`, `rival_ai.gd`, `dice.gd` | Card numbers, the one table of items, teams, the rival's choices, seeded chance |
 | `rules/season.gd`, `shop.gd`, `shop_items.gd`, `rivals.gd` | The run: draft, season, and playoffs; the shop; its prices and chances; how strong each week's rival is |
-| `saving/saved_run.gd` | The saved run, and all the file work |
-| `parts/parts.gd` | Every part, drawn once; `parts_page.tscn` shows them all |
+| `game.gd`, `game.tscn` | The game: which screen a run needs, every decision, pause, and the change between screens |
+| `saving/saved_run.gd`, `profile.gd`, `safe_file.gd`, `playtest_log.gd` | The saved run; the team and settings; writing a file safely; the playtest log |
+| `parts/parts.gd` | Every color and every part, drawn once; `parts_page.tscn` shows them all |
 | `parts/screen_parts.gd` | The parts the run's screens share, on top of `parts.gd` |
+| `screens/page.gd` | What every screen shares: its layers, cards that lift, and what is pressed |
+| `screens/plain.gd`, `stand_ins.gd` | The stand-ins, and the plain list they are made of |
 | `screens/shop.gd`, `offer.gd` | The shop, and one offer in it with its rarity border |
 | `screens/draft.gd`, `coaches.gd`, `result.gd` | The other screens |
-| `screens/samples.gd` | The team, week, and offers in the pictures, from the real rules. The result's scores and stats are made up |
-| `make/screen_pictures.sh` | Those screens at three sizes, and side by side, into `docs/mockups/godot/step4/round3/`; also checks that every offer fits |
-| `tests/match_look.gd` | The match as it is and in the run's screens' look, which the user picked. Changes it only in memory; delete it once step 4B builds that look |
+| `tests/samples.gd` | The teams, weeks, and offers in the pictures, from the real rules |
+| `make/screen_pictures.sh` | The game's real screens at three sizes, and side by side, into `docs/mockups/godot/step4b/built/`; also checks that everything fits |
+| `make/look_pictures.sh`, `tests/looks.gd` | The picked looks of the missing screens, into `docs/mockups/godot/step4b/final/`. Pictures only; delete once step 4C builds them |
+| `make/play_runs.sh`, `tests/play_run.gd` | Whole runs through the real screens by mouse and touch, closed and continued everywhere, compared with the same decisions without screens |
+| `tests/smooth.gd` | Pictures a second in the shop and the match, and how many are drawn while nothing moves |
+| `tests/test_stats.gd` | The match's stats, players' numbers against their cards, and the screens' views |
 | `make/make_badges.py` | Assistant coach pictures and the team helmet, from the Python game's art, into `art/assistants/` and `art/helmet/` |
-| `match_main.gd`, `try_out.gd` | What opens first, and the try-out page |
+| `match_main.gd`, `match.tscn`, `try_out.gd` | The try-out page and one match, for testing only |
 | `match_screen.gd` | What is on show, movement, mouse and touch |
 | `make/check_rules.sh` | Every rules check, whole random runs, and 300 whole matches replayed against the Python game |
 | `tests/test_items.gd`, `test_rules.gd`, `random_matches.gd`, `test_screen.gd` | Every row; the rules; matches with random items; where everything stands on the screen |

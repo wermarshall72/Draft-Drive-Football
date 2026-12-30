@@ -15,12 +15,12 @@ new work: it stays playable as the reference until step 5 deletes it.
    rounds, three losses and you are fired.
 4. **Much less code.** The Python game today, the Godot match today, and the goal for the whole Godot game, in lines:
 
-   | | Python game | Godot match, step 0 | After step 1 | After step 2 | After step 3 | Goal |
-   |---|---|---|---|---|---|---|
-   | Rules | 17,900 | 900 | 1,300 | 2,300 | 2,300 | 5,000 or less |
-   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | The same | The same | 10,000 or less |
-   | Saving, settings, sound | 1,900 | - | - | 150 | 170 | 1,000 or less |
-   | Tests | 44,300 | 700 | 1,600 | 3,000 | 3,500 | 5,000 or less |
+   | | Python game | Godot match, step 0 | After step 1 | After step 2 | After step 3 | After step 4B | Goal |
+   |---|---|---|---|---|---|---|---|
+   | Rules | 17,900 | 900 | 1,300 | 2,300 | 2,300 | 2,500 | 5,000 or less |
+   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | The same | The same | 4,100, plus 300 for the try-out page | 10,000 or less |
+   | Saving, settings, sound | 1,900 | - | - | 150 | 170 | 380 | 1,000 or less |
+   | Tests | 44,300 | 700 | 1,600 | 3,000 | 3,500 | 4,800, plus 874 only for the picked looks' pictures | 5,000 or less |
 
    The goals are estimates and a check, not a reason to squeeze code: a step that goes over says why.
 
@@ -240,7 +240,8 @@ One session and one prompt each, committed only after the user has checked it. T
 | 3. Balance. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3-balance-2026-12-29)) | Simulated seasons with a good player and a new one | Targets in section 13 |
 | 3B. Smaller upgrades. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29)) | Power +2 to +8, every unlocked rarity equally likely, and no kind of upgrade that beats the rest | Players who favor any one kind win about as much |
 | 4A. Pictures first. **Done 2026-12-29: every screen and the match's new look are picked** ([final pictures](mockups/godot/step4/round3/), [the match](mockups/godot/step4/round3/compare-match.png)) | Real pictures, not playable, of the shop, draft, coach pick, and match result in the match's style, with side-by-side choices | The user picks one of each |
-| 4B. Every screen, then the big playtest | Every screen a run needs, built once in the picked style: main menu, coach pick, draft, shop, playbook, depth chart, result, bracket, endings, pause, and the Collection, plus the playtest log. No sound or How to Play yet. Its own save folder | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
+| 4B. A run you can play. **Built 2026-12-29, not yet tried by the user** ([the picked looks of the missing screens](mockups/godot/step4b/final/)) | The match in its new look, and the approved coach pick, draft, shop, and result, joined into one saved run from start to finish, with plain stand-ins for the screens still missing. Also the playtest log, and pictures to choose from: main menu, team page, playbook and pick a card, depth chart, bracket, endings, pause, and Collection | A whole run can be played and continued, and the user picks the missing screens' looks |
+| 4C. The last screens, then the big playtest | The picked screens, built in place of the stand-ins. No sound or How to Play yet | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
 | 6. Sound | Sounds and music move over | The user approves them |
 | 7. Tutorial | One play side by side: good scheme, bad scheme, low stamina, better player, with its window and chances moving | Someone new plays a match without help |
@@ -336,3 +337,11 @@ gaining boxes. The idea for step 4:
 | Background and boxes | The old game's plain green field, gray boxes, and one flat color behind each face, the match included (2026-12-29) |
 | Rarity and bought offers | A thick border with the rarity's name on a tab of its color; a gray BOUGHT stamp. The game never suggests which coach to sell (2026-12-29) |
 | The season's progress bar | On top of every screen of a run but the match, with DRAFT set apart from week 1 (2026-12-29) |
+| How step 4B is split | First what is approved, playable, plus pictures of the rest (4B); then the rest (4C) (2026-12-30) |
+| PLAYBOOK button | Your deck by play, with how many and their effects, and your four schemes with their upgrades; in a match also which cards are left to draw. Same screen in the shop and the match. The table of basic numbers goes (2026-12-30) |
+| Main menu | The old night stadium in the new style, with small repeating movement: the flags and the crowd (2026-12-30) |
+| Team name and color | Set once, remembered, and changed from the main menu. A run asks only for the difficulty (2026-12-30) |
+| Buying in the shop | Select, then buy: the first click or tap selects and shows the details, and a BUY button buys (2026-12-30) |
+| Depth chart | Everyone on one page: both head coaches, all eight players with perk, stats, and upgrades bought, and the assistant coaches. No flipping (2026-12-30) |
+| Movement outside the match | Quick and snappy: the old shop's five animations, cards that lift, and screens that change in about a quarter second. A click skips any of it (2026-12-30) |
+| Playtest log | On until the friends' playtest (step 8), then off unless they turn it on. A switch in settings (2026-12-30) |

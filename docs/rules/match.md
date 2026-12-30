@@ -126,3 +126,11 @@ is beaten by that play's opposite. What makes a scheme stop more yards counts on
 
 Every kind of chance has its own stream, seeded by our own text-to-number function (`Dice.number_from`), never Godot's `hash`. The stream itself is
 Godot's `RandomNumberGenerator`; a test holds its first rolls, so an engine update that changed them would fail.
+
+## Team stats
+
+For each team, counted as plays end (`_count`): total yards, rushing, passing, plays, big plays, turnovers, longest play (`Match.stats()`).
+
+* Turnovers are fumbles and interceptions only. An incompletion gains 0 yards. A sack is a pass play, and its lost yards count against passing.
+* 2-point tries and kicks don't count. A play undone by CHALLENGE doesn't count.
+* Rushing plus passing is always total yards.

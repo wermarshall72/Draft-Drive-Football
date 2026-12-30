@@ -137,7 +137,7 @@ func _deck(body: Rect2) -> Array:
 	for i in team.cards.size():
 		var card: Dictionary = team.cards[i]
 		var at := body.position + Vector2(i % 5 * (wide + 8), i / 5 * tall)
-		made.append({rect = Rect2(at, Vector2(wide, tall - 58)), label = Rules.NAMES[card.family], color = Parts.play_color(card.family), title = card.effect if card.effect else "PLAIN",
+		made.append({rect = Rect2(at, Vector2(wide, tall - 58)), label = Rules.NAMES[card.family], color = Parts.RED, title = card.effect if card.effect else "PLAIN",
 			line = Perks.line(Perks.CARD, card.effect, card.family) if card.effect else "", on = card.effect != "", do = func(): card.effect = _after([""] + Perks.TABLE[Perks.CARD].keys(), card.effect)})
 		made.append({rect = Rect2(at + Vector2(0, tall - 54), Vector2(wide, 44)), title = Perks.line(Perks.CARD_UPGRADE, "WINDOW"), on = not card.upgrades.is_empty(),
 			do = func(): card.upgrades = [] if card.upgrades else ["WINDOW"]})
@@ -153,10 +153,10 @@ func _paint(p: Parts) -> void:
 		var body := Rect2(p.safe.position + Vector2(0, 56), p.safe.size - Vector2(0, 118))
 		for family in 4:
 			var r := Rect2(body.position.x, body.position.y + family * body.size.y / 4, 188, body.size.y / 4 - 8)
-			p.burst(r, Parts.play_color(family))
+			p.backing(r, Parts.side_color(tab == 3))
 			p.head(Parts.face_name(team.defense_perks[family] if tab == 3 else team.offense_perks[family], tab == 3), r.position.x + 126, r.end.y - 20, 66, r.end.y, r)
 			p.loud((Rules.DEFENDERS if tab == 3 else Rules.LEADS)[family], r.position.x + 12, r.position.y + 22, 22)
-			Kit.symbol(p, family, r.position + Vector2(34, r.size.y - 34), 36, Color.WHITE, Parts.play_color(family).darkened(0.5))
+			Kit.symbol(p, family, r.position + Vector2(34, r.size.y - 34), 36, Color.WHITE, Parts.side_color(tab == 3).darkened(0.5))
 	var all := cells()
 	for i in all.size():
 		_cell(p, all[i], all[i].rect.has_point(pointer), i == held)

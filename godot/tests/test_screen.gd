@@ -3,6 +3,7 @@ extends SceneTree
 ## leave the safe area, with any coaches, at every size.   Godot --headless --path godot --script tests/test_screen.gd
 
 const Main = preload("res://match_main.gd")
+const Kit = preload("res://parts/kit.gd")
 const Teams = preload("res://rules/teams.gd")
 const Dice = preload("res://rules/dice.gd")
 const P = preload("res://rules/match.gd").Phase
@@ -18,7 +19,7 @@ func _initialize() -> void:
 	var screen = main.screen
 	var shapes := 0
 	for number in 120:
-		main.lay_out(Main.shape(SIZES[number % 3]))
+		main.lay_out(Kit.shape(SIZES[number % 3]))
 		var dice := Dice.new("screen", number)
 		var team := Teams.random(dice)
 		if number % 2:

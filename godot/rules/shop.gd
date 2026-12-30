@@ -8,6 +8,7 @@ const Perks = preload("res://rules/perks.gd")
 const Teams = preload("res://rules/teams.gd")
 const Items = preload("res://rules/shop_items.gd")
 const Dice = preload("res://rules/dice.gd")
+const Match = preload("res://rules/match.gd")
 
 const SECTIONS := ["TEAM", "PLAYBOOK"]
 const SIDES := ["offense", "defense"]
@@ -61,8 +62,8 @@ func buy(section: String, slot: int, card := -1) -> String:
 	if offer.kind in Items.PICKS_A_CARD:
 		if not picked:
 			return "PICK A CARD"
-		if offer.kind == "CARD UPGRADE" and picked[0].upgrades:
-			return "THAT CARD ALREADY HAS IT"
+		if _why_not_card(offer.kind, picked[0]):
+			return _why_not_card(offer.kind, picked[0])
 	ap -= Items.price(offer.kind)
 	offer.bought = true
 	match offer.kind:
@@ -105,11 +106,23 @@ func why_not(section: String, slot: int) -> String:
 	return "" if ap >= Items.price(offer.kind) else "NOT ENOUGH AP"
 
 
-func unlock_slot(section: String) -> String:
+static func _why_not_card(kind: String, card: Dictionary) -> String:
+	return "THAT CARD ALREADY HAS IT" if kind == "CARD UPGRADE" and card.upgrades else ""
+
+
+func why_not_unlock(section: String) -> String:
 	if section not in SECTIONS or slot_price(section) == 0:
 		return "NO MORE SLOTS"
-	if ap < slot_price(section):
-		return "NOT ENOUGH AP"
+	return "" if ap >= slot_price(section) else "NOT ENOUGH AP"
+
+
+func why_not_next_day() -> String:
+	return "" if ap >= day else "NOT ENOUGH AP"
+
+
+func unlock_slot(section: String) -> String:
+	if why_not_unlock(section):
+		return why_not_unlock(section)
 	ap -= slot_price(section)
 	slots[section] += 1
 	_draw(section)
@@ -117,8 +130,8 @@ func unlock_slot(section: String) -> String:
 
 
 func next_day() -> String:
-	if ap < day:
-		return "NOT ENOUGH AP"
+	if why_not_next_day():
+		return why_not_next_day()
 	ap -= day
 	day += 1
 	_fill()
@@ -147,14 +160,17 @@ func slot_price(section: String) -> int:  # 0 when they are all open
 
 ## The whole shop but the season around it. Each offer has its words, price, and "why" it can't be bought, or "".
 func view() -> Dictionary:
-	var made := {ap = ap, week = week, playoffs = playoffs, day = day, next_day_price = day, bye = bye, sections = {}, players = players(), coaches = [],
+	var made := {ap = ap, week = week, playoffs = playoffs, day = day, next_day_price = day, next_day_why = why_not_next_day(), bye = bye, sections = {}, players = players(), coaches = coaches(),
 		cards = team.cards.duplicate(true), challenge = team.challenge, most_coaches = Items.MOST_COACHES}
 	for section in SECTIONS:
-		made.sections[section] = {offers = range(slots[section]).map(func(slot): return _shown(section, slot)), unlock_price = slot_price(section),
-			locked = Items.SLOTS + Items.SLOT_COSTS.size() - slots[section]}
-	for name in team.assistants:
-		made.coaches.append({name = name, when = Perks.when(Perks.ASSISTANT, name), line = Perks.line(Perks.ASSISTANT, name), sell = sell_price()})
+		made.sections[section] = {offers = range(slots[section]).map(func(slot): return _shown(section, slot)), locked = Items.SLOT_COSTS.slice(slots[section] - Items.SLOTS),
+			unlock_price = slot_price(section), unlock_why = why_not_unlock(section)}
 	return made
+
+
+## Your assistant coaches: [{name, when, line, sell}].
+func coaches() -> Array:
+	return team.assistants.map(func(name): return {name = name, when = Perks.when(Perks.ASSISTANT, name), line = Perks.line(Perks.ASSISTANT, name), sell = sell_price()})
 
 
 ## Your eight, offense first.
@@ -165,10 +181,69 @@ func players() -> Array:
 	return all
 
 
-## A player as he is now: his stats, his power with everything counted, and what was bought for him.
+## A player as he is now: who he is, his perk's line, his power with everything counted, what was bought for him, and his "stats" as they are
+## said: [name, words, 1 above or -1 below an average player on your team, how good]. They are his play card's own numbers (Match.usual).
 func _player(side: String, family: int) -> Dictionary:
-	return Teams.player_at(team, side, family).merged({side = side, family = family, position = _position(side, family), now = Teams.power(team, side, family),
-		upgrades = _counted(side, team[side + "_upgrades"][family])})
+	return _shown_player(team, side, family)
+
+
+static func _shown_player(yours: Dictionary, side: String, family: int) -> Dictionary:
+	var who := Teams.player_at(yours, side, family)
+	var average := _with_player(yours, side, family, Teams.player("", side == "defense", []))
+	average[side + "_upgrades"][family] = []
+	var now := Match.usual(yours, side, family)
+	return who.merged({side = side, family = family, position = position(side, family), now = now.power, when = Perks.when(Perks.PERK, who.perk),
+		line = Perks.line(Perks.PERK, who.perk), upgrades = _counted(side, yours[side + "_upgrades"][family]), stats = _said(side == "defense", now, Match.usual(average, side, family))})
+
+
+static func _with_player(yours: Dictionary, side: String, family: int, who: Dictionary) -> Dictionary:
+	var other := yours.duplicate(true)
+	Teams.sign(other, side, family, who)
+	return other
+
+
+static func _said(defense: bool, now: Dictionary, average: Dictionary) -> Array:
+	var made := [["POWER", str(now.power), now.power, average.power], ["TURNOVER" if defense else "BIG PLAY", "%d%%" % now.chance, now.chance, average.chance]]
+	if defense:
+		made.append(["USED AGAIN", "%+d YARD%s" % [-now.costs, "" if absi(now.costs) == 1 else "S"], -now.costs, -average.costs])
+	else:
+		made.append(["STAMINA", "%s BAR%s" % [String.num(-now.costs / 2.0, 1).trim_suffix(".0") if now.costs else "0", "" if now.costs in [1, 2] else "S"], -now.costs, -average.costs])
+	return made.map(func(one): return [one[0], one[1], signi(one[2] - one[3]), one[2]])
+
+
+## Someone as he would be on your team, in this position.
+func player_as(side: String, family: int, who: Dictionary) -> Dictionary:
+	return _shown_player(_with_player(team, side, family, who), side, family)
+
+
+## The player an upgrade or Transfer is for, as he would be with it, or {}. The same rules buy it, in a copy.
+func player_after(section: String, slot: int) -> Dictionary:
+	var offer: Dictionary = offers[section][slot]
+	if offer.kind not in ["UPGRADE", "TRANSFER"] or offer.bought:
+		return {}
+	var copy: RefCounted = get_script().new(team.duplicate(true), 0)
+	copy.from_save(to_save())
+	copy.ap = Items.price(offer.kind)
+	return {} if copy.buy(section, slot) else copy._player(offer.side, offer.family)
+
+
+## Your deck by play, equal cards together: [{family, name, cards: [{ids, effect, line, upgraded, count, left}]}], and your schemes. "left" is how many
+## are in "to_draw" (ids), or -1 without it. "kind" is the offer a card is being picked for: then "why" says why not this one.
+func playbook(to_draw = null, kind := "") -> Dictionary:
+	var plays := Rules.FAMILIES.map(func(family): return {family = family, name = Rules.NAMES[family], cards = []})
+	for card in team.cards:
+		var same: Array = plays[card.family].cards.filter(func(one): return one.effect == card.effect and one.upgraded == card.upgrades.size())
+		if not same:
+			same = [{ids = [], effect = card.effect, line = Perks.line(Perks.CARD, card.effect, card.family), upgraded = card.upgrades.size(), upgrade = Perks.line(Perks.CARD_UPGRADE, "WINDOW") if card.upgrades else "", why = _why_not_card(kind, card)}]
+			plays[card.family].cards.append(same[0])
+		same[0].ids.append(card.id)
+	for play in plays:
+		for one in play.cards:
+			one.count = one.ids.size()
+			one.left = one.ids.filter(func(id): return id in to_draw).size() if to_draw != null else -1
+	var line := Perks.line(Perks.DEFENDER, "SCHEME")
+	return {plays = plays, count = team.cards.size(), schemes = Rules.FAMILIES.map(func(family):
+		return {family = family, name = Rules.NAMES[family] + " D", line = line, count = team.defense_upgrades[family].count("SCHEME")})}
 
 
 func _shown(section: String, slot: int) -> Dictionary:
@@ -177,7 +252,7 @@ func _shown(section: String, slot: int) -> Dictionary:
 		picks_a_card = offer.kind in Items.PICKS_A_CARD, when = "", title = offer.kind, line = Items.LINES.get(offer.kind, "")})
 	match offer.kind:
 		"UPGRADE":
-			offer.title = _position(offer.side, offer.family)
+			offer.title = position(offer.side, offer.family)
 			offer.line = Perks.line(_upgrade_kind(offer.side), offer.name)
 		"SCHEME":
 			offer.title = Rules.NAMES[offer.family] + " D"
@@ -190,14 +265,14 @@ func _shown(section: String, slot: int) -> Dictionary:
 		"CARD UPGRADE":
 			offer.line = "PICK 1 CARD: " + Perks.line(Perks.CARD_UPGRADE, "WINDOW")
 		"TRANSFER":
-			offer.merge({title = "%s %s" % [offer.player.perk, _position(offer.side, offer.family)], when = Perks.when(Perks.PERK, offer.player.perk), line = Perks.line(Perks.PERK, offer.player.perk)}, true)
+			offer.merge({title = "%s %s" % [offer.player.perk, position(offer.side, offer.family)], when = Perks.when(Perks.PERK, offer.player.perk), line = Perks.line(Perks.PERK, offer.player.perk)}, true)
 			if not offer.bought:  # the player he replaces, and every upgrade that goes with that player
 				offer.replaces = _player(offer.side, offer.family)
 				offer.loses = offer.replaces.upgrades.filter(func(one): return one.name != "SCHEME")
 	return offer
 
 
-static func _position(side: String, family: int) -> String:
+static func position(side: String, family: int) -> String:
 	return (Rules.LEADS if side == "offense" else Rules.DEFENDERS)[family]
 
 

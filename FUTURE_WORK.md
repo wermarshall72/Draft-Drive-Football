@@ -417,17 +417,21 @@ its rules files, and leaves a game that can be played from start to finish.
           [plan-history.md](docs/plan-history.md#rebuild-step-3-balance-2026-12-29).
     * [x] Step 3B, smaller upgrades and equal rarities: done 2026-12-29. Details:
           [plan-history.md](docs/plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29).
-    * [x] Step 4A, pictures of the shop, draft, coach pick, and result, picked 2026-12-29. Next: 4B, every screen. Decisions: the plan's section 15.
+    * [x] Step 4A, pictures of the shop, draft, coach pick, and result, picked 2026-12-29. Next: 4B (a playable run, and pictures of the missing screens), then 4C (those screens). Decisions: the plan's section 15.
           Details: [plan-history.md](docs/plan-history.md#rebuild-step-4a-pictures-of-the-main-screens-2026-12-29).
-    * [ ] Step 4B: give the match the look picked for it (`godot/tests/match_look.gd` shows how: green field, gray boxes, flat colors, offense red and defense blue instead of runs red and passes blue), count each team's yards, big plays, and turnovers in the match for the result, and use the new assistant pictures in the match.
-    * [ ] Step 4B, player stats in the shop must match his play card: `stats()` in `screen_parts.gd` counts coaches in POWER but not in STAMINA or BIG PLAY. The week 8 picture says
-          the QB loses 2 bars, but with FOURTH-QUARTER CONDITIONING he loses 1 and a half.
-    * [ ] Step 4B, on an iPhone: SELL covers part of the line of the coach above, and CHALLENGE's flag is squeezed.
-    * [ ] Too small for a thumb on an iPhone (Apple suggests 44 points): PAUSE is 37 tall, and rows of the shop's coaches and the draft's list are shorter too. Decide in step 4B.
-    * [ ] Step 4B, the shop must keep these animations: the football crossing the SHOP sign, the new week's intro, the week's progress with its win or loss, the next opponent's swap, and offers rising and settling about every 5 seconds (timings: [docs/rules/screens.md](docs/rules/screens.md)).
+    * [x] Step 4B, a whole run to play, built 2026-12-29, not yet tried by the user. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4b-a-run-you-can-play-2026-12-29).
+    * [x] The missing screens' looks, picked 2026-12-30: `docs/mockups/godot/step4b/final/`.
+    * [ ] Step 4C: build exactly those in place of `godot/screens/stand_ins.gd`, plus the Collection, then delete `godot/tests/looks.gd` and `look_pictures.gd`.
+    * [ ] Open: the user may change what a play looks like in the playbook. Its layout is picked.
+    * [x] Step 4B, player stats match his play card everywhere.
+    * [x] Step 4B, on an iPhone: SELL and CHALLENGE fixed.
+    * [ ] Step 4C, on an iPhone: the flag on CHALLENGE is turned on its side and reads as a red zigzag; redraw it so it reads as a flag (`godot/parts/screen_parts.gd`).
+    * [ ] Rows of the shop's coaches (about 29 points) and the draft's list (about 31 to 35) can't reach Apple's 44 on an iPhone without a new layout; the nearest row is taken and a finger can slide. Judge on a real phone (step 1B). PAUSE is fixed.
+    * [x] Step 4B, the shop's five animations.
     * [ ] Open: the first hand's windows prove the rival's scheme on about 60% of drives, all run long. Rivals whose defenders differ more would hide it better.
     * [ ] Open: in the playoffs a mix of upgrades wins more than any one kind (68, 61, 64% against about 57, 50, 45%). Look again after the big playtest.
     * [ ] Open: a Very Rare stamina upgrade helps no more than a Rare one, and buying plays rarely pays because they are only ever added to the deck. Look again after the big playtest.
+    * [ ] Before step 8 (friends play), turn the playtest log off unless the player turns it on.
     * [ ] After the big playtest, change how hard each difficulty is in `LEVELS` (`godot/rules/rivals.gd`).
     * [ ] Idea (the user, 2026-12-29): make Remove One Card a permanent spot in the shop, or show it more often, so players can really shape their
       build. For now it is an ordinary offer at one price. Measure first: cutting 8 plain cards down to 4 adds about 10 points of wins (step 3).

@@ -1,7 +1,7 @@
 extends Control
-## The window: the try-out page, then the match. It gives them a safe area for this shape of screen, and passes on the
-## mouse and touch.
+## For testing only: the try-out page, then a match by itself. The game is game.gd.   Godot --path godot res://match.tscn
 
+const Kit = preload("res://parts/kit.gd")
 const Screen = preload("res://match_screen.gd")
 const TryOut = preload("res://try_out.gd")
 
@@ -13,12 +13,15 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	for page in [screen, try_out]:
 		add_child(page)
+	screen.last_answers = [Screen._answer("go", "PLAY AGAIN", "A NEW RIVAL"), Screen._answer("leave", "TRY-OUT", "CHANGE YOUR TEAM", false)]
 	try_out.play.connect(_play)
 	try_out.back.connect(show_match)
-	screen.leave.connect(show_try_out)
+	for signal_ in [screen.leave, screen.pause, screen.book]:
+		signal_.connect(show_try_out)
+	screen.over.connect(func(): screen.start(randi()))
 	show_try_out()
 	if get_viewport() == get_window():
-		get_window().title = "Draft Drive Football: match trial"
+		get_window().title = "Draft Drive Football: try-out"
 		get_window().size_changed.connect(_fit)
 		_fit()
 
@@ -44,15 +47,8 @@ func _show(playing: bool) -> void:
 	try_out.page.queue_redraw()
 
 
-## A phone held sideways is laid out less tall, so everything is bigger on it.
-static func shape(pixels: Vector2) -> Array:
-	var on_phone := pixels.x / pixels.y > 1.9
-	var whole := Vector2(roundf(640 * pixels.x / pixels.y), 640) if on_phone else Vector2(1280, 720).max(Vector2(roundf(720 * pixels.x / pixels.y), roundf(1280 * pixels.y / pixels.x)))
-	return [whole, Rect2(98, 10, whole.x - 196, whole.y - 46) if on_phone else Rect2(Vector2(16, 12), whole - Vector2(32, 28)), on_phone]
-
-
 func _fit() -> void:
-	var made := shape(Vector2(get_window().size))
+	var made := Kit.shape(Vector2(get_window().size))
 	if Vector2(get_window().content_scale_size) != made[0]:
 		get_window().content_scale_size = Vector2i(made[0])
 	lay_out(made)

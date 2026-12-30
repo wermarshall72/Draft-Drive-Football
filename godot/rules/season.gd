@@ -28,7 +28,8 @@ const DECISIONS := {  # when, and with how many things, least and most
 	"pick_heads": [Phase.HEADS, 2, 2], "draft": [Phase.DRAFT, 1, 1], "sell": [Phase.SHOP, 1, 1], "unlock_slot": [Phase.SHOP, 1, 1], "next_day": [Phase.SHOP, 0, 0],
 	"buy": [Phase.SHOP, 2, 3], "leave_shop": [Phase.SHOP, 0, 0], "finish_match": [Phase.MATCH, 0, 0],
 }
-const SAVED := ["name", "color", "difficulty", "phase", "team", "heads", "choices", "teams", "week", "playoff_round", "history", "field", "bracket", "ending", "_rival"]
+const NEWS := ["BYE", "BRACKET"]
+const SAVED := ["news", "last", "name", "color", "difficulty", "phase", "team", "heads", "choices", "teams", "week", "playoff_round", "history", "field", "bracket", "ending", "_rival"]
 
 var number := 0  # what every die of the run comes from
 var name := ""
@@ -45,6 +46,8 @@ var history := []  # {week, playoff_round, rival, color, score, result ("WIN", "
 var field := []  # the playoffs' eight teams, best seed first
 var bracket := []  # each round's games: [seed, seed, the winner's seed or 0]
 var ending := ""
+var news := []  # of NEWS: what a screen shows before this shop, the first first
+var last := {}  # the match's last decision, while what it led to is still on the screen: {what, with, events, and maybe read (how many of its panels were answered)}
 var shop: Shop
 var game: Match  # while there is one
 var _rival := {}  # the next one, whole
@@ -70,13 +73,30 @@ static func begin(team_name: String, team_color: String, how_hard: String, run_n
 
 ## Any decision, by name: {why (it can't be made, and nothing changed) or "", events (a match's)}.
 func decide(what: String, with := []) -> Dictionary:
+	if what == "seen":
+		return {why = "" if _seen(with == [true]) else "NOT NOW", events = []}
 	if phase == Phase.MATCH and game.may(what, with):
 		var events = game.callv(what, with)
-		return {why = "", events = events if events is Array else []}
+		last = {what = what, with = with, events = events if events is Array else []}
+		return {why = "", events = last.events}
 	var rule: Array = DECISIONS.get(what, [])
 	if not rule or phase != rule[0] or with.size() < rule[1] or with.size() > rule[2]:
 		return {why = "NOT NOW", events = []}
 	return {why = callv(what, with), events = []}
+
+
+## What a match's last decision led to, or the first piece of news, has been read, or part of it when there is "more". It changes
+## nothing but what a screen shows next.
+func _seen(more: bool) -> bool:
+	if phase == Phase.SHOP and news:
+		news.pop_front()
+		return true
+	var had := not last.is_empty()
+	if had and more:
+		last.read = last.get("read", 0) + 1
+	else:
+		last = {}
+	return phase == Phase.MATCH and had
 
 
 # -- before the season -----------------------------------------------------------------------
@@ -146,8 +166,10 @@ func next_day() -> String:
 
 ## On to the match, or past it with a Bye Week.
 func leave_shop() -> String:
+	news = []
 	if shop.bye:
 		_remember([0, 0], "BYE")
+		news = ["BYE"]
 		_go_on()
 		return ""
 	game = Match.new(team, _rival, Dice.number_from("match %d %d %d" % [number, week, playoff_round]))
@@ -161,6 +183,7 @@ func _open_shop() -> void:
 		week += 1
 	else:
 		playoff_round += 1
+		news.append("BRACKET")
 	phase = Phase.SHOP
 	_rival = Rivals.build(teams[week - 1] if not playoff_round else field[_next_seed() - 1], Rivals.row(difficulty, week, playoff_round), number)
 	shop.open(week, playoff_round > 0)
@@ -175,6 +198,7 @@ func finish_match() -> String:
 	var won: bool = game.score[Match.YOU] > game.score[Match.RIVAL]
 	_remember(game.score.duplicate(), "WIN" if won else "LOSS")
 	game = null
+	last = {}
 	if playoff_round:
 		_finish_round(won)
 		if not won or playoff_round == ROUNDS.size():
@@ -251,13 +275,17 @@ func heads_view() -> Array:
 	return heads.map(func(side): return side.map(func(coach): return {name = coach, when = Perks.when(Perks.HEAD, coach), line = Perks.line(Perks.HEAD, coach)}))
 
 
-## This pick: {number, side, family, position, choices: [{perk, power, stamina, chance, when, line}]}, and who you have so far.
+func your_heads() -> Array:
+	return team.heads.map(func(coach): return {name = coach, when = Perks.when(Perks.HEAD, coach), line = Perks.line(Perks.HEAD, coach)})
+
+
+## This pick: {number, side, family, position, choices (three players, as in players())}, your two coaches, and who you have so far.
 func draft_view() -> Dictionary:
 	var at := _pick()
 	if phase != Phase.DRAFT:
 		return {}
-	return at.merged({position = Shop._position(at.side, at.family), team = shop.players().filter(func(one): return one.perk),
-		choices = choices.map(func(one): return one.merged({when = Perks.when(Perks.PERK, one.perk), line = Perks.line(Perks.PERK, one.perk)}))})
+	return at.merged({position = Shop.position(at.side, at.family), team = shop.players().filter(func(one): return one.perk), heads = your_heads(),
+		choices = range(choices.size()).map(func(i): return shop.player_as(at.side, at.family, choices[i]))})
 
 
 ## The shop, with the season around it.
@@ -266,6 +294,36 @@ func shop_view() -> Dictionary:
 		return {}
 	var unlocking := Items.UNLOCKS.find(week) if not playoff_round else -1
 	return shop.view().merged({rival = next_rival(), heads = team.heads.duplicate(), season = season_view(), unlocked = Items.RARITIES[unlocking] if unlocking > 0 else ""})
+
+
+## Everyone you have: {heads, players, coaches}.
+func team_view() -> Dictionary:
+	return {heads = your_heads(), players = shop.players(), coaches = shop.coaches()}
+
+
+## Your deck and schemes; in a match, "left" says how many of each card are still to be drawn.
+func playbook_view() -> Dictionary:
+	return shop.playbook(game.left_to_draw() if game and game.phase in [Match.Phase.OFFENSE, Match.Phase.TWO] else null)
+
+
+## The match just played, or a Bye Week: {season (with it counted), rival, score, result ("WIN", "LOSS", or "BYE"), stats, next}. "next" is what
+## comes after: {phase, week, playoff_round, round_name, ending}.
+func result_view() -> Dictionary:
+	if phase == Phase.SHOP and history and history[-1].result == "BYE":
+		return _result(self, [])
+	if phase != Phase.MATCH or game.phase != Match.Phase.OVER:
+		return {}
+	var after: RefCounted = from_save(to_save())  # the same rules decide it, so nothing about it is worked out twice
+	after.decide("finish_match")
+	return _result(after, game.stats())
+
+
+func _result(after: RefCounted, stats: Array) -> Dictionary:
+	var done: Dictionary = after.history[-1]
+	var seen: Dictionary = after.season_view()
+	var coming := {phase = after.phase, week = seen.week, playoff_round = seen.playoff_round, round_name = seen.round_name, ending = seen.ending}
+	seen.merge({week = done.week, playoff_round = done.playoff_round, round_name = ROUNDS[done.playoff_round - 1] if done.playoff_round else ""}, true)
+	return {season = seen, rival = {name = done.rival, color = done.color}, score = done.score, result = done.result, stats = stats, next = coming}
 
 
 ## {name, color, labels, offense (its four players' power)}. Nothing about its defense but the label.
@@ -335,4 +393,4 @@ static func _known(made: Dictionary) -> bool:
 		for one in made.team.defense_upgrades[family]:
 			ids.append([Perks.DEFENDER, one])
 	var offers: Array = made.shop.offers.TEAM + made.shop.offers.PLAYBOOK
-	return ids.all(func(one): return not one[1] or Perks.TABLE[one[0]].has(one[1])) and offers.all(func(one): return Items.TABLE.has(one.kind) and Items.TABLE[one.kind].has(one.name))
+	return made.news.all(func(one): return one in NEWS) and ids.all(func(one): return not one[1] or Perks.TABLE[one[0]].has(one[1])) and offers.all(func(one): return Items.TABLE.has(one.kind) and Items.TABLE[one.kind].has(one.name))

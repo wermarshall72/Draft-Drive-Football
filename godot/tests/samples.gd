@@ -1,0 +1,151 @@
+extends RefCounted
+## The moments the pictures show: each is a real run (rules/season.gd) moved to that week. Only a finished match's stats are made up, and add up.
+
+const Season = preload("res://rules/season.gd")
+const Teams = preload("res://rules/teams.gd")
+const Shop = preload("res://rules/shop.gd")
+const NUMBER := 1199  # a run whose picks hold the longest names
+const SCORES := [[17, 7], [24, 14], [10, 7], [21, 17], [14, 24], [28, 21], [17, 10], [10, 21], [24, 13], [24, 14]]
+const WON := [[118, 124, 21, 3, 0, 38], [71, 98, 19, 1, 2, 27]]  # both teams' numbers, in Match.COUNTED's order
+const LOST := [[64, 117, 20, 1, 2, 31], [152, 103, 21, 3, 0, 44]]
+
+
+static func start(picks := 8) -> Season:  # -1: no coaches yet
+	var run: Season = Season.begin("OWLS", "2340c4", "STANDARD", NUMBER)
+	if picks < 0:
+		return run
+	run.decide("pick_heads", [run.heads[0][0], run.heads[1][0]])
+	for i in picks:
+		run.decide("draft", [i % 3])
+	return run
+
+
+## The season so far is played: the shop before this week opens.
+static func week(number: int) -> Season:
+	var run := start()
+	while run.week < number:
+		var score: Array = SCORES[run.week - 1]
+		run._remember(score, "WIN" if score[0] > score[1] else "LOSS")
+		run._open_shop()
+	return run
+
+
+static func _offer(kind: String, name := "", side := "", family := -1) -> Dictionary:
+	return {kind = kind, name = name, side = side, family = family, bought = false}
+
+
+static func first_shop() -> Season:
+	var run := week(1)
+	run.shop.offers = {
+		TEAM = [_offer("ASSISTANT", "VERTICAL THREAT"), _offer("UPGRADE", "POWER", "offense", 2), _offer("UPGRADE", "STAMINA", "offense", 3), _offer("UPGRADE", "POWER", "defense", 1)],
+		PLAYBOOK = [_offer("NEW PLAY", "", "", 0), _offer("SCHEME", "", "", 3), _offer("REMOVE ONE CARD"), _offer("NEW PLAY", "", "", 2)]}
+	_check(run)
+	return run
+
+
+## Every offer set above is one this shop could really draw.
+static func _check(run: Season) -> void:
+	var made: Dictionary = run.shop.offers
+	run.shop.offers = {TEAM = [], PLAYBOOK = []}
+	for section in made:
+		for one in made[section]:
+			var real: Array = run.shop._choices(section, one.kind)
+			if not real.any(func(other): return run.shop._same(one, other)):
+				printerr("ERROR: the shop never offers ", one)
+	run.shop.offers = made
+
+
+## Everything open, five coaches, one offer bought, and AP for all the rest but Bye Week.
+static func late_shop() -> Season:
+	var run := week(8)
+	run.team.assistants.assign(["FOURTH-QUARTER CONDITIONING", "OPEN FIELD", "BALL-SECURITY CLINIC", "IRON LUNGS", "GROUND GAME"])
+	run.team.offense_upgrades[1].assign(["POWER", "POWER 2", "BIG PLAY 2"])
+	run.team.offense_upgrades[0].assign(["POWER 2"])
+	run.team.defense_upgrades[2].assign(["POWER 2", "TURNOVER"])
+	run.shop.slots = {TEAM = 6, PLAYBOOK = 6}
+	var transfer := _offer("TRANSFER", "", "offense", 1)
+	transfer.player = Teams.transfer("HOME RUN", false, ["power", "chance"])
+	run.shop.offers = {
+		TEAM = [_offer("ASSISTANT", "TWO-MINUTE DRILL"), _offer("UPGRADE", "POWER 2", "offense", 2), transfer, _offer("BYE WEEK"), _offer("UPGRADE", "TURNOVER 3", "defense", 3), _offer("UPGRADE", "STAMINA 2", "offense", 3)],
+		PLAYBOOK = [_offer("NEW PLAY", "FRESH LEGS", "", 1), _offer("NEW PLAY", "REPEAT", "", 3), _offer("SCHEME", "", "", 0), _offer("CARD UPGRADE"), _offer("REMOVE ONE CARD"), _offer("CHALLENGE")]}
+	_check(run)
+	run.shop.ap = 7
+	run.decide("buy", ["TEAM", 4])
+	return run
+
+
+## One offer of each rarity from that shop, none of them blocked.
+static func one_of_each(run: Season) -> Array:
+	var shown: Dictionary = run.shop_view().sections
+	return [shown.PLAYBOOK.offers[2], shown.TEAM.offers[1], shown.TEAM.offers[2], shown.TEAM.offers[0]].map(func(one): return one.merged({why = ""}, true))
+
+
+## That week's match has just ended, and its last panel was read.
+static func played(number: int) -> Season:
+	return _over(week(number), SCORES[number - 1])
+
+
+static func _over(run: Season, score: Array) -> Season:
+	run.decide("leave_shop")
+	run.game.phase = run.Match.Phase.OVER
+	run.game.score = score
+	run.game._counts = WON if score[0] > score[1] else LOST
+	return run
+
+
+static func first_play() -> Season:
+	var run := late_shop()
+	run.decide("leave_shop")
+	run.decide("call_toss", [true])
+	var Phase = run.Match.Phase
+	while run.game.phase != Phase.OFFENSE:
+		var next: Array = {Phase.CHOICE: ["choose_ball", [true]], Phase.KICK: ["kick"], Phase.SCHEME: ["choose_scheme", [0]]}[run.game.phase]
+		run.callv("decide", next)
+	run.decide("seen")
+	return run
+
+
+static func bye_bought() -> Season:
+	var run := late_shop()
+	run.shop.ap = 8
+	run.decide("buy", ["TEAM", 3])
+	return run
+
+
+static func after_bye() -> Season:
+	var run := bye_bought()
+	run.decide("leave_shop")
+	return run
+
+
+## In the playoffs: the shop before this round, or its news with "seen" false.
+static func playoffs(round_number: int, seen := true) -> Season:
+	var run := week(10)
+	run.decide("leave_shop")
+	_over(run, [24, 14])
+	run.decide("finish_match")
+	for i in round_number - 1:
+		run.decide("seen")
+		_over(run, [20 + i, 17])
+		run.decide("finish_match")
+	if seen:
+		run.decide("seen")
+	return run
+
+
+static func playoff_result() -> Season:
+	return _over(playoffs(2), [21, 24])
+
+
+## That round was lost, or the last one won.
+static func ended(round_number: int) -> Season:
+	var run := _over(playoffs(round_number), [21, 24] if round_number < 3 else [24, 21])
+	run.decide("finish_match")
+	return run
+
+
+## The third loss, in week 9.
+static func fired() -> Season:
+	var run := _over(week(9), [14, 24])
+	run.decide("finish_match")
+	return run

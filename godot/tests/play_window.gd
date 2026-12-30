@@ -201,9 +201,9 @@ func _match(number: int) -> bool:
 						_bad("the challenge undid nothing")
 				elif rng.randf() < 0.05 and game.phase != P.SCHEME:
 					await _button("book")
-					if not screen.book: _bad("the playbook didn't open")
-					await _button("book")
-					if screen.book: _bad("the playbook didn't close")
+					if screen.visible: _bad("PLAYBOOK did nothing")  # it is the game's page; here the try-out page takes its place
+					main_.show_match()
+					await _wait(2)
 					kinds["PLAYBOOK"] = true
 				elif game.phase == P.TWO and rng.randf() < 0.4:
 					await _button("kick_try")

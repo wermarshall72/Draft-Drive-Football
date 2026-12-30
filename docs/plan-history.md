@@ -1459,3 +1459,27 @@ Pictures in `docs/mockups/godot/step4/round3/`. The coach pick, result, and both
 * **The match** takes the new look (`round2/compare-match.png`). It is built in step 4B; the match has not changed yet.
 * **Colors (added the same day):** offense is red and defense is blue everywhere, in place of runs red and passes blue. In the draft the picked player is bright and the others faded.
   `round3/compare-match.png` shows the match this way; it replaces round 2's.
+
+## Rebuild step 4B: a run you can play (2026-12-29)
+
+A whole run in Godot, from coach pick to an ending, in the look picked in step 4A. Not yet tried by the user.
+
+* **One run, one save.** `game.gd` picks the screen from the run's own state, and every decision, the match's too, goes through `SavedRun.decide()`. Continuing goes on at the same panel.
+* **The match** has the new look. The new assistant pictures were unreadable beside it (about 24 pixels), so those tiles keep the play symbols.
+* **Real screens against `round3`:** the same pixel for pixel, but for corrected stats, SELL's new place, CHALLENGE on an iPhone, and a slightly smaller rival name in one result.
+* **Stats:** counted in the match, saved (version 4), undone by CHALLENGE. A player's numbers come from the card he would play.
+* **Stand-ins:** main menu, team, playbook, pick a card, depth chart, bracket, endings, pause.
+* **Playtest log:** the hand is written without its windows and chances, which could give the rival's scheme away.
+* **Smoothness** (1280x720, on the user's Mac): 60 pictures a second while something moves, 54 to 55 over the 2 seconds in which a new week opens, because its first picture takes about 0.2 seconds; none are drawn
+  while nothing moves.
+* **Checks:** `make/play_runs.sh` plays runs by mouse and touch, closes and continues on every kind of screen and in matches, and compares each with the same decisions made without screens.
+* **Pictures to pick from:** `docs/mockups/godot/step4b/compare-*.png`, and `menu-moving.html` for the menu's movement.
+
+### Final picks (2026-12-30)
+
+Pictures in `docs/mockups/godot/step4b/final/`, `compare-*.png` side by side; `menu-moving.html` shows the menu's movement. The versions not picked are gone from `godot/tests/looks.gd`; their pictures stay one folder up.
+
+* **Main menu:** A, with COLLECTION, SETTINGS, and QUIT one under another, each as wide as CONTINUE. On an iPhone the logo is on one line so they all fit.
+* **Playbook and pick a card:** A. The layout is final; what a play looks like in it may still change.
+* **Depth chart:** A, with the shop's purple tab saying ASSISTANT COACHES above them.
+* **Team page, bracket, endings, pause, Collection:** as drawn.

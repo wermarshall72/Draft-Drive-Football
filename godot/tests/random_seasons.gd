@@ -12,7 +12,7 @@ const Any = preload("res://tests/any_season.gd")
 const P = Season.Phase
 
 var wrong := 0
-var home := OS.get_environment(SavedRun.FOLDER)
+var home := OS.get_environment(SavedRun.SafeFile.FOLDER)
 
 
 func bad(what: String) -> void:
@@ -24,14 +24,14 @@ func bad(what: String) -> void:
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not home:
-		print("WRONG: say where to save with ", SavedRun.FOLDER)
+		print("WRONG: say where to save with ", SavedRun.SafeFile.FOLDER)
 		return quit(1)
 	var endings := {}
 	var saves := {}
 	var refused := {}
 	var steps := 0
 	for number in range(int(args[1]), int(args[1]) + int(args[0])):
-		OS.set_environment(SavedRun.FOLDER, home.path_join("random-%d" % number))
+		OS.set_environment(SavedRun.SafeFile.FOLDER, home.path_join("random-%d" % number))
 		var dice := Dice.new("any choice", number)
 		var run: Season = Season.begin("OWLS", "2340c4", Season.Rivals.LEVELS.keys()[number % 3], number)
 		if number % 2:  # a strong team, so that random choices reach the playoffs too

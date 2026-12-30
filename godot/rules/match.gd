@@ -127,9 +127,11 @@ var _rival_past := []  # its schemes
 var _rival_plays := []
 var _rival_seen := {}
 var _challenges := 0  # left
+var _counts := [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]  # each team's, by COUNTED; replaced whole, never changed, so a Challenge can put the old ones back
 var _undo := {}  # everything as it was before your last play, while it can still be challenged
 
-const UNDONE := ["phase", "score", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "_schemes", "_rival_seen"]
+const COUNTED := ["RUSHING", "PASSING", "PLAYS", "BIG PLAYS", "TURNOVERS", "LONGEST PLAY"]
+const UNDONE := ["_counts", "phase", "score", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "_schemes", "_rival_seen"]
 
 
 ## "dice" can replace the streams (tests replay recorded ones): {toss, rival_toss, plays, kicks, rival_plays, rival_schemes, deck, rival_deck}.
@@ -193,6 +195,39 @@ func field_goal(side := YOU) -> Dictionary:
 	var effects: Array = _teams[side].offense_effects(Perks.FIELD_GOAL, 0, _now(side, side))
 	return {yards = 100 - spot + 10, percent = mini(100, Ai.field_goal_percent(spot) + Perks.total(effects, "field_goal")),
 		helpers = effects if side == YOU else []}
+
+
+## Both teams' totals so far: [[name, yours, theirs], ...]. Plays from scrimmage only: no kicks or 2-point tries.
+func stats() -> Array:
+	var made := [["TOTAL YARDS", _counts[YOU][0] + _counts[YOU][1], _counts[RIVAL][0] + _counts[RIVAL][1]]]
+	return made + range(COUNTED.size()).map(func(i): return [COUNTED[i], _counts[YOU][i], _counts[RIVAL][i]])
+
+
+## The cards still in your draw pile, as ids in order of id: never the order they will come in.
+func left_to_draw() -> Array:
+	var ids: Array = _teams[YOU].draw.map(func(card): return card.id)
+	ids.sort()
+	return ids
+
+
+## What always counts for one of your players, read from the same card or scheme a match plays: {power, chance (big play, or a defender's
+## turnover), costs (half bars a play takes, or yards his scheme loses used again)}. He is rested and faces someone just as strong, with no
+## scheme called, and no trigger but ALWAYS is true.
+static func usual(yours: Dictionary, side: String, family: int) -> Dictionary:
+	var average := Teams.make([[""], [""], [""], [""]], [50, 50, 50, 50], [50, 50, 50, 50])
+	var game: RefCounted = new(yours, {team = average}, 0)
+	var defense := side == "defense"
+	for team in game._teams:  # not a new play, a repeat, or a switch
+		team.plays = [family, family + 1 if family % 2 == 0 else family - 1]
+	var card := {id = 0, family = family, effect = ""}
+	if defense:
+		var scheme: Dictionary = game.schemes()[family]
+		average.offense[family] = scheme.power
+		return {power = scheme.power, chance = game._read_card(RIVAL, card, false).turnover, costs = scheme.again}
+	var power: int = game._read_card(YOU, card, false).full_power
+	average.defense[family] = power
+	var read: Dictionary = game._read_card(YOU, card, false)
+	return {power = power, chance = read.big_play, costs = read.uses}
 
 
 func can_punt() -> bool:
@@ -554,12 +589,23 @@ func _run(side: int, card: Dictionary) -> Dictionary:
 	return rolled
 
 
+func _count(side: int, play: Dictionary) -> void:
+	var made: Array = _counts[side].duplicate()
+	made[0 if Rules.is_run(play.family) else 1] += play.yards
+	made[2] += 1
+	made[3] += int(play.result == "big_play")
+	made[4] += int(play.result == "turnover")
+	made[5] = maxi(made[5], play.yards)
+	_counts = [made, _counts[RIVAL]] if side == YOU else [_counts[YOU], made]
+
+
 func _snap(side: int, card: Dictionary) -> Dictionary:
 	var before := scene()
 	var rolled := _run(side, card)
 	_use_clock(5 if rolled.result == "incompletion" else card.seconds)
 	spot += rolled.yards
 	to_go -= rolled.yards
+	_count(side, rolled)
 	var end := ""
 	if rolled.result == "turnover":
 		end = "fumble" if Rules.is_run(card.family) else "interception"
@@ -714,7 +760,7 @@ func _event(kind: String, side: int, before: Dictionary, end: String, details :=
 # -- saving ----------------------------------------------------------------------------------
 
 
-const SAVED := ["phase", "score", "half", "clock", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "tries", "_opening_kicker", "_schemes",
+const SAVED := ["_counts", "phase", "score", "half", "clock", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "tries", "_opening_kicker", "_schemes",
 	"_rival_past", "_rival_plays", "_rival_seen", "_challenges"]
 const STREAMS := ["_dice", "_kicks", "_toss", "_rival_toss", "_rival_plays_dice", "_rival_schemes_dice"]
 

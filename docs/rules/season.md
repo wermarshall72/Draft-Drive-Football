@@ -2,7 +2,7 @@
 
 Everything around the match in `godot/`: draft, shop, rivals, season, playoffs, saving. The match itself: [match.md](match.md).
 Code: `godot/rules/season.gd` (the run), `shop.gd`, `shop_items.gd` (every price, rarity, and chance), `rivals.gd`, and `godot/saving/saved_run.gd`.
-There are no screens yet. `godot/make/season.sh NUMBER easy|standard|hard` prints a whole run.
+The screens: `godot/game.gd` and `godot/screens/` ([VIEWS.md](../../godot/VIEWS.md)). `godot/make/season.sh NUMBER easy|standard|hard` prints a whole run.
 
 A screen asks `phase` what is needed, reads the `..._view()` functions, and makes every decision through `SavedRun.decide(name, with)`. A decision that
 can't be made says why in plain words and changes nothing.
@@ -82,6 +82,13 @@ mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` sh
   and 2 plays 7. The better seed wins 60% of the games that aren't yours.
 * A shop comes before each round. Lose and you are ELIMINATED; win all three and you are CHAMPION.
 
+## What the screens are told
+
+* `news` is what has to be shown before the next shop: the finished match, "BYE", or "BRACKET" (before each playoff round's shop). The decision `seen` puts it away.
+* `last` is the latest decision's events, kept so a closed game goes on at the very panel it was on. `seen` with `[true]` says one panel of several was read.
+* A player's numbers are always read from the card he would play (`Match.usual`), with everything that always works for him, the coaches included. No screen works them out.
+* The match's team stats: [match.md](match.md#team-stats).
+
 ## Saving
 
 * **One run**, in Godot's own app-data folder: `run.json`, and `run.backup.json`, the good save before it. Never the Python game's folder. The environment variable
@@ -92,4 +99,16 @@ mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` sh
 * A loaded run goes on exactly as it would have. Every kind of chance has its own dice, whose state is saved as text; JSON's decimals are turned back into whole numbers.
 * Only ids are saved, never a line of text, a path, or a time. An id the game doesn't know makes the save damaged.
 * Version 2 (step 3) renamed plain and special cards to new plays and dropped defenders' stamina upgrades; a version 1 save still loads.
+* Version 4 (step 4B) added the match's team stats, `news`, and `last`. A match already going when an older save loads starts its counts at zero.
+* **The team and settings** (`profile.gd`: name, color, playtest log on or off) are in `team.json` beside the run, written the same safe way (`safe_file.gd`). A damaged one is
+  moved aside. A run keeps the name and color it started with.
 * **Changing what is saved** adds 1 to `VERSION` and a step that brings the older version up to it, with a test.
+
+## The playtest log
+
+* `playtest/run-NUMBER.jsonl` beside the run, one line a decision (`playtest_log.gd`). On from the start; PLAYTEST LOG in settings turns it off.
+* It holds: difficulty, run number, window size; coaches and players offered and picked; every shop's offers, what was bought or sold, and the AP left; the hand, choice, and result of
+  every play and drive; scores and stats; the ending; seconds spent in each shop and match, without pauses.
+* It never holds a typed name, a user or computer name, a folder, or a local time, nor the rival's scheme or its defenders' power. The hand is written without its windows and chances.
+  Only the fields listed in `PLAY` are copied from a play.
+* It changes nothing: not the game, its dice, or the save. A problem writing it is ignored.

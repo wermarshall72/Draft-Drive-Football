@@ -9,7 +9,10 @@ const Perks = preload("res://rules/perks.gd")
 const SPUR = preload("res://art/fonts/Wide-Spur.ttf")
 
 const BLACK := Color("07090d")
-const FACE := Color("0e1016")
+const FACE := Color("323940")  # what holds things
+const TILE_GRAY := Color("454f57")  # a card, row, or tile on it
+const WELL := Color("1e2327")  # sunk in: bars, stats, empty places
+const INK := Color("0e1016")
 const GOLD := Color("ffd60a")
 const RED := Color("f0201c")
 const BLUE := Color("0c6cf2")
@@ -35,7 +38,6 @@ const COACHES := {"RUN HEAVY": "ground_and_pound", "PASS HEAVY": "air_raid", "MA
 
 static var lean: FontVariation  # the big letters, leaning forward
 static var _heads := {}
-static var _bursts := {}
 
 var safe := Rect2()  # clear of a phone's notch and home bar
 var phone := false
@@ -117,6 +119,11 @@ func yard_x(yard: float) -> float:
 	return area.position.x + ZONE + yard * (area.size.x - 2 * ZONE) / 100.0
 
 
+## Two bars beside your score, on every view.
+func pause_rect() -> Rect2:
+	return Rect2(safe.position.x + 404, safe.position.y + (2 if phone else 6), 46, 46)
+
+
 ## The choices beside the hand, bottom first.
 func side_rect(tall: float, from_bottom: float) -> Rect2:
 	return Rect2(bottom_rect().end.x + (9 if phone else 8), safe.end.y - 8 - from_bottom - tall, 88.0 if phone else 100.0, tall)
@@ -142,8 +149,14 @@ func skip_rect() -> Rect2:
 # -- shapes and letters ----------------------------------------------------------------------
 
 
-static func play_color(family: int) -> Color:
-	return RED if Rules.is_run(family) else BLUE
+## Everything for your offense is red, and everything for your defense is blue.
+static func side_color(defense: bool) -> Color:
+	return BLUE if defense else RED
+
+
+## One flat color behind a player, coach, or card.
+static func flat(color: Color) -> Color:
+	return color.darkened(0.38) if color in [RED, BLUE] else color.darkened(0.2)
 
 
 func cut(r: Rect2, c: float) -> PackedVector2Array:  # two corners sliced off
@@ -210,13 +223,18 @@ func chip(r: Rect2, words: String, color: Color, tall := 22) -> void:
 	Kit.text(self, lean, words, r.get_center().x + 3, r.get_center().y, fit(words, tall, r.size.x - 12), Color.WHITE, 0, r.size.x)
 
 
-## {rect, words: [line, ...], small: words under them, gold: the main choice}
+## {id, rect, words: [line, ...], small: words under them, gold: the main choice}
 func button(what: Dictionary, hot := false, down := false) -> void:
 	var r: Rect2 = what.rect
 	if down:
 		r.position += Vector2(3, 4)
 	elif hot:
 		r.position -= Vector2(2, 3)
+	if what.id == "pause":
+		poly(cut(r, 8), BLUE.lightened(0.18) if hot else BLUE, Color.WHITE, 3)
+		for side in [-1, 1]:
+			draw_rect(Rect2(r.get_center() + Vector2(side * 7 - 3.5, -11), Vector2(7, 22)), Color.WHITE)
+		return
 	var gold: bool = what.get("gold", false)
 	var ink := BLACK if gold else Color.WHITE
 	var color := GOLD if gold else BLUE
@@ -241,19 +259,16 @@ func button(what: Dictionary, hot := false, down := false) -> void:
 # -- the field -------------------------------------------------------------------------------
 
 
+## Every screen's back: the first game's quiet stripes.
 func turf() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0b2417"))
-	var step := size.x / 10.0
-	for i in range(0, 11, 2):
-		draw_rect(Rect2(i * step, 0, step, size.y), Color("0e2b1c"))
-	var chalk := Color(0.75, 0.92, 0.8, 0.3)
-	for i in 11:
-		draw_line(Vector2(i * step, 0), Vector2(i * step, size.y), chalk, 4)
-		for j in range(1, 5):
-			for y in [size.y * 0.13, size.y * 0.54, size.y * 0.7, size.y * 0.86]:
-				draw_line(Vector2((i + j / 5.0) * step, y), Vector2((i + j / 5.0) * step, y + 13), chalk, 3)
-	draw_line(Vector2(0, size.y - 7), Vector2(size.x, size.y - 7), chalk, 7)
-	draw_line(Vector2(0, 7), Vector2(size.x, 7), chalk, 7)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("28523a"))
+	var step := size.x / 16.0
+	for i in range(0, 16, 2):
+		draw_rect(Rect2(i * step, 0, step, size.y), Color("2c583e"))
+		draw_line(Vector2(i * step, 0), Vector2(i * step, size.y), Color("356247"), 2)
+	for i in 64:
+		for y in [2.0, size.y - 8]:
+			draw_line(Vector2(i * step / 4, y), Vector2(i * step / 4, y + 6), Color("356247"), 2)
 
 
 ## "teams" is [[name, color], [name, color]], you first. "has_ball" is a side, or -1.
@@ -274,7 +289,7 @@ func score(teams: Array, points: Array, has_ball: int, headline: String, clock: 
 			var past := 52 + Kit.width(lean, name, big)
 			Kit.football(self, Vector2(area.position.x + past if side == 0 else area.end.x - past + 4, mid), 36, -0.3)
 	var middle := safe.get_center().x
-	loud(headline, middle, safe.position.y + tall * 0.33, fit(headline, 34 if phone else 38, safe.size.x - 830), GOLD, 0, 10)
+	loud(headline, middle, safe.position.y + tall * 0.33, fit(headline, 34 if phone else 38, 2 * (middle - pause_rect().end.x - 12)), GOLD, 0, 10)
 	loud(clock, middle, safe.position.y + tall * 0.88, 22, Color.WHITE, 0, 6, Kit.BOLD)
 
 
@@ -391,7 +406,7 @@ func question(words: String, about: String, labels: Array, ball_yard: float) -> 
 	Kit.text(self, Kit.BOLD, lead, x, area.end.y - 32, 22, Color.WHITE)
 	x += Kit.width(Kit.BOLD, lead, 22) + 12
 	for i in labels.size():
-		chip(Rect2(x, area.end.y - 48, widths[i], 32), labels[i][0], RED if labels[i][1] else BLUE, 21)
+		chip(Rect2(x, area.end.y - 48, widths[i], 32), labels[i][0], side_color(i == 1), 21)
 		x += widths[i] + 12
 
 
@@ -419,21 +434,9 @@ func head(name: String, middle: float, chin: float, tall: float, bottom: float, 
 	draw_texture_rect_region(art, Rect2(left + from.position.x * by, top, from.size.x * by, kept * by), from)
 
 
-## Speed lines behind a player.
-func burst(photo: Rect2, color: Color) -> void:
-	var back := PackedVector2Array([Vector2(8, 2), Vector2(photo.size.x + 7, 2), Vector2(photo.size.x + 3, photo.size.y), Vector2(4, photo.size.y)])
-	if not _bursts.has(photo.size):  # the slow part: worked out once for each size
-		var pieces := []
-		var from := photo.size / 2
-		for i in 18:
-			var a := TAU * i / 18
-			pieces.append_array(Geometry2D.intersect_polygons(PackedVector2Array([from, from + Vector2.from_angle(a) * 420, from + Vector2.from_angle(a + 0.17) * 420]), back))
-		_bursts[photo.size] = pieces
-	draw_set_transform(photo.position)
-	draw_colored_polygon(back, color.darkened(0.3))
-	for piece in _bursts[photo.size]:
-		draw_colored_polygon(piece, color)
-	draw_set_transform(Vector2.ZERO)
+## What a player stands in front of.
+func backing(photo: Rect2, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([photo.position + Vector2(8, 2), Vector2(photo.end.x + 7, photo.position.y + 2), Vector2(photo.end.x + 3, photo.end.y), Vector2(photo.position.x + 4, photo.end.y)]), flat(color))
 
 
 ## A perk's trigger as a tag, gold when it counts right now, then what it does ("chance": what being tired left of it).
@@ -450,13 +453,22 @@ func perk_line(perk: String, on: bool, middle: float, y: float, room: float, cha
 		Kit.problems["perk line too wide: " + perk] = true
 
 
+func art(path: String, area: Rect2, tint := Color.WHITE) -> void:  # as large as fits, in the middle
+	if not _heads.has(path):
+		_heads[path] = load("res://art/%s.png" % path)
+	var picture: Texture2D = _heads[path]
+	var by := minf(area.size.x / picture.get_width(), area.size.y / picture.get_height())
+	var made := picture.get_size() * by
+	draw_texture_rect(picture, Rect2(area.get_center() - made / 2, made), false, tint)
+
+
 # -- cards (drawn from this layer's own corner, so the layer can move and tilt) --------------
 
 
-func _card_top(name: String, family: int, position_name: String, power: int, tired: bool, face: String, area: Rect2) -> Rect2:
+func _card_top(name: String, defense: bool, position_name: String, power: int, tired: bool, face: String, area: Rect2) -> Rect2:
 	var photo := Rect2(Vector2(3, 3), Vector2(area.size.x - 6, 136))
 	if face:
-		burst(photo, play_color(family))
+		backing(photo, side_color(defense))
 		head(face, area.get_center().x - 6, photo.end.y - 42, 84, photo.end.y - 4, area.grow(5))
 		var plate := Rect2(area.end.x - 66, photo.position.y + 4, 64, 48)
 		poly(slant(plate, 5), BLACK)
@@ -465,7 +477,7 @@ func _card_top(name: String, family: int, position_name: String, power: int, tir
 	var out := 0.0 if area.size.x < CARD.x else 4.0  # past the card's sides
 	var band := Rect2(-3 - out, photo.end.y - 34, area.size.x + 2 + 2 * out, 38)
 	poly(slant(band, 10), BLACK)
-	poly(slant(band.grow_individual(-4, -4, -4, -4), 9), play_color(family))
+	poly(slant(band.grow_individual(-4, -4, -4, -4), 9), side_color(defense))
 	loud(name, area.get_center().x + 2, photo.end.y - 15, fit(name, 27, area.size.x - 22), Color.WHITE, 0, 9)
 	return photo
 
@@ -476,9 +488,9 @@ func play_card(card: Dictionary, look := {}) -> void:
 	var play: Dictionary = Rules.PLAYS[card.family]
 	var middle := area.get_center().x
 	panel(area, FACE, look.get("hot", false))
-	var photo := _card_top(Rules.NAMES[card.family], card.family, Rules.LEADS[card.family], card.power, card.power < card.full_power, face_name(card.perk, false), area)
+	var photo := _card_top(Rules.NAMES[card.family], false, Rules.LEADS[card.family], card.power, card.power < card.full_power, face_name(card.perk, false), area)
 	Kit.symbol(self, card.family, Vector2(26, photo.position.y + 27), 34, BLACK, BLACK, BLACK)
-	Kit.symbol(self, card.family, Vector2(24, photo.position.y + 25), 31, Color.WHITE, play_color(card.family).darkened(0.5))
+	Kit.symbol(self, card.family, Vector2(24, photo.position.y + 25), 31, Color.WHITE, RED.darkened(0.5))
 	if card.get("upgraded", 0):
 		draw_rect(Rect2(5, photo.position.y + 43, 34, 20), BLACK)
 		Kit.text(self, Kit.HEAVY, "%+d" % card.upgraded, 22, photo.position.y + 53, 21, GOLD, 0)
@@ -487,7 +499,7 @@ func play_card(card: Dictionary, look := {}) -> void:
 		var tile := Rect2(8 if good == 1 else area.end.x - 41, photo.end.y - 76, 34, 37)
 		poly(cut(tile.grow(2), 8), BLACK)
 		poly(cut(tile, 7), Color("1fae54") if good == 1 else Color("e02a26"), Color.WHITE, 2)
-		Kit.shield(self, scheme, tile.get_center(), 30, play_color(scheme), Color.WHITE)
+		Kit.shield(self, scheme, tile.get_center(), 30, BLUE, Color.WHITE)
 	var y := photo.end.y + 4
 	var words := "%d TO %d" % [card.low, card.high]
 	var tall := fit(words, 41, area.size.x - 78)
@@ -547,9 +559,9 @@ func scheme_card(scheme: Dictionary, hot := false) -> void:
 			Kit.symbol(self, play, spot.position + Vector2(19, 15), 23, Color.WHITE, BLACK)
 			Kit.text(self, lean, rating, spot.position.x + 38, spot.position.y + 15, 21, Color.WHITE)
 			Kit.text(self, Kit.MEDIUM, Rules.NAMES[play], spot.get_center().x, spot.position.y + 37, 20, Color.WHITE, 0, 110)
-	var photo := _card_top(Rules.NAMES[family] + " D", family, Rules.DEFENDERS[family], scheme.power, false, "" if hot else face_name(scheme.perk, true), area)
+	var photo := _card_top(Rules.NAMES[family] + " D", true, Rules.DEFENDERS[family], scheme.power, false, "" if hot else face_name(scheme.perk, true), area)
 	if not hot:
-		Kit.shield(self, family, Vector2(32, photo.position.y + 33), 48, play_color(family), Color.WHITE)
+		Kit.shield(self, family, Vector2(32, photo.position.y + 33), 48, BLUE, Color.WHITE)
 	var y := photo.end.y + 4
 	for good in 2:
 		var row := Rect2(8, y + 5 + good * 34, area.size.x - 16, 30)
@@ -617,7 +629,7 @@ func matrix(card: Dictionary, index: int, spot: int, kicks := false) -> void:
 		var rating := Rules.play_rating(card.family, scheme)
 		var box := Rect2(area.position + Vector2(10 + (scheme % 2) * (cell.x + 4), 111 + (scheme / 2) * (cell.y + 3)), cell)
 		poly(cut(box, 9), RATINGS[rating])
-		Kit.shield(self, scheme, box.position + Vector2(22, 20), 33, play_color(scheme), Color.WHITE)
+		Kit.shield(self, scheme, box.position + Vector2(22, 20), 33, BLUE, Color.WHITE)
 		Kit.text(self, lean, rating, box.position.x + 43, box.position.y + 11, 20, Color.WHITE)
 		Kit.text(self, Kit.MEDIUM, Rules.NAMES[scheme] + " D", box.position.x + 43, box.position.y + 30, 20, Color.WHITE, -1, cell.x - 44)
 
@@ -632,7 +644,7 @@ func _helps(kind: String, name: String, middle: Vector2, tall: float, dim: float
 	for i in families.size():
 		var at := middle + Vector2((i - (families.size() - 1) / 2.0) * (tall + 10), 0)
 		if Perks.for_defense(kind, name):
-			Kit.shield(self, families[i], at, tall + 3, play_color(families[i]) if families[i] >= 0 else Color.WHITE, Color.WHITE.darkened(dim))
+			Kit.shield(self, families[i], at, tall + 3, BLUE if families[i] >= 0 else Color.WHITE, Color.WHITE.darkened(dim))
 		elif families[i] >= 0:
 			Kit.symbol(self, families[i], at, tall, Color.WHITE.darkened(dim), FACE, Color.WHITE.darkened(dim))
 		else:
@@ -642,7 +654,7 @@ func _helps(kind: String, name: String, middle: Vector2, tall: float, dim: float
 ## A coach's look: helping now ("gain" is what they add, under their name), waiting (calm), or not helping with what is picked (dim).
 func head_coach(r: Rect2, name: String, gain: String, dim: bool, hot := false) -> void:
 	draw_rect(Rect2(r.position + Vector2(4, 5), r.size), BLACK)
-	draw_rect(r, Color("a81a17") if gain else Color("1c222b") if dim else Color("34404f"))
+	draw_rect(r, side_color(Perks.for_defense(Perks.HEAD, name)).darkened(0.3) if gain else Color("1c222b") if dim else Color("34404f"))
 	var key := "coach " + name
 	if not _heads.has(key):
 		_heads[key] = load("res://art/coaches/%s.png" % COACHES.get(name, name.to_lower().replace(" ", "_")))
@@ -659,10 +671,10 @@ func head_coach(r: Rect2, name: String, gain: String, dim: bool, hot := false) -
 	draw_rect(r.grow(-2), GOLD if gain or hot else GRAY if dim else QUIET, false, 4 if gain or hot else 2)
 
 
-## No picture yet: the name, and what it helps or what it adds.
+## The name, and what it helps or what it adds. His picture is too small to read here (tried in step 4B).
 func assistant(r: Rect2, name: String, gain: String, dim: bool, hot := false) -> void:
 	draw_rect(Rect2(r.position + Vector2(4, 5), r.size), BLACK)
-	draw_rect(r, GOLD if gain else Color("14181f") if dim else Color("232b36"))
+	draw_rect(r, GOLD if gain else WELL if dim else FACE)
 	var room := r.size.x - 9
 	var gains := break_lines(Kit.BOLD, gain, 20, room * 1.33) if gain else []
 	var lines := [name] if gains.size() > 1 else break_lines(Kit.MEDIUM, name, 20, room * 1.33 if name.count(" ") > 1 else room * 0.9)
@@ -677,6 +689,10 @@ func assistant(r: Rect2, name: String, gain: String, dim: bool, hot := false) ->
 	else:
 		_helps(Perks.ASSISTANT, name, Vector2(r.get_center().x, r.end.y - 14), 18, 0.5 if dim else 0.0)
 	draw_rect(r.grow(-2), GOLD if gain or hot else GRAY if dim else QUIET, false, 4 if gain or hot else 2)
+
+
+static func assistant_art(name: String) -> String:
+	return "assistants/" + name.to_lower().replace(" ", "_").replace("-", "_")
 
 
 ## A coach's name and line, over the field above where they stand.
@@ -711,9 +727,9 @@ func coin(center: Vector2, radius: float, turn: float, heads: bool) -> void:
 # -- panels under the field ------------------------------------------------------------------
 
 
-func _star(face: String, family: int, area: Rect2, wide: float, tall: float) -> void:
+func _star(face: String, area: Rect2, wide: float, tall: float) -> void:
 	var photo := Rect2(area.position + Vector2(3, 3), Vector2(wide, area.size.y - 6))
-	burst(photo, play_color(family))
+	backing(photo, side_color(face.begins_with("linebacker")))
 	head(face, photo.get_center().x - 4, photo.end.y - tall * 0.32, tall, photo.end.y, Rect2(area.position.x + 3, 0, wide + 3, 9999))
 
 
@@ -722,12 +738,12 @@ func _star(face: String, family: int, area: Rect2, wide: float, tall: float) -> 
 func result(what: Dictionary) -> void:
 	var area := bottom_rect()
 	panel(area)
-	_star(what.face, what.family, area, 340, 196)
+	_star(what.face, area, 340, 196)
 	var middle := area.position.x + 520
 	loud(what.title, middle, area.position.y + 42, fit(what.title, 30, 330), Color.WHITE, 0, 0)
 	if what.get("band", ""):
 		var on_defense: bool = what.band == "scheme"
-		var color := play_color(what.family)
+		var color := side_color(on_defense)
 		var band := Rect2(middle - 155, area.position.y + 72, 310, 46)
 		poly(slant(band, 10), color)
 		var name: String = Rules.NAMES[what.family] + (" D" if on_defense else "")
@@ -744,7 +760,7 @@ func result(what: Dictionary) -> void:
 	Kit.text(self, lean if what.get("loud_note", false) else Kit.BOLD, note, middle, area.position.y + 228 - up, 24, Color.WHITE, 0, 336)
 	var labels: Array = what.get("labels", [])
 	for i in labels.size():
-		chip(Rect2(middle - 120, area.position.y + 196 + i * 44, 240, 36), labels[i][0], RED if labels[i][1] else BLUE, 23)
+		chip(Rect2(middle - 120, area.position.y + 196 + i * 44, 240, 36), labels[i][0], side_color(i == 1), 23)
 	if what.get("perk", ""):
 		perk_line(what.perk, what.perk_on, middle, area.position.y + 278, 336, what.get("perk_chance", -1))
 
@@ -753,18 +769,18 @@ func result(what: Dictionary) -> void:
 func drive(face: String, scheme: int, plays: Array) -> void:
 	var area := bottom_rect()
 	panel(area)
-	_star(face, scheme, area, 250, 150)
+	_star(face, area, 250, 150)
 	var left := area.position.x + 276
 	loud("YOUR SCHEME:", left, area.position.y + 34, 26, Color.WHITE, -1, 0)
 	var after := left + Kit.width(lean, "YOUR SCHEME:", 26) + 34
-	Kit.shield(self, scheme, Vector2(after, area.position.y + 34), 38, play_color(scheme), Color.WHITE)
+	Kit.shield(self, scheme, Vector2(after, area.position.y + 34), 38, BLUE, Color.WHITE)
 	loud(Rules.NAMES[scheme] + " D", after + 28, area.position.y + 34, 26, GOLD, -1, 0)
 	var shown := plays.slice(-3)
 	for i in shown.size():
 		var play: Dictionary = shown[i]
 		var fresh := i == shown.size() - 1
 		var row := Rect2(left - 4, area.position.y + 66 + i * 60, area.end.x - left - 14, 52)
-		poly(cut(row, 10), Color("2c3542") if fresh else Color("1a2029"), GOLD if fresh else Color("1a2029"), 3)
+		poly(cut(row, 10), TILE_GRAY if fresh else WELL, GOLD if fresh else WELL, 3)
 		var y := row.get_center().y
 		Kit.text(self, Kit.BOLD, play.when, row.position.x + 14, y, 22, QUIET, -1, 106)
 		if play.family >= 0:
@@ -776,28 +792,3 @@ func drive(face: String, scheme: int, plays: Array) -> void:
 		if play.label:
 			chip(Rect2(row.end.x - 238, y - 17, 222, 34), play.label, play.color)
 	Kit.text(self, Kit.BOLD, "THEIR PLAYS RUN ON THEIR OWN", left, skip_rect().get_center().y, 22, QUIET)
-
-
-## Every play in an even matchup, over everything.
-func playbook() -> Rect2:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
-	var area := Rect2(safe.get_center().x - 520, safe.get_center().y - 205, 1040, 396)
-	panel(area, FACE, true)
-	loud("PLAYBOOK", area.position.x + 34, area.position.y + 42, 40, GOLD, -1, 0)
-	Kit.text(self, Kit.BOLD, "WHEN NOTHING HELPS OR HURTS A PLAY", area.position.x + 300, area.position.y + 44, 22, QUIET)
-	var columns := [330.0, 440.0, 560.0, 690.0, 830.0, 950.0]
-	for i in 6:
-		Kit.text(self, Kit.BOLD, ["WINDOW", "RANGE", "BIG PLAY", "TURNOVER", "INCOMPLETE", "SACK/LOSS"][i], area.position.x + columns[i], area.position.y + 92, 20, QUIET, 0)
-	for family in 4:
-		var play: Dictionary = Rules.PLAYS[family]
-		var row := Rect2(area.position.x + 24, area.position.y + 112 + family * 66, area.size.x - 48, 58)
-		poly(cut(row, 10), Color("1a2029"))
-		var y := row.get_center().y
-		poly(slant(Rect2(row.position.x + 6, row.position.y + 7, 230, 44), 8), play_color(family))
-		Kit.symbol(self, family, Vector2(row.position.x + 32, y), 30, Color.WHITE, play_color(family).darkened(0.5))
-		loud(Rules.NAMES[family], row.position.x + 54, y, 22)
-		var cells := ["%d TO %d" % [play.middle - play.spread, play.middle + play.spread], "%d TO %d" % [play.low, play.high], "%d%%" % play.big_play,
-			"%d%%" % play.turnover, "%d%%" % play.miss if play.miss else "-", "%d%%" % play.loss]
-		for i in 6:
-			Kit.text(self, Kit.HEAVY, cells[i], area.position.x + columns[i], y, 25, GOLD if i == 0 else Color.WHITE, 0)
-	return area

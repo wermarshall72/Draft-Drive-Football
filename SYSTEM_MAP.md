@@ -16,11 +16,15 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   chances), [rivals.gd](godot/rules/rivals.gd), [saved_run.gd](godot/saving/saved_run.gd) (the save file). Tests: [test_season.gd](godot/tests/test_season.gd),
   [test_saving.gd](godot/tests/test_saving.gd), [random_seasons.gd](godot/tests/random_seasons.gd). Simulated players: [good_player.gd](godot/tests/good_player.gd),
   [new_player.gd](godot/tests/new_player.gd), run by [season_player.gd](godot/tests/season_player.gd).
-- **Screens:** [match_main.gd](godot/match_main.gd) (entry point), [try_out.gd](godot/try_out.gd), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd).
+- **Screens:** [game.gd](godot/game.gd) (entry point, `game.tscn`), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd).
   Tests: [test_screen.gd](godot/tests/test_screen.gd), [play_window.gd](godot/tests/play_window.gd).
-- **The run's screens (pictures only until step 4B):** `godot/screens/` (content from [samples.gd](godot/screens/samples.gd)), shared parts in
-  [screen_parts.gd](godot/parts/screen_parts.gd). Drawn by [screen_pictures.gd](godot/tests/screen_pictures.gd); the match in their look by [match_look.gd](godot/tests/match_look.gd).
+  Testing only: [match_main.gd](godot/match_main.gd) (`match.tscn`), [try_out.gd](godot/try_out.gd).
+- **The run's screens:** `godot/screens/` (shared: [page.gd](godot/screens/page.gd); stand-ins: [stand_ins.gd](godot/screens/stand_ins.gd)), parts in
+  [screen_parts.gd](godot/parts/screen_parts.gd). Tests: [play_run.gd](godot/tests/play_run.gd), [test_stats.gd](godot/tests/test_stats.gd), [smooth.gd](godot/tests/smooth.gd).
+  Pictures: [screen_pictures.gd](godot/tests/screen_pictures.gd); picked looks to build next: [looks.gd](godot/tests/looks.gd).
+- **Files:** [saved_run.gd](godot/saving/saved_run.gd), [profile.gd](godot/saving/profile.gd) (team and settings), [safe_file.gd](godot/saving/safe_file.gd), [playtest_log.gd](godot/saving/playtest_log.gd).
 - **Scripts:** `godot/make/` ([check_rules.sh](godot/make/check_rules.sh), [pictures.sh](godot/make/pictures.sh), [step_pictures.sh](godot/make/step_pictures.sh), [screen_pictures.sh](godot/make/screen_pictures.sh),
+  [look_pictures.sh](godot/make/look_pictures.sh), [play_runs.sh](godot/make/play_runs.sh),
   [make_badges.py](godot/make/make_badges.py),
   [measure.sh](godot/make/measure.sh), [season.sh](godot/make/season.sh), [seasons.sh](godot/make/seasons.sh); how strong rivals are: `LEVELS` in rivals.gd).
 

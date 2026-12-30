@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>The main menu, moving</title>
+<style>body{background:#111;color:#eee;font:18px sans-serif;margin:24px}img{width:min(100%,1280px);display:block;margin:8px 0 32px}</style>
+<p>Version A</p><img id="a"><p>Version B</p><img id="b">
+<script>
+const all = {}
+for (const which of ["a", "b"]) all[which] = Array.from({length: 32}, (_, i) => { const one = new Image(); one.src = `moving/${which}-${String(i).padStart(2, "0")}.webp`; return one })
+let at = 0
+setInterval(() => { at = (at + 1) % 32; for (const which in all) if (all[which][at].complete) document.getElementById(which).src = all[which][at].src }, 125)
+</script>

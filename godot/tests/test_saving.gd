@@ -3,6 +3,8 @@ extends SceneTree
 ##     DRAFT_DRIVE_SAVE_FOLDER=folder Godot --headless --path godot --script tests/test_saving.gd
 
 const Season = preload("res://rules/season.gd")
+const Profile = preload("res://saving/profile.gd")
+const Log = preload("res://saving/playtest_log.gd")
 const SavedRun = preload("res://saving/saved_run.gd")
 const Match = preload("res://rules/match.gd")
 const Shop = preload("res://rules/shop.gd")
@@ -21,7 +23,7 @@ const NOT_SAVED := {
 
 var checks := 0
 var wrong := 0
-var home := OS.get_environment(SavedRun.FOLDER)
+var home := OS.get_environment(SavedRun.SafeFile.FOLDER)
 var folders := 0
 
 
@@ -34,7 +36,7 @@ func same(got, wanted, about: String) -> void:
 
 func _initialize() -> void:
 	if not home:
-		print("WRONG: say where to save with ", SavedRun.FOLDER)
+		print("WRONG: say where to save with ", SavedRun.SafeFile.FOLDER)
 		return quit(1)
 	nothing_left_out()
 	whole_numbers()
@@ -43,14 +45,17 @@ func _initialize() -> void:
 	newer_versions()
 	older_versions()
 	before_small_upgrades()
+	before_stats()
 	unknown_ids()
+	team_and_settings()
+	playtest_log()
 	print("SAVING %d checks, wrong: %d" % [checks, wrong])
 	quit(1 if wrong else 0)
 
 
 func fresh_folder() -> void:
 	folders += 1
-	OS.set_environment(SavedRun.FOLDER, home.path_join("saving-%d" % folders))
+	OS.set_environment(SavedRun.SafeFile.FOLDER, home.path_join("saving-%d" % folders))
 
 
 func path(file: String) -> String:
@@ -207,7 +212,7 @@ func broken_files() -> void:
 	same(files(), ["run.damaged-1.json", "run.json"], "a new run beside a damaged save")
 	# a folder that can't be written to
 	kept = playing()
-	OS.set_environment(SavedRun.FOLDER, path("run.json"))  # a file, not a folder
+	OS.set_environment(SavedRun.SafeFile.FOLDER, path("run.json"))  # a file, not a folder
 	var done := kept.decide("kick" if kept.run.game.phase == Match.Phase.KICK else "nothing")
 	same([kept.save(), kept.run != null], [SavedRun.FAILED, true], "a save that fails says so, and the run goes on")
 
@@ -228,7 +233,7 @@ func newer_versions() -> void:
 func older_versions() -> void:
 	playing()
 	var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
-	var data: Dictionary = SavedRun.whole_numbers(JSON.parse_string(whole.run))
+	var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
 	data.team.defense_upgrades[1] = ["POWER", "STAMINA", "SCHEME", "STAMINA"]
 	data.team.offense_upgrades[1] = ["STAMINA", "POWER"]
 	data.shop.offers.PLAYBOOK[0] = {kind = "PLAIN CARD", name = "", side = "", family = 2, bought = false}
@@ -257,7 +262,7 @@ func before_small_upgrades() -> void:
 			kept.run.game.score = [7, 0]
 			kept.decide("finish_match")
 		var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
-		var data: Dictionary = SavedRun.whole_numbers(JSON.parse_string(whole.run))
+		var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
 		data.team.defense_upgrades[1] = ["TURNOVER", "TURNOVER 4", "POWER 4", "TURNOVER 4", "TURNOVER 2"]
 		data.team.offense_upgrades[2] = ["POWER", "POWER 4"]
 		data.team.offense[2] = 80  # a Transfer of then
@@ -285,10 +290,132 @@ func unknown_ids() -> void:
 	for name in changes:
 		playing()
 		var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
-		var data: Dictionary = SavedRun.whole_numbers(JSON.parse_string(whole.run))
+		var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
 		changes[name].call(data)
 		whole.run = JSON.stringify(data)
 		whole.checksum = whole.run.sha256_text()
 		write("run.json", JSON.stringify(whole))
 		DirAccess.remove_absolute(path("run.backup.json"))
 		same(SavedRun.new().load_run(), "loaded" if name == "nothing" else "damaged", "a save with an unknown " + name)
+
+
+## A save from before stats were counted (version 3), in a match that can be challenged and in a shop: it counts from here, and goes on as the run it was.
+func before_stats() -> void:
+	for phase in ["match", "shop"]:
+		var kept := playing(90, 5)
+		if phase == "shop":
+			kept.run.game.phase = Match.Phase.OVER
+			kept.run.game.score = [7, 0]
+			kept.decide("finish_match")
+		var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
+		var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
+		same(data.has("news") and data.has("last") and (phase == "shop" or data.game.has("_counts")), true, "a version 4 save has them")
+		data.erase("news")
+		data.erase("last")
+		data.game.erase("_counts")
+		if data.game.get("undo"):
+			data.game.undo.erase("_counts")
+		whole.run = JSON.stringify(data)
+		whole.checksum = whole.run.sha256_text()
+		whole.version = 3
+		write("run.json", JSON.stringify(whole))
+		var loaded := SavedRun.new()
+		same(loaded.load_run(), "loaded", "a version 3 save in a " + phase)
+		if phase == "match":
+			same(loaded.run.game.stats().map(func(one): return one.slice(1)), range(7).map(func(_i): return [0, 0]), "nothing is counted yet")
+		for run in [kept.run, loaded.run]:
+			run.last = {}
+			if run.game:
+				run.game._counts = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+				run.game._undo = {}
+		var dice := [Dice.new("on", 1), Dice.new("on", 1)]
+		for step in 60:
+			for i in 2:
+				var run = [kept.run, loaded.run][i]
+				if run.phase != Season.Phase.OVER:
+					run.decide.callv(Any.pick(run, dice[i]))
+		same(words_of(loaded.run), words_of(kept.run), "it goes on as the same run")
+
+
+func team_and_settings() -> void:
+	fresh_folder()
+	var mine := Profile.new()
+	mine.load_file()
+	same([mine.state, mine.name, mine.keeps_log], ["none", "", true], "the first time")
+	mine.name = "RIVER RATS"
+	mine.color = "d9a400"
+	mine.keeps_log = false
+	same([mine.save(), files()], [true, ["team.json"]], "saved")
+	var again := Profile.new()
+	again.load_file()
+	same([again.state, again.name, again.color, again.keeps_log], ["good", "RIVER RATS", "d9a400", false], "remembered")
+	again.name = "OWLS"
+	same([again.save(), files()], [true, ["team.backup.json", "team.json"]], "with the one before it")
+	for damage in ["", "junk", FileAccess.get_file_as_string(path("team.json")).left(40), FileAccess.get_file_as_string(path("team.json")).replace("OWLS", "OWLZ")]:
+		write("team.json", damage)
+		var other := Profile.new()
+		other.load_file()
+		same([other.name, FileAccess.file_exists(path("team.json"))], ["RIVER RATS", false], "a damaged one falls back on the one before it")
+		same(files().filter(func(file): return "damaged" in file).size() > 0, true, "and is kept")
+		DirAccess.rename_absolute(path("team.damaged-1.json"), path("team.json"))
+	write("team.json", "junk")
+	write("team.backup.json", "junk")
+	var lost := Profile.new()
+	lost.load_file()
+	same([lost.state, lost.name], ["damaged", ""], "both damaged")
+	lost.name = "OWLS"
+	same(lost.save(), true, "it starts over")
+	var newer := FileAccess.get_file_as_string(path("team.json")).replace("{\"version\":1", "{\"version\":2")
+	write("team.json", newer)
+	var old := Profile.new()
+	old.load_file()
+	same([old.state, old.save(), FileAccess.get_file_as_string(path("team.json")) == newer], ["newer", false, true], "a newer one is left alone")
+	for one in [["owls", "OWLS"], ["  a   b ", "A B"], ["R\u00c9NE<3", "RNE3"], ["ABCDEFGHIJKLMNOP", "ABCDEFGHIJKLM"], ["!!", ""]]:
+		same(Profile.clean(one[0]), one[1], "a name from " + one[0])
+	same(Profile.COLORS.all(func(one): return Color.html_is_valid(one)), true, "colors")
+
+
+## The same run with the log on, off, and impossible to write is the same run. What it holds is only what a person saw.
+func playtest_log() -> void:
+	var ended := []
+	var written := ""
+	for how in ["on", "off", "blocked"]:
+		fresh_folder()
+		var kept := SavedRun.new()
+		kept.start(Season.begin("SECRET OWLS", "2340c4", "EASY", 77))
+		if how == "blocked":
+			write("playtest", "a file where the folder should be")
+		var log := Log.new()
+		log.on = how != "off"
+		log.start(kept.run, [1280, 720])
+		var dice := Dice.new("log", 1)
+		var all := []
+		while kept.run.phase != Season.Phase.OVER:
+			var choice := Any.pick(kept.run, dice)
+			var before := log.before(kept.run, choice[0], choice[1])
+			var done := kept.decide(choice[0], choice[1])
+			if not done.why:
+				log.seconds += 1.25
+				log.after(kept.run, choice[0], before, done.events)
+				all.append(words_of(kept.run).hash())
+		ended.append(all)
+		if how == "on":
+			written = FileAccess.get_file_as_string(path("playtest/run-77.jsonl"))
+		else:
+			same(FileAccess.file_exists(path("playtest/run-77.jsonl")), false, "no log when it is " + how)
+	same([ended[1] == ended[0], ended[2] == ended[0], ended[0].size() > 60], [true, true, true], "the log changes nothing")
+	var lines := Array(written.strip_edges().split("\n")).map(func(one): return JSON.parse_string(one))
+	var kinds := {}
+	for one in lines:
+		kinds[one.what if one else "not a line"] = true
+	same(["run", "pick_heads", "draft", "offers", "buy", "next_day", "leave_shop", "call_toss", "play", "choose_scheme", "finish_match", "the end"].filter(func(what): return not kinds.has(what)), [], "every kind of line")
+	same([kinds.has("not a line"), lines[0].number, lines[0].difficulty, lines[0].window], [false, "77", "EASY", [1280.0, 720.0]], "the first line")
+	for word in ["SECRET OWLS", "2340c4", "/Users", "/home", "user://", "res://", OS.get_environment("USER"), Time.get_date_string_from_system(), "_schemes", "\"stops\"", "defense\":[", "against", "\"low\"", "\"high\""]:
+		same(word != "" and word in written, false, "nothing about you, the computer, or the rival's secrets: " + word)
+	var known := {}
+	for one in lines:
+		for event in one.get("events", []):
+			known.merge(event)
+			if event.side == 0:
+				same(event.has("matchup"), false, "your play never says how it went against their scheme")
+	same(known.keys().filter(func(key): return key not in Log.PLAY), [], "an event's fields")

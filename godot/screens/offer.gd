@@ -26,14 +26,15 @@ static func paint(p: Parts, r: Rect2, offer: Dictionary, face: String, hot: bool
 		top = TOP
 	var end := r.size.y - FOOT - EDGE + 1
 	var tall := end - top - (38 if coach else 0)
-	var by := 0.82 if p.phone and offer.kind == "CHALLENGE" else 1.0  # the longest words
-	var wide := Parts.share(said(p, offer), r.size.x - 17, tall - 2, 0.38, by)
+	var longest: bool = p.phone and offer.kind == "CHALLENGE"  # four narrow lines close together, so its flag keeps its room
+	var by := 0.74 if longest else 1.0
+	var wide := 0.32 if longest else Parts.share(said(p, offer), r.size.x - 17, tall - 2, 0.38, by)
 	var words := Rect2(r.position.x + r.size.x * wide + 9, r.position.y + top + 1, (r.size.x - 17) * (1 - wide), tall - 2)
 	var photo := Rect2(r.position + Vector2(EDGE + 4, top), Vector2(r.size.x * wide - 6, tall))
 	p.offer_art(offer, p.strip(r, top, photo.end.y - r.position.y, 0.0, wide), photo, face)
 	if coach:
 		p.tagged(offer.when, offer.line, Rect2(r.position.x + 10, r.position.y + end - 38, r.size.x - 18, 38), 0, 2, 19)
-	p.stack(said(p, offer), words, 0, by)
+	p.stack(said(p, offer), words, 0, by, 0.85 if longest else 0.93)
 	p.poly(p.strip(r, r.size.y - EDGE - FOOT, r.size.y - 3, 0.01, 0.6), color)
 	p.squeeze(Kit.BOLD, offer.rarity, r.position.x + (r.size.x - 68) / 2 + 2, r.end.y - EDGE - FOOT / 2 + 2, 20, Parts.BLACK, r.size.x - 84)
 	var inside := p.slant(Rect2(r.position + Vector2(3, 3), r.size - Vector2(6, 6)), 7.6)

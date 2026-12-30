@@ -2,18 +2,20 @@ extends SceneTree
 ## Pictures of the screens around the match at one size. "sheets" then puts them side by side.
 ##     SHOTS_TO=folder Godot --path godot --script tests/screen_pictures.gd -- 1280x720 | 960x540 | iphone-2556x1179 | sheets
 
-const Main = preload("res://match_main.gd")
+const Game = preload("res://game.gd")
 const Kit = preload("res://parts/kit.gd")
 const Parts = preload("res://parts/screen_parts.gd")
-const Samples = preload("res://screens/samples.gd")
-const Shop = preload("res://screens/shop.gd")
+const Samples = preload("res://tests/samples.gd")
+const Offer = preload("res://screens/offer.gd")
 
 var room := SubViewport.new()
 var folder := OS.get_environment("SHOTS_TO")
 var only := OS.get_environment("ONLY")  # while working on one screen: "shop"
 var size_name: String
-var page: Parts
+var game := Game.new()  # the real one, moved from moment to moment
+var page: Parts  # for pictures that aren't of a screen
 var paint := Callable()
+const Shop = preload("res://screens/shop.gd")
 var taken := {}
 
 
@@ -24,13 +26,18 @@ func _initialize() -> void:
 		size_name = "1280x720"
 	var numbers := size_name.trim_prefix("iphone-").split("x")
 	var pixels := Vector2i(int(numbers[0]), int(numbers[1]))
-	var made := Main.shape(Vector2(pixels))
+	var made := Kit.shape(Vector2(pixels))
 	room.msaa_2d = Viewport.MSAA_4X
 	room.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	room.size_2d_override_stretch = true
 	root.add_child(room)
-	page = Parts.new(func(p): paint.call(p))
+	OS.set_environment("DRAFT_DRIVE_SAVE_FOLDER", OS.get_cache_dir().path_join("draft-drive-pictures-%d" % OS.get_process_id()))
+	game.size = pixels
+	room.add_child(game)
+	page = Parts.new(func(p): paint.call(p) if paint.is_valid() else null)
 	room.add_child(page)
+	await process_frame
+	game.profile.name = "OWLS"
 	_fit(pixels, made[0])
 	page.fit_to(made[0], made[1], made[2])
 	if sheets:
@@ -53,6 +60,7 @@ func _save(name: String, how: Callable) -> void:
 		return
 	paint = how
 	page.name = name
+	page.visible = how.is_valid()
 	page.queue_redraw()
 	await process_frame
 	RenderingServer.force_draw(false)
@@ -62,26 +70,93 @@ func _save(name: String, how: Callable) -> void:
 	taken[name] = image
 
 
+## The screen for where this run is, with these spots pressed or pointed at, by mouse.
+func _screen(name: String, run, presses := [], over := []) -> void:
+	if only and not name.begins_with(only):
+		return
+	paint = Callable()
+	game.show()
+	game.saved.run = run
+	game.pages[0].key = ""
+	game.go_on()
+	game.changing = 0
+	game._slide()
+	var screen = game.pages[0].screen
+	screen.pointer = Vector2(-1, -1)
+	for id in presses:
+		screen.clock += 1
+		screen.press(id)
+	if screen.has_method("pointed"):
+		screen.over = over
+		screen.pointed()
+	screen.settle()
+	await _save(name, Callable())
+	game.hide()
+
+
+## A page opened over a run's.
+func _over_page(name: String, run, which: String, given := {}) -> void:
+	if only and not name.begins_with(only):
+		return
+	game.show()
+	game.saved.run = run
+	game.pages[0].key = ""
+	game.go_on()
+	if which == "menu":
+		game.to_menu()
+	else:
+		game.open(which, given)
+	game.changing = 0
+	game._slide()
+	await _save(name, Callable())
+	game.hide()
+
+
 func _all() -> void:
 	var late := Samples.late_shop()
-	var view := late.shop_view()
-	var shops := {"2-week-8": {view = view}, "1-week-1": {view = Samples.first_shop().shop_view()}, "3-point-upgrade": Samples.pointing(late, "TEAM", 1),
-		"4-point-transfer": Samples.pointing(late, "TEAM", 2), "5-select-coach": {view = view, coach = 1}}
-	for moment in shops:
-		await _save("shop-" + moment, func(p): Shop.paint(p, shops[moment]))
+	await _screen("shop-1-week-1", Samples.first_shop())
+	await _screen("shop-2-week-8", late)
+	await _screen("shop-3-point-upgrade", late, [], ["offer", "TEAM", 1])
+	await _screen("shop-4-point-transfer", late, [], ["offer", "TEAM", 2])
+	await _screen("shop-5-select-coach", late, [["coach", 1]])
+	await _screen("shop-6-select-upgrade", late, [["offer", "TEAM", 1]])
+	await _screen("shop-7-select-transfer", late, [["offer", "TEAM", 2]])
+	await _screen("shop-8-select-card", late, [["offer", "PLAYBOOK", 1]])
+	await _screen("shop-9-cannot-have", late, [["offer", "TEAM", 0]])
+	await _screen("shop-10-unlock", Samples.first_shop(), [["locked", "TEAM", 4]])
+	await _screen("shop-11-bye-bought", Samples.bye_bought())
 	if not only or only.begins_with("shop"):
 		await _every_offer()
 	if size_name == "1280x720":
 		await _cards(late)
-	var picks := {"1-first-pick": Samples.pick(1, 0), "2-seventh-pick": Samples.pick(7, 2), "3-point-drafted": Samples.pick(7, 2).merged({pointed = 0})}
-	for moment in picks:
-		await _save("draft-" + moment, func(p): load("res://screens/draft.gd").paint(p, picks[moment]))
-	var staffs := {"1-none-picked": Samples.staff([-1, -1]), "2-both-picked": Samples.staff([1, 0])}
-	for moment in staffs:
-		await _save("coaches-" + moment, func(p): load("res://screens/coaches.gd").paint(p, staffs[moment]))
-	var results := {"1-win-week-1": Samples.result(1), "2-loss-week-8": Samples.result(8)}
-	for moment in results:
-		await _save("result-" + moment, func(p): load("res://screens/result.gd").paint(p, results[moment]))
+	await _screen("draft-1-first-pick", Samples.start(0), [["player", 0]])
+	await _screen("draft-2-seventh-pick", Samples.start(6), [["player", 2]])
+	await _screen("draft-3-point-drafted", Samples.start(6), [["player", 2]], ["yours", 0])
+	await _screen("coaches-1-none-picked", Samples.start(-1))
+	await _screen("coaches-2-both-picked", Samples.start(-1), [["coach", 0, 1], ["coach", 1, 0]])
+	await _screen("result-1-win-week-1", Samples.played(1))
+	await _screen("result-2-loss-week-8", Samples.played(8))
+	await _screen("result-3-bye", Samples.after_bye())
+	await _screen("result-4-playoffs", Samples.playoff_result())
+	await _over_page("stand-in-1-menu", late, "menu")
+	await _over_page("stand-in-2-team", late, "team")
+	await _over_page("stand-in-3-pause", late, "pause")
+	await _over_page("stand-in-4-playbook", late, "playbook")
+	await _over_page("stand-in-5-pick", late, "pick", {section = "PLAYBOOK", slot = 3, offer = late.shop_view().sections.PLAYBOOK.offers[3]})
+	await _over_page("stand-in-6-depth", late, "depth")
+	await _screen("stand-in-7-bracket", Samples.playoffs(3, false))
+	await _screen("stand-in-8-eliminated", Samples.ended(2))
+	await _screen("stand-in-9-champion", Samples.ended(3))
+	if size_name != "960x540":
+		await _screen("match-1-your-play", Samples.first_play(), [])
+
+
+func _face(view: Dictionary, offer: Dictionary) -> String:
+	var shop := Shop.new()
+	shop.view = view
+	var face := shop._face(offer)
+	shop.free()
+	return face
 
 
 ## An offer of each rarity, bought, and out of reach, large.
@@ -99,8 +174,8 @@ func _cards(late) -> void:
 		for i in shown.size():
 			var at := Vector2(50 + i % 4 * 235 + (117 if i > 3 else 0), 64 + i / 4 * 235)
 			p.loud(shown[i][0], at.x + card.x / 2 + 4, at.y - 26, 24, Color.WHITE, 0)
-			Shop.Offer.paint(p, Rect2(at, card), shown[i][1], Shop._face(view, shown[i][1]), false))
-	var made := Main.shape(Vector2(1280, 720))
+			Offer.paint(p, Rect2(at, card), shown[i][1], _face(view, shown[i][1]), false))
+	var made := Kit.shape(Vector2(1280, 720))
 	_fit(Vector2i(1280, 720), made[0])
 	page.fit_to(made[0], made[1], made[2])
 
@@ -127,7 +202,7 @@ func _every_offer() -> void:
 		for offer in view.sections.TEAM.offers:
 			p.name = "every offer: %s %s" % [offer.name if offer.name else offer.kind, offer.title]
 			offer.why = ""  # here only because this list is longer than a shop
-			Shop.Offer.paint(p, r, offer, Shop._face(view, offer), false)
+			Offer.paint(p, r, offer, _face(view, offer), false)
 	page.queue_redraw()
 	await process_frame
 	RenderingServer.force_draw(false)
@@ -144,8 +219,7 @@ const SHEETS := {
 	"shop-pointing": [["POINT AT AN UPGRADE", "POINT AT A TRANSFER"], [["shop-3-point-upgrade", "shop-4-point-transfer", DESK], ["shop-3-point-upgrade", "shop-4-point-transfer", PHONE]]],
 	"draft": [["FIRST PICK", "SEVENTH PICK", "POINT AT A PLAYER"], [["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", DESK], ["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", PHONE]]],
 	"coaches": [["NONE PICKED", "BOTH PICKED"], [["coaches-1-none-picked", "coaches-2-both-picked", DESK], ["coaches-1-none-picked", "coaches-2-both-picked", PHONE]]],
-	"result": [["WIN", "LOSS"], [["result-1-win-week-1", "result-2-loss-week-8", DESK], ["result-1-win-week-1", "result-2-loss-week-8", PHONE]]],
-	"match": [["YOUR PLAY", "YOUR SCHEME", "RESULT"], [["match-new-offense", "match-new-defense", "match-new-result", DESK], ["match-new-offense", "match-new-defense", "match-new-result", PHONE]]]}
+	"result": [["WIN", "LOSS"], [["result-1-win-week-1", "result-2-loss-week-8", DESK], ["result-1-win-week-1", "result-2-loss-week-8", PHONE]]]}
 const CELL := Vector2(960, 540)
 
 

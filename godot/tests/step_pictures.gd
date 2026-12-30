@@ -21,7 +21,7 @@ func _initialize() -> void:
 	size_name = OS.get_cmdline_user_args()[0]
 	var numbers := size_name.trim_prefix("iphone-").split("x")
 	room.size = Vector2i(int(numbers[0]), int(numbers[1]))
-	var made := Main.shape(Vector2(room.size))
+	var made := Kit.shape(Vector2(room.size))
 	room.size_2d_override = Vector2i(made[0])
 	room.size_2d_override_stretch = true
 	room.msaa_2d = Viewport.MSAA_4X

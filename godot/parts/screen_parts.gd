@@ -4,10 +4,6 @@ extends "res://parts/parts.gd"
 
 const Items = preload("res://rules/shop_items.gd")
 
-## The run's screens are lighter than the match: the first game's grays on its plain green field.
-const BOX := Color("323940")  # what holds things
-const TILE_GRAY := Color("454f57")  # a card, row, or tile on it
-const WELL := Color("1e2327")  # sunk in: bars, stats, empty places
 const LIT := Color("77858f")  # behind a coach you picked
 const STAMP := Color("8b969f")
 const STEEL := Color("4b5863")
@@ -27,42 +23,13 @@ static func kind_color(offer: Dictionary) -> Color:
 	return BLUE if defense else KINDS[offer.kind][1]
 
 
-static func side_color(defense: bool) -> Color:
-	return BLUE if defense else RED
-
-
 static func coach_defends(assistant_name: String) -> bool:
 	return Perks.for_defense(Perks.ASSISTANT, assistant_name)
-
-
-## Every screen's back: the first game's quiet stripes.
-func turf() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("28523a"))
-	var step := size.x / 16.0
-	for i in range(0, 16, 2):
-		draw_rect(Rect2(i * step, 0, step, size.y), Color("2c583e"))
-		draw_line(Vector2(i * step, 0), Vector2(i * step, size.y), Color("356247"), 2)
-	for i in 64:
-		for y in [2.0, size.y - 8]:
-			draw_line(Vector2(i * step / 4, y), Vector2(i * step / 4, y + 6), Color("356247"), 2)
-
-
-func panel(r: Rect2, color := BOX, hot := false) -> void:
-	super(r, color, hot)
-
-
-## One flat color behind a player, coach, or card.
-static func flat(color: Color) -> Color:
-	return color.darkened(0.38) if color in [RED, BLUE] else color.darkened(0.2)
 
 
 ## The same color on a card that isn't the one picked.
 static func faded(color: Color) -> Color:
 	return color.darkened(0.45).lerp(TILE_GRAY, 0.25)
-
-
-func burst(photo: Rect2, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([photo.position + Vector2(8, 2), Vector2(photo.end.x + 7, photo.position.y + 2), Vector2(photo.end.x + 3, photo.end.y), Vector2(photo.position.x + 4, photo.end.y)]), flat(color))
 
 
 # -- words -----------------------------------------------------------------------------------
@@ -76,8 +43,8 @@ static func _broken(entries: Array, room: float) -> Array:
 	return lines
 
 
-static func _height(lines: Array) -> float:
-	return lines.reduce(func(sum, one): return sum + one[2] * 0.93, 0.0)
+static func _height(lines: Array, pitch := 0.93) -> float:
+	return lines.reduce(func(sum, one): return sum + one[2] * pitch, 0.0)
 
 
 ## How much of a width a picture may take, "most" or less, so that the words beside it fit: with room to spare if it can still be a good size.
@@ -94,16 +61,16 @@ static func share(entries: Array, wide: float, tall: float, most: float, by := 1
 
 
 ## Lines one under the other, centered in the area: each entry is [words, font, size, color], broken where it is too wide. "side" as in Kit.text; "by"
-## is how far they are squeezed sideways.
-func stack(entries: Array, area: Rect2, side := 0, by := 1.0) -> void:
+## is how far they are squeezed sideways, and "pitch" a line's height for its letters'.
+func stack(entries: Array, area: Rect2, side := 0, by := 1.0, pitch := 0.93) -> void:
 	var lines := _broken(entries, area.size.x / by)
-	var tall := _height(lines)
+	var tall := _height(lines, pitch)
 	if tall > area.size.y + 5:
 		Kit.problems["%s: too much in %s: %s" % [name, area.size, entries.map(func(one): return one[0])]] = true
 	var y := area.get_center().y - tall / 2
 	var x := area.position.x + area.size.x * (side + 1) / 2.0
 	for one in lines:
-		var high: float = one[2] * 0.93
+		var high: float = one[2] * pitch
 		draw_set_transform(Vector2(x, y + high / 2), 0, Vector2(by, 1))
 		Kit.text(self, one[1], one[0], 0, 0, one[2], one[3], side, area.size.x / by)
 		y += high
@@ -161,7 +128,7 @@ static func number_first(line: String) -> Array:
 
 func section(r: Rect2) -> void:  # a calm back that holds a group together
 	poly(slant(Rect2(r.position + Vector2(4, 5), r.size), 8), Color(0, 0, 0, 0.45))
-	poly(slant(r, 8), BOX)
+	poly(slant(r, 8), FACE)
 
 
 ## A strip across a panel, from "top" to "bottom" of it, whose ends follow the panel's own slant. "from" and "to" are across it, 0 to 1.
@@ -170,15 +137,6 @@ func strip(r: Rect2, top: float, bottom: float, from := 0.0, to := 1.0) -> Packe
 	for at in [[from, top], [to, top], [to, bottom], [from, bottom]]:
 		made.append(Vector2(lerpf(r.position.x + 1, r.end.x, at[0]) + 8 * (1 - at[1] / r.size.y), r.position.y + at[1]))
 	return made
-
-
-func art(path: String, area: Rect2, tint := Color.WHITE) -> void:  # as large as fits, in the middle
-	if not _heads.has(path):
-		_heads[path] = load("res://art/%s.png" % path)
-	var picture: Texture2D = _heads[path]
-	var by := minf(area.size.x / picture.get_width(), area.size.y / picture.get_height())
-	var made := picture.get_size() * by
-	draw_texture_rect(picture, Rect2(area.get_center() - made / 2, made), false, tint)
 
 
 func helmet(area: Rect2, color: Color) -> void:
@@ -219,9 +177,12 @@ func price(r: Rect2, words: String, can := true) -> void:
 	Kit.text(self, lean, words, r.get_center().x + 2, r.get_center().y, 22, BLACK if can else TIRED, 0, r.size.x)
 
 
-## A wide button: its words, and maybe a price. "main" is the one gold button; "off" can't be pressed yet.
-func wide_button(r: Rect2, words: String, cost := "", main := false, off := false, small := "") -> void:
-	panel(r, BOX if off else GOLD if main else BLUE)
+## A wide button: its words, and maybe a price. "main" is the one gold button; "off" can't be pressed yet. "state" is a page's: 1 with the mouse on
+## it, 2 held down.
+func wide_button(r: Rect2, words: String, cost := "", main := false, off := false, small := "", state := 0, color := BLUE) -> void:
+	color = FACE if off else GOLD if main else color
+	r.position += Vector2.ZERO if off else [Vector2.ZERO, Vector2(-2, -3), Vector2(3, 4)][state]
+	panel(r, color.lightened(0.18) if state and not off else color)
 	var ink := BLACK if main and not off else Color("aeb8c5") if off else Color.WHITE
 	var middle := r.get_center() + Vector2(3 - (38 if cost else 0), 0)
 	var tall := fit(words, 32 if main else 26, r.size.x - (110 if cost else 26))
@@ -245,29 +206,6 @@ func player_tile(r: Rect2, who: Dictionary, hot := false) -> void:
 	Kit.text(self, lean, str(who.now), x, r.position.y + r.size.y * 0.7, 25, Color.WHITE, 0)
 
 
-## [[name, words, 1 above or -1 below an average player, how good], ...]: power, his play's big play chance (a defender: turnover) in an even
-## matchup, and what a play takes out of him (a defender: what his scheme loses used twice in a row). His perk counts where it always works.
-static func stats(who: Dictionary, defense: bool, family: int) -> Array:
-	var rows := Perks.rows(Perks.PERK, who.perk).filter(func(row): return row[0] == "ALWAYS" or row[2] == "tired_most")
-	for one in who.get("upgrades", []):
-		for i in one.count:
-			rows = rows + Perks.rows(Perks.DEFENDER if defense else Perks.PLAYER, one.name)
-	var sum := func(what: String): return rows.reduce(func(all, row): return all + (row[3] if row[2] == what else 0), 0)
-	var power: int = who.get("now", who.power)
-	var normal: int = Rules.PLAYS[family]["turnover" if defense else "big_play"]
-	var chance: int = maxi(1, normal + who.chance + sum.call("turnover" if defense else "big_play"))
-	var made := [["POWER", str(power), signi(power - Rules.AVERAGE_POWER), power], ["TURNOVER" if defense else "BIG PLAY", "%d%%" % chance, signi(chance - normal), chance]]
-	if defense:
-		var lost: int = Rules.TIRED_COSTS[who.stamina]
-		for row in rows:
-			lost = mini(lost, row[3]) if row[2] == "tired_most" else lost
-		made.append(["USED AGAIN", "%+d YARD%s" % [-lost, "" if absi(lost) == 1 else "S"], signi(Rules.TIRED_COSTS.NORMAL - lost), -lost])
-	else:
-		var cost: int = 0 if rows.any(func(row): return row[2] == "free") else maxi(Rules.PLAY_COSTS.GOOD, Rules.PLAY_COSTS[who.stamina] + sum.call("half_bars"))
-		made.append(["STAMINA", "%s BAR%s" % [String.num(-cost / 2.0, 1).trim_suffix(".0") if cost else "0", "" if cost in [1, 2] else "S"], signi(Rules.PLAY_COSTS.NORMAL - cost), -cost])
-	return made
-
-
 ## One stat, with a small arrow up or down when it is better or worse than an average player's.
 func stat(r: Rect2, one: Array) -> void:
 	poly(cut(r, 8), WELL)
@@ -286,14 +224,15 @@ func title(words: String, under: String) -> void:
 	loud(under, safe.position.x + 6, safe.position.y + (51 if phone else 57), 21, Color.WHITE, -1, 6, Kit.BOLD)
 
 
-func pause_button(tall: float) -> void:
-	button({rect = Rect2(safe.end.x - 112, safe.position.y, 104, tall), words = ["PAUSE"]})
+func pause_button(tall: float, state := 0) -> void:
+	button({id = "", rect = Rect2(safe.end.x - 112, safe.position.y, 104, tall), words = ["PAUSE"]}, state == 1, state == 2)
 
 
 ## The run as a line of stops: DRAFT in a plate of its own, then every week, then the three playoff rounds, with a gap between each. Green for a
 ## win and red for a loss, with their letter; gold where you are now, or its color with a gold edge once it is "over". "at" is 0 for the draft,
-## then the week; "words" go under a week.
-func progress(r: Rect2, at: int, history: Array, weeks: int, words := "", over := false) -> void:
+## then the week; "words" go under a week. While a new week begins, "moving" is {was (where the gold one comes from), part (how far it is, 0 to 1), lit
+## (whether the last week shows how it ended)}.
+func progress(r: Rect2, at: int, history: Array, weeks: int, words := "", over := false, moving := {}) -> void:
 	var plate := 58.0
 	var step := (r.size.x - plate) / (weeks + 4)  # the weeks, three rounds, and two gaps of half a stop
 	var y := r.position.y + (14.0 if words else r.size.y / 2)
@@ -307,7 +246,9 @@ func progress(r: Rect2, at: int, history: Array, weeks: int, words := "", over :
 	Kit.text(self, Kit.BOLD, "DRAFT", draft.get_center().x + 1, y, 20, BLACK if at == 0 else Color.WHITE, 0)
 	for i in range(1, weeks + 4):
 		var result: String = history[i - 1].result if i <= history.size() else ""
-		var now: bool = i == at
+		var now: bool = i == at and not moving
+		if moving and not moving.lit and i == history.size():
+			result = ""
 		var side := minf(step - 5, 28 if now else 23)
 		var spot := Rect2(x.call(i) - side / 2, y - side / 2, side, side)
 		var color: Color = {"WIN": GOOD, "LOSS": BAD, "BYE": TEAL}.get(result, GOLD if now else WELL)
@@ -318,16 +259,26 @@ func progress(r: Rect2, at: int, history: Array, weeks: int, words := "", over :
 		if now and words:
 			var wide := Kit.width(Kit.BOLD, words, 21)
 			loud(words, clampf(x.call(i), r.position.x + wide / 2, r.end.x - wide / 2), y + 29, 21, GOLD, 0, 6, Kit.BOLD)
+	if moving:
+		var side := minf(step - 5, 28)
+		var spot := Rect2(lerpf(x.call(moving.was) if moving.was else draft.get_center().x, x.call(at), moving.part) - side / 2, y - side / 2, side, side)
+		poly(slant(spot.grow(2), 3), BLACK)
+		poly(slant(spot, 3), GOLD, GOLD, 2)
 
 
 ## The top row of every screen but the shop: its title, the run so far, and PAUSE.
-func top_row(tall: float, words: String, under: String, at: int, season: Dictionary, stop: String, over := false) -> void:
+func top_row(tall: float, words: String, under: String, at: int, season: Dictionary, stop: String, over := false, pause := 0) -> void:
 	title(words, under)
-	pause_button(tall)
+	pause_button(tall, pause)
 	progress(Rect2(safe.end.x - 112 - 24 - 500, safe.position.y + 6, 500, tall - 6), at, season.get("history", []), season.get("weeks", 10), stop, over)
 
 
-func season_strip(r: Rect2, season: Dictionary) -> void:
+## "at" is which stop is now: the week, or a playoff round after the last one.
+static func stop(season: Dictionary) -> int:
+	return season.weeks + season.playoff_round if season.playoff_round else season.week
+
+
+func season_strip(r: Rect2, season: Dictionary, moving := {}) -> void:
 	panel(r)
 	var y := r.position.y + r.size.y * 0.27
 	var left := r.position.x + 20
@@ -335,17 +286,23 @@ func season_strip(r: Rect2, season: Dictionary) -> void:
 	Kit.text(self, lean, str(season.record[0]), left + 48, y, 24, BARS)
 	Kit.text(self, Kit.BOLD, "LOSSES", left + 96, y, 21, QUIET)
 	Kit.text(self, lean, str(season.record[1]), left + 164, y, 24, TIRED)
-	Kit.text(self, lean, "WEEK %d" % season.week, r.end.x - 14, y, 22, GOLD, 1)
-	progress(Rect2(r.position.x + 10, r.position.y + r.size.y * 0.5, r.size.x - 14, r.size.y * 0.42), season.week, season.history, season.weeks)
+	var flipped: bool = moving and moving.part < 0.5
+	var words: String = "NEW SEASON" if flipped and season.week == 1 else season.round_name if season.playoff_round else "WEEK %d" % (season.week - int(flipped))
+	Kit.text(self, lean, words, r.end.x - 14, y, 22, GOLD, 1)
+	progress(Rect2(r.position.x + 10, r.position.y + r.size.y * 0.5, r.size.x - 14, r.size.y * 0.42), stop(season), season.history, season.weeks, "", false, moving)
 
 
-func rival_box(r: Rect2, rival: Dictionary) -> void:
+## While they come in, "slide" is how far their helmet still has to go, and "letters" how many of their name's show.
+func rival_box(r: Rect2, rival: Dictionary, slide := 0.0, letters := 99) -> void:
 	panel(r)
-	helmet(Rect2(r.position + Vector2(12, 5), Vector2(74, r.size.y - 10)), Color(rival.color))
+	if slide < r.size.x - 90:
+		helmet(Rect2(r.position + Vector2(12 + slide, 5), Vector2(74, r.size.y - 10)), Color(rival.color))
+	if not letters:
+		return
 	var left := r.position.x + 98
 	var next := Kit.text(self, Kit.BOLD, "NEXT", left, r.position.y + r.size.y * 0.3, 21, QUIET)
 	var room := r.end.x - left - next - 16
-	loud(rival.name, left + next + 8, r.position.y + r.size.y * 0.3, fit(rival.name, 26, room), Color.WHITE, -1, 0)
+	loud(rival.name.left(letters), left + next + 8, r.position.y + r.size.y * 0.3, fit(rival.name, 26, room), Color.WHITE, -1, 0)
 	var x := left - 2
 	for label in rival.labels:  # their offense, then their defense
 		var wide := Kit.width(Kit.BOLD, label[0], 20) + 14
@@ -382,10 +339,10 @@ func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: 
 			Kit.symbol(self, offer.family, middle, tall * 0.48, Color.WHITE, color.darkened(0.5))
 		"SCHEME": Kit.shield(self, offer.family, middle, tall * 0.88, BLUE, Color.WHITE)
 		"CARD UPGRADE":
-			small_card(middle, tall * 0.9, FACE, 0.08)
+			small_card(middle, tall * 0.9, INK, 0.08)
 			loud("+1", middle.x, middle.y, maxi(20, int(tall * 0.4)), GOLD, 0, 0)
 		"REMOVE ONE CARD":
-			small_card(middle, tall * 0.9, FACE, -0.08)
+			small_card(middle, tall * 0.9, INK, -0.08)
 			for edge in [5.0, 0.0]:
 				for way in [-1, 1]:
 					var reach := Vector2(tall * 0.27, tall * 0.27 * way)

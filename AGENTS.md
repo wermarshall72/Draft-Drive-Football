@@ -24,8 +24,9 @@ The short core: rules that apply to every change. Detailed rules live in
 * Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA.
 * Checks, when only `godot/` and docs change (they replace the Python suite):
   * `godot/make/check_rules.sh` (about 30 s) after every change.
-  * `godot/make/pictures.sh` and `godot/make/step_pictures.sh` after a change to what is drawn. Look at the pictures.
-  * `godot/tests/play_window.gd`, by mouse and by touch, after a change to input or movement.
+  * `godot/make/pictures.sh`, `step_pictures.sh`, and `screen_pictures.sh` after a change to what is drawn. Look at the pictures.
+  * `godot/tests/play_window.gd`, by mouse and by touch, and `godot/make/play_runs.sh` (whole runs, about a minute) after a change to input, movement, or a screen.
+  * Never run the game or a test without `DRAFT_DRIVE_SAVE_FOLDER` set to a temporary folder: the user's own run is in the real one.
 
 ## Before touching X, read Y
 
@@ -87,7 +88,7 @@ records finished steps (read only when you need the past).
   and it's slowed (a small stop, "SLOWED"); get neither and it's open.
 * Each play has one symbol everywhere: Inside Run hammer, Outside Run lightning bolt, Short Pass
   target, Deep Pass rocket; its defense shows the same symbol in a white shield
-  (`play_symbols.py`). Runs are red, passes blue.
+  (`play_symbols.py`). Runs are red, passes blue: the Python game's rule. In Godot everything on offense is red and everything on defense blue.
 * A player upgrade's length is always its symbol, color, and words: gold hourglass NEXT GAME, blue
   up arrow WHOLE RUN (`upgrade_symbols.py`).
 * A player's name is perk + position ("BULLDOZER RB"); with two perks, "DUAL-THREAT RB". New text

@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>The main menu, moving</title>
+<style>body{background:#111;color:#eee;font:18px sans-serif;margin:24px}img{width:min(100%,1280px);display:block;margin:8px 0 32px}</style>
+<img id="menu">
+<script>
+const all = Array.from({length: 32}, (_, i) => { const one = new Image(); one.src = `moving/${String(i).padStart(2, "0")}.webp`; return one })
+let at = 0
+setInterval(() => { at = (at + 1) % all.length; if (all[at].complete) document.getElementById("menu").src = all[at].src }, 125)
+</script>
