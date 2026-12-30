@@ -5,6 +5,10 @@ extends SceneTree
 const Match = preload("res://rules/match.gd")
 const Ai = preload("res://rules/rival_ai.gd")
 
+## The practice match's own numbers, where the full game has moved on: {name: {what it moves: how much}}.
+const THEIRS := {"HOME RUN": {big_play = 5}, "CLUTCH": {window = 3}, "LAST STAND": {window = -2}, "BALL HAWK": {turnover = 3}, "GROWS": {window = 1}, "REPEAT": {window = 2},
+	"RED ZONE": {window = 3}, "WEAR DOWN": {next_scheme = 2}, "FRESH LEGS": {big_play = 0}}
+
 
 class Replay:
 	var log: Array
@@ -49,8 +53,12 @@ func _initialize() -> void:
 			dice[name] = Replay.new(one.streams[name])
 		var game := Match.new(_whole(one.team), _whole(one.rival), 0, dice)
 		game.tries = false
+		game.bar_power = 10  # and a bar costs 10 power
 		for team in game._teams:  # that match holds 4 cards
 			team.hand_size = 4
+			for rows in team._offense.values() + team._defense.values() + team._cards.values():
+				for row in rows:
+					row[1].by = THEIRS.get(row[1].name, {}).get(row[1].moves, row[1].by)
 		game.start_with(int(one.toss))  # the coin toss is new, so only it isn't compared
 		for i in one.steps.size():
 			var step: Dictionary = one.steps[i]

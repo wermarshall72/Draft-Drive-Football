@@ -113,6 +113,7 @@ var to_go := 10
 var kicker := YOU
 var kick_kind := "kickoff"
 var tries := true  # off: a touchdown is 7 points, as in the Python practice match
+var bar_power := Rules.BAR_POWER  # 10 there
 var _opening_kicker := YOU
 var _teams := []
 var _schemes := [{}, {}]  # the defense's, for this drive
@@ -407,7 +408,7 @@ func _read_card(side: int, card: Dictionary, blind: bool) -> Dictionary:
 	var ours := Perks.totals(own)
 	var foes := Perks.totals(against)
 	var who := {power = team.team.offense[family] + ours.get("power", 0), against = Rules.AVERAGE_POWER if blind else other.team.defense[family] + foes.get("power", 0),
-		half_bars = team.half_bars[family], scheme = {} if blind else _schemes[1 - side], yards = ours.get("window", 0) + foes.get("window", 0)}
+		half_bars = team.half_bars[family], bar_power = bar_power, scheme = {} if blind else _schemes[1 - side], yards = ours.get("window", 0) + foes.get("window", 0)}
 	for moves in ["max_yards", "big_play", "turnover", "miss", "loss"]:
 		who[moves] = ours.get(moves, 0) + foes.get(moves, 0)
 	who.big_play += _stat(team.team.big_play[family], tired)
@@ -489,13 +490,13 @@ func _read_scheme(side: int, family: int, same: bool) -> Dictionary:
 	var now := _now(side, 1 - side)
 	now.same_scheme = same
 	var effects := team.defense_effects(family, now)
-	var lost := maxi(Rules.TIRED_COSTS.GOOD, Rules.TIRED_COSTS[team.team.defense_stamina[family]] - Perks.total(effects, "tired_less")) if same else 0
-	var never := effects.any(func(one): return one.moves == "tired_most" and one.by == 0)
+	var lost: int = Rules.TIRED_COSTS[team.team.defense_stamina[family]] if same else 0
+	var never := effects.any(func(one): return one.moves == "tired_most" and one.by <= 0)
 	var tired := Rules.TIRED_SCHEME_QUARTERS if lost and not never else 0
 	effects = _fade(effects, "turnover", team.team.takeaways[family], tired)
 	var helpers := []
 	for one in effects:
-		if one.moves == "tired_most":  # what it really saves, after the ones before it
+		if one.moves == "tired_most":  # what it really saves, after the ones before it. Under 0, it stops more than a rested one
 			var saved := maxi(0, lost - one.by)
 			lost -= saved
 			if saved:

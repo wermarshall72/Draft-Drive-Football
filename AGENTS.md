@@ -19,7 +19,7 @@ The short core: rules that apply to every change. Detailed rules live in
 * The game is moving to `godot/` (plan: [docs/simpler-game-plan.md](docs/simpler-game-plan.md)). **The Python game is frozen until step 5:** change
   nothing in `src/`, `tests/`, or `scripts/` unless the user asks for it by name. Rules below that name Python files, "energy", or "defense call" are the Python game's.
 * The Godot match's rules: [docs/rules/match.md](docs/rules/match.md). The run around it: [docs/rules/season.md](docs/rules/season.md). What each view shows and where things are: [godot/VIEWS.md](godot/VIEWS.md).
-* Every coach, perk, card, and upgrade is a row in `godot/rules/perks.gd`, never code of its own; its price is a row in `shop_items.gd`. `godot/rules/` knows nothing about the screen.
+* Every coach, perk, card, and upgrade is a row in `godot/rules/perks.gd`, never code of its own. Its rarity is in `shop_items.gd`, which has one price for each kind of item, never for one item or rarity. `godot/rules/` knows nothing about the screen.
 * The rival's scheme and its defenders' power are never shown, named, or logged there either.
 * Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA.
 * Checks, when only `godot/` and docs change (they replace the Python suite):

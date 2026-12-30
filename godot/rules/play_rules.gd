@@ -13,6 +13,7 @@ const OPPOSITES := [DEEP_PASS, SHORT_PASS, OUTSIDE_RUN, INSIDE_RUN]
 const HAND_SIZE := 3
 const HALF_SECONDS := 480
 const FULL_BARS := 4  # everyone's, at the start of a drive
+const BAR_POWER := 20  # what each whole bar lost costs: 2 yards
 ## A player's stamina is how fast he tires: the half bars a play costs him, and the yards a defender's scheme loses when it is
 ## used twice in a row. Nothing brings either under the GOOD one, except what stops the cost altogether.
 const STAMINA := ["GOOD", "NORMAL", "BAD"]
@@ -70,9 +71,8 @@ static func bars_lost(half_bars: int) -> int:  # whole ones
 	return (2 * FULL_BARS - half_bars) / 2
 
 
-## Each whole bar lost is 10 less power.
-static func tired_power(half_bars: int) -> int:
-	return 10 * bars_lost(half_bars)
+static func tired_power(half_bars: int, bar_power := BAR_POWER) -> int:
+	return bar_power * bars_lost(half_bars)
 
 
 ## What being tired leaves of an extra chance, once it has lost this many quarters. The one place it is rounded, to whole percents.
@@ -98,14 +98,15 @@ static func _make_room(card: Dictionary) -> void:
 
 
 ## Everything a card shows, and exactly what its snap rolls. "who" is {power, against, half_bars, scheme (empty for a
-## blind reading), yards (moved by coaches, perks, and the card), and what they add: max_yards, big_play, turnover, miss, loss}.
+## blind reading), yards (moved by coaches, perks, and the card), what they add: max_yards, big_play, turnover, miss, loss, and
+## maybe bar_power}. A very tired player's power shows as 0 and never less, but every bar still costs him its whole 2 yards.
 ## "inside" is never for a screen: it could tell the rival's scheme.
 static func read_card(family: int, who: Dictionary) -> Dictionary:
-	var tired: int = who.power - tired_power(who.half_bars)
+	var tired: int = who.power - tired_power(who.half_bars, who.get("bar_power", BAR_POWER))
 	var push: int = power_yards(tired, who.against) + who.yards
 	if who.scheme:
 		push += scheme_yards(who.scheme, family)
-	return pushed({family = family, power = tired, full_power = who.power, half_bars = who.half_bars, inside = who}, push)
+	return pushed({family = family, power = maxi(0, tired), full_power = who.power, half_bars = who.half_bars, inside = who}, push)
 
 
 ## The window moves with "push", and never leaves the range. More max yards moves the range's end and the window's top alike.

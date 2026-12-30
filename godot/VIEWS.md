@@ -13,7 +13,7 @@ Anything that doesn't help answer the question is hidden until asked for, or rem
 | Big play, turnover, and incompletion chances | What could go very right or wrong |
 | The player's face | Who is in the play; every player has a perk, so always a face |
 | The scheme it beats in a green shield, the one that stops it in red | The matrix's two big answers at a glance |
-| Stamina bars, and power (red only when tired) | Why a play is getting worse. On a picked card, the bars its play will use turn hollow |
+| Stamina bars, and power (red only when tired, and never below 0) | Why a play is getting worse: 20 power, 2 yards, for each bar lost. On a picked card, the bars its play will use turn hollow |
 | A special card's name and line | Why this copy differs |
 | Score, half, and clock | How much risk you need; kept small |
 | PUNT (4th down) and FIELD GOAL (4th down, or any down in the last 2:00 of a half) | They are also choices |
@@ -67,7 +67,7 @@ HEADS and TAILS, a quick spin that a tap skips, then RECEIVE and KICK if you won
 
 ## Try-out page (testing only)
 
-Five tabs turn any item on, with its line. PLAY starts a match with that team. Back to it: PLAYBOOK, the final result, or Esc.
+Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes through every kind and size. PLAY starts a match with that team. Back to it: PLAYBOOK, the final result, or Esc.
 
 # Where things are
 
@@ -82,10 +82,11 @@ Five tabs turn any item on, with its line. PLAY starts a match with that team. B
 | `match_screen.gd` | What is on show, movement, mouse and touch |
 | `make/check_rules.sh` | Every rules check, whole random runs, and 300 whole matches replayed against the Python game |
 | `tests/test_items.gd`, `test_rules.gd`, `random_matches.gd`, `test_screen.gd` | Every row; the rules; matches with random items; where everything stands on the screen |
+| `tests/good_player.gd`, `new_player.gd`, `season_player.gd` | The two simulated players, and playing a whole run with one |
 | `tests/test_season.gd`, `test_saving.gd`, `random_seasons.gd` | The run's rules and secrets; damaged and newer saves; random runs saved and loaded at any moment |
-| `make/season.sh`, `make/seasons.sh` | One whole run in words; how runs end on each difficulty |
+| `make/season.sh`, `make/seasons.sh` | One whole run in words; how runs end on each difficulty, for any simulated player, also one who favors one kind of upgrade |
 | `make/pictures.sh` | Every moment at three sizes, into `docs/mockups/godot/match/` |
-| `make/step_pictures.sh` | Coaches, coin toss, Challenge, four cards, tired players, and the try-out page, into `docs/mockups/godot/step1/` |
-| `make/measure.sh` | How much each coach and perk moves a careful player's wins |
+| `make/step_pictures.sh` | Coaches, coin toss, Challenge, four cards, tired players, every special card, and the try-out page, into `docs/mockups/godot/step1/` |
+| `make/measure.sh` | How much each coach, perk, play, upgrade, Transfer, or trimmed card moves the good player's wins, and what many of one upgrade do together |
 | `tests/play_window.gd` | Whole matches by mouse or touch in the real window |
 | `looks/`, `main.tscn` | The looks that were compared; nothing in the match uses them |

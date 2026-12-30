@@ -4,6 +4,7 @@ extends RefCounted
 ##
 ## A row is [when it works, which plays, what it moves, how much]. An item with two effects has two rows.
 ## Whose plays: ANY, RUN, PASS, DEEP PASS, and FIELD GOAL are yours; RIVAL ... are theirs; SCHEME is your own defense.
+## A player's upgrade comes in sizes: its name, then "2", "3", and "4". There is one for each rarity, but turnover starts at Uncommon.
 ## A perk and a player's upgrade work for that player's own play, a card's row for that card, and a coach's for the whole team.
 
 const Rules = preload("res://rules/play_rules.gd")
@@ -20,70 +21,75 @@ const TABLE := {
 	HEAD: {
 		"RUN HEAVY": [["ALWAYS", "RUN", "window", 1]],
 		"PASS HEAVY": [["ALWAYS", "PASS", "window", 1]],
-		"MANY PLAYS": [["NEW PLAY", "ANY", "window", 2]],
-		"SAME PLAY": [["REPEAT", "ANY", "window", 2]],
+		"MANY PLAYS": [["NEW PLAY", "ANY", "window", 1]],
+		"SAME PLAY": [["REPEAT", "ANY", "window", 3]],
 		"4TH DOWN": [["4TH DOWN", "ANY", "window", 3], ["ALWAYS", "FIELD GOAL", "field_goal", 5]],
 		"BIG HAND": [["START OF DRIVE", "ANY", "hand", 1]],
 		"RUN WALL": [["ALWAYS", "RIVAL RUN", "window", -1]],
 		"PASS WALL": [["ALWAYS", "RIVAL PASS", "window", -1]],
 		"NEW DEFENSE": [["NEW SCHEME", "SCHEME", "stops", 2]],
-		"SAME DEFENSE": [["SAME SCHEME", "SCHEME", "tired_most", 0]],
-		"TAKEAWAYS": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
+		"SAME DEFENSE": [["SAME SCHEME", "SCHEME", "tired_most", -2]],
+		"TAKEAWAYS": [["ALWAYS", "RIVAL PLAY", "turnover", 1]],
 		"WEAR DOWN": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 1]],
 	},
 	ASSISTANT: {
-		"TWO-MINUTE DRILL": [["ALWAYS", "ANY", "power", 10]],
-		"FRONT SEVEN FILM": [["ALWAYS", "SCHEME", "power", 10]],
+		"TWO-MINUTE DRILL": [["ALWAYS", "ANY", "power", 8]],
+		"FRONT SEVEN FILM": [["ALWAYS", "SCHEME", "power", 8]],
 		"FOURTH-QUARTER CONDITIONING": [["ALWAYS", "ANY", "half_bars", -1]],
-		"IRON LUNGS": [["ALWAYS", "SCHEME", "tired_most", 1]],
+		"IRON LUNGS": [["SAME SCHEME", "SCHEME", "tired_most", -1]],
 		"GO-FOR-IT COACH": [["4TH DOWN", "ANY", "window", 2]],
 		"GROUND GAME": [["ALWAYS", "RUN", "window", 1]],
 		"BALANCED ATTACK": [["SWITCH", "ANY", "window", 1]],
-		"VERTICAL THREAT": [["ALWAYS", "DEEP PASS", "max_yards", 3]],
-		"OPEN FIELD": [["ALWAYS", "RUN", "big_play", 3]],
-		"BOMBS AWAY": [["ALWAYS", "PASS", "big_play", 3]],
-		"BALL-SECURITY CLINIC": [["ALWAYS", "PASS", "turnover", -2]],
-		"AIR SHOW": [["ALWAYS", "PASS", "miss", -5]],
-		"RUN STUFFERS": [["ALWAYS", "RIVAL RUN", "loss", 4]],
-		"PASS BLANKET": [["ALWAYS", "RIVAL PASS", "miss", 5]],
+		"VERTICAL THREAT": [["ALWAYS", "DEEP PASS", "max_yards", 10]],
+		"OPEN FIELD": [["ALWAYS", "RUN", "big_play", 5]],
+		"BOMBS AWAY": [["ALWAYS", "PASS", "big_play", 6]],
+		"BALL-SECURITY CLINIC": [["ALWAYS", "PASS", "turnover", -3]],
+		"AIR SHOW": [["ALWAYS", "PASS", "miss", -6]],
+		"RUN STUFFERS": [["ALWAYS", "RIVAL RUN", "loss", 8]],
+		"PASS BLANKET": [["ALWAYS", "RIVAL PASS", "miss", 8]],
 	},
 	PERK: {
-		"CLUTCH": [["4TH DOWN", "ANY", "window", 3]],
-		"BROKEN RECORD": [["REPEAT", "ANY", "window", 2]],
+		"CLUTCH": [["4TH DOWN", "ANY", "window", 4]],
+		"BROKEN RECORD": [["REPEAT", "ANY", "window", 3]],
 		"WILD CARD": [["NEW PLAY", "ANY", "window", 2]],
 		"IRON MAN": [["ALWAYS", "ANY", "free", 1]],
-		"HOME RUN": [["ALWAYS", "ANY", "big_play", 5]],
-		"SURE HANDS": [["ALWAYS", "ANY", "turnover", -2]],
+		"HOME RUN": [["ALWAYS", "ANY", "big_play", 8]],
+		"SURE HANDS": [["ALWAYS", "ANY", "turnover", -3]],
 		"CLOSER": [["AHEAD", "RIVAL PLAY", "window", -2]],
-		"LAST STAND": [["GOAL LINE", "RIVAL PLAY", "window", -2]],
-		"BALL HAWK": [["ALWAYS", "RIVAL PLAY", "turnover", 3]],
+		"LAST STAND": [["GOAL LINE", "RIVAL PLAY", "window", -3]],
+		"BALL HAWK": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
 		"BRUISER": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 2]],
-		"STUBBORN": [["SAME SCHEME", "SCHEME", "tired_most", 0]],
+		"STUBBORN": [["SAME SCHEME", "SCHEME", "tired_most", -2]],
 		"SHAPESHIFTER": [["NEW SCHEME", "SCHEME", "stops", 2]],
 	},
 	CARD: {
 		"GROWS": [["EACH USE", "ANY", "window", 1]],
 		"COPIES": [["EACH 2 IN DECK", "ANY", "window", 1]],
-		"REPEAT": [["REPEAT", "ANY", "window", 2]],
+		"REPEAT": [["REPEAT", "ANY", "window", 3]],
 		"SWITCH": [["SWITCH", "ANY", "window", 2]],
-		"RED ZONE": [["RED ZONE", "ANY", "window", 3]],
+		"RED ZONE": [["RED ZONE", "ANY", "window", 4]],
 		"LAST 2:00": [["LAST 2:00", "ANY", "half_clock", 1]],
-		"WEAR DOWN": [["ALWAYS", "ANY", "next_scheme", 2]],
-		"FRESH LEGS": [["ALWAYS", "ANY", "free", 1]],
+		"WEAR DOWN": [["ALWAYS", "ANY", "next_scheme", 4]],
+		"FRESH LEGS": [["ALWAYS", "ANY", "free", 1], ["ALWAYS", "ANY", "big_play", 8]],
 	},
 	CARD_UPGRADE: {"WINDOW": [["ALWAYS", "ANY", "window", 1]]},
 	PLAYER: {
-		"POWER": [["ALWAYS", "ANY", "power", 10]],
-		"STAMINA": [["ALWAYS", "ANY", "half_bars", -1]],
-		"BIG PLAY": [["ALWAYS", "ANY", "big_play", 3]],
+		"POWER": [["ALWAYS", "ANY", "power", 2]], "POWER 2": [["ALWAYS", "ANY", "power", 4]],
+		"POWER 3": [["ALWAYS", "ANY", "power", 6]], "POWER 4": [["ALWAYS", "ANY", "power", 8]],
+		"BIG PLAY": [["ALWAYS", "ANY", "big_play", 2]], "BIG PLAY 2": [["ALWAYS", "ANY", "big_play", 4]],
+		"BIG PLAY 3": [["ALWAYS", "ANY", "big_play", 6]], "BIG PLAY 4": [["ALWAYS", "ANY", "big_play", 8]],
+		"STAMINA": [["ALWAYS", "ANY", "half_bars", -1]], "STAMINA 2": [["ALWAYS", "ANY", "half_bars", -2]],
+		"STAMINA 3": [["ALWAYS", "ANY", "half_bars", -3]], "STAMINA 4": [["ALWAYS", "ANY", "free", 1]],
 	},
 	DEFENDER: {
-		"POWER": [["ALWAYS", "SCHEME", "power", 10]],
-		"STAMINA": [["ALWAYS", "SCHEME", "tired_less", 1]],
-		"TURNOVER": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
+		"POWER": [["ALWAYS", "SCHEME", "power", 2]], "POWER 2": [["ALWAYS", "SCHEME", "power", 4]],
+		"POWER 3": [["ALWAYS", "SCHEME", "power", 6]], "POWER 4": [["ALWAYS", "SCHEME", "power", 8]],
+		"TURNOVER": [["ALWAYS", "RIVAL PLAY", "turnover", 1]], "TURNOVER 2": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
+		"TURNOVER 3": [["ALWAYS", "RIVAL PLAY", "turnover", 3]],
 		"SCHEME": [["ALWAYS", "SCHEME", "stops", 1]],
 	},
 }
+const BARS := ["NOTHING", "HALF A BAR", "1 BAR", "1 AND A HALF BARS"]  # by half bars
 const NO_PLAY := -1
 const FIELD_GOAL := -2
 const RED_ZONE_START := 80
@@ -202,13 +208,13 @@ static func _words(kind: String, row: Array, family: int) -> String:
 	var by: int = row[3]
 	if kind == CARD:
 		match row[0]:
-			"EACH USE": return "%+d YARD EACH USE" % by
+			"EACH USE": return "%+d YARD%s EACH USE" % [by, "" if by == 1 else "S"]
 			"EACH 2 IN DECK": return "%+d YARD PER 2 IN DECK" % by
 			"REPEAT": return "%+d IF JUST PLAYED" % by
 			"SWITCH": return "%+d AFTER A %s" % [by, "PASS" if Rules.is_run(family) else "RUN"]
 			"RED ZONE": return "%+d INSIDE THE %d" % [by, 100 - RED_ZONE_START]
 		if row[2] == "free":
-			return "COSTS NO STAMINA"
+			return "NO STAMINA"
 	var team := kind in [HEAD, ASSISTANT]
 	var yards := "YARD" if absi(by) == 1 else "YARDS"
 	var players := "" if not team else "DEFENSE PLAYERS " if row[1] == "SCHEME" else "OFFENSE PLAYERS "
@@ -216,14 +222,11 @@ static func _words(kind: String, row: Array, family: int) -> String:
 		"window": return "%sWINDOW %+d %s" % ["RIVAL " if row[1].begins_with("RIVAL") and not _tag(row).begins_with("RIVAL") else "", by, yards]
 		"max_yards": return "MAX YARDS %+d" % by
 		"power": return "%s%+d POWER" % [players, by]
-		"half_bars": return ("YOUR PLAYER " if team else "") + "LOSES HALF A BAR LESS"
-		"tired_less": return "TIRED SCHEME STOPS %d MORE %s" % [by, yards]
+		"half_bars": return ("YOUR PLAYER " if team else "") + "LOSES %s LESS" % BARS[-by]
 		"stops": return "%sSTOPS %d MORE %s" % ["HIS SCHEME " if kind == PERK else "", by, yards]
 		"tired_most":
-			if by:
-				return "TIRED SCHEMES STOP ONLY %d FEWER %s" % [by, yards]
-			return "HIS SCHEME NEVER GETS TIRED" if kind == PERK else "NEVER TIRED"
-		"rival_half_bars": return "THEIR PLAYER LOSES " + ("HALF A BAR MORE" if by == 1 else "%d EXTRA STAMINA BAR" % (by / 2))
+			return "%sSTOPS %d MORE %s, NOT FEWER" % ["HIS SCHEME " if kind == PERK else "", -by, yards]
+		"rival_half_bars": return "THEIR PLAYER LOSES %s MORE" % BARS[by]
 		"free": return "NEVER LOSES STAMINA"
 		"hand": return "HOLD %d CARDS, NOT %d" % [Rules.HAND_SIZE + by, Rules.HAND_SIZE]
 		"field_goal": return "FIELD GOALS %+d%%" % by

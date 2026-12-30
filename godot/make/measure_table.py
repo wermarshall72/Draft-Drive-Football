@@ -1,23 +1,30 @@
-"""Turns tests/measure.gd's wins into a table. Every team played the same matches, so each is compared match by match."""
+"""Turns tests/measure.gd's scores into a table. Every team played the same matches, so each is compared match by match: with a team
+without the item. An upgrade was given to four players at once, so it shows a quarter."""
+import json
 import sys
 from math import sqrt
 
-won = {}
+teams, rows = [], []
 for line in sys.stdin:
-    if line.startswith("WON|"):
-        _, kind, name, wins = line.strip().split("|")
-        won[kind, name] = [int(one) for one in wins]
-base = won.pop(("", "NOTHING"))
-count = len(base)
-print(f"{count} matches each. With nothing: {100 * sum(base) / count:.1f}% wins")
-for kind in ("LEVEL", "HEAD", "ASSISTANT", "PERK", "CARD", "PLAYER", "DEFENDER"):
-    rows = []
-    for (which, name), wins in won.items():
-        if which == kind:
-            gaps = [a - b for a, b in zip(wins, base)]
-            mean = sum(gaps) / count
-            error = 1.96 * sqrt((sum(g * g for g in gaps) / count - mean * mean) / count)
-            rows.append((100 * mean, 100 * error, name))
-    for mean, error, name in sorted(rows, reverse=True):
-        flag = "  over 7" if mean > 7 else "  almost nothing" if abs(mean) < 1 else ""
-        print(f"{kind:10} {name:28} {mean:+5.1f}  (+/- {error:.1f}){flag}")
+    if line.startswith("TEAMS|"):
+        teams = json.loads(line[6:])
+    elif line.startswith("BY|"):
+        rows.append(json.loads(line[3:]))
+count = len(rows)
+names = [name for _, name in teams]
+print(f"{count} matches each. Without any: {100 * sum(row[0] > 0 for row in rows) / count:.1f}% wins")
+
+
+def gap(numbers):
+    mean = sum(numbers) / count
+    return mean, 1.96 * sqrt((sum(n * n for n in numbers) / count - mean * mean) / count)
+
+
+for i, (kind, name) in list(enumerate(teams))[1:]:
+    plan = "THE PLAN FOR " + name.removesuffix(" WITH A PLAN")
+    base = names.index(plan) if name.endswith(" WITH A PLAN") else 0
+    wins, error = gap([100 * ((row[i] > 0) - (row[base] > 0)) for row in rows])
+    points, close = gap([row[i] - row[base] for row in rows])
+    share = 4 if kind in ("PLAYER", "DEFENDER") else 1
+    wins, error, points, close = wins / share, error / share, points / share, close / share
+    print(f"{kind:10} {name or 'PLAIN':36} wins {wins:+5.1f} (+/- {error:.1f})   points {points:+5.2f} (+/- {close:.2f})")

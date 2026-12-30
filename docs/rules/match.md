@@ -2,7 +2,8 @@
 
 The rules of the match in `godot/`, the game this project is moving to. No other file in `docs/rules/` applies to it, except
 the wording, secrecy, and code rules in AGENTS.md. Code: `godot/rules/`. What each view shows: [godot/VIEWS.md](../../godot/VIEWS.md).
-With no coaches, stats, or upgrades, and a hand of 4, it plays exactly like the Python [practice match](practice-match.md), plus perks and tries.
+With no coaches, stats, or upgrades, and a hand of 4, it plays exactly like the Python [practice match](practice-match.md), plus perks and tries, but for two numbers the comparison asks for: a bar
+costs 10 power there, and some perks and cards still have their old size (`tests/compare_python.gd`).
 The run around it, and saving: [season.md](season.md).
 
 ## A play
@@ -23,7 +24,7 @@ The run around it, and saving: [season.md](season.md).
   A chance that exists never goes under 1%; one that doesn't (a run's incompletion) stays 0.
 * **No chance has a ceiling**, but a play's four add up to 100% at most. When they would pass it, incompletion gives way first, then loss or sack, then the smaller
   of big play and turnover (`_make_room`, the one place).
-* **"Max yards +3"** raises the end of the bar and the top of the window alike.
+* **"Max yards +10"** raises the end of the bar and the top of the window alike.
 * The card and the snap read the same numbers (`Match._read_card`).
 
 ## Items: one table
@@ -33,6 +34,17 @@ The run around it, and saving: [season.md](season.md).
 and lights up the coach. **No item has code of its own**; add a row, and its test in `godot/tests/test_items.gd`.
 
 * A perk and a player's upgrade work on that player's own play, a card's row on that card, a coach's on the whole team. Effects add up.
+* A player's upgrades come in sizes, one a rarity: `POWER`, `POWER 2`, `POWER 3`, `POWER 4`. Turnover has only three, starting at Uncommon:
+
+  | | Common | Uncommon | Rare | Very Rare |
+  |---|---|---|---|---|
+  | Power, for an offense player or a defender | +2 | +4 | +6 | +8 |
+  | Big play | +2% | +4% | +6% | +8% |
+  | Stamina: his play loses | half a bar less | 1 bar less | 1 and a half bars less | nothing |
+  | Turnover (defenders) | - | +1% | +2% | +3% |
+
+* **Small power upgrades count because rivals are uneven.** Power still turns into whole yards, to the nearest 10. A rival's players differ by steps of 2, so +2 adds a yard against one
+  rival player in five, +4 against two in five. A player's power is always shown exactly, such as 52. Nothing says when an upgrade adds a yard; the card's window just has it.
 * Each trigger means one thing (`Perks.times`):
 
   | Trigger | True when |
@@ -60,14 +72,16 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
   | Offense: a play costs him | half a bar | 1 bar | 2 bars |
   | Defense: his scheme, used two drives in a row, stops | 1 fewer yard | 2 fewer | 3 fewer |
 
-* **Every offense player has 4 bars** and starts each drive full. Each whole bar lost is 10 less power, with no exceptions. Everyone but the player who
-  just played gets half a bar back.
+* **Every offense player has 4 bars** and starts each drive full. **Each whole bar lost costs 20 power, which is 2 yards**, with no exceptions and for the
+  rival too (`BAR_POWER`). Everyone but the player who just played gets half a bar back.
+* A card never shows less than 0 power, in red like any tired player's. The window still loses every yard, and always keeps two ends.
 * Items that save stamina never bring a play under half a bar. Wear Down and Bruiser add their loss after that. Iron Man and Fresh Legs cost nothing,
   whoever he faces. A play never takes more than he has left.
 * **Being tired cuts extra big plays too.** Each whole bar lost takes away a quarter of everything that raises his big play chance: his stat, perk, upgrades, coaches, and
   card. A minus never fades, and neither does the play's own chance. **A tired scheme** gives half its defender's extra turnover chance, unless something keeps it
-  from tiring (Stubborn, Same Defense). Rounded once, to a whole percent (`left_of`). Cards, schemes, and coaches show what is really left.
-* A defender's stamina upgrade is BAD to NORMAL, or NORMAL to GOOD. It does nothing for GOOD, and neither does the offense one.
+  from tiring (Stubborn, Same Defense, Iron Lungs). Rounded once, to a whole percent (`left_of`). Cards, schemes, and coaches show what is really left.
+* Same Defense, Stubborn, and Iron Lungs turn it around: their scheme, used again, stops more yards than a rested one, not fewer. The best one counts, not the sum.
+* A defender's stamina can't be upgraded.
 * A picked card shows as hollow bars exactly what its play will take (`uses` on the card).
 
 ## Schemes

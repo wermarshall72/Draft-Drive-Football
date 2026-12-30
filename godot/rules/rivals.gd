@@ -8,18 +8,18 @@ const Teams = preload("res://rules/teams.gd")
 const Dice = preload("res://rules/dice.gd")
 const Names = preload("res://rules/rival_names.gd")
 
-## Everything that difficulty changes. Each row is a week: [+10s of power for its offense, all four players together; the same
-## for its defenders; special cards; yards more its schemes stop, all four together]. 0 is an average team.
+## Everything that difficulty changes. Each row is a week: [power more for each of its offense players, on average; the same for its
+## defenders; special cards; yards more its schemes stop, all four together].
 const LEVELS := {
 	"EASY": {
-		weeks = [[2, 2, 0, 0], [3, 3, 0, 0], [4, 4, 0, 0], [5, 5, 1, 0], [6, 6, 1, 0], [8, 7, 1, 0], [9, 8, 2, 0], [10, 9, 2, 0], [11, 10, 2, 1], [12, 11, 3, 1]],
-		playoffs = [[14, 12, 3, 1], [15, 14, 3, 2], [17, 16, 4, 2]]},
+		weeks = [[4, 4, 0, 0], [8, 8, 0, 0], [12, 11, 0, 0], [17, 16, 0, 0], [22, 21, 1, 1], [27, 26, 1, 1], [33, 31, 1, 1], [39, 37, 2, 2], [44, 42, 2, 2], [49, 47, 2, 2]],
+		playoffs = [[60, 57, 3, 3], [70, 66, 3, 3], [79, 75, 4, 4]]},
 	"STANDARD": {
-		weeks = [[5, 5, 0, 0], [6, 6, 0, 0], [8, 7, 1, 0], [9, 9, 1, 0], [11, 10, 2, 1], [12, 11, 2, 1], [13, 12, 3, 2], [15, 13, 3, 2], [16, 15, 4, 3], [18, 16, 4, 3]],
-		playoffs = [[20, 18, 5, 4], [21, 19, 5, 5], [23, 21, 6, 6]]},
+		weeks = [[10, 10, 0, 0], [14, 13, 0, 0], [19, 18, 1, 0], [25, 24, 1, 1], [31, 29, 2, 1], [38, 36, 2, 2], [45, 43, 3, 2], [52, 49, 3, 3], [59, 56, 4, 3], [65, 62, 4, 4]],
+		playoffs = [[75, 71, 5, 5], [85, 81, 5, 6], [94, 89, 6, 7]]},
 	"HARD": {
-		weeks = [[8, 8, 0, 0], [10, 9, 0, 1], [11, 11, 1, 1], [13, 12, 2, 2], [14, 14, 2, 2], [16, 15, 3, 3], [18, 16, 4, 3], [19, 18, 4, 4], [21, 19, 5, 4], [22, 21, 6, 5]],
-		playoffs = [[24, 22, 6, 6], [27, 24, 6, 7], [29, 26, 6, 8]]},
+		weeks = [[17, 16, 0, 0], [21, 20, 1, 1], [27, 26, 1, 1], [33, 31, 2, 2], [39, 37, 2, 2], [46, 44, 3, 3], [53, 50, 3, 4], [60, 57, 4, 4], [67, 64, 5, 5], [73, 69, 5, 6]],
+		playoffs = [[85, 81, 6, 7], [96, 91, 6, 8], [107, 102, 6, 9]]},
 }
 const OWN_POWER := 60  # its own type of players, before the row
 const OTHER_POWER := 40
@@ -45,8 +45,9 @@ static func build(who: Dictionary, strength: Array, number: int) -> Dictionary:
 	var own := Rules.FAMILIES.filter(func(family): return Rules.is_run(family) == who.run_heavy)
 	var other := Rules.FAMILIES.filter(func(family): return family not in own)
 	var made := Teams.make_rival(who.name, who.color, who.run_heavy, who.blitz_heavy, dice.shuffled(Teams.RIVAL_DEFENSE))
-	made.team.offense = _dealt(Rules.FAMILIES.map(func(family): return OWN_POWER if family in own else OTHER_POWER), strength[0], own + other)
-	made.team.defense = _dealt(made.team.defense, strength[1], dice.shuffled(Rules.FAMILIES))
+	var offense := Rules.FAMILIES.map(func(family): return OWN_POWER if family in own else OTHER_POWER)
+	made.team.offense = _stronger(Teams.uneven(offense, dice), strength[0], own + other)
+	made.team.defense = _stronger(Teams.uneven(made.team.defense, dice), strength[1], dice.shuffled(Rules.FAMILIES))
 	made.team.cards = _deck(strength[2], own, other, dice)
 	made.team.defense_upgrades = [[], [], [], []]
 	var schemes := dice.shuffled(Rules.FAMILIES)
@@ -55,11 +56,11 @@ static func build(who: Dictionary, strength: Array, number: int) -> Dictionary:
 	return made
 
 
-## 10 power at a time, in order; taken away from the other end.
-static func _dealt(power: Array, tens: int, order: Array) -> Array:
+## "each" more power for all four on average, dealt 2 at a time, in order.
+static func _stronger(power: Array, each: int, order: Array) -> Array:
 	var made := power.duplicate()
-	for i in absi(tens):
-		made[order[i % 4 if tens > 0 else 3 - i % 4]] += 10 if tens > 0 else -10
+	for i in 2 * each:
+		made[order[i % 4]] += 2
 	return made
 
 

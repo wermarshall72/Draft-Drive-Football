@@ -11,6 +11,7 @@ const Dice = preload("res://rules/dice.gd")
 
 const SECTIONS := ["TEAM", "PLAYBOOK"]
 const SIDES := ["offense", "defense"]
+const STAMINA_SIZES := ["STAMINA", "STAMINA 2", "STAMINA 3", "STAMINA 4"]
 const SAVED := ["ap", "day", "week", "playoffs", "slots", "offers", "used", "transfers", "bye", "bye_bought", "next_card"]
 
 var team: Dictionary  # the run's
@@ -62,14 +63,14 @@ func buy(section: String, slot: int, card := -1) -> String:
 			return "PICK A CARD"
 		if offer.kind == "CARD UPGRADE" and picked[0].upgrades:
 			return "THAT CARD ALREADY HAS IT"
-	ap -= Items.price(offer.kind, offer.name)
+	ap -= Items.price(offer.kind)
 	offer.bought = true
 	match offer.kind:
 		"UPGRADE": team[offer.side + "_upgrades"][offer.family].append(offer.name)
 		"SCHEME": team.defense_upgrades[offer.family].append("SCHEME")
 		"ASSISTANT": team.assistants.append(offer.name)
 		"CHALLENGE": team.challenge = true
-		"PLAIN CARD", "SPECIAL CARD":
+		"NEW PLAY":
 			team.cards.append({id = next_card, family = offer.family, effect = offer.name, upgrades = []})
 			next_card += 1
 		"REMOVE ONE CARD": team.cards.erase(picked[0])
@@ -98,10 +99,10 @@ func why_not(section: String, slot: int) -> String:
 	if offer.kind == "ASSISTANT" and team.assistants.size() >= Items.MOST_COACHES:
 		return "SELL A COACH FIRST"
 	if _does_nothing(offer):
-		return "HIS STAMINA IS ALREADY GOOD"
+		return "HE DOESN'T NEED IT"
 	if offer.kind == "REMOVE ONE CARD" and team.cards.size() <= Items.LEAST_CARDS:
 		return "A DECK NEEDS %d CARDS" % Items.LEAST_CARDS
-	return "" if ap >= Items.price(offer.kind, offer.name) else "NOT ENOUGH AP"
+	return "" if ap >= Items.price(offer.kind) else "NOT ENOUGH AP"
 
 
 func unlock_slot(section: String) -> String:
@@ -128,15 +129,15 @@ func sell(coach: String) -> String:
 	if coach not in team.assistants:
 		return "YOU DON'T HAVE THAT COACH"
 	team.assistants.erase(coach)
-	ap += sell_price(coach)
+	ap += sell_price()
 	return ""
 
 
 # -- what a screen may show ------------------------------------------------------------------
 
 
-static func sell_price(coach: String) -> int:
-	return Items.price("ASSISTANT", coach) / 2
+static func sell_price() -> int:
+	return Items.price("ASSISTANT") / 2
 
 
 func slot_price(section: String) -> int:  # 0 when they are all open
@@ -152,7 +153,7 @@ func view() -> Dictionary:
 		made.sections[section] = {offers = range(slots[section]).map(func(slot): return _shown(section, slot)), unlock_price = slot_price(section),
 			locked = Items.SLOTS + Items.SLOT_COSTS.size() - slots[section]}
 	for name in team.assistants:
-		made.coaches.append({name = name, when = Perks.when(Perks.ASSISTANT, name), line = Perks.line(Perks.ASSISTANT, name), sell = sell_price(name)})
+		made.coaches.append({name = name, when = Perks.when(Perks.ASSISTANT, name), line = Perks.line(Perks.ASSISTANT, name), sell = sell_price()})
 	return made
 
 
@@ -172,7 +173,7 @@ func _player(side: String, family: int) -> Dictionary:
 
 func _shown(section: String, slot: int) -> Dictionary:
 	var offer: Dictionary = offers[section][slot].duplicate(true)
-	offer.merge({price = Items.price(offer.kind, offer.name), rarity = Items.RARITIES[Items.rarity(offer.kind, offer.name)], why = why_not(section, slot),
+	offer.merge({price = Items.price(offer.kind), rarity = Items.RARITIES[Items.rarity(offer.kind, offer.name)], why = why_not(section, slot),
 		picks_a_card = offer.kind in Items.PICKS_A_CARD, when = "", title = offer.kind, line = Items.LINES.get(offer.kind, "")})
 	match offer.kind:
 		"UPGRADE":
@@ -183,7 +184,7 @@ func _shown(section: String, slot: int) -> Dictionary:
 			offer.line = Perks.line(Perks.DEFENDER, "SCHEME")
 		"ASSISTANT":
 			offer.merge({title = offer.name, when = Perks.when(Perks.ASSISTANT, offer.name), line = Perks.line(Perks.ASSISTANT, offer.name)}, true)
-		"PLAIN CARD", "SPECIAL CARD":
+		"NEW PLAY":
 			offer.title = Rules.NAMES[offer.family]
 			offer.line = Perks.line(Perks.CARD, offer.name, offer.family)
 		"CARD UPGRADE":
@@ -223,19 +224,31 @@ func _fill() -> void:
 			_draw(section)
 
 
-## TEAM's first slot is always an assistant coach. Any other follows the one rule beside Items.ODDS.
+## TEAM's first slot is always an assistant coach, unless you own every one that is unlocked. Any other follows the one rule beside
+## Items.ODDS.
 func _draw(section: String) -> void:
 	var kinds := {}
-	for kind in (["ASSISTANT"] if section == "TEAM" and offers.TEAM.is_empty() else Items.ODDS[section]):
+	var coach: bool = section == "TEAM" and offers.TEAM.is_empty() and not _choices(section, "ASSISTANT").is_empty()
+	for kind in (["ASSISTANT"] if coach else Items.ODDS[section]):
 		var all := _choices(section, kind)
 		if all:
 			kinds[kind] = all
 	var kind: String = kinds.keys()[_dice.weighted(kinds.keys().map(func(one): return Items.ODDS[section][one]))]
-	var offer: Dictionary = kinds[kind][_dice.between(0, kinds[kind].size() - 1)]
+	var offer: Dictionary = kinds[kind][_dice.weighted(_weights(kinds[kind]))]
 	if kind == "TRANSFER":
 		var perks := Perks.names(Perks.PERK, offer.side == "defense")
-		offer.player = Teams.player(perks[_player_dice.between(0, perks.size() - 1)], offer.side == "defense", _player_dice.shuffled(["power", "stamina", "chance"]).slice(0, 2))
+		offer.player = Teams.transfer(perks[_player_dice.between(0, perks.size() - 1)], offer.side == "defense", _player_dice.shuffled(["power", "stamina", "chance"]).slice(0, 2))
 	offers[section].append(offer)
+
+
+## How likely each of these is, by the rule beside Items.SLOW_TO_TIRE.
+func _weights(all: Array) -> Array:
+	var each := all.map(func(one): return Items.SLOW_TO_TIRE if one.name.begins_with("STAMINA") and Teams.tires(team, one.side, one.family) <= Rules.PLAY_COSTS.NORMAL else 1.0)
+	var rarities := all.map(func(one): return Items.rarity(one.kind, one.name))
+	var sums := [0.0, 0.0, 0.0, 0.0]
+	for i in all.size():
+		sums[rarities[i]] += each[i]
+	return range(all.size()).map(func(i): return each[i] / sums[rarities[i]])
 
 
 ## Everything of one kind that can be offered now: unlocked, not on offer already, and not something that would do nothing.
@@ -247,7 +260,7 @@ func _choices(section: String, kind: String) -> Array:
 		if sold_out or not Items.unlocked(Items.rarity(kind, name), week, playoffs):
 			continue
 		for side in (SIDES if kind in ["UPGRADE", "TRANSFER"] else [""]):
-			for family in (Rules.FAMILIES if kind in ["UPGRADE", "TRANSFER", "SCHEME", "PLAIN CARD", "SPECIAL CARD"] else [-1]):
+			for family in (Rules.FAMILIES if kind in ["UPGRADE", "TRANSFER", "SCHEME", "NEW PLAY"] else [-1]):
 				var offer := {kind = kind, name = name, side = side, family = family, bought = false}
 				if not _does_nothing(offer) and not offers[section].any(func(one): return _same(one, offer)):
 					found.append(offer)
@@ -258,21 +271,29 @@ static func _same(one: Dictionary, other: Dictionary) -> bool:
 	return ["kind", "name", "side", "family"].all(func(part): return one[part] == other[part])
 
 
-## An upgrade of the other side, a coach or position you already have, or stamina for a player who already tires as slowly as anyone can.
+## An upgrade of the other side, a coach or position you already have, or stamina that saves a player no more than a smaller size would.
 func _does_nothing(offer: Dictionary) -> bool:
 	match offer.kind:
 		"UPGRADE":
 			if not Perks.TABLE[_upgrade_kind(offer.side)].has(offer.name):
 				return true
-			if offer.name != "STAMINA":
-				return false
-			var with := team.duplicate()
-			with[offer.side + "_upgrades"] = team[offer.side + "_upgrades"].duplicate(true)
-			with[offer.side + "_upgrades"][offer.family].append("STAMINA")
-			return Teams.tires(with, offer.side, offer.family) == Teams.tires(team, offer.side, offer.family)
+			return offer.name.begins_with("STAMINA") and not _saves_more(offer.family, offer.name)
 		"ASSISTANT": return offer.name in team.assistants or offer.name == "IRON LUNGS" and "SAME DEFENSE" in team.heads
 		"TRANSFER": return "%s %d" % [offer.side, offer.family] in transfers
 	return false
+
+
+## Whether this size leaves his plays costing less than they do now, and less than the next smaller size would. A play that costs half a
+## bar already is close to free: he gets it back on the next one.
+func _saves_more(family: int, size: String) -> bool:
+	var now := Teams.tires(team, "offense", family)
+	var at := STAMINA_SIZES.find(size)
+	return now > Rules.PLAY_COSTS.GOOD and _cost_with(now, size) < (_cost_with(now, STAMINA_SIZES[at - 1]) if at else now)
+
+
+static func _cost_with(now: int, size: String) -> int:
+	var row: Array = Perks.rows(Perks.PLAYER, size)[0]
+	return 0 if row[2] == "free" else maxi(Rules.PLAY_COSTS.GOOD, now + row[3])
 
 
 func _scheme_upgrades(offer: Dictionary) -> Array:  # they belong to the scheme, not the player

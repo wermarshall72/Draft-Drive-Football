@@ -6,7 +6,7 @@ extends RefCounted
 
 const Season = preload("res://rules/season.gd")
 
-const VERSION := 1  # a change to what is saved adds 1, and a step here that brings an older save up to it
+const VERSION := 3  # a change to what is saved adds 1, and a step here that brings an older save up to it
 const FOLDER := "DRAFT_DRIVE_SAVE_FOLDER"  # an environment variable: save here instead (every test does)
 const FILES := ["run.json", "run.backup.json"]
 const NEW := "run.new.json"
@@ -109,10 +109,46 @@ static func _read(file: String) -> Dictionary:
 		return {state = "newer"}
 	var words = whole.get("run")
 	var json := JSON.new()
-	if _version(file) != VERSION or words is not String or words.sha256_text() != whole.get("checksum") or json.parse(words) or json.data is not Dictionary:
+	if _version(file) < 1 or words is not String or words.sha256_text() != whole.get("checksum") or json.parse(words) or json.data is not Dictionary:
 		return {state = "damaged"}
-	var made := Season.from_save(whole_numbers(json.data))
+	var data: Dictionary = whole_numbers(json.data)
+	if _version(file) < 3 and not _has_items(data):
+		return {state = "damaged"}
+	if _version(file) < 2:
+		_to_2(data)
+	if _version(file) < 3:
+		_to_3(data)
+	var made := Season.from_save(data)
 	return {state = "good", run = made} if made else {state = "damaged"}
+
+
+## Whether an older save has the parts that the steps below change. If not, it isn't a run at all.
+static func _has_items(data: Dictionary) -> bool:
+	var upgrades = data.team.get("defense_upgrades") if data.get("team") is Dictionary else null
+	var offers = data.shop.get("offers") if data.get("shop") is Dictionary else null
+	return upgrades is Array and offers is Dictionary and offers.values().all(func(one): return one is Array)
+
+
+## Version 2: defenders' stamina upgrades are gone, and plain and special cards are one kind, NEW PLAY.
+static func _to_2(data: Dictionary) -> void:
+	for one in data.team.defense_upgrades:
+		while "STAMINA" in one:
+			one.erase("STAMINA")
+	for offer in data.shop.offers.values().reduce(func(all, more): return all + more, []):
+		if offer.kind in ["PLAIN CARD", "SPECIAL CARD"]:
+			offer.kind = "NEW PLAY"
+		elif offer.kind == "UPGRADE" and offer.side == "defense" and offer.name == "STAMINA":
+			offer.name = "POWER"
+
+
+## Version 3: turnover upgrades have three sizes, not four. The biggest became the new biggest.
+static func _to_3(data: Dictionary) -> void:
+	for one in data.team.defense_upgrades:
+		for i in one.size():
+			one[i] = "TURNOVER 3" if one[i] == "TURNOVER 4" else one[i]
+	for offer in data.shop.offers.values().reduce(func(all, more): return all + more, []):
+		if offer.name == "TURNOVER 4":
+			offer.name = "TURNOVER 3"
 
 
 ## JSON gives every number back as a decimal. A save holds only whole ones.

@@ -8,12 +8,14 @@ const Match = preload("res://rules/match.gd")
 const Shop = preload("res://rules/shop.gd")
 const Dice = preload("res://rules/dice.gd")
 const Any = preload("res://tests/any_season.gd")
+const Teams = preload("res://rules/teams.gd")
+const Player = preload("res://tests/season_player.gd")
 
 ## What each part keeps that isn't saved, and why that is safe. A new variable must be saved or explained here.
 const NOT_SAVED := {
 	"season": {"number": "saved as text", "shop": "saved by itself", "game": "saved by itself"},
 	"shop": {"team": "the run's", "_dice": "saved as text", "_player_dice": "saved as text"},
-	"match": {"rival": "the run's", "_teams": "saved as teams", "_undo": "saved as undo"},
+	"match": {"rival": "the run's", "_teams": "saved as teams", "_undo": "saved as undo", "bar_power": "only the comparison with the Python game changes it"},
 	"team": {"team": "the run's", "dice": "saved as decks", "_offense": "worked out from the team", "_defense": "the same", "_cards": "the same", "copies": "the same", "hand_size": "the same"},
 }
 
@@ -39,6 +41,8 @@ func _initialize() -> void:
 	every_decision()
 	broken_files()
 	newer_versions()
+	older_versions()
+	before_small_upgrades()
 	unknown_ids()
 	print("SAVING %d checks, wrong: %d" % [checks, wrong])
 	quit(1 if wrong else 0)
@@ -211,13 +215,64 @@ func broken_files() -> void:
 func newer_versions() -> void:
 	for file in ["run.json", "run.backup.json"]:
 		var kept := playing()
-		var newer := FileAccess.get_file_as_string(path(file)).replace("{\"version\":1", "{\"version\":2")
+		var newer := FileAccess.get_file_as_string(path(file)).replace("{\"version\":%d" % SavedRun.VERSION, "{\"version\":%d" % (SavedRun.VERSION + 1))
 		write(file, newer)
 		var before := files()
 		var loaded := SavedRun.new()
 		same([loaded.load_run(), loaded.run], ["newer", null], "a newer %s isn't loaded" % file)
 		same([kept.save(), loaded.start(Season.begin("OWLS", "2340c4", "EASY", 8)), kept.quit()], [SavedRun.NEWER, SavedRun.NEWER, SavedRun.NEWER], "or written over, or deleted")
 		same([files(), FileAccess.get_file_as_string(path(file)) == newer], [before, true], "nothing was touched")
+
+
+## A save from before the prices of step 3 (version 1): what is no longer sold is renamed or gone, and the run goes on.
+func older_versions() -> void:
+	playing()
+	var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
+	var data: Dictionary = SavedRun.whole_numbers(JSON.parse_string(whole.run))
+	data.team.defense_upgrades[1] = ["POWER", "STAMINA", "SCHEME", "STAMINA"]
+	data.team.offense_upgrades[1] = ["STAMINA", "POWER"]
+	data.shop.offers.PLAYBOOK[0] = {kind = "PLAIN CARD", name = "", side = "", family = 2, bought = false}
+	data.shop.offers.PLAYBOOK[1] = {kind = "SPECIAL CARD", name = "GROWS", side = "", family = 1, bought = true}
+	data.shop.offers.TEAM[1] = {kind = "UPGRADE", name = "STAMINA", side = "defense", family = 3, bought = false}
+	whole.run = JSON.stringify(data)
+	whole.checksum = whole.run.sha256_text()
+	whole.version = 1
+	write("run.json", JSON.stringify(whole))
+	var loaded := SavedRun.new()
+	same(loaded.load_run(), "loaded", "an older save")
+	var team: Dictionary = loaded.run.team
+	same([team.defense_upgrades[1], team.offense_upgrades[1]], [["POWER", "SCHEME"], ["STAMINA", "POWER"]], "a defender's stamina upgrades are gone, and nothing else")
+	same(loaded.run.shop.offers.PLAYBOOK.slice(0, 2).map(func(one): return [one.kind, one.name, one.family, one.bought]), [["NEW PLAY", "", 2, false], ["NEW PLAY", "GROWS", 1, true]], "both kinds of card are new plays")
+	same([loaded.run.shop.offers.TEAM[1].name, loaded.run.shop.why_not("TEAM", 1) in ["", "NOT ENOUGH AP"]], ["POWER", true], "what is no longer sold isn't on offer")
+	same([loaded.save(), JSON.parse_string(FileAccess.get_file_as_string(path("run.json"))).version], ["", float(SavedRun.VERSION)], "saved as a new one")
+
+
+## A save from before upgrades got smaller (version 2), in a shop and in a match: every number it holds stays, his biggest turnover
+## upgrades are the new biggest, the rival is the one you were playing, and the run goes on.
+func before_small_upgrades() -> void:
+	for phase in ["match", "shop"]:
+		var kept := playing()
+		if phase == "shop":
+			kept.run.game.phase = Match.Phase.OVER
+			kept.run.game.score = [7, 0]
+			kept.decide("finish_match")
+		var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path("run.json")))
+		var data: Dictionary = SavedRun.whole_numbers(JSON.parse_string(whole.run))
+		data.team.defense_upgrades[1] = ["TURNOVER", "TURNOVER 4", "POWER 4", "TURNOVER 4", "TURNOVER 2"]
+		data.team.offense_upgrades[2] = ["POWER", "POWER 4"]
+		data.team.offense[2] = 80  # a Transfer of then
+		data.shop.offers.TEAM[1] = {kind = "UPGRADE", name = "TURNOVER 4", side = "defense", family = 3, bought = false}
+		whole.run = JSON.stringify(data)
+		whole.checksum = whole.run.sha256_text()
+		whole.version = 2
+		write("run.json", JSON.stringify(whole))
+		var loaded := SavedRun.new()
+		same(loaded.load_run(), "loaded", "a version 2 save in a " + phase)
+		var run = loaded.run
+		same([run.team.defense_upgrades[1], run.shop.offers.TEAM[1].name], [["TURNOVER", "TURNOVER 3", "POWER 4", "TURNOVER 3", "TURNOVER 2"], "TURNOVER 3"], "the sizes that are left")
+		same([Teams.power(run.team, "offense", 2), run._rival.get("team", {}).get("offense")], [90, data._rival.get("team", {}).get("offense")], "his power, and the same rival")
+		Player.play(run, func(_line): pass, Player.who("good"))
+		same(run.phase == Season.Phase.OVER, true, "the run goes on to its end")
 
 
 ## A save that is whole but names something these rules don't have, or lacks a part.
@@ -234,7 +289,6 @@ func unknown_ids() -> void:
 		changes[name].call(data)
 		whole.run = JSON.stringify(data)
 		whole.checksum = whole.run.sha256_text()
-		whole.version = 1
 		write("run.json", JSON.stringify(whole))
 		DirAccess.remove_absolute(path("run.backup.json"))
 		same(SavedRun.new().load_run(), "loaded" if name == "nothing" else "damaged", "a save with an unknown " + name)

@@ -579,7 +579,7 @@ func scheme_card(scheme: Dictionary, hot := false) -> void:
 
 ## What a picked scheme loses if it is used two drives in a row, on the field's edge above its card.
 func again(scheme: Dictionary, index: int) -> void:
-	var words := "USED AGAIN: STOPS %d FEWER YARD%s" % [scheme.again, "" if scheme.again == 1 else "S"] if scheme.again else "USED AGAIN: NEVER TIRED"
+	var words := "USED AGAIN: STOPS %d %s YARD%s" % [absi(scheme.again), "FEWER" if scheme.again > 0 else "MORE", "" if absi(scheme.again) == 1 else "S"] if scheme.again else "USED AGAIN: NEVER TIRED"
 	if scheme.again_turnover:
 		words += ", -%d%% TURNOVER" % scheme.again_turnover
 	var wide := Kit.width(Kit.BOLD, words, 21) + 28

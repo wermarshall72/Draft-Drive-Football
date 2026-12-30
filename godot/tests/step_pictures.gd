@@ -6,6 +6,7 @@ const Main = preload("res://match_main.gd")
 const Kit = preload("res://parts/kit.gd")
 const Match = preload("res://rules/match.gd")
 const Teams = preload("res://rules/teams.gd")
+const Perks = preload("res://rules/perks.gd")
 const SEVEN := {heads = ["RUN HEAVY", "WEAR DOWN"], assistants = ["OPEN FIELD", "BALL-SECURITY CLINIC", "FOURTH-QUARTER CONDITIONING", "PASS BLANKET", "AIR SHOW"], challenge = true}
 
 var room := SubViewport.new()
@@ -111,11 +112,20 @@ func _all() -> void:
 	for family in 4:
 		for side in ["offense", "defense"]:
 			main.try_out.team[side + "_stamina"][family] = ["GOOD", "NORMAL", "BAD", "BAD"][family]
-			main.try_out.team[side + "_upgrades"][family] = [["STAMINA"], ["STAMINA"], ["STAMINA"], []][family]
+	# every size of every upgrade, one row each, picked by pressing the cell as you would
 	for tab in [2, 3]:
 		main.try_out.tab = tab
-		main.try_out.page.queue_redraw()
-		await _save("try-out-stamina-" + main.try_out.TABS[tab].to_lower())
+		for kind in (["POWER", "BIG PLAY", "STAMINA"] if tab == 2 else ["POWER", "TURNOVER"]):
+			for family in Perks.TABLE[["PLAYER", "DEFENDER"][tab - 2]].keys().filter(func(name): return name.begins_with(kind)).size():
+				var wanted: String = kind + ["", " 2", " 3", " 4"][family]
+				for press in 20:
+					if main.try_out.team[["offense", "defense"][tab - 2] + "_upgrades"][family] == [wanted]:
+						break
+					main.try_out.cells().filter(func(cell): return cell.get("label", "") == "UPGRADE")[family].do.call()
+				if main.try_out.team[["offense", "defense"][tab - 2] + "_upgrades"][family] != [wanted]:
+					print("CHECK the try-out page can't pick ", wanted)
+			main.try_out.page.queue_redraw()
+			await _save("try-out-sizes-%s-%s" % [main.try_out.TABS[tab].to_lower(), kind.to_lower().replace(" ", "-")])
 	main.show_match()
 	screen.start(8, _team(SEVEN))
 	await _save("toss-1-call")
@@ -172,9 +182,49 @@ func _all() -> void:
 	await _save("stamina-iron-man")
 	_look(2)
 	await _save("stamina-bad-tired")
+	# a very tired player: with no bars left, a weak one shows 0 power, and his window still has both ends
+	for power in [40, 60]:
+		_drive({offense = [power, power, power, power], offense_perks = ["CLUTCH", "HOME RUN", "SURE HANDS", "WILD CARD"]})
+		for half in [2, 0]:
+			screen.game._teams[0].half_bars = [half, half, half, half]
+			screen._go_on()
+			_look(1)
+			await _save("very-tired-%d-power-%s" % [power, ["no-bars", "1-bar"][half / 2]])
+	# exact power: 52, then over 100
+	for one in [[52, 50, ["POWER"]], [108, 90, ["POWER 4", "POWER 4", "POWER"]]]:
+		_drive({offense = [one[1], one[1], one[1], one[1]], offense_upgrades = [one[2], one[2], one[2], one[2]]})
+		_look(1)
+		await _save("power-%d" % one[0])
+	# a big play chance near 100%
+	_drive({big_play = [0, 3, 0, 0], offense_upgrades = [8, 10, 16, 0].map(func(count): return range(count).map(func(_i): return "BIG PLAY 4"))})
+	for card in 3:
+		_look(card)
+		await _save("big-play-near-100-%d" % (card + 1))
+	# every special card, the three lines at a time, with its moment and without
+	for moment in [false, true]:
+		for three in [["GROWS", "REPEAT", "RED ZONE"], ["WEAR DOWN", "FRESH LEGS", "SWITCH"], ["COPIES", "LAST 2:00", "FRESH LEGS"]]:
+			var deck := {cards = Teams.balanced().cards.duplicate(true)}
+			for i in 3:
+				deck.cards[[0, 4, 6][i]].effect = three[i]
+			_drive(deck, 84 if moment else 42, 2, 90 if moment else 312)
+			if moment:
+				screen.game._teams[0].plays = [1]
+				for i in 3:
+					screen.game._teams[0].uses[deck.cards[[0, 4, 6][i]].id] = 3
+				screen._go_on()
+			_look(1)
+			await _save("play-cards-%s%s" % [three[0].to_lower().replace(" ", "-"), "-lit" if moment else ""])
+	# the coaches whose words changed
+	_drive({heads = ["SAME PLAY", "SAME DEFENSE"], assistants = ["IRON LUNGS", "VERTICAL THREAT", "FOURTH-QUARTER CONDITIONING"]})
+	for coach in range(1, 5):
+		_look(-1, coach)
+		await _save("coach-box-%d" % coach)
+	_defend({heads = ["SAME PLAY", "SAME DEFENSE"], defense_perks = ["STUBBORN", "STUBBORN", "STUBBORN", "STUBBORN"]})
+	_look(1)
+	await _save("scheme-same-stubborn")
 	# extra big play chance, rested and with 2 bars lost; then a scheme used again, whose Ball Hawk is tired
 	for tired in [false, true]:
-		_drive({big_play = [0, 3, 0, 0], offense_upgrades = [[], ["BIG PLAY", "BIG PLAY", "BIG PLAY"], [], []], heads = ["RUN HEAVY", "TAKEAWAYS"], assistants = ["OPEN FIELD"]})
+		_drive({big_play = [0, 3, 0, 0], offense_upgrades = [[], ["BIG PLAY", "BIG PLAY 2"], [], []], heads = ["RUN HEAVY", "TAKEAWAYS"], assistants = ["OPEN FIELD"]})
 		screen.game._teams[0].half_bars[1] = 4 if tired else 8
 		screen._go_on()
 		_look(1)

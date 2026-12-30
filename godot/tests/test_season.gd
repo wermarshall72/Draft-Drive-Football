@@ -15,14 +15,16 @@ const Player = preload("res://tests/season_player.gd")
 const P = Season.Phase
 const STATS := ["power", "stamina", "chance"]
 
-## Written out again on purpose: [the week it unlocks, its price].
-const PRICES := {
-	"UPGRADE POWER": [1, 3], "UPGRADE STAMINA": [1, 3], "UPGRADE BIG PLAY": [1, 3], "UPGRADE TURNOVER": [1, 3], "SCHEME ": [1, 3], "PLAIN CARD ": [1, 2], "REMOVE ONE CARD ": [1, 2],
-	"SPECIAL CARD REPEAT": [1, 2], "SPECIAL CARD SWITCH": [1, 2], "SPECIAL CARD RED ZONE": [3, 2], "SPECIAL CARD LAST 2:00": [3, 2], "SPECIAL CARD GROWS": [5, 2], "SPECIAL CARD COPIES": [5, 2],
-	"SPECIAL CARD WEAR DOWN": [7, 4], "SPECIAL CARD FRESH LEGS": [7, 4], "ASSISTANT VERTICAL THREAT": [1, 3], "ASSISTANT GO-FOR-IT COACH": [1, 3], "ASSISTANT OPEN FIELD": [1, 3], "ASSISTANT BOMBS AWAY": [1, 3],
-	"ASSISTANT RUN STUFFERS": [1, 3], "ASSISTANT PASS BLANKET": [1, 3], "ASSISTANT IRON LUNGS": [1, 3], "ASSISTANT GROUND GAME": [3, 3], "ASSISTANT BALANCED ATTACK": [3, 3], "ASSISTANT BALL-SECURITY CLINIC": [3, 3],
-	"ASSISTANT AIR SHOW": [3, 3], "ASSISTANT FOURTH-QUARTER CONDITIONING": [5, 4], "TRANSFER ": [5, 4], "CHALLENGE ": [5, 4], "CARD UPGRADE ": [5, 4], "ASSISTANT TWO-MINUTE DRILL": [7, 6],
-	"ASSISTANT FRONT SEVEN FILM": [7, 6], "BYE WEEK ": [7, 6],
+## Written out again on purpose: one price for each kind, and the week each item unlocks.
+const PRICES := {"UPGRADE": 2, "SCHEME": 2, "NEW PLAY": 2, "ASSISTANT": 4, "TRANSFER": 5, "REMOVE ONE CARD": 2, "CARD UPGRADE": 4, "CHALLENGE": 4, "BYE WEEK": 6}
+const WEEKS := {
+	1: ["UPGRADE POWER", "UPGRADE STAMINA", "UPGRADE BIG PLAY", "SCHEME ", "NEW PLAY ", "REMOVE ONE CARD ",
+		"ASSISTANT VERTICAL THREAT", "ASSISTANT GO-FOR-IT COACH", "ASSISTANT OPEN FIELD", "ASSISTANT BOMBS AWAY", "ASSISTANT IRON LUNGS"],
+	3: ["UPGRADE POWER 2", "UPGRADE STAMINA 2", "UPGRADE BIG PLAY 2", "UPGRADE TURNOVER", "NEW PLAY REPEAT", "NEW PLAY RED ZONE", "NEW PLAY LAST 2:00",
+		"ASSISTANT BALL-SECURITY CLINIC", "ASSISTANT AIR SHOW", "ASSISTANT FOURTH-QUARTER CONDITIONING", "ASSISTANT RUN STUFFERS"],
+	5: ["UPGRADE POWER 3", "UPGRADE STAMINA 3", "UPGRADE BIG PLAY 3", "UPGRADE TURNOVER 2", "NEW PLAY SWITCH", "NEW PLAY COPIES", "NEW PLAY FRESH LEGS",
+		"ASSISTANT GROUND GAME", "ASSISTANT BALANCED ATTACK", "ASSISTANT PASS BLANKET", "TRANSFER ", "CHALLENGE ", "CARD UPGRADE "],
+	7: ["UPGRADE POWER 4", "UPGRADE STAMINA 4", "UPGRADE BIG PLAY 4", "UPGRADE TURNOVER 3", "NEW PLAY GROWS", "NEW PLAY WEAR DOWN", "ASSISTANT TWO-MINUTE DRILL", "ASSISTANT FRONT SEVEN FILM", "BYE WEEK "],
 }
 
 var checks := 0
@@ -49,6 +51,7 @@ func _initialize() -> void:
 	cards()
 	bye_weeks()
 	rivals()
+	small_power()
 	labels()
 	playoffs()
 	endings()
@@ -130,31 +133,49 @@ func prices_and_unlocks() -> void:
 	for kind in Items.TABLE:
 		for name in Items.TABLE[kind]:
 			known += 1
-			same([Items.UNLOCKS[Items.rarity(kind, name)], Items.price(kind, name)], PRICES.get(kind + " " + name), "%s %s" % [kind, name])
-	same(known, PRICES.size(), "every item has a price")
-	same(Items.TABLE.ASSISTANT.keys().all(func(name): return Perks.TABLE.ASSISTANT.has(name)) and Items.TABLE.ASSISTANT.size() == 14 and Items.TABLE["SPECIAL CARD"].size() == Perks.TABLE.CARD.size(), true, "everything that acts in a match is sold")
+			same((kind + " " + name) in WEEKS.get(Items.UNLOCKS[Items.rarity(kind, name)], []), true, "%s %s unlocks when it should" % [kind, name])
+	same(known, WEEKS.values().reduce(func(sum, all): return sum + all.size(), 0), "every item has a rarity")
+	same(Items.PRICES, PRICES, "one price for each kind")
+	same([Items.price("TRANSFER") > Items.price("ASSISTANT"), Items.price("TRANSFER") <= 6], [true, true], "a Transfer costs a little more than a coach")
+	# the sizes: one for each rarity, each bigger than the one before. Turnover starts at Uncommon
+	for one in [[Perks.PLAYER, "POWER"], [Perks.PLAYER, "BIG PLAY"], [Perks.PLAYER, "STAMINA"], [Perks.DEFENDER, "POWER"], [Perks.DEFENDER, "TURNOVER"]]:
+		var before := 0
+		var first := int(one[1] == "TURNOVER")
+		for size in 4 - first:
+			var name: String = one[1] + ["", " 2", " 3", " 4"][size]
+			var row: Array = Perks.rows(one[0], name)[0]
+			same(Items.rarity("UPGRADE", name), size + first, "%s's rarity" % name)
+			same(row[2] == "free" or absi(row[3]) > before, true, "%s is bigger than the size below it" % name)
+			before = absi(row[3])
+	same([Perks.TABLE.DEFENDER.keys().any(func(name): return name.begins_with("STAMINA")), Perks.rows(Perks.PLAYER, "STAMINA 4")[0][2]], [false, "free"], "no stamina for defenders, and the largest never tires")
+	same(Items.TABLE.ASSISTANT.keys().all(func(name): return Perks.TABLE.ASSISTANT.has(name)) and Items.TABLE.ASSISTANT.size() == 14 and Items.TABLE["NEW PLAY"].size() == Perks.TABLE.CARD.size() + 1, true, "everything that acts in a match is sold")
 	for week in [1, 2, 3, 4, 5, 6, 7, 0]:  # 0: a playoff shop
 		var seen := {}
 		var team := shopping(1, ["RUN HEAVY", "TAKEAWAYS"]).team
-		for number in 100:
+		team.offense_stamina.assign(["BAD", "BAD", "BAD", "BAD"])
+		team.offense_perks.assign(["CLUTCH", "CLUTCH", "CLUTCH", "CLUTCH"])
+		for number in {1: 40, 2: 40, 3: 60, 4: 60, 5: 90, 6: 90}.get(week, 150):
 			var shop := Shop.new(team, number + 1000 * week)
 			shop.slots = {TEAM = 6, PLAYBOOK = 6}
 			shop.open(week if week else 10, week == 0)
 			for section in shop.view().sections.values():
 				for one in section.offers:
-					seen[one.kind + " " + one.name] = one.price
-		var wanted := PRICES.keys().filter(func(key): return (PRICES[key][0] <= week or week == 0) and not (week == 0 and key == "BYE WEEK "))
+					seen[one.kind + " " + one.name] = true
+					same(one.price, PRICES[one.kind], "the price of %s %s in week %d" % [one.kind, one.name, week])
+		var wanted := []
+		for first in WEEKS:
+			wanted += WEEKS[first].filter(func(key): return (first <= week or week == 0) and not (week == 0 and key == "BYE WEEK "))
 		wanted.sort()
 		var got := seen.keys()
 		got.sort()
 		same(got, wanted, "what week %d sells" % week)
 
 
-## Neither player upgrades nor plain cards crowd out the rest, and nothing is on offer twice.
+## No kind crowds out the rest, every unlocked rarity is equally likely, and nothing is on offer twice.
 func odds() -> void:
 	var counts := {}
 	var total := {TEAM = 0, PLAYBOOK = 0}
-	for number in 400:
+	for number in 300:
 		var run := shopping(number % 20)
 		var shop := Shop.new(run.team, number)
 		shop.slots = {TEAM = 6, PLAYBOOK = 6}
@@ -168,7 +189,36 @@ func odds() -> void:
 				for j in i:
 					same(Shop._same(one, shop.offers[section][j]), false, "nothing twice")
 		same(shop.offers.TEAM[0].kind, "ASSISTANT", "TEAM's first slot is a coach")
-	same([counts.UPGRADE < 0.6 * total.TEAM, counts["PLAIN CARD"] < 0.25 * total.PLAYBOOK, counts["BYE WEEK"] > 0], [true, true, true], "nothing crowds the shop: %s of %s" % [counts, total])
+	same([counts.UPGRADE < 0.6 * total.TEAM, counts["NEW PLAY"] < 0.7 * total.PLAYBOOK, counts["BYE WEEK"] > 0], [true, true, true], "nothing crowds the shop: %s of %s" % [counts, total])
+	# only Common in weeks 1 and 2, half each in 3 and 4, a third each in 5 and 6, a quarter each from 7 on: by the rule, then as drawn
+	for one in [["TEAM", "UPGRADE"], ["TEAM", "ASSISTANT"], ["PLAYBOOK", "NEW PLAY"]]:
+		for week in [1, 3, 5, 7]:
+			var shop := shopping(3).shop
+			shop.week = week
+			var unlocked: int = (week + 1) / 2
+			var drawn := [0, 0, 0, 0]
+			for i in 1200:
+				shop.offers = {TEAM = [offer("BYE WEEK")] if one[1] == "UPGRADE" else [], PLAYBOOK = []}  # TEAM's first is always a coach
+				if i == 0:
+					var all: Array = shop._choices(one[0], one[1])
+					var weights: Array = shop._weights(all)
+					var share := [0.0, 0.0, 0.0, 0.0]
+					for j in all.size():
+						share[Items.rarity(one[1], all[j].name)] += weights[j]
+					same(share.map(func(part): return roundi(part * 100)), range(4).map(func(which): return 100 if which < unlocked else 0), "%s in week %d" % [one[1], week])
+				shop._draw(one[0])
+				var got: Dictionary = shop.offers[one[0]][-1]
+				if got.kind == one[1]:
+					drawn[Items.rarity(got.kind, got.name)] += 1
+			var sum: int = drawn.reduce(func(a, b): return a + b, 0)
+			var even := 1.0 / unlocked
+			same([sum > 200, range(4).all(func(which): return absf(drawn[which] / float(sum) - (even if which < unlocked else 0.0)) <= 4.5 * sqrt(even * (1.0 - even) / sum))], [true, true], "%s drawn in week %d: %s" % [one[1], week, drawn])
+	# a rarity that has nothing left to offer leaves its share to the others
+	var full := shopping(3).shop
+	full.week = 3
+	full.team.assistants.assign(Items.TABLE.ASSISTANT.keys().filter(func(name): return Items.rarity("ASSISTANT", name) == 0))
+	full.offers = {TEAM = [], PLAYBOOK = []}
+	same(full._choices("TEAM", "ASSISTANT").map(func(one): return Items.rarity("ASSISTANT", one.name)).min(), 1, "only what has something to offer")
 
 
 func slots_and_days() -> void:
@@ -188,36 +238,51 @@ func slots_and_days() -> void:
 	same([shop.ap, run.decide("next_day").why, shop.offers.TEAM != before, shop.offers.TEAM.size()], [0, "NOT ENOUGH AP", true, 6], "it costs 1, 2, 3")
 	shop.ap = 7
 	same(buy(run, offer("UPGRADE", "POWER", "offense", 1)), "", "a purchase")
-	same([shop.ap, run.shop_view().sections.TEAM.offers[0].bought, run.decide("buy", ["TEAM", 0]).why], [4, true, "ALREADY BOUGHT"], "it stays, marked as bought")
+	same([shop.ap, run.shop_view().sections.TEAM.offers[0].bought, run.decide("buy", ["TEAM", 0]).why], [5, true, "ALREADY BOUGHT"], "it stays, marked as bought")
 	run.decide("next_day") if shop.day == 1 else null
 	result(run, [7, 0])
-	same([run.week, shop.ap, shop.day, shop.offers.TEAM.size(), shop.offers.PLAYBOOK.size(), shop.offers.TEAM.any(func(one): return one.bought)], [2, 16, 1, 6, 5, false], "the next shop: what was left and 12 more, day 1, the same slots")
+	same([run.week, shop.ap, shop.day, shop.offers.TEAM.size(), shop.offers.PLAYBOOK.size(), shop.offers.TEAM.any(func(one): return one.bought)], [2, 17, 1, 6, 5, false], "the next shop: what was left and 12 more, day 1, the same slots")
 
 
 func coaches() -> void:
-	for price in Items.TABLE.ASSISTANT:
-		same(Shop.sell_price(price), {3: 1, 4: 2, 6: 3}[Items.price("ASSISTANT", price)], "half back for " + price)
+	same(Shop.sell_price(), 2, "half back for any coach")
 	var run := shopping(1, ["RUN HEAVY", "TAKEAWAYS"])
 	run.shop.ap = 100
+	run.shop.week = 3
 	var names: Array = Items.TABLE.ASSISTANT.keys()
 	for i in 5:
 		same(buy(run, offer("ASSISTANT", names[i])), "", "coach %d" % i)
-	same([run.team.assistants.size(), run.shop.ap, buy(run, offer("ASSISTANT", names[5])), run.shop.ap], [5, 85, "SELL A COACH FIRST", 85], "five at most")
+	same([run.team.assistants.size(), run.shop.ap, buy(run, offer("ASSISTANT", names[5])), run.shop.ap], [5, 80, "SELL A COACH FIRST", 80], "five at most")
 	run.shop.next_day()
 	same([run.shop.offers.TEAM[0].kind, run.shop.why_not("TEAM", 0), run.shop.offers.TEAM.any(func(one): return one.name in run.team.assistants and one.kind == "ASSISTANT")], ["ASSISTANT", "SELL A COACH FIRST", false], "one is still on offer, and never one you own")
-	same([run.decide("sell", [names[0]]).why, run.shop.ap, run.team.assistants.size(), run.decide("sell", [names[0]]).why, run.decide("sell", ["RUN HEAVY"]).why], ["", 85, 4, "YOU DON'T HAVE THAT COACH", "YOU DON'T HAVE THAT COACH"], "selling")
+	same([run.decide("sell", [names[0]]).why, run.shop.ap, run.team.assistants.size(), run.decide("sell", [names[0]]).why, run.decide("sell", ["RUN HEAVY"]).why], ["", 81, 4, "YOU DON'T HAVE THAT COACH", "YOU DON'T HAVE THAT COACH"], "selling")
 	run.shop.offers.TEAM[1] = offer("ASSISTANT", names[5])
 	same(run.decide("buy", ["TEAM", 1]).why, "", "and there is room again")
+	# someone who owns every coach unlocked so far still gets a full shop
+	run = shopping(1, ["RUN HEAVY", "TAKEAWAYS"])
+	run.team.assistants.assign(Items.TABLE.ASSISTANT.keys().filter(func(name): return Items.rarity("ASSISTANT", name) == Items.COMMON))
+	run.shop._fill()
+	same([run.team.assistants.size(), run.shop.offers.TEAM.size(), run.shop.offers.TEAM.any(func(one): return one.kind == "ASSISTANT")], [5, 4, false], "no coach left to offer in week 1")
 
 
-## No upgrade is offered or sold that would do nothing, and what the shop shows is what the match plays with.
+## No stamina upgrade is offered or sold that would do nothing, or no more than a smaller size would, and what the shop shows is what
+## the match plays with.
 func upgrades() -> void:
-	for one in [["GOOD", 0, [], [], "", false], ["NORMAL", 0, [], [], "", true], ["NORMAL", 1, [], [], "", false], ["BAD", 2, [], [], "", true], ["BAD", 3, [], [], "", false], ["NORMAL", 0, ["FOURTH-QUARTER CONDITIONING"], [], "", false],
-			["BAD", 0, ["FOURTH-QUARTER CONDITIONING"], [], "", true], ["BAD", 0, [], [], "IRON MAN", false]]:
-		_stamina("offense", one)
-	for one in [["GOOD", 0, [], [], "", false], ["NORMAL", 0, [], [], "", true], ["NORMAL", 1, [], [], "", false], ["BAD", 1, [], [], "", true], ["BAD", 2, [], [], "", false], ["BAD", 0, ["IRON LUNGS"], [], "", false],
-			["BAD", 0, [], ["SAME DEFENSE"], "", false], ["BAD", 0, [], [], "STUBBORN", false]]:
-		_stamina("defense", one)
+	# [his stamina, upgrades he has, your coaches, his perk, the sizes worth having]
+	for one in [["GOOD", [], [], "", []], ["NORMAL", [], [], "", [1, 4]], ["BAD", [], [], "", [1, 2, 3, 4]], ["NORMAL", ["STAMINA"], [], "", []], ["BAD", ["STAMINA"], [], "", [1, 2, 4]], ["BAD", ["STAMINA 2"], [], "", [1, 4]],
+			["BAD", ["STAMINA 3"], [], "", []], ["BAD", ["STAMINA 4"], [], "", []], ["NORMAL", [], ["FOURTH-QUARTER CONDITIONING"], "", []], ["BAD", [], ["FOURTH-QUARTER CONDITIONING"], "", [1, 2, 4]], ["BAD", [], [], "IRON MAN", []]]:
+		_stamina(one)
+	# a player who tires slowly is offered stamina less often than one who tires fast
+	var offered := {"NORMAL": 0, "BAD": 0}
+	var some := shopping(6)
+	some.team.offense_perks.assign(["CLUTCH", "CLUTCH", "CLUTCH", "CLUTCH"])
+	some.team.offense_stamina.assign(["NORMAL", "BAD", "NORMAL", "BAD"])
+	for i in 1500:
+		some.shop._fill()
+		for what in some.shop.offers.TEAM:
+			if what.kind == "UPGRADE" and what.name == "STAMINA":
+				offered[some.team.offense_stamina[what.family]] += 1
+	same(offered.NORMAL > 0 and offered.NORMAL < 0.75 * offered.BAD, true, "stamina for those who need it: %s" % offered)
 	for number in 200:
 		var team := Teams.random(Dice.new("team", number))
 		var made := Match.new(team, Teams.rival(number), number)
@@ -230,36 +295,39 @@ func upgrades() -> void:
 	var run := shopping(2, ["RUN HEAVY", "SAME DEFENSE"])
 	for i in 60:
 		run.shop.open(10, true)
-		same(run.shop.offers.TEAM.any(func(one): return one.name == "IRON LUNGS" or one.kind == "UPGRADE" and one.side == "defense" and one.name == "STAMINA"), false, "nothing for tired schemes with Same Defense")
+		same(run.shop.offers.TEAM.any(func(one): return one.name == "IRON LUNGS" or one.side == "defense" and one.name.begins_with("STAMINA")), false, "no IRON LUNGS with Same Defense, and never stamina for a defender")
 
 
-func _stamina(side: String, one: Array) -> void:
-	var run := shopping(3, ["RUN HEAVY", one[3][0] if one[3] else "TAKEAWAYS"])
+func _stamina(one: Array) -> void:
+	var run := shopping(3, ["RUN HEAVY", "TAKEAWAYS"])
 	run.shop.ap = 100
-	run.team[side + "_perks"].assign(["CLUTCH", "CLUTCH", "CLUTCH", "CLUTCH"] if side == "offense" else ["CLOSER", "CLOSER", "CLOSER", "CLOSER"])
-	if one[4]:
-		run.team[side + "_perks"][2] = one[4]
-	run.team[side + "_stamina"][2] = one[0]
-	for i in one[1]:
-		run.team[side + "_upgrades"][2].append("STAMINA")
+	run.shop.week = 7
+	run.team.offense_perks.assign(["CLUTCH", "CLUTCH", one[3] if one[3] else "CLUTCH", "CLUTCH"])
+	run.team.offense_stamina[2] = one[0]
+	run.team.offense_upgrades[2].assign(one[1])
 	run.team.assistants.assign(one[2])
-	var able: bool = run.shop._choices("TEAM", "UPGRADE").any(func(what): return what.side == side and what.family == 2 and what.name == "STAMINA")
-	same([able, buy(run, offer("UPGRADE", "STAMINA", side, 2))], [one[5], "" if one[5] else "HIS STAMINA IS ALREADY GOOD"], "a stamina upgrade for %s %s" % [side, one])
+	var able: Array = run.shop._choices("TEAM", "UPGRADE").filter(func(what): return what.side == "offense" and what.family == 2 and what.name.begins_with("STAMINA")).map(func(what): return maxi(1, what.name.right(1).to_int()))
+	able.sort()
+	var wanted: Array = one[4]
+	same(able, wanted, "stamina upgrades for %s" % [one])
+	for size in [1, 2, 3, 4]:
+		run.shop.ap = 100
+		var had: Array = run.team.offense_upgrades[2].duplicate()
+		same(buy(run, offer("UPGRADE", Shop.STAMINA_SIZES[size - 1], "offense", 2)), "" if size in wanted else "HE DOESN'T NEED IT", "buying size %d for %s" % [size, one])
+		run.team.offense_upgrades[2].assign(had)
 
 
 ## 1, 5, 20, and 50 of each on one player: the card holds, is never over 100%, and rolls exactly what it shows.
 func many_upgrades() -> void:
 	for count in [1, 5, 20, 50]:
-		for kind in ["POWER", "STAMINA", "BIG PLAY", "TURNOVER", "SCHEME"]:
+		for kind in ["POWER", "POWER 4", "STAMINA", "BIG PLAY", "BIG PLAY 4", "TURNOVER", "TURNOVER 3", "SCHEME"]:
 			for family in 4:
 				var team := Teams.whole(Teams.balanced(false).duplicate(true))
-				var defense: bool = kind in ["TURNOVER", "SCHEME"]
+				var defense: bool = not Perks.TABLE.PLAYER.has(kind)
 				for i in count:
-					if kind != "BIG PLAY" and kind != "TURNOVER" and kind != "SCHEME":
-						team.offense_upgrades[family].append(kind)
-						team.defense_upgrades[family].append(kind)
-					else:
-						(team.defense_upgrades if defense else team.offense_upgrades)[family].append(kind)
+					for side in [["offense_upgrades", Perks.PLAYER], ["defense_upgrades", Perks.DEFENDER]]:
+						if Perks.TABLE[side[1]].has(kind):
+							team[side[0]][family].append(kind)
 				var made := Match.new(team, Teams.make_rival("X", "ffffff", true, true, [50, 50, 50, 50]), 5)
 				made._new_drive(Match.RIVAL if defense else Match.YOU, 40)
 				var side := 1 if defense else 0
@@ -276,7 +344,7 @@ func many_upgrades() -> void:
 						made._dice = Exact.new((i + 0.5) / 100)
 						seen[made._roll(card).result] += 1
 					same([seen.turnover, seen.incompletion, seen.loss, seen.big_play], chances, "it rolls what it shows")
-				if kind == "BIG PLAY" and count == 50:
+				if kind.begins_with("BIG PLAY") and count == 50:
 					made._teams[0].half_bars[family] = 8
 					same(made._read_hand(0, false)[family].big_play, 100, "50 big play upgrades")
 
@@ -290,7 +358,7 @@ class Exact:
 
 func transfers() -> void:
 	var seen := {}
-	for number in 150:
+	for number in 80:
 		var run := shopping(number)
 		run.shop.ap = 50
 		run.shop.week = 5
@@ -308,14 +376,14 @@ func transfers() -> void:
 		var shown: Dictionary = run.shop_view().sections.TEAM.offers[at]
 		var old := Teams.player_at(run.team, side, family)
 		same(shown.loses.map(func(one): return [one.name, one.count]), [["POWER", 2], ["BIG PLAY", 1]] if side == "offense" else [["POWER", 1], ["TURNOVER", 1]], "what will be lost")
-		same([shown.replaces.perk, shown.replaces.power, shown.replaces.now], [old.perk, old.power, old.power + (20 if side == "offense" else 10)], "who will be replaced")
+		same([shown.replaces.perk, shown.replaces.power, shown.replaces.now], [old.perk, old.power, old.power + (4 if side == "offense" else 2)], "who will be replaced")
 		var who: Dictionary = shown.player
-		var stats := [who.power == 60, who.stamina == "GOOD", who.chance == (3 if side == "offense" else 2)]
-		same([stats.count(true), int(who.power == 50) + int(who.stamina == "NORMAL") + int(who.chance == 0)], [2, 1], "two strengths and no weakness: %s" % who)
+		var stats := [who.power == 60 + Teams.TRANSFER_POWER, who.stamina == "GOOD", who.chance == (3 if side == "offense" else 2)]
+		same([stats.count(true), int(who.power == 50 + Teams.TRANSFER_POWER) + int(who.stamina == "NORMAL") + int(who.chance == 0)], [2, 1], "two strengths and no weakness: %s" % who)
 		seen[stats.find(false)] = true
 		seen[who.perk] = true
 		var others: Dictionary = run.team.duplicate(true)
-		same([run.decide("buy", ["TEAM", at]).why, run.shop.ap, Teams.player_at(run.team, side, family), run.team[side + "_upgrades"][family]], ["", 46, who, [] if side == "offense" else ["SCHEME", "SCHEME"]], "he takes the spot")
+		same([run.decide("buy", ["TEAM", at]).why, run.shop.ap, Teams.player_at(run.team, side, family), run.team[side + "_upgrades"][family]], ["", 45, who, [] if side == "offense" else ["SCHEME", "SCHEME"]], "he takes the spot")
 		for name in others:
 			if others[name] is Array and others[name].size() == 4 and name != "cards":
 				same(range(4).filter(func(f): return f != family and others[name][f] != run.team[name][f]), [], "nobody else changes")
@@ -329,7 +397,7 @@ func cards() -> void:
 	var run := shopping(4)
 	var shop := run.shop
 	shop.ap = 100
-	same([buy(run, offer("SPECIAL CARD", "GROWS", "", 2)), run.team.cards[-1]], ["", {id = 9, family = 2, effect = "GROWS", upgrades = []}], "a new card joins the deck")
+	same([buy(run, offer("NEW PLAY", "GROWS", "", 2)), run.team.cards[-1]], ["", {id = 9, family = 2, effect = "GROWS", upgrades = []}], "a new card joins the deck")
 	# removing: once a shop, any card, or none and nothing paid
 	shop.offers.PLAYBOOK[1] = offer("REMOVE ONE CARD")
 	var before := JSON.stringify(run.to_save())
@@ -338,7 +406,7 @@ func cards() -> void:
 	for i in 40:
 		shop._fill()
 		same(shop.offers.PLAYBOOK.any(func(one): return one.kind == "REMOVE ONE CARD"), false, "once a shop")
-	buy(run, offer("PLAIN CARD", "", "", 0))
+	buy(run, offer("NEW PLAY", "", "", 0))
 	same(run.team.cards[-1].id, 10, "an id is never used again")
 	run.team.cards.assign(run.team.cards.slice(0, 5))
 	shop.open(2, false)
@@ -401,12 +469,35 @@ func rivals() -> void:
 				var team: Dictionary = made.team
 				var row := Rivals.row(level, mini(step, 10), maxi(0, step - 10))
 				var sum := func(list: Array): return list.reduce(func(a, b): return a + b, 0)
-				var now := [sum.call(team.offense), sum.call(team.defense), team.cards.filter(func(c): return c.effect != "").size(), sum.call(team.defense_upgrades.map(func(one): return one.size()))]
-				same(now, [200 + 10 * row[0], 200 + 10 * row[1], row[2], row[3]], "%s, step %d" % [level, step])
+				var now := [sum.call(team.offense) / 4.0, sum.call(team.defense) / 4.0, team.cards.filter(func(c): return c.effect != "").size(), sum.call(team.defense_upgrades.map(func(one): return one.size()))]
+				same([absf(now[0] - 50 - row[0]) <= 1.0, absf(now[1] - 50 - row[1]) <= 1.0, now[2], now[3]], [true, true, row[2], row[3]], "%s, step %d" % [level, step])
+				same((team.offense + team.defense).all(func(power): return power % 2 == 0), true, "in steps of 2")
 				if before:
 					same(range(4).all(func(i): return now[i] >= before[0][i]) and now[0] + now[1] > before[0][0] + before[0][1] and range(4).all(func(f): return team.offense[f] >= before[1][f] and team.defense[f] >= before[2][f]), true, "it grows")
 				before = [now, team.offense, team.defense]
 				same([team.cards.size(), team.cards.filter(func(c): return Rules.is_run(c.family) == made.run_heavy).size() >= 4, team.heads.size() + team.assistants.size() if team.has("heads") else 0, team.offense_perks + team.defense_perks], [8, true, 0, ["", "", "", "", "", "", "", ""]], "its deck, and no coaches or perks")
+
+
+## +2 power is worth a fifth of +10: over a run, rivals' power is uneven enough that it adds a yard against one in five of them.
+func small_power() -> void:
+	for level in Rivals.LEVELS:
+		var added := {2: 0, 4: 0, 6: 0, 8: 0, 10: 0}
+		var matchups := 0
+		for number in 40:
+			var helped := 0
+			var teams := Rivals.draw(13, "OWLS", "2340c4", number)
+			for step in 13:
+				var team: Dictionary = Rivals.build(teams[step], Rivals.row(level, mini(step + 1, 10), maxi(0, step - 9)), number).team
+				for against in team.offense + team.defense:
+					for yours in [40, 50, 52, 60, 68, 74]:  # what a run's players have
+						matchups += 1
+						for more in added:
+							added[more] += Rules.power_yards(yours + more, against) - Rules.power_yards(yours, against)
+						helped += Rules.power_yards(yours + 2, against) - Rules.power_yards(yours, against)
+			same(helped > 0, true, "+2 power helps somewhere in every run")
+		same(absi(added[10] - matchups) <= matchups * 0.01, true, "+10 power is a yard")
+		for more in [2, 4, 6, 8]:
+			same(absf(added[more] / float(added[10]) - more / 10.0) <= 0.03, true, "%s: +%d power is worth %d%% of +10: %s" % [level, more, more * 10, added])
 
 
 ## Its labels tell the truth: most of its plays, and most of its schemes, in nearly every match.
@@ -494,7 +585,7 @@ func secrets() -> void:
 	for number in 4:
 		var run: Season = Season.begin("OWLS", "2340c4", "EASY", number)
 		var spy := Spy.new(run, hide)
-		Player.play(spy, func(line): held.append(line))
+		Player.play(spy, func(line): held.append(line), Player.who(["good", "new"][number % 2]))
 		held.append_array(spy.heard)
 	same(held.size() > 500 and "BEAT the" in "".join(held), true, "enough was said")
 	var words := "\n".join(held)

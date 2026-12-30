@@ -409,13 +409,20 @@ its rules files, and leaves a game that can be played from start to finish.
     * [x] The user played the green-box version, then the same match rebuilt in Godot (step 0, 2026-12-27), and **moved the game to Godot**.
     * [ ] Every step from here: [docs/simpler-game-plan.md](docs/simpler-game-plan.md), section 12.
     * [ ] Step 1, the rest of the match rules: built 2026-12-27. The user tried it, and stamina, SLOWED, and head coach names changed 2026-12-28; waiting for another try. Rules: [match.md](docs/rules/match.md). Next is 1B (a real iPhone) or 2 (the run).
-    * [x] Step 2, the run core (built 2026-12-29, waiting for the user to check it): draft, shop, rivals, season, playoffs, and saving, with no screens. Rules:
-          [season.md](docs/rules/season.md). Details: [plan-history.md](docs/plan-history.md#rebuild-step-2-the-run-core-built-2026-12-29-not-yet-checked-by-the-user).
+    * [x] Step 2, the run core (done 2026-12-29): draft, shop, rivals, season, playoffs, and saving, with no screens. Rules:
+          [season.md](docs/rules/season.md). Details: [plan-history.md](docs/plan-history.md#rebuild-step-2-the-run-core-2026-12-29).
     * [x] A stamina upgrade is never offered to a player it can't help (step 2).
     * [ ] Assistant coaches have no art in the Godot match: a name and a symbol stand in.
-    * [ ] Open: windows still prove the rival's scheme on 89% of first hands. Measured again in step 3.
+    * [x] Step 3, balance: done 2026-12-29. Details:
+          [plan-history.md](docs/plan-history.md#rebuild-step-3-balance-2026-12-29).
+    * [x] Step 3B, smaller upgrades and equal rarities: done 2026-12-29. Details:
+          [plan-history.md](docs/plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29).
+    * [ ] Open: the first hand's windows prove the rival's scheme on about 60% of drives, all run long. Rivals whose defenders differ more would hide it better.
+    * [ ] Open: in the playoffs a mix of upgrades wins more than any one kind (68, 61, 64% against about 57, 50, 45%). Look again after the big playtest.
+    * [ ] Open: a Very Rare stamina upgrade helps no more than a Rare one, and buying plays rarely pays because they are only ever added to the deck. Look again after the big playtest.
+    * [ ] After the big playtest, change how hard each difficulty is in `LEVELS` (`godot/rules/rivals.gd`).
     * [ ] Idea (the user, 2026-12-29): make Remove One Card a permanent spot in the shop, or show it more often, so players can really shape their
-      build. For now it is an ordinary offer at one price. Measure first: cutting 8 plain cards down to 4 took a careful player from 63% to 74% wins.
+      build. For now it is an ordinary offer at one price. Measure first: cutting 8 plain cards down to 4 adds about 10 points of wins (step 3).
     * [ ] A tutorial. Show one play side by side, its box and its turnover and big play chances moving together: a good scheme
           (higher), a bad scheme (lower), low stamina (lower), a better player (higher). The cards don't color this, so it teaches it.
 33. [ ] Difficulty retune and playtests (was step 23). From step 29 ([docs/shop-build-balance.md](docs/shop-build-balance.md)):

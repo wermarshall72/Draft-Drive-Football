@@ -11,34 +11,38 @@ const SLOT_COSTS := [4, 5]  # ... and what the next ones cost
 const MOST_COACHES := 5
 const LEAST_CARDS := 4
 
-## {kind: {name: [rarity, price]}}
+## One price for each kind, whatever its rarity and the week: rarer is stronger and unlocks later, never dearer.
+const PRICES := {"UPGRADE": 2, "ASSISTANT": 4, "TRANSFER": 5, "BYE WEEK": 6, "NEW PLAY": 2, "SCHEME": 2, "CARD UPGRADE": 4, "REMOVE ONE CARD": 2, "CHALLENGE": 4}
+## {kind: {name: rarity}}. A NEW PLAY without a name is a plain one.
 const TABLE := {
-	"UPGRADE": {"POWER": [COMMON, 3], "STAMINA": [COMMON, 3], "BIG PLAY": [COMMON, 3], "TURNOVER": [COMMON, 3]},
+	"UPGRADE": {
+		"POWER": COMMON, "BIG PLAY": COMMON, "STAMINA": COMMON, "POWER 2": UNCOMMON, "BIG PLAY 2": UNCOMMON, "STAMINA 2": UNCOMMON, "TURNOVER": UNCOMMON,
+		"POWER 3": RARE, "BIG PLAY 3": RARE, "STAMINA 3": RARE, "TURNOVER 2": RARE, "POWER 4": VERY_RARE, "BIG PLAY 4": VERY_RARE, "STAMINA 4": VERY_RARE, "TURNOVER 3": VERY_RARE,
+	},
 	"ASSISTANT": {
-		"VERTICAL THREAT": [COMMON, 3], "GO-FOR-IT COACH": [COMMON, 3], "OPEN FIELD": [COMMON, 3], "BOMBS AWAY": [COMMON, 3],
-		"RUN STUFFERS": [COMMON, 3], "PASS BLANKET": [COMMON, 3], "IRON LUNGS": [COMMON, 3],
-		"GROUND GAME": [UNCOMMON, 3], "BALANCED ATTACK": [UNCOMMON, 3], "BALL-SECURITY CLINIC": [UNCOMMON, 3], "AIR SHOW": [UNCOMMON, 3],
-		"FOURTH-QUARTER CONDITIONING": [RARE, 4],
-		"TWO-MINUTE DRILL": [VERY_RARE, 6], "FRONT SEVEN FILM": [VERY_RARE, 6],
+		"VERTICAL THREAT": COMMON, "GO-FOR-IT COACH": COMMON, "OPEN FIELD": COMMON, "BOMBS AWAY": COMMON, "IRON LUNGS": COMMON,
+		"BALL-SECURITY CLINIC": UNCOMMON, "AIR SHOW": UNCOMMON, "FOURTH-QUARTER CONDITIONING": UNCOMMON, "RUN STUFFERS": UNCOMMON,
+		"GROUND GAME": RARE, "BALANCED ATTACK": RARE, "PASS BLANKET": RARE,
+		"TWO-MINUTE DRILL": VERY_RARE, "FRONT SEVEN FILM": VERY_RARE,
 	},
-	"TRANSFER": {"": [RARE, 4]},
-	"BYE WEEK": {"": [VERY_RARE, 6]},
-	"PLAIN CARD": {"": [COMMON, 2]},
-	"SPECIAL CARD": {
-		"REPEAT": [COMMON, 2], "SWITCH": [COMMON, 2], "RED ZONE": [UNCOMMON, 2], "LAST 2:00": [UNCOMMON, 2],
-		"GROWS": [RARE, 2], "COPIES": [RARE, 2], "WEAR DOWN": [VERY_RARE, 4], "FRESH LEGS": [VERY_RARE, 4],
+	"TRANSFER": {"": RARE},
+	"BYE WEEK": {"": VERY_RARE},
+	"NEW PLAY": {
+		"": COMMON, "REPEAT": UNCOMMON, "RED ZONE": UNCOMMON, "LAST 2:00": UNCOMMON, "SWITCH": RARE, "COPIES": RARE, "FRESH LEGS": RARE, "GROWS": VERY_RARE, "WEAR DOWN": VERY_RARE,
 	},
-	"SCHEME": {"": [COMMON, 3]},
-	"CARD UPGRADE": {"": [RARE, 4]},
-	"REMOVE ONE CARD": {"": [COMMON, 2]},
-	"CHALLENGE": {"": [RARE, 4]},
+	"SCHEME": {"": COMMON},
+	"CARD UPGRADE": {"": RARE},
+	"REMOVE ONE CARD": {"": COMMON},
+	"CHALLENGE": {"": RARE},
 }
-## The one rule: a slot first picks a kind, by these parts, among the kinds that have something to offer. Then everything of
-## that kind is equally likely.
+## What a slot offers: first a kind, by these parts, among the kinds that have something to offer...
 const ODDS := {
 	"TEAM": {"UPGRADE": 6, "ASSISTANT": 3, "TRANSFER": 2, "BYE WEEK": 1},
-	"PLAYBOOK": {"SPECIAL CARD": 4, "SCHEME": 3, "PLAIN CARD": 2, "REMOVE ONE CARD": 1, "CARD UPGRADE": 1, "CHALLENGE": 1},
+	"PLAYBOOK": {"NEW PLAY": 6, "SCHEME": 3, "REMOVE ONE CARD": 1, "CARD UPGRADE": 1, "CHALLENGE": 1},
 }
+## ... then a rarity, all equally likely among those that are unlocked and have something. So is everything of that kind and rarity, but
+## for one: stamina comes up half as often for a player who already tires slowly.
+const SLOW_TO_TIRE := 0.5
 const LINES := {
 	"BYE WEEK": "SKIP THIS WEEK'S MATCH",
 	"REMOVE ONE CARD": "TAKE 1 CARD OUT OF YOUR DECK",
@@ -47,12 +51,12 @@ const LINES := {
 const PICKS_A_CARD := ["REMOVE ONE CARD", "CARD UPGRADE"]
 
 
-static func price(kind: String, name := "") -> int:
-	return TABLE[kind][name][1]
+static func price(kind: String) -> int:
+	return PRICES[kind]
 
 
 static func rarity(kind: String, name := "") -> int:
-	return TABLE[kind][name][0]
+	return TABLE[kind][name]
 
 
 static func unlocked(which: int, week: int, playoffs: bool) -> bool:

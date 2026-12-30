@@ -21,23 +21,36 @@ Before every match. 12 AP each time, and what you don't spend carries over.
 
 * **TEAM and PLAYBOOK**, 4 slots each. Slot 5 costs 4 AP and slot 6 costs 5, in each section, and they stay open all run.
 * **NEXT DAY** changes every offer: 1 AP, then 2, then 3, starting again at 1 in the next shop.
-* **What is offered:** TEAM's first slot is always an assistant coach. Every other slot first picks a kind by the parts below, then any item of that kind,
-  all equally likely. A kind with nothing to offer yet is left out. Nothing is offered twice at once, and never something that would do nothing.
+* **One price for each kind of item**, whatever its rarity, the same all run. Tune a price only for the whole kind.
+* **What is offered:** TEAM's first slot is always an assistant coach (unless you own every one unlocked so far). Every other slot first picks a kind by the parts below, then a
+  rarity, then any item of that kind and rarity. A kind with nothing to offer yet is left out. Nothing is offered twice at once, and never something that would do nothing.
 
   | TEAM | Parts | AP | PLAYBOOK | Parts | AP |
   |---|---|---|---|---|---|
-  | Player upgrade | 6 | 3 | Special card | 4 | 2, Very Rare 4 |
-  | Assistant coach | 3 | 3, Rare 4, Very Rare 6 | Scheme upgrade | 3 | 3 |
-  | Transfer | 2 | 4 | Plain card | 2 | 2 |
-  | Bye Week | 1 | 6 | Remove One Card | 1 | 2 |
-  | | | | Card upgrade | 1 | 4 |
+  | Player upgrade | 6 | 2 | New play | 6 | 2 |
+  | Assistant coach | 3 | 4 | Scheme upgrade | 3 | 2 |
+  | Transfer | 2 | 5 | Remove One Card | 1 | 2 |
+  | Bye Week | 1 | 6 | Card upgrade | 1 | 4 |
   | | | | Challenge | 1 | 4 |
 
-* **Rarities unlock** in the shops of weeks 3 (Uncommon), 5 (Rare), and 7 (Very Rare).
+* **Rarity means two things: when something unlocks, and how strong it is. Never dearer, and never offered less often.** They unlock in the shops of weeks 3 (Uncommon), 5 (Rare),
+  and 7 (Very Rare). Every unlocked rarity that has something to offer is equally likely, the same for upgrades, plays, and coaches:
+
+  | Week | Common | Uncommon | Rare | Very Rare |
+  |---|---|---|---|---|
+  | 1 and 2 | all | | | |
+  | 3 and 4 | half | half | | |
+  | 5 and 6 | a third | a third | a third | |
+  | 7 and later | a quarter | a quarter | a quarter | a quarter |
+
+* **New plays** always join the deck and never replace a card. Common is a plain play. Uncommon: REPEAT, RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS. Very Rare:
+  GROWS, WEAR DOWN.
 * **Assistant coaches:** five at most, no two alike. They sell for half, rounded down.
-* **Player upgrades** last all run, with no limit on one player. Stamina isn't offered to a player it can't help: that counts his stamina, his perk, and your coaches.
-  Iron Lungs isn't offered with Same Defense.
-* **Transfer:** two strengths, no weakness, and any perk of that side. He replaces that position's player, whose upgrades are lost; upgrades of the scheme stay. Once a
+* **Player upgrades** last all run, with no limit on one player: power, big play, and stamina for offense, power and turnover for defenders. Their sizes: [match.md](match.md#items-one-table).
+* **Stamina** isn't offered to a player whose plays already cost only half a bar, or in a size that would save him no more than a smaller one; that counts his perk, his
+  upgrades, and your coaches. It comes up half as often for a player with NORMAL stamina as for one with BAD (`SLOW_TO_TIRE`). Defenders have none.
+* Iron Lungs isn't offered with Same Defense.
+* **Transfer:** two strengths, no weakness, 8 more power than a drafted player (58 or 68, `TRANSFER_POWER`), and any perk of that side. He replaces that position's player, whose upgrades are lost; upgrades of the scheme stay. Once a
   position a run. The offer says who goes and what is lost.
 * **Remove One Card** and the **card upgrade** (Window +1 yard) are each sold once a shop. A deck never goes below 4 cards, and a card is upgraded once. You pay only when
   you pick the card, so changing your mind is free.
@@ -46,11 +59,21 @@ Before every match. 12 AP each time, and what you don't spend carries over.
 ## Rivals
 
 * A run draws 20 different teams from the 100, never your name or color: one for each week and 10 reserves. Week 7's rival is the same however you play.
-* `LEVELS` in `rivals.gd` is all that week and difficulty change: power on offense, power on defense, special cards, and scheme yards. It grows every week and again in
-  the playoffs. **Its numbers are first guesses; step 3 balances them.**
+* `LEVELS` in `rivals.gd` is all that week and difficulty change: power more for each offense player, on average, the same for its
+  defenders, special cards, and scheme yards. It grows every week and again in the playoffs. It was fitted to the [plan's targets](../simpler-game-plan.md#13-balance-targets) with the good simulated player below. To make a difficulty easier or
+  harder, change its rows and run `make/seasons.sh`.
+* **Its players' power is uneven, in steps of 2** (`RIVAL_SPREAD`): each of the four is 0, 2, or 4 above or below the rest, and what `LEVELS` adds is dealt 2 at a time. So your small
+  power upgrades count against some of them.
 * A rival has 8 cards, its two true labels, and no coaches, perks, or shopping. It plays by your rules.
 * The shop shows its name, color, labels, and four offense players' power. **Its defenders' power and scheme upgrades are never handed to a screen, printed, or logged**;
   only the save file holds them.
+
+## Simulated players
+
+Both use only what a person can see (`godot/tests/`). `good_player.gd` looks one play ahead, rests tired players, plays to its coaches, and buys to a plan. `new_player.gd` is careful
+in a match but has no plan. `make/season.sh` and `make/seasons.sh` take "good", "new", or "good RUN" (also PASS, BALANCED, DEFENSE, and ONE DEEP PASS and the like),
+or "good POWER" (also BIG PLAY, TURNOVER, and STAMINA), who wants that kind of upgrade far more than the others. **After changing an upgrade, compare those with plain "good", which buys a
+mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` shows the same in single matches.
 
 ## Season and playoffs
 
@@ -68,4 +91,5 @@ Before every match. 12 AP each time, and what you don't spend carries over.
 * **A damaged save** is moved aside as `run.damaged-1.json`, never deleted, and the backup is loaded. **A save from a newer version** is never loaded, changed, or deleted.
 * A loaded run goes on exactly as it would have. Every kind of chance has its own dice, whose state is saved as text; JSON's decimals are turned back into whole numbers.
 * Only ids are saved, never a line of text, a path, or a time. An id the game doesn't know makes the save damaged.
+* Version 2 (step 3) renamed plain and special cards to new plays and dropped defenders' stamina upgrades; a version 1 save still loads.
 * **Changing what is saved** adds 1 to `VERSION` and a step that brings the older version up to it, with a test.

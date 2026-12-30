@@ -9,8 +9,11 @@ const Names = preload("res://rules/rival_names.gd")
 const RUN_DECK := [["", "", "REPEAT", "WEAR DOWN"], ["", "GROWS", "FRESH LEGS"], ["", "SWITCH"], [""]]
 const PASS_DECK := [[""], ["", "SWITCH"], ["", "", "COPIES", "LAST 2:00"], ["", "GROWS", "RED ZONE"]]
 const BALANCED_DECK := [["", "", "WEAR DOWN"], ["", "SWITCH"], ["", "", "SWITCH"], ["", "RED ZONE"]]
+const TRANSFER_POWER := 8
 const RIVAL_EDGE := 10
 const RIVAL_DEFENSE := [70, 60, 40, 30]  # dealt to a rival's four defenders, and never shown
+## A rival's players are each a little off a round number, so 2 more power tips about one matchup in five: 10 is a yard, and a yard is whole.
+const RIVAL_SPREAD := [-4, -2, 0, 2, 4]
 
 
 ## Everything a team can have, and what an average one has. Power lists, stamina, perks, and upgrades are one for each play, in order.
@@ -37,6 +40,13 @@ static func make(deck: Array, offense: Array, defense: Array, offense_perks := [
 static func player(perk: String, defense: bool, strong: Array, weak := []) -> Dictionary:
 	var which := func(stat: String): return 0 if stat in strong else 2 if stat in weak else 1
 	return {perk = perk, power = [60, 50, 40][which.call("power")], stamina = Rules.STAMINA[which.call("stamina")], chance = ([2, 0, -2] if defense else [3, 0, -3])[which.call("chance")]}
+
+
+## A Transfer: two strengths, no weakness, and more power than any drafted player with the same strengths.
+static func transfer(perk: String, defense: bool, strong: Array) -> Dictionary:
+	var who := player(perk, defense, strong)
+	who.power += TRANSFER_POWER
+	return who
 
 
 static func _lists(side: String) -> Array:
@@ -87,7 +97,7 @@ static func tires(team: Dictionary, side: String, family: int) -> int:
 	var level: String = team[side + "_stamina"][family]
 	if side == "offense":
 		return 0 if sums.has("free") else maxi(Rules.PLAY_COSTS.GOOD, Rules.PLAY_COSTS[level] + sums.get("half_bars", 0))
-	var lost := maxi(Rules.TIRED_COSTS.GOOD, Rules.TIRED_COSTS[level] - sums.get("tired_less", 0))
+	var lost: int = Rules.TIRED_COSTS[level]
 	for one in effects:
 		if one.moves == "tired_most":
 			lost = mini(lost, one.by)
@@ -131,7 +141,15 @@ static func rival(number: int) -> Dictionary:
 	var who: Array = Names.TEAMS[dice.between(0, Names.TEAMS.size() - 1)]
 	var run_heavy := dice.roll() < 0.5
 	var blitz_heavy := dice.roll() < 0.5
-	return make_rival(who[0], who[1], run_heavy, blitz_heavy, dice.shuffled(RIVAL_DEFENSE))
+	var made := make_rival(who[0], who[1], run_heavy, blitz_heavy, dice.shuffled(RIVAL_DEFENSE))
+	made.team.offense = uneven(made.team.offense, dice)
+	made.team.defense = uneven(made.team.defense, dice)
+	return made
+
+
+static func uneven(power: Array, dice) -> Array:
+	var by: Array = dice.shuffled(RIVAL_SPREAD)
+	return range(4).map(func(i): return power[i] + by[i])
 
 
 static func make_rival(name: String, color: String, run_heavy: bool, blitz_heavy: bool, defense: Array) -> Dictionary:

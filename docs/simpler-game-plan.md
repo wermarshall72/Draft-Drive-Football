@@ -2,7 +2,7 @@
 
 Agreed with the user 2026-12-27 (answers in section 15). The match it is built on is played and approved in direction:
 [rules/practice-match.md](rules/practice-match.md). This plan replaces step 2 of the build order in [simpler-game.md](simpler-game.md).
-Every number here is a starting point until step 3 measures it.
+Step 3 measured and set the numbers in sections 4 to 8 (2026-12-29).
 
 **The game moves to Godot** (the user's decision, 2026-12-27, after playing step 0). Everything new is built in `godot/`. The Python game gets no
 new work: it stays playable as the reference until step 5 deletes it.
@@ -15,12 +15,12 @@ new work: it stays playable as the reference until step 5 deletes it.
    rounds, three losses and you are fired.
 4. **Much less code.** The Python game today, the Godot match today, and the goal for the whole Godot game, in lines:
 
-   | | Python game | Godot match, step 0 | After step 1 | After step 2 | Goal |
-   |---|---|---|---|---|---|
-   | Rules | 17,900 | 900 | 1,300 | 2,300 | 5,000 or less |
-   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | The same | 10,000 or less |
-   | Saving, settings, sound | 1,900 | - | - | 150 | 1,000 or less |
-   | Tests | 44,300 | 700 | 1,600 | 3,000 | 5,000 or less |
+   | | Python game | Godot match, step 0 | After step 1 | After step 2 | After step 3 | Goal |
+   |---|---|---|---|---|---|---|
+   | Rules | 17,900 | 900 | 1,300 | 2,300 | 2,300 | 5,000 or less |
+   | Screens | 29,900 | 1,600 | 1,900, plus 200 for the try-out page | The same | The same | 10,000 or less |
+   | Saving, settings, sound | 1,900 | - | - | 150 | 170 | 1,000 or less |
+   | Tests | 44,300 | 700 | 1,600 | 3,000 | 3,500 | 5,000 or less |
 
    The goals are estimates and a check, not a reason to squeeze code: a step that goes over says why.
 
@@ -36,7 +36,7 @@ The tutorial teaches it, and every screen uses only that word.
 | The ends of the bar | MAX YARDS / MIN YARDS | OUTSIDE RUN: Max yards +2 |
 | A pass not caught | INCOMPLETION (never "miss") | DEEP PASS: -5% incompletion |
 | The other chances | BIG PLAY, TURNOVER, SACK, LOSS | RUN: +3% big play |
-| How strong a player is | POWER | RB: +10 power |
+| How strong a player is | POWER | RB: +4 power |
 | How rested | STAMINA, in bars | QB: Loses half a bar less |
 | How fast a player tires | GOOD, NORMAL, or BAD stamina | |
 | Your scheme matched their play | STOPPED! (3 yards or fewer, no first down) or SLOWED | |
@@ -59,7 +59,8 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 * `godot/rules/perks.gd` is that table (step 1). No item needed code of its own; Challenge is a button, not a row.
 * **"Max yards +3" moves two things:** the end of the bar and the top of the window. Moving only the end of the bar would almost never be felt.
 
-**Power comes only in tens.** 10 power is 1 yard, so every bought or drafted point is seen. Today's +2, +3, and +5 power would often show nothing.
+**10 power is 1 yard, and power upgrades are +2, 4, 6, and 8** (step 3B). Yards are whole, so a small upgrade doesn't always move the window. Rivals' power isn't in
+tens, so every +2 matters against someone.
 
 ## 4. Players
 
@@ -68,7 +69,7 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 * Three stats: **power** (40, 50, or 60 when drafted), **stamina** (GOOD, NORMAL, or BAD), **big play** (normal, or a few % more or less). Every draft
   choice trades one for another, as today. A defender's big play stat becomes **takeaways**.
 * **Everyone has 4 stamina bars; the stat is how fast they drain.** A play costs half a bar with GOOD, 1 with NORMAL, 2 with BAD, and each whole bar lost is
-  10 power. The card shows the cost before you play it. A defender's is how well his scheme handles being used twice in a row: it stops 1 fewer yard
+  20 power, 2 yards. The card shows the cost before you play it. A defender's is how well his scheme handles being used twice in a row: it stops 1 fewer yard
   with GOOD, 2 with NORMAL, 3 with BAD.
 * **One perk each.** A perk always works for its own player, whatever the scheme.
 * Every perk has a face already made in `godot/art/heads/`. Sure Hands is new and borrows the unused Bulldozer face for now. Unused faces are kept for later perks.
@@ -76,12 +77,12 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 
 | Offense perk | Decision | New line |
 |---|---|---|
-| Clutch | Change | 4TH DOWN: Window +3 yards |
-| Broken Record | Change | REPEAT: Window +2 yards |
+| Clutch | Change | 4TH DOWN: Window +4 yards |
+| Broken Record | Change | REPEAT: Window +3 yards |
 | Wild Card | Change | NEW PLAY: Window +2 yards |
 | Iron Man | Keep | ALWAYS: Never loses stamina |
-| Home Run | Change | ALWAYS: +5% big play |
-| Sure Hands (new, from Ball-Security Clinic) | New | ALWAYS: -2% turnover |
+| Home Run | Change | ALWAYS: +8% big play |
+| Sure Hands (new, from Ball-Security Clinic) | New | ALWAYS: -3% turnover |
 | Bulldozer, Sky High | Cut | A player now has only one play, so these are just power |
 | Spark Plug | Cut | Draws cards |
 | Clock Killer, Moneybags | Later | |
@@ -89,10 +90,10 @@ This is where most of the code goes away. Every head coach, assistant coach, per
 | Defense perk | Decision | New line |
 |---|---|---|
 | Closer | Change | AHEAD: Rival window -2 yards |
-| Last Stand | Change | GOAL LINE: Rival window -2 yards |
-| Ball Hawk | Keep | RIVAL PLAY: +3% turnover |
-| Bruiser | Change | RIVAL PLAY: Their player loses 1 extra stamina bar |
-| Stubborn | Change | SAME SCHEME: His scheme never gets tired |
+| Last Stand | Change | GOAL LINE: Rival window -3 yards |
+| Ball Hawk | Keep | RIVAL PLAY: +2% turnover |
+| Bruiser | Change | RIVAL PLAY: Their player loses 1 bar more |
+| Stubborn | Change | SAME SCHEME: His scheme stops 2 more yards, not fewer |
 | Shapeshifter | Change | NEW SCHEME: His scheme stops 2 more yards |
 | Brick Wall, No-Fly | Cut | Just power now |
 | Pickpocket | Cut | Discards cards |
@@ -106,9 +107,9 @@ Two for the run, three offered a side, as today. Six a side instead of eight.
 |---|---|---|---|---|---|
 | Run Heavy | Change | RUN: Window +1 yard | Run Wall | Change | RIVAL RUN: Window -1 yard |
 | Pass Heavy | Change | PASS: Window +1 yard | Pass Wall | Change | RIVAL PASS: Window -1 yard |
-| Many Plays | Change | NEW PLAY: Window +2 yards | New Defense | Change | NEW SCHEME: Stops 2 more yards |
-| Same Play | Change | REPEAT: Window +2 yards | Same Defense | Change | SAME SCHEME: Never tired |
-| 4th Down | Change | 4TH DOWN: Window +3 yards. Field goals +5% | Takeaways | Keep | RIVAL PLAY: +2% turnover |
+| Many Plays | Change | NEW PLAY: Window +1 yard | New Defense | Change | NEW SCHEME: Stops 2 more yards |
+| Same Play | Change | REPEAT: Window +3 yards | Same Defense | Change | SAME SCHEME: Stops 2 more yards, not fewer |
+| 4th Down | Change | 4TH DOWN: Window +3 yards. Field goals +5% | Takeaways | Keep | RIVAL PLAY: +1% turnover |
 | Big Hand | Change | START OF DRIVE: Hold 4 cards, not 3 | Wear Down | Change | RIVAL PLAY: Their player loses half a bar more |
 | Star Player | Cut (now the same as Same Play) | | Hand Raid | Cut (hands are smaller and matter more) | |
 | Big Saver | Later | | Last Line | Later (Last Stand does it) | |
@@ -117,35 +118,50 @@ Two for the run, three offered a side, as today. Six a side instead of eight.
 
 At most five owned, sold for half, one always on offer, as today.
 
-| Coach | New line | Moves |
-|---|---|---|
-| Two-Minute Drill | ALWAYS: Offense players +10 power | Power |
-| Front Seven Film | ALWAYS: Defense players +10 power | Power |
-| Fourth-Quarter Conditioning | ALWAYS: Your player loses half a bar less | Stamina |
-| Iron Lungs | ALWAYS: Tired schemes stop only 1 fewer yard | Schemes |
-| Go-For-It Coach | 4TH DOWN: Window +2 yards | Window |
-| Ground Game | RUN: Window +1 yard | Window |
-| Balanced Attack | SWITCH: Window +1 yard | Window |
-| Vertical Threat | DEEP PASS: Max yards +3 | Range |
-| Open Field | RUN: +3% big play | Chance |
-| Bombs Away | PASS: +3% big play | Chance |
-| Ball-Security Clinic | PASS: -2% turnover | Chance |
-| Air Show | PASS: -5% incompletion | Chance |
-| Run Stuffers | RIVAL RUN: +4% loss | Chance |
-| Pass Blanket | RIVAL PASS: +5% incompletion | Chance |
+Every one costs 4 AP; a rarer one is stronger and unlocks later.
+
+| Rarity | Coach | New line | Moves |
+|---|---|---|---|
+| Common | Iron Lungs | SAME SCHEME: Stops 1 more yard, not fewer | Schemes |
+| Common | Go-For-It Coach | 4TH DOWN: Window +2 yards | Window |
+| Common | Vertical Threat | DEEP PASS: Max yards +10 | Range |
+| Common | Open Field | RUN: +5% big play | Chance |
+| Common | Bombs Away | PASS: +6% big play | Chance |
+| Uncommon | Ball-Security Clinic | PASS: -3% turnover | Chance |
+| Uncommon | Air Show | PASS: -6% incompletion | Chance |
+| Uncommon | Run Stuffers | RIVAL RUN: +8% loss | Chance |
+| Uncommon | Fourth-Quarter Conditioning | ALWAYS: Your player loses half a bar less | Stamina |
+| Rare | Ground Game | RUN: Window +1 yard | Window |
+| Rare | Balanced Attack | SWITCH: Window +1 yard | Window |
+| Rare | Pass Blanket | RIVAL PASS: +8% incompletion | Chance |
+| Very Rare | Two-Minute Drill | ALWAYS: Offense players +8 power | Power |
+| Very Rare | Front Seven Film | ALWAYS: Defense players +8 power | Power |
 
 * **Later (good ideas, second wave):** Special Teams Coach, Tempo Install, Run It Back, Run Blitz, Pass Rush, Takeaway Spark, Heavy Legs, Next Man Up, Keep the Chains,
   Bend Don't Break, Halftime Adjustments, Film Loop, Disguise, Star Treatment, Multiple Looks, War Chest, Win Streak, Coach of the Year.
 * **Cut:** Deep Rotation (tired defenders are schemes now), Card Counter and Empty Hands (hand size), Identity Offense and Identity Defense (counting cards; no defense
   cards), Small Playbook (already paused).
-* +10 power for four players is worth about 7 points of wins, so the first two should be rare and expensive.
+* +8 power for four players is worth the most of any coach, so those two are Very Rare. They cost no more than the others.
 
 ## 7. Cards
 
 * **Deck:** 8 offense cards to start, all plain: 2 of each play. Hand of 3 (4 with Big Hand). A played card is replaced. New plays bought in the
   shop join the deck; Remove One Card takes one out, never below 4.
 * **No defense cards or deck.** You pick one of four schemes each defensive drive, and buy upgrades for them in the shop.
-* **Eight special cards**, as in the practice match: GROWS, COPIES, REPEAT, SWITCH, RED ZONE, LAST 2:00, WEAR DOWN, FRESH LEGS.
+* **Rarity is strength** (2026-12-29): a Common play is a plain card, and each rarity above it has a stronger effect. New plays always join the deck; they
+  never replace a card. Every one costs 2 AP.
+* **Eight special cards:**
+
+  | Rarity | Card | Line |
+  |---|---|---|
+  | Uncommon | REPEAT | +3 if just played |
+  | Uncommon | RED ZONE | +4 inside the 20 |
+  | Uncommon | LAST 2:00 | Half the clock |
+  | Rare | SWITCH | +2 after a pass (or a run) |
+  | Rare | COPIES | +1 yard per 2 in deck |
+  | Rare | FRESH LEGS | No stamina. +8% big play |
+  | Very Rare | GROWS | +1 yard each use |
+  | Very Rare | WEAR DOWN | Next scheme stops +4 |
 
 | Today | Decision |
 |---|---|
@@ -166,9 +182,11 @@ At most five owned, sold for half, one always on offer, as today.
 |---|---|
 | TEAM and PLAYBOOK, 12 AP a week, AP carries over, Next Day, two more slots a section | Keep |
 | Rarities unlock at weeks 3, 5, and 7 | Keep |
-| Player upgrades, whole run | Change: only "+10 power", "Loses half a bar less", or "+3% big play" (defenders: "+10 power", "Tired scheme stops 1 more yard", or "+2% turnover"). Don't offer the stamina one to a player who already has GOOD. **No limit on how many one player holds**, but never sell one that would do nothing |
+| Prices | **One for each kind**, whatever the rarity: player upgrade 2, new play 2, assistant coach 4, Transfer 5, scheme upgrade 2, Bye Week 6, Challenge 4, card upgrade 4, Remove One Card 2 |
+| Rarity | When it unlocks, and how strong it is. Every unlocked rarity is equally likely. Never dearer |
+| Player upgrades, whole run | Change: one size a rarity. Power +2, 4, 6, 8. Big play +2, 4, 6, 8%. Stamina: loses half a bar less, 1 bar less, 1 and a half bars less, never loses stamina. Defenders: power, or turnover +1, 2, 3%, starting at Uncommon; no stamina. **No limit on how many one player holds**, but never offer one that would do nothing, or a stamina size that helps no more than a smaller one |
 | Player upgrades, next game only | Cut |
-| Transfers | Keep the Rare one, with one perk. Cut the two-perk Very Rare one. The old player's upgrades are lost, as today, so a Transfer has two strengths and no weakness |
+| Transfers | Keep the Rare one, with one perk. Cut the two-perk Very Rare one. The old player's upgrades are lost, as today, so a Transfer has two strengths, no weakness, and 8 more power than a drafted player |
 | **Scheme upgrades** | **New:** "INSIDE RUN D: Stops 1 more yard", one for each scheme |
 | Bye Week | Keep: skip this week's match |
 | Sponsor, four Paydays | Later |
@@ -195,7 +213,7 @@ DEPTH CHART, and START MATCH along the bottom.
 * The 100 teams, their colors, and two true labels stay. **No rival coaches, plans, secret perks, habits, or pretend shopping:** that is about 3,000 lines of today's code.
 * A rival is a small table: week, difficulty, labels. It gives players' power, scheme strength, and how many special cards. The setup screen before a
   match shows their four offense players' power; their defenders' stays secret.
-* Rivals must grow with the user. +20 power on all four players already wins 75% against a rival that doesn't grow.
+* Rivals must grow with the user, in steps of 2 power, so that a +2 upgrade counts. +20 power on all four players already wins 75% against a rival that doesn't grow.
 * Easy, Standard, and Hard change only that table. Every rival plays by the user's rules and never reads their scheme or hand.
 * Still secret, everywhere: the rival's scheme and their defenders' power.
 
@@ -218,8 +236,9 @@ One session and one prompt each, committed only after the user has checked it. T
 | 0. Prove Godot | The match, playable, in the approved look | **Done 2026-12-27.** "10 times better": the user moved the game to Godot |
 | 1. Finish the match rules. **Done 2026-12-28** | One table for every coach, perk, card, and upgrade in sections 4 to 8 that acts in a match; the player stats; coin toss, Challenge, and a fifth card; a plain TRY-OUT page that turns any of them on | Every row has a test that its line is true, and the user can feel each one on the cards |
 | 1B. A real iPhone | The match on the user's own phone. Needs Xcode (free) installed by the user. Before step 4, so a surprise is cheap | It is smooth, and readable at arm's length |
-| 2. Run core. **Built 2026-12-29, waiting for the user to check it** ([rules/season.md](rules/season.md)) | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
-| 3. Balance | Simulated seasons with good and random players | Targets in section 13 |
+| 2. Run core. **Done 2026-12-29** ([rules/season.md](rules/season.md)) | Draft, deck, shop, rivals by week, season, playoffs, the new save. No screens | A script plays whole seasons; a saved run continues exactly |
+| 3. Balance. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3-balance-2026-12-29)) | Simulated seasons with a good player and a new one | Targets in section 13 |
+| 3B. Smaller upgrades. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29)) | Power +2 to +8, every unlocked rarity equally likely, and no kind of upgrade that beats the rest | Players who favor any one kind win about as much |
 | 4. Every screen, then the big playtest | Every screen a run needs, built once in its proper look: section 14, a few screens at a time, from the current game's layouts and the match's approved parts. No sound yet. Its own save folder | The user approves each screen, then **plays full runs of the whole game and says if it is right.** Rules change here, not after |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
 | 6. Sound | Sounds and music move over | The user approves them |
@@ -240,22 +259,20 @@ A step that changes no Python file doesn't need the Python tests.
 
 ## 13. Balance targets
 
-* **Where it stands** (2,100 matches each, 2026-12-27): a careful simulated player wins about 59% without perks and 70% with eight, against a rival that has none.
-  Section 10's growing rivals must absorb that; the rules don't need weakening for it.
-* **After step 1**, four items move wins more than 7 points (Two-Minute Drill, Takeaways, Front Seven Film, Many Plays) and four less than 1 (Same Defense,
-  Vertical Threat, Iron Lungs, Stubborn). The whole table: [plan-history.md](plan-history.md#rebuild-step-1-the-rest-of-the-match-rules-built-2026-12-27-not-yet-tried-by-the-user).
-* **Stamina** (2026-12-28): all four offense players GOOD is +3.6 points and all four BAD is -6.2, but a defender's stamina and the items that keep schemes
-  from tiring move almost nothing.
-* **Open: windows still give the rival's scheme away** on 89% of first hands (measured in the Python match). The user reported no confusion, so step 3 measures it again
-  with rivals that differ more before changing anything.
-* A good player wins 55 to 60% of matches at the start of a run on Standard. Whole-run targets (playoffs, titles) are set in step 3; a real player already beat today's
-  simulations, so don't ease difficulty from them alone.
-* **Decks** (2026-12-29, 1,500 matches each, against a rival with the same deck; hand of 3): a careful player wins 63% with 8 plain cards, 69% with Big Hand, and
-  74% cut down to 4 plain cards. **Adding 4 GROWS cards does nothing (61%), while a deck of only 4 GROWS wins 84%.** So a small deck beats new cards today; step 3 must
-  make buying cards worth it.
-* **Big chances:** 5 turnover upgrades on every defender win 88%. 30 big play upgrades on the RB win 84% with the tired rule in section 15.
-* Choosing a scheme and a play matters more than any single purchase. No single item moves wins by more than about 7 points.
-* Run, pass, and balanced builds finish within about 6 points of each other. One play over and over loses.
+Measured again after upgrades shrank (step 3B, 2026-12-29); every table is in [plan-history.md](plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29).
+
+* **Titles for a good player who builds a smart team** (2026-12-29): Standard about 1 in 5, Easy 1 in 2, Hard 1 in 15. On Standard that means winning about 85% of
+  matches in week 1, 75% by week 10, and 65% in the playoffs. (The old target, 55 to 60% at the start, would reach the playoffs in only about 1 run in 7.)
+  A real player already beat the old simulations, so don't ease difficulty from them alone.
+* **Where it stands:** the good simulated player wins it all in 47% of Easy runs, 20% of Standard, and 8% of Hard. The "new player" makes the Standard playoffs in about 1 run in 4.
+* **No kind of upgrade runs away:** players who favor power, big play, turnover, stamina, or a mix win 74 to 78% of matches, and each wins some titles. A mix is best, above all in the playoffs.
+* **The final is the hardest match:** the same playoff teams win 64, 54, and 43% against the three rounds of Standard. Inside runs it looks flatter, because only the strongest teams get there.
+* **Don't make up for a thin game** (the user, 2026-12-29): trimming the deck beats adding plays partly because most of the options aren't built yet. Leave it alone.
+* **Trimming is still strong:** 8 plain cards cut down to 4 is +10 points of wins, nearly all of it from the third and fourth card. Buying plays adds little: 2% of the good player's AP.
+* **Windows** leave only one possible scheme on about 60% of first hands, from week 1 to the playoffs. It was 31% in week 10 and under 10% in the playoffs before rivals' defenders got closer in power.
+* No assistant coach moves wins by more than about 12 points, and no head coach by more than about 10.
+* Run, pass, balanced, and defense-first builds finish within about 6 points of each other (measured: 74 to 79% of matches). One play over and over loses. Putting every
+  upgrade into one player is strong but no better than the best balanced builds.
 * Every head coach and perk is worth taking in some build.
 
 ## 14. Doing the screens better this time
@@ -298,3 +315,12 @@ gaining boxes. The idea for step 4:
 | The starting deck | 8 cards, 2 of each play, and a hand of 3; Big Hand holds 4. Something to work on from the first shop (2026-12-29) |
 | Limits on big play and turnover chances | None. Being tired cuts them instead: each whole bar lost takes away a quarter of a player's extra big play chance, and a scheme used twice in a row gives half its defender's extra turnover chance (2026-12-29) |
 | Where assistant coaches are bought | As today: TEAM's first slot (2026-12-29) |
+| New plays | Always added to the deck. Common is a plain play, and each rarity above is stronger (2026-12-29) |
+| Player upgrades | Bigger ones unlock with the rarities. Power, big play, and stamina of one rarity should add about the same wins. (2026-12-29) |
+| Prices | **One price for each kind of item, whatever its rarity:** every player upgrade costs the same, every new play the same, every assistant coach the same. A Transfer costs a little more than a coach, 4 to 6 AP. Rarer is stronger, never dearer (2026-12-29) |
+| Rarity odds | Every unlocked rarity is equally likely. Rarity means when it unlocks, not how often it shows up (built 2026-12-29) |
+| Power upgrades | +2, 4, 6, 8, not +10 to 40. Big play, turnover, and rivals' growth shrank with them (built 2026-12-29) |
+| Being tired | Hurts more: each whole bar lost is 2 yards, not 1 (2026-12-29) |
+| Defenders' stamina upgrade | Not sold (2026-12-29) |
+| Selling an assistant coach | Still half price (2026-12-29) |
+| How often a good player wins it all | Standard about 1 in 5, Easy 1 in 2, Hard 1 in 15 (2026-12-29) |

@@ -1238,7 +1238,7 @@ sideline; a try-out page. Rules: [rules/match.md](rules/match.md). Pictures: `mo
 
 * **A defender's stamina hardly matters** to this simulated player, who just picks another scheme when one is tired. Step 3 should look at it.
 
-## Rebuild step 2: the run core (built 2026-12-29, not yet checked by the user)
+## Rebuild step 2: the run core (2026-12-29)
 
 The draft, deck, shop, rivals, season, playoffs, and saving, with no screens. Rules: [rules/season.md](rules/season.md). About 1,170 new lines of rules and saving, against
 an estimate of 1,500. `godot/make/season.sh` prints a whole run.
@@ -1254,6 +1254,162 @@ an estimate of 1,500. `godot/make/season.sh` prints a whole run.
   | Hard | 79% | 17% | 4% | 4.8-2.7 |
 
 * **For step 3:** on Standard this player wins 84% of week 1 and 58% of week 10, so the start is easier than the plan's 55 to 60%.
+
+## Rebuild step 3: balance (2026-12-29)
+
+Prices, rarities, sizes, item numbers, and rivals. Rules: [rules/match.md](rules/match.md), [rules/season.md](rules/season.md). Pictures: `mockups/godot/step3/`.
+
+* **Tired:** each whole bar lost costs 20 power (2 yards), was 10. A card never shows less than 0 power.
+* **Prices, one a kind:** player upgrade 3, new play 2 (a Very Rare one was 4), assistant coach 4 (was 3, 4, or 6), Transfer 5 (was 4, and it now has 20 more power than a drafted
+  player), scheme upgrade 2 (was 3). Bye Week 6, Challenge 4, card upgrade 4, and Remove One Card 2 didn't change.
+* **Offered:** 4 parts Common, 3 Uncommon, 2 Rare, 1 Very Rare, among those unlocked.
+* **Player upgrades:** power +10 became +10/20/30/40; big play +3% became +8/16/24/32%; stamina half a bar less became half/1/1 and a half/never; turnover +2% became
+  +3/6/8/10%. Defenders' stamina is no longer sold.
+
+| Item | Before | After |
+|---|---|---|
+| Head coaches | | |
+| Many Plays | Window +2 | Window +1 |
+| Same Play | Window +2 | Window +3 |
+| Same Defense | Never tired | Stops 2 more yards, not fewer |
+| Takeaways | +2% turnover | +1% |
+| The other eight | | No change |
+| Assistant coaches | | |
+| Vertical Threat | Max yards +3, Common | +10, Common |
+| Go-For-It Coach | 4th down: Window +2, Common | No change |
+| Open Field | +3% big play, Common | +5%, Common |
+| Bombs Away | +3% big play, Common | +6%, Common |
+| Iron Lungs | Tired schemes stop only 1 fewer, Common | Same scheme: stops 1 more, not fewer, Common |
+| Ball-Security Clinic | -2% turnover, Uncommon | -3%, Uncommon |
+| Air Show | -5% incompletion, Uncommon | -6%, Uncommon |
+| Run Stuffers | +4% loss, Common | +8%, Uncommon |
+| Fourth-Quarter Conditioning | Half a bar less, Rare | Uncommon |
+| Ground Game | Window +1, Uncommon | Rare |
+| Balanced Attack | Window +1, Uncommon | Rare |
+| Pass Blanket | +5% incompletion, Common | +8%, Rare |
+| Two-Minute Drill, Front Seven Film | +10 power, Very Rare | No change |
+| Perks | | |
+| Clutch | Window +3 | Window +4 |
+| Broken Record | Window +2 | Window +3 |
+| Home Run | +5% big play | +8% |
+| Sure Hands | -2% turnover | -3% |
+| Last Stand | Rival window -2 | -3 |
+| Ball Hawk | +3% turnover | +2% |
+| Stubborn | Never tired | Stops 2 more yards, not fewer |
+| Wild Card, Iron Man, Closer, Bruiser, Shapeshifter | | No change |
+| Plays | | |
+| REPEAT | +2, Common | +3, Uncommon |
+| RED ZONE | +3, Uncommon | +4, Uncommon |
+| LAST 2:00 | Half the clock, Uncommon | No change |
+| SWITCH | +2, Common | Rare |
+| COPIES | +1 per 2 in deck, Rare | No change |
+| FRESH LEGS | No stamina, Very Rare | No stamina and +8% big play, Rare |
+| GROWS | +1 each use, Rare | +2, Very Rare |
+| WEAR DOWN | Next scheme +2, Very Rare | +4, Very Rare |
+
+**What each is worth**, in points of wins for the good simulated player (`make/measure.sh`, about 1,050 matches on numbers never tuned on; margins 2 to 4 points, so
+neighbors can swap places). Items changed after that run are from a second one of 1,500 to 2,800 matches.
+
+* Player upgrades, by size: power 5, 8, 9, 11; big play 2, 6, 8, 10; stamina 3, 3, 3, 3; defender power 5, 5, 7, 11; turnover 5, 8, 10, 12; scheme upgrade 0 (1 in an earlier run).
+* Head coaches: Big Hand 10, Run Heavy 8, Pass Wall 7, Pass Heavy 7, New Defense 7, Same Play 5 (15 with a plan), Run Wall 5, Takeaways 5, Same Defense 5, Wear Down 5, Many Plays 4,
+  4th Down 3.
+* Assistants: Two-Minute Drill 12, Front Seven Film 11, Ground Game 8, Balanced Attack 7, Pass Blanket 7, Ball-Security Clinic 7, Fourth-Quarter Conditioning 6, Run Stuffers 5, Air
+  Show 2 to 6, Iron Lungs 3, Bombs Away 3, Go-For-It Coach 2, Vertical Threat 2, Open Field 1 to 5.
+* Perks, on one player: all between about 0 and 4, too close to rank. With a deck built for it, Iron Man is +26 and Broken Record +10, but that deck alone costs 40.
+* One play in place of a plain one: GROWS 2.9, WEAR DOWN 2.2, SWITCH 2.0, COPIES 1.8, FRESH LEGS 1.4, REPEAT 1.2, RED ZONE 1.1, LAST 2:00 1.1 (margins 0.7).
+* One play added to the deck: a plain one 1, WEAR DOWN 6, the rest 1 to 3 (margins 4, so only WEAR DOWN is surely above 0).
+* A Transfer: +8 on offense, +7 on defense (margins 2), for a drafted team without upgrades. Trimming 1, 2, 3, and 4 plain cards: +1, +1, +2, +10 (margins 3).
+
+**Whole runs** (`make/seasons.sh`). Good player: 1,078 Easy and Standard runs, 980 Hard. New player: 490 Easy and Standard, 210 Hard.
+
+| | FIRED | ELIMINATED | CHAMPION | Record | Wins in weeks 1 to 10 | Playoffs |
+|---|---|---|---|---|---|---|
+| Easy, good | 8% | 42% | 50% (±3) | 8.7-1.0 | 93 93 91 91 92 86 87 87 86 87 | 81 80 84 |
+| Standard, good | 41% | 36% | 23% (±3) | 6.7-2.0 | 87 85 83 79 75 73 70 67 67 69 | 67 71 82 |
+| Hard, good | 80% | 12% | 8% (±2) | 4.3-2.7 | 72 67 59 63 63 53 52 56 54 56 | 63 73 83 |
+| Easy, new | 46% | 48% | 7% (±2) | 7.1-2.1 | 94 90 92 87 86 75 64 59 59 47 | 44 48 57 |
+| Standard, new | 82% | 17% | 2% (±1) | 5.3-2.7 | 89 88 83 72 62 53 48 35 33 37 | 41 46 57 |
+| Hard, new | 96% | 3% | 1% (±1) | 3.5-3.0 | 73 67 56 54 51 38 35 30 24 46 | too few |
+
+Some Easy and Standard runs were played just before the last item changes, and the new player's Hard runs just before the last small change to Hard; none differed by more than the margins.
+Later weeks and rounds count only the runs that got there, which are the stronger ones.
+
+* **Builds** on Standard (280 runs each): run 76.5% of matches won, pass 76.2, balanced 76.0, defense-first 72.1. CHAMPION 23, 29, 23, and 16% (margins 4 to 5).
+* **Everything into one player** (210 each): WR 72.5% of matches and 25% CHAMPION, QB 68.4 and 11, RB 65.9 and 12, O-line 65.3 and 12 (margins about 5).
+* **A match** (Standard): 41 plays (22 yours), 4.8 drives a side, 26 points (22 in week 1, 34 in the playoffs), 46% within 8 points, 17% within 3, 5% in overtime.
+  Within 8: Easy 30%, Hard 61%.
+* **The first hand gives the scheme away**, counting only what a person can work out: 53% of drives. By week on Standard: 83 82 81 72 64 61 51 44 40 31%, then 9, 3, and 2% in the
+  playoffs. The old 89% was a looser count, so don't compare them directly.
+* **What the good player buys** (Standard): player upgrades 53% of its AP, assistant coaches 25, next day 9, slots 8, Remove One Card 5, Transfers 2, Bye Week 2, new plays under 1. In week 10 it
+  owns 0.2 special plays in a deck of 5.
+* **Not balanced:** stamina upgrades. Their bigger sizes add nothing for this player, who rests tired ones, so a Very Rare one is about 8 points behind +40 power. New plays: replacing a
+  card is good, but the shop only adds them.
+
+## Rebuild step 3B: smaller upgrades and equal rarities (2026-12-29)
+
+The user made power upgrades smaller and every unlocked rarity equally likely. Piling up big play and turnover beat everything, so those shrank too, and everything measured in
+power was fitted again. It replaces the numbers of step 3 above. Rules: [rules/match.md](rules/match.md), [rules/season.md](rules/season.md).
+
+| | Step 3 | Now |
+|---|---|---|
+| Power upgrades | +10, 20, 30, 40 | +2, 4, 6, 8 |
+| Big play | +8, 16, 24, 32% | +2, 4, 6, 8% |
+| Turnover | +3, 6, 8, 10%, from Common | +1, 2, 3%, from Uncommon |
+| Stamina | Half a bar, 1, 1 and a half, never | No change |
+| Player upgrade price | 3 AP | 2 AP. No other price changed |
+| Two-Minute Drill, Front Seven Film | +10 power | +8 |
+| Transfer | 20 more power than a drafted player | 8 more |
+| GROWS | +2 yards each use | +1 |
+| Rarity odds | 4, 3, 2, and 1 parts | Equal, among those unlocked |
+| Rivals' power | Steps of 10 | Steps of 2, and uneven |
+| Rivals, power more for each player: week 1, week 10, final | | Easy 4, 49, 79. Standard 10, 65, 94. Hard 17, 73, 107 |
+
+* **Why turnover starts at Uncommon:** +1%, the smallest it can be, is already worth as much as +4 power. With +1% as Common, a player who skipped turnover won 7 to 9% of titles against
+  24% for a mix.
+* **Why GROWS shrank:** at +2 it was worth 5.4 points of wins against 3.1 for the other Very Rare play, and runs without it won 6% of titles instead of 21%. Now both are about 3.
+* **A saved run** goes on with what it had: Transfers keep their power, the rivals follow the new table, and a match being played keeps its rival. Upgrades it owns have the new sizes; a +10% turnover upgrade became the biggest one (save version 3).
+
+**What each is worth**, in points of wins (`make/measure.sh`, 420 to 1,050 matches on numbers never tuned on). The team is now a drafted one with a few upgrades against week 3's
+Standard rival, so don't compare with step 3's list.
+
+* One player's upgrade, by size: power 0.7, 1.1, 1.4, 2.2; big play 0.2, 1.0, 2.1, 3.0; stamina 0.7, 1.4, 1.8, 1.7; defender power 0.6, 1.4, 1.8, 2.4; turnover 1.2, 2.2, 4.1; scheme 0.5 (margins
+  about 1).
+* Three Very Rare ones on all four players: power 17, big play 24, defender power 21, turnover 25 (margins 6).
+* Assistants: Front Seven Film 11, Two-Minute Drill 9, Ground Game 9, Balanced Attack 7, Pass Blanket 7, the other nine 1 to 6 (margins 5). Head coaches: Run Heavy 9, the rest 5 to 7 but Same
+  Defense 1, or 5 with a plan.
+* A Transfer: +7 on offense, +3 on defense (margins 3). Trimming 1, 2, 3, and 4 plain cards: -1, 0, +7, +10 (margins 5).
+
+**+2 and +4 power on the cards you see** (Standard, the good player): +2 for a player changes his card on 15 to 21% of looks, +4 on 30 to 42%.
+
+**Whole runs** (420 good and 210 new players each, on numbers never tuned on):
+
+| | FIRED | ELIMINATED | CHAMPION | Record | Wins in weeks 1 to 10 | Playoffs |
+|---|---|---|---|---|---|---|
+| Easy, good | 8% | 45% | 47% (±5) | 8.7-1.0 | 92 88 90 88 89 90 90 91 89 86 | 85 79 76 |
+| Standard, good | 26% | 54% | 20% (±4) | 7.3-1.8 | 83 84 86 82 85 79 77 76 77 72 | 68 61 64 |
+| Hard, good | 55% | 36% | 8% (±3) | 5.7-2.4 | 73 71 72 70 73 73 71 70 64 66 | 61 57 54 |
+| Easy, new | 39% | 57% | 4% (±3) | 7.0-2.1 | 90 88 86 84 84 77 62 69 62 53 | 43 45 36 |
+| Standard, new | 77% | 22% | 1% (±1) | 5.3-2.7 | 86 79 80 71 71 61 50 40 44 33 | 35 35 33 |
+| Hard, new | 92% | 8% | 0% | 4.0-2.9 | 79 65 70 61 53 46 32 28 43 36 | too few |
+
+* **The final is the hardest.** Later rounds count only the teams that got there, which are the stronger ones. When every playoff team played all three rounds, it won 83, 77, 61% on Easy, 64, 54, 43% on
+  Standard, and 52, 42, 30% on Hard.
+* **What a player favors** (Standard, 280 runs each; the mix is the 420 above):
+
+  | Favors | Matches won | Playoffs | CHAMPION |
+  |---|---|---|---|
+  | A mix | 78.4% | 68 61 64 | 20% |
+  | Turnover | 76.5% | 60 69 47 | 13% |
+  | Stamina | 74.7% | 56 50 39 | 7% |
+  | Big play | 74.2% | 57 42 51 | 8% |
+  | Power | 73.9% | 57 50 36 | 6% |
+
+* **Builds** (280 runs each): balanced 78.9% of matches and 23% CHAMPION, run 78.2 and 19, pass 76.6 and 16, defense-first 74.3 and 7.
+* **A match** (Standard): 41 plays (22 yours), 4.1 drives, 24 points, 51% within 8 points, 16% within 3, 7% in overtime.
+* **What the good player buys** (Standard): assistant coaches 34% of its AP, player upgrades 30, next day 13, Remove One Card 7, slots 6, schemes 6, Transfers 5, card upgrades 3, new plays 2,
+  Challenge 2, Bye Week 1, and 9 back from selling coaches. In week 10 it owns 1.5 special plays in a deck of 5.
+* **Not balanced:** in the playoffs a mix still beats any one kind. Stamina's Very Rare size is no better than its Rare one. The first hand leaves only one possible scheme on 60% of drives
+  (53% before), mostly because it no longer gets better late in a run.
 
 ## Known bugs
 
