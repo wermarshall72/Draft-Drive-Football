@@ -19,6 +19,7 @@ const BAR_POWER := 20  # what each whole bar lost costs: 2 yards
 const STAMINA := ["GOOD", "NORMAL", "BAD"]
 const PLAY_COSTS := {GOOD = 1, NORMAL = 2, BAD = 4}
 const TIRED_COSTS := {GOOD = 1, NORMAL = 2, BAD = 3}
+const STAMINA_STEP := 20  # on screen, stamina is a number like power: 100 loses nothing, and each half bar a play costs is 20 less
 const STOPPED_YARDS := 3  # the most a play can gain and still be STOPPED
 const SCHEME_STOP := 5
 const SCHEME_GIVE := 4
@@ -65,6 +66,11 @@ static func scheme_yards(scheme: Dictionary, play: int) -> int:
 static func power_yards(power: int, against: int) -> int:
 	var yards := (absi(power - against) + 5) / 10
 	return yards if power >= against else -yards
+
+
+## How an offense player's stamina is said: GOOD is 80, NORMAL 60, BAD 20. Only words: what tires him is the half bars.
+static func stamina(half_bars_a_play: int) -> int:
+	return maxi(0, 100 - STAMINA_STEP * half_bars_a_play)
 
 
 static func bars_lost(half_bars: int) -> int:  # whole ones

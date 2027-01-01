@@ -7,12 +7,15 @@ const Parts = preload("res://parts/screen_parts.gd")
 const Season = preload("res://rules/season.gd")
 const MatchScreen = preload("res://match_screen.gd")
 const Page = preload("res://screens/page.gd")
-const StandIns = preload("res://screens/stand_ins.gd")
+const Boxes = preload("res://screens/boxes.gd")
+const Playbook = preload("res://screens/playbook.gd")
 const SavedRun = preload("res://saving/saved_run.gd")
 const Profile = preload("res://saving/profile.gd")
 const Log = preload("res://saving/playtest_log.gd")
 const PAGES := {coaches = preload("res://screens/coaches.gd"), draft = preload("res://screens/draft.gd"), shop = preload("res://screens/shop.gd"), match = MatchScreen, result = preload("res://screens/result.gd"),
-	menu = StandIns.Menu, team = StandIns.Team, bracket = StandIns.Bracket, ending = StandIns.Ending, pause = StandIns.Pause, ask = StandIns.Ask, playbook = StandIns.Playbook, pick = StandIns.Playbook, depth = StandIns.Depth}
+	menu = preload("res://screens/menu.gd"), team = preload("res://screens/team.gd"), bracket = preload("res://screens/bracket.gd"), ending = preload("res://screens/ending.gd"), playbook = Playbook, pick = Playbook,
+	depth = preload("res://screens/depth.gd"), collection = preload("res://screens/collection.gd"), pause = Boxes.Pause, settings = Boxes.Settings, ask = Boxes.Ask}
+const FOLLOWS := 1.5  # seconds the window must have been made full screen, or small again, by something else before the setting follows
 const CHANGE := 0.25  # seconds from one screen to the next
 const NOTICE := 4.0
 const DAMAGED := "YOUR SAVED RUN WAS DAMAGED AND COULDN'T BE LOADED. THE FILE WAS KEPT."
@@ -28,6 +31,8 @@ var pages := []  # [{name, screen, key}, ...], the last on top
 var notes := []  # what the menu says went wrong with the files
 var shape := []  # Kit.shape
 var changing := 0.0  # seconds left of a change of screens
+var has_full_screen := not OS.has_feature("mobile")
+var differs := 0.0  # seconds the window hasn't been what the setting says
 var swallowed := false  # a press that only hurried a change: its release does nothing either
 var notice := ""
 var notice_left := 0.0
@@ -41,6 +46,7 @@ func _ready() -> void:
 	for layer in [back, cover, note]:
 		add_child(layer)
 	cover.visible = false
+	note.z_index = 20  # over a box too
 	profile.load_file()
 	log.on = profile.keeps_log
 	var found := saved.load_run()
@@ -48,6 +54,8 @@ func _ready() -> void:
 	if get_viewport() == get_window():
 		get_window().size_changed.connect(_fit)
 		OS.low_processor_usage_mode = true  # nothing is drawn while nothing moves
+		if profile.full_screen and has_full_screen:
+			_fill_screen(true)
 		_fit()
 	else:
 		lay_out(Kit.shape(size))
@@ -100,13 +108,12 @@ func go_on(fresh := false) -> void:
 
 
 func _show(name: String, key: String, given: Dictionary, alone: bool) -> void:
+	_end_change()
 	if alone:
 		for page in pages:
 			page.screen.hide()
 			page.screen.queue_free()
 		pages = []
-	elif pages:
-		_rest(pages[-1], true)
 	var screen: Control = PAGES[name].new()
 	pages.append({name = name, screen = screen, key = key})
 	if name == "match":
@@ -121,13 +128,21 @@ func _show(name: String, key: String, given: Dictionary, alone: bool) -> void:
 	screen.fit_to(shape[0], shape[1], shape[2])
 	if name == "match":
 		screen.open(run.game, run.team, func(what, how): return decide(what, how).events, run.last)
+	_arrange()
 	_change()
 
 
-## A page under another one is hidden, and its time stands still.
-func _rest(page: Dictionary, rests: bool) -> void:
-	page.screen.visible = not rests
-	page.screen.set_process(not rests)
+static func _is_box(page: Dictionary) -> bool:
+	return page.name in ["pause", "settings", "ask"]
+
+
+## Only the top page's time goes on. Under it, only what a box lies over is still seen.
+func _arrange() -> void:
+	var seen := true
+	for i in range(pages.size() - 1, -1, -1):
+		pages[i].screen.visible = i == pages.size() - 1 or seen and not _is_box(pages[i])
+		pages[i].screen.set_process(i == pages.size() - 1)
+		seen = seen and _is_box(pages[i])
 
 
 func _change() -> void:
@@ -140,9 +155,19 @@ func _change() -> void:
 
 func _slide() -> void:
 	var left := changing / CHANGE
+	if _is_box(pages[-1]):  # it comes up over what stays
+		cover.visible = false
+		pages[-1].screen.modulate.a = 1 - left
+		return
 	cover.visible = left > 0
 	cover.modulate.a = left
 	pages[-1].screen.position.x = 70 * left ** 2
+
+
+func _end_change() -> void:
+	if changing > 0:
+		changing = 0
+		_slide()
 
 
 ## Opens a page over this one.
@@ -153,11 +178,15 @@ func open(name: String, given := {}) -> void:
 func close() -> void:
 	if pages.size() < 2:
 		return
-	pages.pop_back().screen.queue_free()
-	_rest(pages[-1], false)
+	_end_change()
+	var closed: Dictionary = pages.pop_back()
+	closed.screen.hide()
+	closed.screen.queue_free()
+	_arrange()
 	if pages[-1].name != "match":
 		pages[-1].screen.refresh()
-	_change()
+	if not _is_box(closed):
+		_change()
 
 
 func pause() -> void:
@@ -221,6 +250,7 @@ func new_run(difficulty: String) -> void:
 		say(problem)
 		if problem == SavedRun.NEWER:
 			return
+	notes.erase(DAMAGED)
 	go_on(true)
 	log.start(run, _window())
 
@@ -240,20 +270,40 @@ func leave() -> void:
 func about_run() -> String:
 	var season: Dictionary = saved.run.season_view()
 	var when: String = season.round_name if season.playoff_round else "WEEK %d" % season.week if season.week else "DRAFT"
-	return "%s, %s, %d-%d, %s" % ([season.name, when] + season.record + [season.difficulty])
+	return "%s, %d-%d, %s" % ([when] + season.record + [season.difficulty])
 
 
 func set_team(name: String, color: String) -> void:
 	profile.name = name
 	profile.color = color
+	notes.erase(TEAM_DAMAGED)
 	_keep_profile()
 	close()
 
 
-func switch_log() -> void:
-	profile.keeps_log = not profile.keeps_log
+func change_setting(which: String, on: bool) -> void:
+	profile.set(which, on)
+	if which == "full_screen":
+		_fill_screen(on)
 	_keep_profile()
 	pages[-1].screen.refresh()
+
+
+func _fill_screen(on: bool) -> void:
+	differs = 0
+	if get_viewport() == get_window() and _is_full() != on:
+		get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED
+
+
+func _is_full() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+## The computer's own button for it changes the setting too.
+func _follow_window(delta: float) -> void:
+	differs = differs + delta if has_full_screen and _is_full() != profile.full_screen else 0.0
+	if differs > FOLLOWS:
+		change_setting("full_screen", _is_full())
 
 
 func _keep_profile() -> void:
@@ -270,7 +320,7 @@ func _window() -> Array:
 
 
 func _process(delta: float) -> void:
-	if pages.all(func(page): return page.name not in ["pause", "ask"]):
+	if pages.all(func(page): return not _is_box(page)):
 		log.seconds += delta
 	if changing > 0:
 		changing = maxf(0, changing - delta)
@@ -279,6 +329,8 @@ func _process(delta: float) -> void:
 		notice_left -= delta
 		if notice_left <= 0:
 			note.queue_redraw()
+	if get_viewport() == get_window():
+		_follow_window(delta)
 
 
 func _input(event: InputEvent) -> void:
@@ -286,7 +338,6 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			swallowed = changing > 0
 		if swallowed:  # it only hurried the change
-			changing = 0
-			_slide()
+			_end_change()
 			return
 	pages[-1].screen.hear(event)

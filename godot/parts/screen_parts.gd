@@ -5,6 +5,8 @@ extends "res://parts/parts.gd"
 const Items = preload("res://rules/shop_items.gd")
 
 const LIT := Color("77858f")  # behind a coach you picked
+const WON := Color("14753a")
+const LOST := Color("b0231f")
 const STAMP := Color("8b969f")
 const STEEL := Color("4b5863")
 const PLUM := Color("6b46b8")
@@ -117,6 +119,16 @@ func one_or_two(when: String, line: String, area: Rect2) -> void:
 	tagged(when, line, Rect2(area.position.x, area.get_center().y - lines * 11, area.size.x, lines * 22), 0, lines, 22)
 
 
+## The same in the middle of any area, on as many lines as it has room for. "one" is {when, line}.
+func tagged_in(one: Dictionary, area: Rect2, side := -1) -> void:
+	if not one.when:
+		stack([[one.line, Kit.BOLD, 20, Color.WHITE]], area, side)
+		return
+	var most := maxi(1, int((area.size.y + 4) / 21))
+	var lines := tagged(one.when, one.line, Rect2(area.position, Vector2(area.size.x, 0)), side, most, 21, false)
+	tagged(one.when, one.line, Rect2(area.position.x, area.get_center().y - lines * 10.5, area.size.x, minf(area.size.y, lines * 21)), side, most, 21)
+
+
 ## A line's number and the rest of it, so the number can be big: "+4 POWER". Without one, the number is empty.
 static func number_first(line: String) -> Array:
 	var at := line.find(" ")
@@ -142,6 +154,24 @@ func strip(r: Rect2, top: float, bottom: float, from := 0.0, to := 1.0) -> Packe
 func helmet(area: Rect2, color: Color) -> void:
 	art("helmet/shell", area, color)
 	art("helmet/rest", area)
+
+
+## Standing on the grass, with its shadow.
+func big_helmet(center: Vector2, tall: float, color: Color) -> void:
+	draw_set_transform(center + Vector2(0, tall * 0.44), 0, Vector2(1, 0.12))
+	draw_circle(Vector2.ZERO, tall * 0.62, Color(0, 0, 0, 0.45))
+	draw_set_transform(Vector2.ZERO)
+	helmet(Rect2(center - Vector2(tall * 0.65, tall / 2), Vector2(tall * 1.3, tall)), color)
+
+
+func trophy(middle: Vector2, tall: float) -> void:
+	var u := tall / 20.0
+	var bar := func(one: Array, grow: float, color: Color): draw_rect(Rect2(middle + Vector2(one[0] - grow, one[1] - grow - 10) * u, Vector2(one[2] + 2 * grow, one[3] + 2 * grow) * u), color)
+	for grow in [0.8, 0.0]:
+		for one in [[-6, 0, 12, 8], [-5, 8, 10, 2], [-3.5, 10, 7, 1.5], [-1.2, 11, 2.4, 4], [-3, 15, 6, 2], [-5, 17, 10, 3], [-9, 1, 3, 1.5], [6, 1, 3, 1.5], [-9, 1, 1.5, 6], [7.5, 1, 1.5, 6], [-9, 6, 4, 1.5], [5, 6, 4, 1.5]]:
+			bar.call(one, grow, BLACK if grow else GOLD)
+	for one in [[3, 0, 3, 8, Color("b98a00")], [-4.5, 1, 1.5, 6, Color("fff3a0")], [-5, 17, 10, 1, Color("b98a00")]]:
+		bar.call(one, 0, one[4])
 
 
 ## A player's head, hair and all, as large as fits in "area" and standing on its bottom.
@@ -222,6 +252,20 @@ func stat(r: Rect2, one: Array) -> void:
 func title(words: String, under: String) -> void:
 	loud(words, safe.position.x + 6, safe.position.y + (20 if phone else 24), 44, GOLD, -1, 10)
 	loud(under, safe.position.x + 6, safe.position.y + (51 if phone else 57), 21, Color.WHITE, -1, 6, Kit.BOLD)
+
+
+## The top of a page opened over another: its title, and the gold way back.
+func back_row(words: String, under: String, state := 0) -> void:
+	title(words, under)
+	wide_button(back_rect(), "BACK", "", true, false, "", state)
+
+
+func back_rect() -> Rect2:
+	return Rect2(safe.end.x - 252, safe.position.y, 244, top_tall())
+
+
+func top_tall() -> float:
+	return 58.0 if phone else 66.0
 
 
 func pause_button(tall: float, state := 0) -> void:
@@ -323,6 +367,61 @@ func small_card(center: Vector2, tall: float, color: Color, turn := 0.0) -> void
 	draw_set_transform(Vector2.ZERO)
 
 
+## What a small card says under its play: [words, font, size, color] each, and how tall that is when it is this wide.
+const DECK_BY := 0.82  # how far its words are squeezed sideways
+
+
+func _deck_words(one: Dictionary, wide: float) -> Array:
+	var words := [[one.line, Kit.BOLD, 20, BLACK]] if one.effect else []
+	if one.upgrade:
+		words.append([one.upgrade, Kit.BOLD, 20, Color("0a4f1c") if words else BARS])
+	return _broken(words, (wide - 14) / DECK_BY)
+
+
+func deck_foot(one: Dictionary, wide: float) -> float:
+	return maxf(66, _height(_deck_words(one, wide), 0.88) + (32 if one.effect else 12))
+
+
+## One kind of card in your deck, as a small match card: "one" is a playbook's {effect, line, upgrade, count, left, why}. "picked" is gold all round, "why" says
+## what stops it from being picked, and one with none left to draw is dark.
+func deck_card(r: Rect2, family: int, face: String, one: Dictionary, picked := false, hot := false) -> void:
+	var off: bool = one.left == 0 or one.why
+	if hot:
+		r.position -= Vector2(1, 3)
+	if picked:
+		poly(slant(r.grow(6), 8), GOLD)
+	panel(r, GOLD if picked else FACE, picked)
+	var foot := deck_foot(one, r.size.x)
+	var photo := r.size.y - foot
+	draw_colored_polygon(strip(r, 2, photo), flat(RED))
+	bust(face, Rect2(r.position + Vector2(10, 6), Vector2(r.size.x - 12, photo - 20)), 0.54)
+	Kit.symbol(self, family, r.position + Vector2(24, 21), 25, Color.WHITE, RED.darkened(0.5))
+	if one.effect:
+		draw_colored_polygon(strip(r, photo, r.size.y - 2, 0.015, 0.985), GOLD)
+	name_band(r, photo - 25, 29, "", GOLD if picked else RED, 21, 2)
+	var name_ := "PICKED" if picked else Rules.NAMES[family] as String
+	draw_set_transform(Vector2(r.get_center().x + 2, r.position.y + photo - 10.5), 0, Vector2(minf(1, (r.size.x - 26) / Kit.width(lean, name_, 21)), 1))
+	loud(name_, 0, 0, 21, BLACK if picked else Color.WHITE, 0, 0 if picked else 7)
+	draw_set_transform(Vector2.ZERO)
+	var words := Rect2(r.position.x + 7, r.end.y - foot + 6, r.size.x - 14, foot - 10)
+	if one.effect:
+		squeeze(lean, one.effect, r.get_center().x, words.position.y + 10, 21, BLACK, words.size.x - 4)
+		words = words.grow_individual(0, -20, 0, 0)
+	var lines := _deck_words(one, r.size.x)
+	if lines:
+		stack(lines.map(func(line): return [line[0], line[1], line[2], Color("0a4f1c") if picked and not one.effect else line[3]]), words, 0, DECK_BY, 0.88)
+	if off:
+		poly(slant(r, 8), Color(0.04, 0.05, 0.06, 0.62))
+	var says := "%d LEFT" % one.left if one.left >= 0 else "X%d" % one.count as String
+	var plate := Rect2(r.end.x - Kit.width(lean, says, 22) - 18, r.position.y + 5, Kit.width(lean, says, 22) + 20, 27)
+	poly(slant(plate, 5), BLACK)
+	Kit.text(self, lean, says, plate.get_center().x + 2, plate.get_center().y, 22, Color("8d97a0") if off else GOLD, 0)
+	if one.why:
+		var note := Rect2(r.position.x + 3, r.position.y + photo - 82, r.size.x, 52)
+		poly(slant(note, 4), FLAG, Color.WHITE, 2)
+		stack([[one.why, Kit.BOLD, 20, Color.WHITE]], note.grow(-4), 0, DECK_BY, 0.95)
+
+
 ## The picture of an offer, over one flat color that fills "shape"; the picture itself stands in "area". "face" is your player there now.
 func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: String) -> void:
 	var color := kind_color(offer)
@@ -348,13 +447,18 @@ func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: 
 					var reach := Vector2(tall * 0.27, tall * 0.27 * way)
 					draw_line(middle - reach, middle + reach, BLACK if edge else TIRED, tall * 0.11 + edge)
 		"CHALLENGE":  # the coach's red flag
-			var hangs := area.size.x < 50  # little room beside the words
-			tall = minf(area.size.y, area.size.x * 1.5) if hangs else tall * 0.85
-			var flag := func(points: Array): return PackedVector2Array(points.map(func(at): return middle + (Vector2(-at[1], at[0]) if hangs else Vector2(at[0], at[1])) * tall))
-			poly(flag.call([[-0.4, -0.28], [-0.12, -0.38], [0.14, -0.24], [0.42, -0.34], [0.36, 0.12], [0.1, 0.24], [-0.14, 0.1], [-0.36, 0.2]]), Color("ff3b30"), BLACK, 4)
-			if not hangs:
-				draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.1, BLACK)
-				draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.07, Color("ffb52e"))
+			var flag := func(by: float, points: Array): return PackedVector2Array(points.map(func(at): return middle + Vector2(at[0], at[1]) * by))
+			if area.size.x < 50:  # little room beside the words: upright on a pole
+				var wide := minf(area.size.x * 0.88, area.size.y / 1.8)
+				middle.x += 2
+				for edge in [6.0, 0.0]:
+					draw_line(middle + Vector2(-0.36 * wide, -0.78 * wide - edge / 2), middle + Vector2(-0.36 * wide, 0.86 * wide + edge / 2), BLACK if edge else Color.WHITE, 5 + edge)
+				poly(flag.call(wide, [[-0.3, -0.74], [-0.08, -0.82], [0.16, -0.68], [0.44, -0.76], [0.44, -0.08], [0.16, 0.0], [-0.08, -0.14], [-0.3, -0.06]]), Color("ff3b30"), BLACK, 3)
+				return
+			tall *= 0.85
+			poly(flag.call(tall, [[-0.4, -0.28], [-0.12, -0.38], [0.14, -0.24], [0.42, -0.34], [0.36, 0.12], [0.1, 0.24], [-0.14, 0.1], [-0.36, 0.2]]), Color("ff3b30"), BLACK, 4)
+			draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.1, BLACK)
+			draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.07, Color("ffb52e"))
 
 
 ## Over an offer you can't have now: dim. Its price goes on top of this. One you bought stays to be seen through the dark, under a gray stamp.
@@ -421,12 +525,26 @@ func big_player(r: Rect2, tall: float, who: Dictionary, view: Dictionary, lit: b
 		Kit.symbol(self, view.family, r.position + Vector2(36, 32), 36, Color.WHITE, color.darkened(0.5))
 
 
-## A name on a slanted band across a panel, a little past its sides.
-func name_band(r: Rect2, top: float, tall: float, words: String, color: Color, most := 30) -> void:
-	var band := Rect2(r.position.x - 4, r.position.y + top, r.size.x + 8, tall)
+## A name on a slanted band across a panel, a little past its sides ("out"). One too long for it even at the smallest size is squeezed sideways.
+func name_band(r: Rect2, top: float, tall: float, words: String, color: Color, most := 30, out := 4.0) -> void:
+	var band := Rect2(r.position.x - out, r.position.y + top, r.size.x + 2 * out, tall)
 	poly(slant(band, 10), BLACK)
 	poly(slant(band.grow(-4), 9), color)
-	loud(words, band.get_center().x + 4, band.get_center().y, fit(words, most, r.size.x - 18), Color.WHITE, 0, 9)
+	var size := fit(words, most, r.size.x - 18)
+	var wide := Kit.width(lean, words, size)
+	var by := 1.0
+	var middle := band.get_center() + Vector2(4, 0)
+	if wide > r.size.x - 18:
+		by = maxf((r.size.x - 30) / wide, 0.7)
+		draw_set_transform(middle, 0, Vector2(by, 1))
+		middle = Vector2.ZERO
+	loud(words, middle.x, middle.y, size, Color.WHITE, 0, 9, lean, (r.size.x - 18) / by)
+	draw_set_transform(Vector2.ZERO)
+
+
+func open_spot(r: Rect2) -> void:  # room for another assistant coach
+	poly(cut(r, 8), Color(WELL, 0.55), Color(1, 1, 1, 0.14), 2)
+	Kit.text(self, Kit.BOLD, "OPEN SPOT", r.get_center().x, r.get_center().y, 21, Color("8d97a0"), 0)
 
 
 ## A position still without a player: the one being picked in gold.

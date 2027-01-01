@@ -44,6 +44,7 @@ const ODDS := {
 ## for one: stamina comes up half as often for a player who already tires slowly.
 const SLOW_TO_TIRE := 0.5
 const LINES := {
+	"TRANSFER": "A STRONGER PLAYER TAKES ONE POSITION. ITS UPGRADES ARE LOST",
 	"BYE WEEK": "SKIP THIS WEEK'S MATCH",
 	"REMOVE ONE CARD": "TAKE 1 CARD OUT OF YOUR DECK",
 	"CHALLENGE": "ONCE A MATCH: UNDO YOUR LAST PLAY OR MISSED FIELD GOAL",

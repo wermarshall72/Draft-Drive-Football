@@ -209,12 +209,12 @@ static func break_lines(font: Font, words: String, tall: int, room: float) -> Ar
 	return lines
 
 
-## Letters with a black edge.
-func loud(words: String, x: float, y: float, tall: int, color := Color.WHITE, side := -1, edge := 8, font: Font = lean) -> void:
+## Letters with a black edge. With "room", it is reported when they are wider.
+func loud(words: String, x: float, y: float, tall: int, color := Color.WHITE, side := -1, edge := 8, font: Font = lean, room := 0.0) -> void:
 	var wide := Kit.width(font, words, tall)
 	if edge:
 		draw_string_outline(font, Vector2(x - wide * (side + 1) / 2.0, y + tall * 0.35), words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, edge, BLACK)
-	Kit.text(self, font, words, x, y, tall, color, side)
+	Kit.text(self, font, words, x, y, tall, color, side, room)
 
 
 ## A slanted label with words in it.
@@ -542,7 +542,7 @@ func play_card(card: Dictionary, look := {}) -> void:
 		draw_colored_polygon(PackedVector2Array([foot.position + Vector2(1, 0), Vector2(foot.end.x + 2, foot.position.y), foot.end, Vector2(foot.position.x, foot.end.y)]), GOLD if card.effect_on else GRAY)
 		var ink := BLACK if card.effect_on else Color.WHITE
 		Kit.text(self, lean, card.effect, middle, foot.position.y + 12, 20, ink, 0)
-		Kit.text(self, Kit.BOLD, Perks.line(Perks.CARD, card.effect, card.family), middle, foot.position.y + 31, 20, ink, 0, foot.size.x - 4)
+		squeeze(Kit.BOLD, Perks.line(Perks.CARD, card.effect, card.family), middle, foot.position.y + 31, 20, ink, foot.size.x - 8)
 
 
 ## One scheme: what it stops, what beats it, and how strong it is (one bar is one yard). Picked, its matrix takes the picture's place.

@@ -89,7 +89,6 @@ const TABLE := {
 		"SCHEME": [["ALWAYS", "SCHEME", "stops", 1]],
 	},
 }
-const BARS := ["NOTHING", "HALF A BAR", "1 BAR", "1 AND A HALF BARS"]  # by half bars
 const NO_PLAY := -1
 const FIELD_GOAL := -2
 const RED_ZONE_START := 80
@@ -204,6 +203,17 @@ static func line(kind: String, name: String, family := 0, chance := -1) -> Strin
 		return _words(kind, row if chance < 0 or row[2] not in FADES or row[3] < 0 else [row[0], row[1], row[2], chance], family)))
 
 
+## Several upgrades of one player added up, a line for each thing they move: for where a line for each has no room.
+static func summed(kind: String, names: Array) -> Array:
+	var by := {}
+	for name in names:
+		for row in rows(kind, name):
+			by[row[2]] = by.get(row[2], 0) + row[3]
+	if by.has("free"):
+		by.erase("half_bars")
+	return by.keys().map(func(moves): return _words(kind, ["ALWAYS", "ANY", moves, by[moves]], 0))
+
+
 static func _words(kind: String, row: Array, family: int) -> String:
 	var by: int = row[3]
 	if kind == CARD:
@@ -214,7 +224,7 @@ static func _words(kind: String, row: Array, family: int) -> String:
 			"SWITCH": return "%+d AFTER A %s" % [by, "PASS" if Rules.is_run(family) else "RUN"]
 			"RED ZONE": return "%+d INSIDE THE %d" % [by, 100 - RED_ZONE_START]
 		if row[2] == "free":
-			return "NO STAMINA"
+			return "USES NO STAMINA"
 	var team := kind in [HEAD, ASSISTANT]
 	var yards := "YARD" if absi(by) == 1 else "YARDS"
 	var players := "" if not team else "DEFENSE PLAYERS " if row[1] == "SCHEME" else "OFFENSE PLAYERS "
@@ -222,11 +232,11 @@ static func _words(kind: String, row: Array, family: int) -> String:
 		"window": return "%sWINDOW %+d %s" % ["RIVAL " if row[1].begins_with("RIVAL") and not _tag(row).begins_with("RIVAL") else "", by, yards]
 		"max_yards": return "MAX YARDS %+d" % by
 		"power": return "%s%+d POWER" % [players, by]
-		"half_bars": return ("YOUR PLAYER " if team else "") + "LOSES %s LESS" % BARS[-by]
+		"half_bars": return "%s%+d STAMINA" % [players, -by * Rules.STAMINA_STEP]
 		"stops": return "%sSTOPS %d MORE %s" % ["HIS SCHEME " if kind == PERK else "", by, yards]
 		"tired_most":
 			return "%sSTOPS %d MORE %s, NOT FEWER" % ["HIS SCHEME " if kind == PERK else "", -by, yards]
-		"rival_half_bars": return "THEIR PLAYER LOSES %s MORE" % BARS[by]
+		"rival_half_bars": return "THEIR PLAYER %+d STAMINA" % (-by * Rules.STAMINA_STEP)
 		"free": return "NEVER LOSES STAMINA"
 		"hand": return "HOLD %d CARDS, NOT %d" % [Rules.HAND_SIZE + by, Rules.HAND_SIZE]
 		"field_goal": return "FIELD GOALS %+d%%" % by
@@ -242,9 +252,8 @@ static func gain(effect: Dictionary) -> String:
 		"window": return "%+d YARD%s" % [by, "" if absi(by) == 1 else "S"]
 		"max_yards": return "%+d MAX YARDS" % by
 		"power": return "%+d POWER" % by
-		"half_bars": return "+HALF A BAR"
+		"half_bars", "rival_half_bars": return "%+d STAMINA" % (-by * Rules.STAMINA_STEP)
 		"stops": return "STOPS %+d" % by
-		"rival_half_bars": return "-HALF A BAR" if by == 1 else "-%d BAR" % (by / 2)
 		"hand": return "%+d CARD" % by
 		"field_goal": return "%+d%% KICK" % by
 	return "%+d%% %s" % [by, CHANCES[effect.moves]]

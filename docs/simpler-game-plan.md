@@ -69,7 +69,7 @@ tens, so every +2 matters against someone.
 * Three stats: **power** (40, 50, or 60 when drafted), **stamina** (GOOD, NORMAL, or BAD), **big play** (normal, or a few % more or less). Every draft
   choice trades one for another, as today. A defender's big play stat becomes **takeaways**.
 * **Everyone has 4 stamina bars; the stat is how fast they drain.** A play costs half a bar with GOOD, 1 with NORMAL, 2 with BAD, and each whole bar lost is
-  20 power, 2 yards. The card shows the cost before you play it. A defender's is how well his scheme handles being used twice in a row: it stops 1 fewer yard
+  20 power, 2 yards. The card shows the cost before you play it. Every other screen shows a number from 20 to 100 (section 15). A defender's is how well his scheme handles being used twice in a row: it stops 1 fewer yard
   with GOOD, 2 with NORMAL, 3 with BAD.
 * **One perk each.** A perk always works for its own player, whatever the scheme.
 * Every perk has a face already made in `godot/art/heads/`. Sure Hands is new and borrows the unused Bulldozer face for now. Unused faces are kept for later perks.
@@ -241,7 +241,7 @@ One session and one prompt each, committed only after the user has checked it. T
 | 3B. Smaller upgrades. **Done 2026-12-29** ([measurements](plan-history.md#rebuild-step-3b-smaller-upgrades-and-equal-rarities-2026-12-29)) | Power +2 to +8, every unlocked rarity equally likely, and no kind of upgrade that beats the rest | Players who favor any one kind win about as much |
 | 4A. Pictures first. **Done 2026-12-29: every screen and the match's new look are picked** ([final pictures](mockups/godot/step4/round3/), [the match](mockups/godot/step4/round3/compare-match.png)) | Real pictures, not playable, of the shop, draft, coach pick, and match result in the match's style, with side-by-side choices | The user picks one of each |
 | 4B. A run you can play. **Built 2026-12-29, not yet tried by the user** ([the picked looks of the missing screens](mockups/godot/step4b/final/)) | The match in its new look, and the approved coach pick, draft, shop, and result, joined into one saved run from start to finish, with plain stand-ins for the screens still missing. Also the playtest log, and pictures to choose from: main menu, team page, playbook and pick a card, depth chart, bracket, endings, pause, and Collection | A whole run can be played and continued, and the user picks the missing screens' looks |
-| 4C. The last screens, then the big playtest | The picked screens, built in place of the stand-ins. No sound or How to Play yet | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
+| 4C. The last screens, then the big playtest. **Screens built 2026-12-31, not yet tried by the user** ([details](plan-history.md#rebuild-step-4c-the-last-screens-2026-12-31)) | The picked screens, built in place of the stand-ins, plus the Collection, settings, playbook cards like the match's, and stamina as a number ([pictures](mockups/godot/step4c/)). No sound or How to Play yet | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
 | 6. Sound | Sounds and music move over | The user approves them |
 | 7. Tutorial | One play side by side: good scheme, bad scheme, low stamina, better player, with its window and chances moving | Someone new plays a match without help |
@@ -345,3 +345,8 @@ gaining boxes. The idea for step 4:
 | Depth chart | Everyone on one page: both head coaches, all eight players with perk, stats, and upgrades bought, and the assistant coaches. No flipping (2026-12-30) |
 | Movement outside the match | Quick and snappy: the old shop's five animations, cards that lift, and screens that change in about a quarter second. A click skips any of it (2026-12-30) |
 | Playtest log | On until the friends' playtest (step 8), then off unless they turn it on. A switch in settings (2026-12-30) |
+| Playbook cards | Small upright cards like the match's: face, symbol, red name band, and a gold strip with a special card's name and line, two across in each column ([picture](mockups/godot/step4c/playbook-late-1280x720.png)) (2026-12-31) |
+| How stamina shows | A number like power, higher is better: 100 never tires, 80 GOOD, 60 NORMAL, 40, 20 BAD. Each 20 is half a bar less a play. Only the words change, not how players tire ([picture A](mockups/godot/step4c/stamina-picked-A.png)) (2026-12-31) |
+| Settings | Only what works: FULL SCREEN (starts in a window) and PLAYTEST LOG. MUSIC and SOUND come in step 6 (2026-12-31) |
+| Collection | Shows everything from the start, and opens from the main menu and from pause (2026-12-31) |
+| NEW RUN after a run ends | Starts at once on the same difficulty; MENU to change it (2026-12-31) |

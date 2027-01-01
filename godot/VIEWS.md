@@ -105,9 +105,42 @@ Left out: the next opponent, who is at the top of the shop one press later.
 
 After a Bye Week: BYE WEEK, no score, and the season. In the playoffs the season box shows the three rounds.
 
-## Stand-ins (plain, until step 4C)
+## Main menu: "Continue, or start again?"
 
-Main menu, team page, playbook and pick a card, depth chart, bracket, the three endings, and pause, all in `screens/stand_ins.gd`. Each is one small class that can be replaced alone.
+Always shown: CONTINUE with the week, record, and difficulty of my run (only when there is one), NEW RUN with its three difficulties, COLLECTION, SETTINGS, QUIT (not on an iPhone), my team with EDIT, and a stadium at night whose flags, crowd, and lights move. A message about a damaged or newer save stands under my team.
+Asked for: "are you sure", when a new run would end the one I have.
+
+## Team page: "Who are we?"
+
+Always shown: the helmet in my color over my name, the name to type, twelve colors, DONE.
+
+## Playbook: "What is in my deck?" and Pick a card: "Which one?"
+
+Always shown: a column for each play with its number of cards, a small match card for each different one (face, symbol, red name band, a gold strip with a special card's name and line, its upgrades in green), how many I have (X2), and my four schemes with their upgrades. A column with more cards than fit scrolls.
+In a match: how many are left to draw ("1 LEFT"), and dark cards with none left.
+Pick a card: the picked one is gold and says PICKED, one that can't be picked is dim and says why, and the button does it.
+
+## Depth chart: "Who do I have?"
+
+Always shown: both head coaches, all eight players with perk, stats, and every upgrade bought, and the assistant coaches, each with its line.
+
+## Bracket: "Who is next?"
+
+Always shown: the three rounds with every team's seed, helmet, and name, a W for each winner, my matches in my color, the next one edged in gold, and one button to its shop.
+Left out: scores, and anything about how strong a rival is.
+
+## Endings: CHAMPIONS, ELIMINATED, FIRED
+
+Always shown: my helmet, my record, NEW RUN (same difficulty) and MENU. FIRED and ELIMINATED show how far I got, a tile a week and round with its score. CHAMPIONS shows the trophy, the three playoff scores, and my eight players; its paper falls for 4 seconds; a press skips it.
+
+## Pause, settings, and "are you sure" (boxes over a screen)
+
+Pause: KEEP PLAYING, COLLECTION, RETURN TO MENU, QUIT RUN, and the settings. Settings: FULL SCREEN (not on an iPhone) and PLAYTEST LOG. MUSIC and SOUND come in step 6.
+
+## Collection: "What is in the game?"
+
+Always shown: four tabs (PLAYS, PLAYERS, COACHES, UPGRADES) with everything in the game, and a box about the one pointed at or tapped: its line, and its rarity, first week, and price. BACK returns to exactly where I was, also in the middle of a match.
+Never shown: anything about my rival.
 
 ## Try-out page (testing only)
 
@@ -125,12 +158,12 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `parts/parts.gd` | Every color and every part, drawn once; `parts_page.tscn` shows them all |
 | `parts/screen_parts.gd` | The parts the run's screens share, on top of `parts.gd` |
 | `screens/page.gd` | What every screen shares: its layers, cards that lift, and what is pressed |
-| `screens/plain.gd`, `stand_ins.gd` | The stand-ins, and the plain list they are made of |
+| `screens/menu.gd`, `team.gd`, `playbook.gd` (also pick a card), `depth.gd`, `bracket.gd`, `ending.gd` (all three), `collection.gd` | One screen each |
+| `screens/boxes.gd` | The boxes over a screen: pause, settings, "are you sure" |
 | `screens/shop.gd`, `offer.gd` | The shop, and one offer in it with its rarity border |
 | `screens/draft.gd`, `coaches.gd`, `result.gd` | The other screens |
 | `tests/samples.gd` | The teams, weeks, and offers in the pictures, from the real rules |
-| `make/screen_pictures.sh` | The game's real screens at three sizes, and side by side, into `docs/mockups/godot/step4b/built/`; also checks that everything fits |
-| `make/look_pictures.sh`, `tests/looks.gd` | The picked looks of the missing screens, into `docs/mockups/godot/step4b/final/`. Pictures only; delete once step 4C builds them |
+| `make/screen_pictures.sh` | The game's real screens at three sizes, and side by side, into `docs/mockups/godot/step4c/built/`; also checks that everything fits |
 | `make/play_runs.sh`, `tests/play_run.gd` | Whole runs through the real screens by mouse and touch, closed and continued everywhere, compared with the same decisions without screens |
 | `tests/smooth.gd` | Pictures a second in the shop and the match, and how many are drawn while nothing moves |
 | `tests/test_stats.gd` | The match's stats, players' numbers against their cards, and the screens' views |

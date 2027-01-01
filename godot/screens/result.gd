@@ -5,8 +5,6 @@ const Season = preload("res://rules/season.gd")
 const GAP := 14.0
 const SIDE := 540.0
 const FOOT := 72.0
-const WON := Color("14753a")
-const LOST := Color("b0231f")
 
 var view := {}  # the run's result_view
 
@@ -76,7 +74,7 @@ static func _rounds(p: Parts, r: Rect2, season: Dictionary) -> void:
 		var game: Dictionary = played[i] if i < played.size() else {}
 		if i == played.size() - 1:
 			p.poly(p.cut(row.grow(3), 9), Parts.GOLD)
-		p.poly(p.cut(row, 8), {"WIN": WON, "LOSS": LOST}[game.result] if game else Color(Parts.WELL, 0.7))
+		p.poly(p.cut(row, 8), {"WIN": Parts.WON, "LOSS": Parts.LOST}[game.result] if game else Color(Parts.WELL, 0.7))
 		var y := row.get_center().y
 		var ink := Color.WHITE if game else Color("8d97a0")
 		Kit.text(p, Kit.BOLD, Season.ROUNDS[i], row.position.x + 14, y, 22, ink)
@@ -101,7 +99,7 @@ static func _score(p: Parts, r: Rect2, moment: Dictionary) -> void:
 	var y := middle.y
 	var plate := Rect2(middle.x - 132, r.position.y + 14, 264, r.size.y - 28)
 	p.poly(p.slant(Rect2(plate.position + Vector2(4, 6), plate.size), 12), Parts.BLACK)
-	p.poly(p.slant(plate, 12), Parts.GOLD if moment.result == "WIN" else LOST, Color.WHITE, 3)
+	p.poly(p.slant(plate, 12), Parts.GOLD if moment.result == "WIN" else Parts.LOST, Color.WHITE, 3)
 	Kit.text(p, p.lean, "WIN" if moment.result == "WIN" else "LOSS", plate.get_center().x + 6, y, 74 if p.phone else 82, Parts.BLACK if moment.result == "WIN" else Color.WHITE, 0, plate.size.x)
 	var wide := 132.0 if p.phone else 150.0
 	for side in 2:
@@ -172,7 +170,7 @@ static func _season(p: Parts, r: Rect2, season: Dictionary) -> void:
 	for i in Season.LOSSES:
 		var box := Rect2(r.position.x + 98 + i * 46, y - 17, 40, 34)
 		var lost: bool = i < season.record[1]
-		p.poly(p.cut(box, 7), LOST if lost else Parts.WELL, Color.WHITE if lost else Parts.GRAY, 2)
+		p.poly(p.cut(box, 7), Parts.LOST if lost else Parts.WELL, Color.WHITE if lost else Parts.GRAY, 2)
 		if lost:
 			for way in [-1, 1]:
 				p.draw_line(box.get_center() + Vector2(-9, -9 * way), box.get_center() + Vector2(9, 9 * way), Color.WHITE, 6)
@@ -189,7 +187,7 @@ static func _week(p: Parts, r: Rect2, number: int, played: Dictionary, latest: b
 	if latest:
 		p.poly(p.cut(r.grow(6), 9), Parts.BLACK)
 		p.poly(p.cut(r.grow(4), 9), Parts.GOLD)
-	p.poly(p.cut(r, 8), {"WIN": WON, "LOSS": LOST, "BYE": Parts.TEAL.darkened(0.2)}[played.result])
+	p.poly(p.cut(r, 8), {"WIN": Parts.WON, "LOSS": Parts.LOST, "BYE": Parts.TEAL.darkened(0.2)}[played.result])
 	var middle := r.get_center().x
 	if played.result == "BYE":
 		p.loud("BYE", middle, r.get_center().y, 27, Color.WHITE, 0, 0)

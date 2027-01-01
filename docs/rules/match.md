@@ -40,7 +40,7 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
   |---|---|---|---|---|
   | Power, for an offense player or a defender | +2 | +4 | +6 | +8 |
   | Big play | +2% | +4% | +6% | +8% |
-  | Stamina: his play loses | half a bar less | 1 bar less | 1 and a half bars less | nothing |
+  | Stamina, as shown (each 20 is half a bar less a play) | +20 | +40 | +60 | never loses stamina |
   | Turnover (defenders) | - | +1% | +2% | +3% |
 
 * **Small power upgrades count because rivals are uneven.** Power still turns into whole yards, to the nearest 10. A rival's players differ by steps of 2, so +2 adds a yard against one
@@ -72,6 +72,9 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
   | Offense: a play costs him | half a bar | 1 bar | 2 bars |
   | Defense: his scheme, used two drives in a row, stops | 1 fewer yard | 2 fewer | 3 fewer |
 
+* **On screen stamina is a number like power, higher is better** (`PlayRules.stamina()`, the one place). It says what one play costs him: nothing is 100, half a bar 80, 1 bar 60, 1 and a half
+  bars 40, 2 bars 20. So GOOD is 80, NORMAL 60, BAD 20, and only someone who never loses stamina shows 100. Lines say what they add to it: "+20 STAMINA", "THEIR PLAYER -20 STAMINA".
+  No line talks about parts of a bar. The bars on match cards, and a defender's USED AGAIN, stay as they are.
 * **Every offense player has 4 bars** and starts each drive full. **Each whole bar lost costs 20 power, which is 2 yards**, with no exceptions and for the
   rival too (`BAR_POWER`). Everyone but the player who just played gets half a bar back.
 * A card never shows less than 0 power, in red like any tired player's. The window still loses every yard, and always keeps two ends.

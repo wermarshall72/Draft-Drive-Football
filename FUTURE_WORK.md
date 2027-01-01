@@ -421,11 +421,12 @@ its rules files, and leaves a game that can be played from start to finish.
           Details: [plan-history.md](docs/plan-history.md#rebuild-step-4a-pictures-of-the-main-screens-2026-12-29).
     * [x] Step 4B, a whole run to play, built 2026-12-29, not yet tried by the user. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4b-a-run-you-can-play-2026-12-29).
     * [x] The missing screens' looks, picked 2026-12-30: `docs/mockups/godot/step4b/final/`.
-    * [ ] Step 4C: build exactly those in place of `godot/screens/stand_ins.gd`, plus the Collection, then delete `godot/tests/looks.gd` and `look_pictures.gd`.
-    * [ ] Open: the user may change what a play looks like in the playbook. Its layout is picked.
+    * [x] Step 4C, the last screens, the Collection, and settings: built 2026-12-31, **not yet tried by the user**. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4c-the-last-screens-2026-12-31).
+    * [ ] Next: the user plays full runs of the whole game (the big playtest), then step 5.
+    * [x] Step 4C, from the user's first try (2026-12-31): playbook cards look like the match's, and stamina is a number from 20 to 100 in place of "-0.5 BAR". Pictures: `docs/mockups/godot/step4c/`. Decisions: the plan's section 15.
     * [x] Step 4B, player stats match his play card everywhere.
     * [x] Step 4B, on an iPhone: SELL and CHALLENGE fixed.
-    * [ ] Step 4C, on an iPhone: the flag on CHALLENGE is turned on its side and reads as a red zigzag; redraw it so it reads as a flag (`godot/parts/screen_parts.gd`).
+    * [x] Step 4C, on an iPhone: the flag on CHALLENGE reads as a flag.
     * [ ] Rows of the shop's coaches (about 29 points) and the draft's list (about 31 to 35) can't reach Apple's 44 on an iPhone without a new layout; the nearest row is taken and a finger can slide. Judge on a real phone (step 1B). PAUSE is fixed.
     * [x] Step 4B, the shop's five animations.
     * [ ] Open: the first hand's windows prove the rival's scheme on about 60% of drives, all run long. Rivals whose defenders differ more would hide it better.

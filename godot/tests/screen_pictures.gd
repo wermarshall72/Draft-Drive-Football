@@ -33,6 +33,7 @@ func _initialize() -> void:
 	root.add_child(room)
 	OS.set_environment("DRAFT_DRIVE_SAVE_FOLDER", OS.get_cache_dir().path_join("draft-drive-pictures-%d" % OS.get_process_id()))
 	game.size = pixels
+	game.has_full_screen = not size_name.begins_with("iphone")
 	room.add_child(game)
 	page = Parts.new(func(p): paint.call(p) if paint.is_valid() else null)
 	room.add_child(page)
@@ -94,21 +95,83 @@ func _screen(name: String, run, presses := [], over := []) -> void:
 	game.hide()
 
 
-## A page opened over a run's.
-func _over_page(name: String, run, which: String, given := {}) -> void:
+## A page opened over a run's, or the menu, once "then" was done to it.
+func _over_page(name: String, run, which: String, given := {}, then := Callable()) -> void:
 	if only and not name.begins_with(only):
 		return
 	game.show()
 	game.saved.run = run
-	game.pages[0].key = ""
-	game.go_on()
-	if which == "menu":
-		game.to_menu()
-	else:
+	game.to_menu()
+	if run and which != "menu" and not given.has("on_menu"):
+		game.go_on()
+		game.pages[0].screen.settle()
+	if which != "menu":
 		game.open(which, given)
-	game.changing = 0
-	game._slide()
+	game._end_change()
+	if then.is_valid():
+		then.call(game.pages[-1].screen)
 	await _save(name, Callable())
+	game.hide()
+
+
+func _over_pages(late) -> void:
+	var full := Samples.full()
+	var ten := Samples.ten_cards()
+	var card := func(slot: int): return {section = "PLAYBOOK", slot = slot, offer = late.shop_view().sections.PLAYBOOK.offers[slot]}  # 3: upgrade one, 4: remove one
+	var press := func(family: int, i: int): return func(page): page.press(["card", page.view.plays[family].cards[i].ids[0]])
+	await _over_page("menu-new", null, "menu")
+	await _over_page("menu-saved", late, "menu")
+	game.notes = [Game.DAMAGED, Game.TEAM_NEWER]
+	await _over_page("menu-notes", null, "menu")
+	game.notes = [Game.NEWER, Game.TEAM_DAMAGED]
+	await _over_page("menu-notes-long", late, "menu")
+	game.notes = []
+	await _over_page("team-blue", null, "team")
+	for one in [["red", "RIVER RATS"], ["empty", ""]]:
+		await _over_page("team-" + one[0], null, "team", {}, func(page):
+			page.field.text = one[1]
+			page.press(["color", "c92a22"]))
+	await _over_page("playbook-early", Samples.first_shop(), "playbook")
+	await _over_page("playbook-late", full, "playbook")
+	await _over_page("playbook-match", Samples.some_drawn(), "playbook")
+	await _over_page("playbook-pick", full, "pick", card.call(4), press.call(2, 0))
+	await _over_page("playbook-pick-upgrade", full, "pick", card.call(3), press.call(1, 1))
+	await _over_page("playbook-ten", ten, "playbook")
+	await _over_page("playbook-ten-scrolled", ten, "playbook", {}, func(page): page._scroll(2, 9999))
+	await _over_page("playbook-ten-pick", ten, "pick", card.call(3), press.call(3, 0))
+	await _over_page("depth-early", Samples.first_shop(), "depth")
+	await _over_page("depth-late", full, "depth")
+	await _screen("bracket-1-start", Samples.playoffs(1, false))
+	await _screen("bracket-2-final", Samples.playoffs(3, false))
+	await _screen("ending-champion", Samples.ended(3))
+	await _screen("ending-eliminated", Samples.ended(2))
+	await _screen("ending-fired", Samples.fired())
+	await _over_page("pause-match", Samples.first_play(), "pause")
+	await _over_page("pause-shop", late, "pause")
+	await _over_page("ask", late, "menu", {}, func(page): page.press(["HARD"]); game._end_change())
+	await _over_page("ask-quit", late, "pause", {}, func(page): page.press(["quit"]); game._end_change())
+	await _over_page("settings", late, "settings", {on_menu = true})
+	for tab in ["PLAYS", "PLAYERS", "COACHES", "UPGRADES"]:
+		var turn := func(page): page.press(["tab", page.TABS.find(tab)])
+		await _over_page("collection-" + tab.to_lower(), null, "collection", {}, turn)
+		if not only or only.begins_with("collection"):
+			await _every_thing(tab, turn)
+	for one in [["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["never-tires", "UPGRADES", "UPGRADE", "STAMINA 4"]]:
+		await _over_page("collection-" + one[0], null, "collection", {}, func(page): page.press(["tab", page.TABS.find(one[1])]); page.press(["thing", one[2], one[3]]))
+
+
+## Everything on this tab told about, one after the other, only to see that its words fit, its name in its band too.
+func _every_thing(tab: String, turn: Callable) -> void:
+	game.show()
+	game.open("collection")
+	var screen = game.pages[-1].screen
+	turn.call(screen)
+	for thing in screen.things:
+		screen.top.name = "%s %s" % [tab, thing.id]
+		screen.press(thing.id)
+		await process_frame
+		RenderingServer.force_draw(false)
+	game.close()
 	game.hide()
 
 
@@ -138,15 +201,7 @@ func _all() -> void:
 	await _screen("result-2-loss-week-8", Samples.played(8))
 	await _screen("result-3-bye", Samples.after_bye())
 	await _screen("result-4-playoffs", Samples.playoff_result())
-	await _over_page("stand-in-1-menu", late, "menu")
-	await _over_page("stand-in-2-team", late, "team")
-	await _over_page("stand-in-3-pause", late, "pause")
-	await _over_page("stand-in-4-playbook", late, "playbook")
-	await _over_page("stand-in-5-pick", late, "pick", {section = "PLAYBOOK", slot = 3, offer = late.shop_view().sections.PLAYBOOK.offers[3]})
-	await _over_page("stand-in-6-depth", late, "depth")
-	await _screen("stand-in-7-bracket", Samples.playoffs(3, false))
-	await _screen("stand-in-8-eliminated", Samples.ended(2))
-	await _screen("stand-in-9-champion", Samples.ended(3))
+	await _over_pages(late)
 	if size_name != "960x540":
 		await _screen("match-1-your-play", Samples.first_play(), [])
 
@@ -219,7 +274,15 @@ const SHEETS := {
 	"shop-pointing": [["POINT AT AN UPGRADE", "POINT AT A TRANSFER"], [["shop-3-point-upgrade", "shop-4-point-transfer", DESK], ["shop-3-point-upgrade", "shop-4-point-transfer", PHONE]]],
 	"draft": [["FIRST PICK", "SEVENTH PICK", "POINT AT A PLAYER"], [["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", DESK], ["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", PHONE]]],
 	"coaches": [["NONE PICKED", "BOTH PICKED"], [["coaches-1-none-picked", "coaches-2-both-picked", DESK], ["coaches-1-none-picked", "coaches-2-both-picked", PHONE]]],
-	"result": [["WIN", "LOSS"], [["result-1-win-week-1", "result-2-loss-week-8", DESK], ["result-1-win-week-1", "result-2-loss-week-8", PHONE]]]}
+	"result": [["WIN", "LOSS"], [["result-1-win-week-1", "result-2-loss-week-8", DESK], ["result-1-win-week-1", "result-2-loss-week-8", PHONE]]],
+	"main-menu": [["NO SAVED RUN", "SAVED RUN", "DAMAGED FILES"], [["menu-new", "menu-saved", "menu-notes", DESK], ["menu-new", "menu-saved", "menu-notes", PHONE]]],
+	"team-page": [["BLUE", "RED"], [["team-blue", "team-red", DESK], ["team-blue", "team-red", PHONE]]],
+	"playbook": [["LATE", "IN A MATCH", "PICK A CARD", "TEN IN A COLUMN"], [["playbook-late", "playbook-match", "playbook-pick", "playbook-ten", DESK], ["playbook-late", "playbook-match", "playbook-pick", "playbook-ten", PHONE]]],
+	"depth-chart": [["EARLY", "VERY FULL"], [["depth-early", "depth-late", DESK], ["depth-early", "depth-late", PHONE]]],
+	"bracket": [["THE START", "BEFORE THE FINAL"], [["bracket-1-start", "bracket-2-final", DESK], ["bracket-1-start", "bracket-2-final", PHONE]]],
+	"endings": [["CHAMPION", "FIRED", "ELIMINATED"], [["ending-champion", "ending-fired", "ending-eliminated", DESK], ["ending-champion", "ending-fired", "ending-eliminated", PHONE]]],
+	"boxes": [["PAUSED IN A MATCH", "SETTINGS", "A QUESTION"], [["pause-match", "settings", "ask", DESK], ["pause-match", "settings", "ask", PHONE]]],
+	"collection": [["PLAYS", "PLAYERS", "COACHES", "UPGRADES"], [["collection-plays", "collection-players", "collection-coaches", "collection-upgrades", DESK], ["collection-plays", "collection-players", "collection-coaches", "collection-upgrades", PHONE]]]}
 const CELL := Vector2(960, 540)
 
 

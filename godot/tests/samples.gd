@@ -93,8 +93,7 @@ static func _over(run: Season, score: Array) -> Season:
 	return run
 
 
-static func first_play() -> Season:
-	var run := late_shop()
+static func first_play(run := late_shop()) -> Season:
 	run.decide("leave_shop")
 	run.decide("call_toss", [true])
 	var Phase = run.Match.Phase
@@ -102,6 +101,40 @@ static func first_play() -> Season:
 		var next: Array = {Phase.CHOICE: ["choose_ball", [true]], Phase.KICK: ["kick"], Phase.SCHEME: ["choose_scheme", [0]]}[run.game.phase]
 		run.callv("decide", next)
 	run.decide("seen")
+	return run
+
+
+## Late in a run, with about as much bought as a run can hold.
+static func full() -> Season:
+	var run := late_shop()
+	run.team.offense_upgrades.assign([["POWER", "POWER 2", "STAMINA"], ["POWER", "POWER 2", "BIG PLAY 2"], ["POWER 3", "POWER 3", "STAMINA 2", "BIG PLAY"], ["BIG PLAY 4"]])
+	run.team.defense_upgrades.assign([["POWER", "SCHEME", "SCHEME"], ["TURNOVER"], ["POWER 2", "TURNOVER", "SCHEME"], ["TURNOVER 3", "POWER 4", "TURNOVER 2"]])
+	_add_cards(run, [[0, "WEAR DOWN"], [0, "REPEAT"], [0, "WEAR DOWN"], [1, "FRESH LEGS"], [1, "SWITCH"], [2, "COPIES"], [2, "LAST 2:00"], [2, "COPIES"], [3, "GROWS"], [3, "RED ZONE"]])
+	run.team.cards[0].upgrades.append("WINDOW")
+	run.team.cards[-2].upgrades.append("WINDOW")
+	return run
+
+
+static func _add_cards(run: Season, all: Array) -> void:  # [play, special card, and maybe that it is upgraded]
+	for one in all:
+		run.team.cards.append({id = run.shop.next_card, family = one[0], effect = one[1], upgrades = ["WINDOW"] if one.size() > 2 else []})
+		run.shop.next_card += 1
+
+
+## More different cards than a column has room for: ten for each pass, half of them upgraded.
+static func ten_cards() -> Season:
+	var run := full()
+	run.team.cards = run.team.cards.filter(func(card): return card.family < 2)
+	for family in [2, 3]:
+		_add_cards(run, [[family, ""], [family, "", 1], [family, "SWITCH", 1], [family, "FRESH LEGS", 1], [family, "GROWS", 1], [family, "COPIES", 1], [family, "WEAR DOWN"], [family, "RED ZONE"], [family, "LAST 2:00"], [family, "REPEAT"]])
+	return run
+
+
+## In a match with that deck, and some of it drawn: of some cards, all.
+static func some_drawn() -> Season:
+	var run := first_play(full())
+	var team = run.game._teams[0]
+	team.draw = team.draw.filter(func(card): return (card.id if card is Dictionary else card) % 3)
 	return run
 
 

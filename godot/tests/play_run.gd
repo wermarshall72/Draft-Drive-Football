@@ -1,18 +1,19 @@
 extends SceneTree
 ## Plays whole runs through the real screens in the real window, with a simulated mouse or finger: coach pick to an ending, with everything a
 ## shop sells, selling, slots, a canceled card pick, a Bye Week, and the playoffs. On every kind of screen, and in the middle of a match, it closes the
-## game and goes on. Then it makes the same decisions without any screen, and the run must be the same after each. A strong team goes to the
-## playoffs with everything bought; a poor one gets fired, and then a run is quit.
+## game and goes on, also with each page and box open over one. Then it makes the same decisions without any screen, and the run must be the same after each. A strong team goes to the
+## playoffs with everything bought; a poor one gets fired, and then a run is quit. All three endings come up, with a new run from each.
 ##     DRAFT_DRIVE_SAVE_FOLDER=folder Godot --path godot --script tests/play_run.gd -- mouse | touch, strong | poor, [log | nolog] [1280x720 or another window]
 
 const Game = preload("res://game.gd")
 const Season = preload("res://rules/season.gd")
 const Match = preload("res://rules/match.gd")
+const Samples = preload("res://tests/samples.gd")
 const Good = preload("res://tests/good_player.gd")
 const Careful = preload("res://tests/careful.gd")
 const P = Match.Phase
 const SIMULATED := 99  # so a real mouse crossing the window can't join in
-const LIMIT := 75.0  # seconds, for all of it
+const LIMIT := 100.0  # seconds, for all of it
 const PRESSES := {call_toss = ["tails", "heads"], choose_ball = ["kick_first", "receive"], challenge = "challenge", kick_try = "kick_try", go_for_two = "two", punt = "punt", kick_field_goal = "field_goal"}
 
 var game: Control
@@ -30,6 +31,14 @@ var spent := 0.0
 
 class Window_ extends "res://game.gd":
 	var told := Callable()
+	var full := false  # the real window stays as it is
+
+	func _fill_screen(on: bool) -> void:
+		full = on
+		differs = 0
+
+	func _is_full() -> bool:
+		return full
 
 	func _input(event: InputEvent) -> void:
 		if event.device == SIMULATED:
@@ -67,11 +76,14 @@ func _initialize() -> void:
 	for one in ["next day"] if not strong else ["ASSISTANT", "UPGRADE", "TRANSFER", "BYE WEEK", "NEW PLAY", "SCHEME", "CARD UPGRADE", "REMOVE ONE CARD", "CHALLENGE", "sell", "slot", "canceled", "bye", "next day", "QUARTERFINAL"]:
 		if not seen.has(one):
 			_bad("never saw " + one)
-	for one in ["coaches", "draft", "shop", "match", "result"] + (["bracket"] if strong else []):
+	for one in ["coaches", "draft", "shop", "match", "result", "pause", "collection", "playbook", "depth"] + (["bracket", "pick"] if strong else []):
 		if not gone_on.has(one):
 			_bad("never closed the game on " + one)
 	if not strong:
 		await _quit_a_run()
+	await _settings()
+	await _long_column()
+	await _endings()
 	print("RUNS %s in %s, log %s: %s, %d decisions, %d presses, closed on %s, wrong: %d; %.1f ms a frame" % [args[0], root.size, "on" if keeps_log else "off", runs, made.size(), presses, gone_on, wrong, spent / frames])
 	quit(1 if wrong else 0)
 
@@ -165,6 +177,7 @@ func _open() -> void:
 	await _wait(2)
 	OS.low_processor_usage_mode = false
 	game.log.on = keeps_log
+	game.profile.keeps_log = keeps_log
 
 
 func _told(what: String, with: Array, run) -> void:
@@ -190,7 +203,7 @@ func _new_run(level: String) -> void:
 		await _spot(["menu"])
 	_on("menu", "RETURN TO MENU")
 	made = []
-	await _spot(["new", level])
+	await _spot([level])
 	_on("coaches", "NEW RUN")
 	made.append(["begin", [game.run.number, level], ""])
 
@@ -228,9 +241,172 @@ func _pause_and_back() -> void:
 		var r: Rect2 = _page().screen.top.pause_rect() if _page().name == "match" else _page().screen.pause_spot().rect
 		await _press(r.get_center())
 	_on("pause", "PAUSE on " + str(before[1]))
-	await _spot(["keep"])
+	if not gone_on.has("pause"):
+		await _close_and_go_on()
+		return
+	if not gone_on.has("collection") or dice.randf() < 0.5:
+		await _collection()
+		if not game.pages[-1].name == "pause":
+			return
+		await _spot(["set", "keeps_log", not keeps_log])
+		await _spot(["set", "keeps_log", keeps_log])
+	if dice.randf() < 0.3:
+		await _spot(["quit"])
+		_on("ask", "QUIT RUN")
+		await _key(KEY_ESCAPE)
+		_on("pause", "Escape")
+	if dice.randf() < 0.5:
+		await _spot(["keep"])
+	else:
+		_ready_to_press()
+		await _key(KEY_ESCAPE)
 	if _place() != before:
 		_bad("%s after a pause on %s" % [_place(), before])
+
+
+## Every tab, and some of what is on each.
+func _collection() -> void:
+	var under: String = _page().name
+	await _spot(["collection"])
+	_on("collection", "COLLECTION")
+	if under == "pause" and not gone_on.has("collection"):
+		await _close_and_go_on()
+		return
+	var page = _page().screen
+	for i in [1, 2, 3, 0]:
+		await _spot(["tab", i])
+		for k in 3:
+			var thing: Dictionary = page.things[dice.randi_range(0, page.things.size() - 1)]
+			await _spot(thing.id)
+			if page.tab != i or page.told != thing.id:
+				_bad("%s doesn't tell about %s" % [page.TABS[i], thing.id])
+	await _spot(["close"])
+	_on(under, "BACK from the Collection")
+
+
+## SETTINGS from the menu, and FULL SCREEN remembered.
+func _settings() -> void:
+	if _page().name == "ending":
+		await _key(KEY_ESCAPE)
+	elif _page().name != "menu":
+		game.to_menu()
+	_on("menu", "going there")
+	await _collection()
+	for on in [true, false]:
+		await _spot(["settings"])
+		_on("settings", "SETTINGS")
+		await _spot(["set", "full_screen", on])
+		if game.full != on or game.profile.full_screen != on:
+			_bad("FULL SCREEN isn't %s" % on)
+		await _spot(["close"])
+		_on("menu", "DONE")
+		game.queue_free()
+		await _wait(2)
+		await _open()
+		if game.full != on:
+			_bad("FULL SCREEN wasn't remembered")
+	game.full = true  # the computer's own button
+	game._follow_window(1.0)
+	game._follow_window(1.0)
+	if not game.profile.full_screen:
+		_bad("the setting doesn't follow the window")
+	game.change_setting("full_screen", false)
+
+
+## A deck with ten different cards of one play: the column scrolls, dragging it picks nothing, and its last card can be picked.
+func _long_column() -> void:
+	await _shop_of(Samples.ten_cards())
+	await _spot(["offer", "PLAYBOOK", 4])
+	await _spot(["go"])
+	_on("pick", "REMOVE ONE CARD")
+	var page = _page().screen
+	var last: int = page.view.plays[2].cards[-1].ids[0]
+	if page.spots().any(func(one): return one.id == ["card", last]):
+		_bad("ten cards fit, so nothing scrolls")
+	await _pick_card(last)
+	if page.on != last or page.scrolled[2] == 0 or page.scrolled[3] != 0:
+		_bad("scrolling to the last card: picked %s, at %s" % [page.on, page.scrolled])
+	var count: int = game.run.team.cards.size()
+	await _spot(["use"])
+	_on("shop", "REMOVE IT")
+	if game.run.team.cards.size() != count - 1 or game.run.team.cards.any(func(card): return card.id == last):
+		_bad("the picked card wasn't removed")
+	game.to_menu()
+
+
+## Scrolls down to a card, by wheel or by dragging, if it isn't in sight, and presses it.
+func _pick_card(id: int) -> void:
+	var page = _page().screen
+	var family: int = range(4).filter(func(i): return page.view.plays[i].cards.any(func(one): return one.ids[0] == id))[0]
+	var at: Vector2 = page._room(family).get_center()
+	var was: int = page.on
+	_ready_to_press()
+	for i in 14:
+		if page.spots().any(func(one): return one.id == ["card", id] and one.rect.size.y > 100):
+			break
+		if touch or i % 2:
+			await _drag(at + Vector2(0, 120), at - Vector2(0, 120))
+		else:
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			await _send(wheel, at)
+	if page.on != was:
+		_bad("scrolling picked a card")
+	await _spot(["card", id])
+
+
+func _shop_of(run: Season) -> void:
+	run.shop.ap = 99
+	game.saved.run = run
+	game.saved.save()
+	game.to_menu()
+	await _spot(["continue"])
+	_on("shop", "CONTINUE")
+
+
+func _drag(from: Vector2, to: Vector2) -> void:
+	for step in 6:
+		var event: InputEvent
+		if step in [0, 5]:
+			event = InputEventScreenTouch.new() if touch else InputEventMouseButton.new()
+			event.pressed = step == 0
+			if not touch:
+				event.button_index = MOUSE_BUTTON_LEFT
+		else:
+			event = InputEventScreenDrag.new() if touch else InputEventMouseMotion.new()
+		await _send(event, from.lerp(to, step / 5.0))
+
+
+## A run about to end each way, ended through the real screens, and then a new one from there.
+func _endings() -> void:
+	for one in [["FIRED", Samples._over(Samples.week(9), [14, 24])], ["ELIMINATED", Samples.playoff_result()], ["CHAMPION", Samples._over(Samples.playoffs(3), [24, 21])]]:
+		game.saved.run = one[1]
+		game.saved.save()
+		game.to_menu()
+		await _spot(["continue"])
+		_on("result", "CONTINUE")
+		await _spot(["next"])
+		_on("ending", "the last result")
+		var page = _page().screen
+		if page.season.ending != one[0]:
+			_bad("%s, not %s" % [page.season.ending, one[0]])
+		if one[0] == "CHAMPION":
+			if not page.falling():
+				_bad("no paper falls")
+			_ready_to_press()
+			await _press(page._new().get_center())
+			_on("ending", "a press while the paper falls")
+			if page.falling():
+				_bad("a press didn't end the paper")
+		if FileAccess.file_exists(game.saved.folder().path_join("run.json")):
+			_bad("a run that ended is still there")
+		var level: String = page.season.difficulty
+		await _spot(["new"])
+		_on("coaches", "NEW RUN on " + one[0])
+		if game.run.difficulty != level or game.run.history:
+			_bad("NEW RUN isn't a new run on " + level)
+		await _close_and_go_on()
 
 
 # -- a run -----------------------------------------------------------------------------------
@@ -245,7 +421,7 @@ func _run(strong: bool, until: int) -> String:
 		_ready_to_press()
 		if name != "match" and (not gone_on.has(name) or dice.randf() < 0.08):
 			await _close_and_go_on()
-		if name != "match" and dice.randf() < 0.1:
+		if name != "match" and (not gone_on.has("collection") or dice.randf() < 0.1):
 			await _pause_and_back()
 		match name:
 			"coaches": await _coaches()
@@ -292,11 +468,13 @@ func _shop(strong: bool) -> void:
 	var give := 60 if strong else 0
 	run.shop.ap += give
 	made.append(["ap", [give], ""])
+	game.saved.save()
 	_page().screen.refresh()
 	var days := 6 if strong and run.week < 3 or not seen.has("BYE WEEK") and strong and run.week > 6 else 3
 	for day in days:
 		if strong:
 			await _buy_all()
+			run = game.run  # it may have been closed and opened
 		if strong and dice.randf() < 0.7 and run.team.assistants:
 			await _spot(["coach", 0])
 			await _press(Vector2(3, 3))
@@ -323,11 +501,15 @@ func _shop(strong: bool) -> void:
 			if run.shop.day != was + 1:
 				_bad("NEXT DAY did nothing")
 			seen["next day"] = true
-	if dice.randf() < 0.3:
-		for name in ["playbook", "depth"]:
+	for name in ["playbook", "depth"]:
+		if not gone_on.has(name) or dice.randf() < 0.3:
 			await _spot([name])
 			_on(name, "its button")
-			await _spot(["close"])
+			if gone_on.has(name):
+				await _spot(["close"])
+			else:
+				await _close_and_go_on()
+				run = game.run
 			_on("shop", "BACK")
 	if run.shop.bye:
 		seen["bye"] = true
@@ -355,19 +537,22 @@ func _buy_all() -> void:
 			await _spot(["go"])
 			if offer.picks_a_card:
 				_on("pick", offer.kind)
+				if not gone_on.has("pick"):
+					await _close_and_go_on()
+					return
 				var can := []
 				for play in run.shop.playbook(null, offer.kind).plays:
 					can += play.cards.filter(func(one): return not one.why).map(func(one): return one.ids[0])
 				if not can or not seen.has("canceled") or dice.randf() < 0.2:
 					if can:
-						await _spot(["card", can[0]])
+						await _pick_card(can[0])
 					await _spot(["close"])
 					_on("shop", "CANCEL")
 					if _all_of(run) != before:
 						_bad("a canceled pick changed something")
 					seen["canceled"] = true
 					continue
-				await _spot(["card", can[dice.randi_range(0, can.size() - 1)]])
+				await _pick_card(can[dice.randi_range(0, can.size() - 1)])
 				await _spot(["use"])
 				_on("shop", offer.kind)
 			if not run.shop.offers[section][slot].bought:
@@ -465,7 +650,7 @@ func _quit_a_run() -> void:
 	await _new_run("STANDARD")
 	await _key(KEY_ESCAPE)
 	await _spot(["menu"])
-	await _spot(["new", "HARD"])
+	await _spot(["HARD"])
 	_on("ask", "NEW RUN over a saved one")
 	await _spot(["no"])
 	_on("menu", "KEEP MY RUN")

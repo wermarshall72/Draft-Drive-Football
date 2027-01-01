@@ -324,8 +324,7 @@ func _right(p: Parts, area: Rect2) -> void:
 ## A coach you own: picture, name, and line. Selling him comes with selecting him.
 static func coach_row(p: Parts, r: Rect2, coach: Dictionary, chosen: bool) -> void:
 	if not coach:
-		p.poly(p.cut(r, 8), Color(Parts.WELL, 0.55), Color(1, 1, 1, 0.14), 2)
-		Kit.text(p, Kit.BOLD, "OPEN SPOT", r.get_center().x, r.get_center().y, 21, Color("8d97a0"), 0)
+		p.open_spot(r)
 		return
 	p.poly(p.cut(r, 8), Parts.TILE_GRAY, Parts.GOLD if chosen else Color(1, 1, 1, 0.6), 4 if chosen else 2)
 	var side := minf(r.size.y - 4, 52)

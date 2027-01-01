@@ -26,9 +26,10 @@ static func paint(p: Parts, r: Rect2, offer: Dictionary, face: String, hot: bool
 		top = TOP
 	var end := r.size.y - FOOT - EDGE + 1
 	var tall := end - top - (38 if coach else 0)
-	var longest: bool = p.phone and offer.kind == "CHALLENGE"  # four narrow lines close together, so its flag keeps its room
+	var wide := Parts.share(said(p, offer), r.size.x - 17, tall - 2, 0.38)
+	var longest: bool = p.phone and wide < 0.2  # narrow lines close together, so its picture keeps its room
 	var by := 0.74 if longest else 1.0
-	var wide := 0.32 if longest else Parts.share(said(p, offer), r.size.x - 17, tall - 2, 0.38, by)
+	wide = 0.32 if longest else wide
 	var words := Rect2(r.position.x + r.size.x * wide + 9, r.position.y + top + 1, (r.size.x - 17) * (1 - wide), tall - 2)
 	var photo := Rect2(r.position + Vector2(EDGE + 4, top), Vector2(r.size.x * wide - 6, tall))
 	p.offer_art(offer, p.strip(r, top, photo.end.y - r.position.y, 0.0, wide), photo, face)

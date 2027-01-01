@@ -100,8 +100,10 @@ mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` sh
 * Only ids are saved, never a line of text, a path, or a time. An id the game doesn't know makes the save damaged.
 * Version 2 (step 3) renamed plain and special cards to new plays and dropped defenders' stamina upgrades; a version 1 save still loads.
 * Version 4 (step 4B) added the match's team stats, `news`, and `last`. A match already going when an older save loads starts its counts at zero.
-* **The team and settings** (`profile.gd`: name, color, playtest log on or off) are in `team.json` beside the run, written the same safe way (`safe_file.gd`). A damaged one is
+* **The team and settings** (`profile.gd`: name, color, playtest log and full screen on or off) are in `team.json` beside the run, written the same safe way (`safe_file.gd`). A damaged one is
   moved aside. A run keeps the name and color it started with.
+  Version 2 (step 4C) added full screen, off at first; a version 1 file loads with the team kept.
+* **NEW RUN on an ending** starts at once on the same difficulty. MENU goes to the main menu.
 * **Changing what is saved** adds 1 to `VERSION` and a step that brings the older version up to it, with a test.
 
 ## The playtest log

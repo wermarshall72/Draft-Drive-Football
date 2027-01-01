@@ -193,7 +193,7 @@ static func _shown_player(yours: Dictionary, side: String, family: int) -> Dicti
 	average[side + "_upgrades"][family] = []
 	var now := Match.usual(yours, side, family)
 	return who.merged({side = side, family = family, position = position(side, family), now = now.power, when = Perks.when(Perks.PERK, who.perk),
-		line = Perks.line(Perks.PERK, who.perk), upgrades = _counted(side, yours[side + "_upgrades"][family]), stats = _said(side == "defense", now, Match.usual(average, side, family))})
+		line = Perks.line(Perks.PERK, who.perk), upgrades = _counted(side, yours[side + "_upgrades"][family]), summed = Perks.summed(_upgrade_kind(side), yours[side + "_upgrades"][family]), stats = _said(side == "defense", now, Match.usual(average, side, family))})
 
 
 static func _with_player(yours: Dictionary, side: String, family: int, who: Dictionary) -> Dictionary:
@@ -207,7 +207,7 @@ static func _said(defense: bool, now: Dictionary, average: Dictionary) -> Array:
 	if defense:
 		made.append(["USED AGAIN", "%+d YARD%s" % [-now.costs, "" if absi(now.costs) == 1 else "S"], -now.costs, -average.costs])
 	else:
-		made.append(["STAMINA", "%s BAR%s" % [String.num(-now.costs / 2.0, 1).trim_suffix(".0") if now.costs else "0", "" if now.costs in [1, 2] else "S"], -now.costs, -average.costs])
+		made.append(["STAMINA", str(Rules.stamina(now.costs)), -now.costs, -average.costs])
 	return made.map(func(one): return [one[0], one[1], signi(one[2] - one[3]), one[2]])
 
 
@@ -227,10 +227,10 @@ func player_after(section: String, slot: int) -> Dictionary:
 	return {} if copy.buy(section, slot) else copy._player(offer.side, offer.family)
 
 
-## Your deck by play, equal cards together: [{family, name, cards: [{ids, effect, line, upgraded, count, left}]}], and your schemes. "left" is how many
+## Your deck by play, equal cards together: [{family, name, perk (his who runs it), cards: [{ids, effect, line, upgraded, count, left}]}], and your schemes. "left" is how many
 ## are in "to_draw" (ids), or -1 without it. "kind" is the offer a card is being picked for: then "why" says why not this one.
 func playbook(to_draw = null, kind := "") -> Dictionary:
-	var plays := Rules.FAMILIES.map(func(family): return {family = family, name = Rules.NAMES[family], cards = []})
+	var plays := Rules.FAMILIES.map(func(family): return {family = family, name = Rules.NAMES[family], perk = team.offense_perks[family], cards = []})
 	for card in team.cards:
 		var same: Array = plays[card.family].cards.filter(func(one): return one.effect == card.effect and one.upgraded == card.upgrades.size())
 		if not same:
@@ -241,35 +241,36 @@ func playbook(to_draw = null, kind := "") -> Dictionary:
 		for one in play.cards:
 			one.count = one.ids.size()
 			one.left = one.ids.filter(func(id): return id in to_draw).size() if to_draw != null else -1
-	var line := Perks.line(Perks.DEFENDER, "SCHEME")
 	return {plays = plays, count = team.cards.size(), schemes = Rules.FAMILIES.map(func(family):
-		return {family = family, name = Rules.NAMES[family] + " D", line = line, count = team.defense_upgrades[family].count("SCHEME")})}
+		return {family = family, name = Rules.NAMES[family] + " D", line = line("SCHEME"), count = team.defense_upgrades[family].count("SCHEME")})}
 
 
 func _shown(section: String, slot: int) -> Dictionary:
 	var offer: Dictionary = offers[section][slot].duplicate(true)
 	offer.merge({price = Items.price(offer.kind), rarity = Items.RARITIES[Items.rarity(offer.kind, offer.name)], why = why_not(section, slot),
-		picks_a_card = offer.kind in Items.PICKS_A_CARD, when = "", title = offer.kind, line = Items.LINES.get(offer.kind, "")})
+		picks_a_card = offer.kind in Items.PICKS_A_CARD, when = "", title = offer.kind, line = line(offer.kind, offer.name, offer.side, offer.family)})
 	match offer.kind:
-		"UPGRADE":
-			offer.title = position(offer.side, offer.family)
-			offer.line = Perks.line(_upgrade_kind(offer.side), offer.name)
-		"SCHEME":
-			offer.title = Rules.NAMES[offer.family] + " D"
-			offer.line = Perks.line(Perks.DEFENDER, "SCHEME")
-		"ASSISTANT":
-			offer.merge({title = offer.name, when = Perks.when(Perks.ASSISTANT, offer.name), line = Perks.line(Perks.ASSISTANT, offer.name)}, true)
-		"NEW PLAY":
-			offer.title = Rules.NAMES[offer.family]
-			offer.line = Perks.line(Perks.CARD, offer.name, offer.family)
-		"CARD UPGRADE":
-			offer.line = "PICK 1 CARD: " + Perks.line(Perks.CARD_UPGRADE, "WINDOW")
+		"UPGRADE": offer.title = position(offer.side, offer.family)
+		"SCHEME": offer.title = Rules.NAMES[offer.family] + " D"
+		"ASSISTANT": offer.merge({title = offer.name, when = Perks.when(Perks.ASSISTANT, offer.name)}, true)
+		"NEW PLAY": offer.title = Rules.NAMES[offer.family]
 		"TRANSFER":
 			offer.merge({title = "%s %s" % [offer.player.perk, position(offer.side, offer.family)], when = Perks.when(Perks.PERK, offer.player.perk), line = Perks.line(Perks.PERK, offer.player.perk)}, true)
 			if not offer.bought:  # the player he replaces, and every upgrade that goes with that player
 				offer.replaces = _player(offer.side, offer.family)
 				offer.loses = offer.replaces.upgrades.filter(func(one): return one.name != "SCHEME")
 	return offer
+
+
+## The one line of anything the shop sells. A Transfer's own is his perk's.
+static func line(kind: String, name := "", side := "offense", family := 0) -> String:
+	match kind:
+		"UPGRADE": return Perks.line(_upgrade_kind(side), name)
+		"SCHEME": return Perks.line(Perks.DEFENDER, "SCHEME")
+		"ASSISTANT": return Perks.line(Perks.ASSISTANT, name)
+		"NEW PLAY": return Perks.line(Perks.CARD, name, family)
+		"CARD UPGRADE": return "PICK 1 CARD: " + Perks.line(Perks.CARD_UPGRADE, "WINDOW")
+	return Items.LINES[kind]
 
 
 static func position(side: String, family: int) -> String:

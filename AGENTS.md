@@ -21,11 +21,11 @@ The short core: rules that apply to every change. Detailed rules live in
 * The Godot match's rules: [docs/rules/match.md](docs/rules/match.md). The run around it: [docs/rules/season.md](docs/rules/season.md). What each view shows and where things are: [godot/VIEWS.md](godot/VIEWS.md).
 * Every coach, perk, card, and upgrade is a row in `godot/rules/perks.gd`, never code of its own. Its rarity is in `shop_items.gd`, which has one price for each kind of item, never for one item or rarity. `godot/rules/` knows nothing about the screen.
 * The rival's scheme and its defenders' power are never shown, named, or logged there either.
-* Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA.
+* Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA. Stamina is a number from 20 to 100, higher is better; no line talks about parts of a bar.
 * Checks, when only `godot/` and docs change (they replace the Python suite):
   * `godot/make/check_rules.sh` (about 30 s) after every change.
   * `godot/make/pictures.sh`, `step_pictures.sh`, and `screen_pictures.sh` after a change to what is drawn. Look at the pictures.
-  * `godot/tests/play_window.gd`, by mouse and by touch, and `godot/make/play_runs.sh` (whole runs, about a minute) after a change to input, movement, or a screen.
+  * `godot/tests/play_window.gd`, by mouse and by touch, and `godot/make/play_runs.sh` (whole runs and every screen, about a minute and a half, best run alone) after a change to input, movement, or a screen.
   * Never run the game or a test without `DRAFT_DRIVE_SAVE_FOLDER` set to a temporary folder: the user's own run is in the real one.
 
 ## Before touching X, read Y

@@ -48,6 +48,7 @@ func _initialize() -> void:
 	before_stats()
 	unknown_ids()
 	team_and_settings()
+	older_team()
 	playtest_log()
 	print("SAVING %d checks, wrong: %d" % [checks, wrong])
 	quit(1 if wrong else 0)
@@ -345,10 +346,11 @@ func team_and_settings() -> void:
 	mine.name = "RIVER RATS"
 	mine.color = "d9a400"
 	mine.keeps_log = false
+	mine.full_screen = true
 	same([mine.save(), files()], [true, ["team.json"]], "saved")
 	var again := Profile.new()
 	again.load_file()
-	same([again.state, again.name, again.color, again.keeps_log], ["good", "RIVER RATS", "d9a400", false], "remembered")
+	same([again.state, again.name, again.color, again.keeps_log, again.full_screen], ["good", "RIVER RATS", "d9a400", false, true], "remembered")
 	again.name = "OWLS"
 	same([again.save(), files()], [true, ["team.backup.json", "team.json"]], "with the one before it")
 	for damage in ["", "junk", FileAccess.get_file_as_string(path("team.json")).left(40), FileAccess.get_file_as_string(path("team.json")).replace("OWLS", "OWLZ")]:
@@ -365,7 +367,7 @@ func team_and_settings() -> void:
 	same([lost.state, lost.name], ["damaged", ""], "both damaged")
 	lost.name = "OWLS"
 	same(lost.save(), true, "it starts over")
-	var newer := FileAccess.get_file_as_string(path("team.json")).replace("{\"version\":1", "{\"version\":2")
+	var newer := FileAccess.get_file_as_string(path("team.json")).replace("{\"version\":%d" % Profile.VERSION, "{\"version\":%d" % (Profile.VERSION + 1))
 	write("team.json", newer)
 	var old := Profile.new()
 	old.load_file()
@@ -373,6 +375,28 @@ func team_and_settings() -> void:
 	for one in [["owls", "OWLS"], ["  a   b ", "A B"], ["R\u00c9NE<3", "RNE3"], ["ABCDEFGHIJKLMNOP", "ABCDEFGHIJKLM"], ["!!", ""]]:
 		same(Profile.clean(one[0]), one[1], "a name from " + one[0])
 	same(Profile.COLORS.all(func(one): return Color.html_is_valid(one)), true, "colors")
+
+
+## A team.json from before FULL SCREEN (version 1) is a good one: the team stays, and the game starts in a window.
+func older_team() -> void:
+	for file in ["team.json", "team.backup.json"]:
+		fresh_folder()
+		SavedRun.SafeFile.write(file, 1, "team", JSON.stringify({name = "OWLS", color = "1c8a3c", keeps_log = false}))
+		var old := Profile.new()
+		old.load_file()
+		same([old.name, old.color, old.keeps_log, old.full_screen], ["OWLS", "1c8a3c", false, false], "an older " + file)
+		if file == "team.json":
+			same([old.state, files()], ["good", ["team.json"]], "it isn't called damaged")
+		old.full_screen = true
+		same(old.save(), true, "it is saved again")
+		var again := Profile.new()
+		again.load_file()
+		same([again.state, again.name, again.full_screen], ["good", "OWLS", true], "as a new one")
+	fresh_folder()
+	SavedRun.SafeFile.write("team.json", Profile.VERSION, "team", JSON.stringify({name = "OWLS", color = "1c8a3c", keeps_log = false}))
+	var broken := Profile.new()
+	broken.load_file()
+	same(broken.state, "damaged", "a new one can't be without it")
 
 
 ## The same run with the log on, off, and impossible to write is the same run. What it holds is only what a person saw.

@@ -1483,3 +1483,16 @@ Pictures in `docs/mockups/godot/step4b/final/`, `compare-*.png` side by side; `m
 * **Playbook and pick a card:** A. The layout is final; what a play looks like in it may still change.
 * **Depth chart:** A, with the shop's purple tab saying ASSISTANT COACHES above them.
 * **Team page, bracket, endings, pause, Collection:** as drawn.
+
+## Rebuild step 4C: the last screens (2026-12-31)
+
+Every screen is real. Not yet tried by the user. Pictures: `docs/mockups/godot/step4c/built/`.
+
+* **Screens:** main menu, team page, playbook, pick a card, depth chart, bracket, the three endings, and pause, as picked in `step4b/final/`, and new: Collection and settings. The stand-ins and the drawn looks are deleted.
+* **Playbook cards** share the match card's drawing. A column with more cards than fit scrolls, so words never get tiny.
+* **Stamina** is shown as a number, from one function (`PlayRules.stamina()`). Tiring, bars, prices, and chances did not change. A test compares each line with what the player's number really does.
+* **Settings:** FULL SCREEN and PLAYTEST LOG. `team.json` is version 2; teams and runs saved by step 4B's code were loaded and continued in temporary folders.
+* **Movement:** the menu draws its still parts once and only its flags, crowd, and lights again, about 32 pictures a second and 13% of one processor core. The paper on CHAMPIONS falls for 4 seconds. Every other screen draws nothing while nothing moves.
+* **On an iPhone** the CHALLENGE flag stands upright, and long offers in the shop keep their picture.
+* **Different from the picked pictures:** special cards show their upgrade line too; PICKED is on the card's name band, so the face stays visible; pause has COLLECTION and only the two settings.
+* **Two Collection fixes (2026-12-31):** the largest stamina upgrade shows 100, not "FREE", and a name too long for its band (FOURTH-QUARTER CONDITIONING) is squeezed sideways to fit. `screen_pictures.sh` now reports any name too wide for its band.

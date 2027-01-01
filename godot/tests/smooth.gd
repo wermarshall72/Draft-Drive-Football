@@ -47,8 +47,47 @@ func _initialize() -> void:
 	screen.skip()
 	screen._pick(-1)
 	await _pass(1.5)
-	await _measure("match, nothing moving", 2.0)
+	await _measure("match, nothing moving", 1.0)
+	for name in ["pause", "collection", "playbook"]:
+		await _still(name)
+	game.saved.run = Samples.late_shop()
+	for name in ["depth", "pick"]:
+		await _still(name, {section = "PLAYBOOK", slot = 4, offer = game.saved.run.shop_view().sections.PLAYBOOK.offers[4]} if name == "pick" else {})
+	for run in [Samples.start(-1), Samples.start(0), Samples.played(1), Samples.playoffs(1, false), Samples.fired()]:
+		game.saved.run = run
+		game.pages[0].key = ""
+		game.go_on()
+		await _pass(0.6)
+		await _measure(game.pages[0].name + ", nothing moving", 0.7)
+	game.saved.run = Samples.ended(3)
+	game.pages[0].key = ""
+	game.go_on()
+	await _measure("champions, the paper falling", 2.0)
+	await _pass(3.0)
+	await _measure("champions, the paper down", 1.0)
+	game.saved.run = Samples.late_shop()
+	game.to_menu()
+	await _pass(0.5)
+	await _measure("menu, moving", 3.0)
+	await _still("settings")
+	await _still("team")
+	game.pages[0].screen.pointer = Vector2(200, 300)
+	await _measure("menu, the mouse on one button after another", 1.0, func(t):
+		var all: Array = game.pages[0].screen.spots()
+		game.pages[0].screen.pointer = all[int(t * 6) % all.size()].rect.get_center()
+		game.pages[0].screen._point())
 	quit()
+
+
+## A page or box opened over where the run is.
+func _still(name: String, given := {}) -> void:
+	if game.run != game.saved.run and name not in ["settings", "team"]:
+		game.pages[0].key = ""
+		game.go_on()
+	game.open(name, given)
+	await _pass(0.6)
+	await _measure(name + ", nothing moving", 0.7)
+	game.close()
 
 
 func _pass(seconds: float) -> void:
