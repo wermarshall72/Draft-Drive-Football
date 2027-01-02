@@ -18,13 +18,17 @@ Anything that doesn't help answer the question is hidden until asked for, or rem
 | A special card's name and line | Why this copy differs |
 | Score, half, and clock | How much risk you need; kept small |
 | PUNT (4th down) and FIELD GOAL (4th down, or any down in the last 2:00 of a half) | They are also choices |
-| Your coaches on the sideline: head coaches left, assistants right. With a card picked, the ones changing it are gold with what they add (a head coach keeps his name); the rest dim | What your team adds, and to which plays |
-| CHALLENGE, when your last play can be undone | It is also a choice |
+| Your coaches at the right: the two head coaches, and a row for each assistant under them. With a card picked, the ones changing it are gold with what they add; the rest dim | What your team adds, and to which plays |
+| A CHALLENGE in the hand: lit when your last play or missed field goal can be undone, gray until then | It is also a choice |
+| At the left, the deck as a stack with its number, and the discard pile with its last card face up | What may still come |
 
-With coaches, the kick buttons stand in the rival's end zone, whose name is hidden meanwhile. Three cards stand in the middle, and everything around them stays where it is with four.
+The kick buttons stand in the rival's end zone, whose name is hidden meanwhile. Everything around the cards stays where it is with three or four.
 
-Asked for (point, or first tap): the player's name and perk (its tag gold when it counts now, else gray), the play's matrix, loss or sack yards, big play yards, and seconds used.
-Asked for (button): PLAYBOOK, pause.
+**Cards move:** a played card slides to the discard pile, and the next slides out of the deck and turns over. SHUFFLED shows on the deck when the discard pile goes back in. A press skips it.
+
+Asked for (point, or first tap): the player's name and perk (its tag gold when it counts now, else gray), the play's matrix, loss or sack yards, big play yards, and seconds used. A Challenge: ONCE A GAME, and the play it would undo.
+Asked for (button): PLAYBOOK, pause, and the discard pile's list, newest first, a used Challenge marked USED.
+Never shown: which cards are left in the deck, or their order. The deck can't be pressed.
 Removed: anything about the rival's scheme or their defenders' power, in words or color.
 
 ## Defense: "Which scheme?"
@@ -41,7 +45,8 @@ Removed: anything about the rival's scheme or their defenders' power, in words o
 | Your coaches, as on offense | Which scheme they help |
 
 Asked for (point, or first tap): the scheme's matrix, in place of its picture. A coach: its name and one line, on either side of the ball.
-Hidden: your hand, PLAYBOOK, and every offense number.
+The piles and PLAYBOOK stay. A Challenge that can still be played stands small and lit in the far end zone.
+Hidden: your hand, and every offense number.
 
 ## Result: "What happened, and why?"
 
@@ -55,6 +60,8 @@ Hidden: your hand, PLAYBOOK, and every offense number.
 While the rival has the ball their plays run on their own in a list, with SKIP. Above it, my leader's STAMINA bars drop after each play, and his power stands on his picture, so I see him tire. The big close-up comes only when the drive ends, with one button: TAKE BALL.
 
 The coaches who had a part in it flash.
+
+A Challenge that can still be played stands lit beside the result, one even with two in hand.
 
 Hidden: the other cards' details, until the next choice.
 Never shown: that the rival's scheme helped or hurt your play, or which defender your player faced.
@@ -119,7 +126,8 @@ Always shown: the helmet in my color over my name, the name to type, twelve colo
 ## Playbook: "What is in my deck?" and Pick a card: "Which one?"
 
 Always shown: a column for each play with its number of cards, a small match card for each different one (face, symbol, red name band, a gold strip with a special card's name and line, its upgrades in green), how many I have (X2), and my four schemes with their upgrades. A column with more cards than fit scrolls.
-In a match: how many are left to draw ("1 LEFT"), and dark cards with none left.
+Special cards (CHALLENGE) stand beside the title, with how many and what they do; while picking a card, in a row under the plays.
+In a match it is the same: it never says what is left to draw.
 Pick a card: the picked one is gold and says PICKED, one that can't be picked is dim and says why, and the button does it.
 
 ## Depth chart: "Who do I have?"
@@ -158,7 +166,8 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `game.gd`, `game.tscn` | The game: which screen a run needs, every decision, pause, and the change between screens |
 | `saving/saved_run.gd`, `profile.gd`, `safe_file.gd`, `playtest_log.gd` | The saved run; the team and settings; writing a file safely; the playtest log |
 | `parts/parts.gd` | Every color and every part, drawn once; `parts_page.tscn` shows them all |
-| `parts/screen_parts.gd` | The parts the run's screens share, on top of `parts.gd` |
+| `parts/card_parts.gd` | The match's cards, deck, and discard pile, on top of `parts.gd` |
+| `parts/screen_parts.gd` | The parts the run's screens share, on top of `card_parts.gd` |
 | `screens/page.gd` | What every screen shares: its layers, cards that lift, and what is pressed |
 | `screens/menu.gd`, `team.gd`, `playbook.gd` (also pick a card), `depth.gd`, `bracket.gd`, `ending.gd` (all three), `collection.gd` | One screen each |
 | `screens/boxes.gd` | The boxes over a screen: pause, settings, "are you sure" |
@@ -174,12 +183,13 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `match_screen.gd` | What is on show, movement, mouse and touch |
 | `make/check_rules.sh` | Every rules check, whole random runs, and the parts that are still the same compared with the Python game |
 | `tests/test_items.gd`, `test_rules.gd`, `random_matches.gd`, `test_screen.gd` | Every row; the rules; matches with random items; where everything stands on the screen |
+| `tests/test_special_cards.gd` | Every rule of a card that is no play |
 | `tests/good_player.gd`, `new_player.gd`, `season_player.gd` | The two simulated players, and playing a whole run with one |
 | `tests/test_season.gd`, `test_saving.gd`, `random_seasons.gd` | The run's rules and secrets; damaged, newer, and old saves (`tests/old_saves/`); random runs saved and loaded at any moment |
 | `make/season.sh`, `make/seasons.sh` | One whole run in words; how runs end on each difficulty, for any simulated player, also one who favors one kind of upgrade or one player |
 | `make/pictures.sh` | Every moment at three sizes, into `docs/mockups/godot/match/` |
-| `make/step_pictures.sh` | Coaches, coin toss, Challenge, four cards, tired players, every special card, and the try-out page, into `docs/mockups/godot/step1/` |
+| `make/step_pictures.sh` | Coaches, coin toss, Challenge, the discard pile, cards on the move, four cards, tired players, every special card, and the try-out page, into `docs/mockups/godot/step1/` |
 | `make/first_hand.sh`, `tests/first_hand.gd` | How often a first hand's windows leave only one scheme the rival can be in |
-| `make/measure.sh` | How much each coach, perk, play, upgrade, Transfer, or trimmed card moves the good player's wins, and what many of one upgrade do together |
+| `make/measure.sh` | How much each coach, perk, play, upgrade, Transfer, trimmed card, or Challenge moves the good player's wins, and what many of one upgrade do together |
 | `tests/play_window.gd` | Whole matches by mouse or touch in the real window |
 | `looks/`, `main.tscn` | The looks that were compared; nothing in the match uses them |

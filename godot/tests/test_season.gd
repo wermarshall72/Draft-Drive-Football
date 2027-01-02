@@ -16,15 +16,15 @@ const P = Season.Phase
 const STATS := ["power", "stamina", "chance"]
 
 ## Written out again on purpose: one price for each kind, and the week each item unlocks.
-const PRICES := {"UPGRADE": 2, "SCHEME": 2, "NEW PLAY": 2, "ASSISTANT": 4, "TRANSFER": 5, "REMOVE ONE CARD": 2, "CARD UPGRADE": 4, "CHALLENGE": 4, "BYE WEEK": 6}
+const PRICES := {"UPGRADE": 2, "SCHEME": 2, "NEW CARD": 2, "ASSISTANT": 4, "TRANSFER": 5, "REMOVE ONE CARD": 2, "CARD UPGRADE": 4, "BYE WEEK": 6}
 const WEEKS := {
-	1: ["UPGRADE POWER", "UPGRADE STAMINA", "UPGRADE BIG PLAY", "SCHEME ", "NEW PLAY ", "REMOVE ONE CARD ",
+	1: ["UPGRADE POWER", "UPGRADE STAMINA", "UPGRADE BIG PLAY", "SCHEME ", "NEW CARD ", "REMOVE ONE CARD ",
 		"ASSISTANT VERTICAL THREAT", "ASSISTANT GO-FOR-IT COACH", "ASSISTANT OPEN FIELD", "ASSISTANT BOMBS AWAY", "ASSISTANT IRON LUNGS"],
-	3: ["UPGRADE POWER 2", "UPGRADE STAMINA 2", "UPGRADE BIG PLAY 2", "UPGRADE TURNOVER", "NEW PLAY REPEAT", "NEW PLAY RED ZONE", "NEW PLAY LAST 2:00",
+	3: ["UPGRADE POWER 2", "UPGRADE STAMINA 2", "UPGRADE BIG PLAY 2", "UPGRADE TURNOVER", "NEW CARD REPEAT", "NEW CARD RED ZONE", "NEW CARD LAST 2:00",
 		"ASSISTANT BALL-SECURITY CLINIC", "ASSISTANT AIR SHOW", "ASSISTANT FOURTH-QUARTER CONDITIONING", "ASSISTANT RUN STUFFERS"],
-	5: ["UPGRADE POWER 3", "UPGRADE STAMINA 3", "UPGRADE BIG PLAY 3", "UPGRADE TURNOVER 2", "NEW PLAY SWITCH", "NEW PLAY COPIES", "NEW PLAY FRESH LEGS",
-		"ASSISTANT GROUND GAME", "ASSISTANT BALANCED ATTACK", "ASSISTANT PASS BLANKET", "TRANSFER ", "CHALLENGE ", "CARD UPGRADE "],
-	7: ["UPGRADE POWER 4", "UPGRADE STAMINA 4", "UPGRADE BIG PLAY 4", "UPGRADE TURNOVER 3", "NEW PLAY GROWS", "NEW PLAY WEAR DOWN", "ASSISTANT TWO-MINUTE DRILL", "ASSISTANT FRONT SEVEN FILM", "BYE WEEK "],
+	5: ["UPGRADE POWER 3", "UPGRADE STAMINA 3", "UPGRADE BIG PLAY 3", "UPGRADE TURNOVER 2", "NEW CARD SWITCH", "NEW CARD COPIES", "NEW CARD FRESH LEGS",
+		"ASSISTANT GROUND GAME", "ASSISTANT BALANCED ATTACK", "ASSISTANT PASS BLANKET", "TRANSFER ", "NEW CARD CHALLENGE", "CARD UPGRADE "],
+	7: ["UPGRADE POWER 4", "UPGRADE STAMINA 4", "UPGRADE BIG PLAY 4", "UPGRADE TURNOVER 3", "NEW CARD GROWS", "NEW CARD WEAR DOWN", "ASSISTANT TWO-MINUTE DRILL", "ASSISTANT FRONT SEVEN FILM", "BYE WEEK "],
 }
 
 var checks := 0
@@ -149,7 +149,7 @@ func prices_and_unlocks() -> void:
 			before = absi(row[3])
 	for kind in [Perks.PLAYER, Perks.DEFENDER]:
 		same(["", " 2", " 3", " 4"].map(func(size): return Perks.rows(kind, "STAMINA" + size)[0].slice(2)), [["stamina", 4], ["stamina", 8], ["stamina", 12], ["stamina", 16]], "stamina, for both sides")
-	same(Items.TABLE.ASSISTANT.keys().all(func(name): return Perks.TABLE.ASSISTANT.has(name)) and Items.TABLE.ASSISTANT.size() == 14 and Items.TABLE["NEW PLAY"].size() == Perks.TABLE.CARD.size() + 1, true, "everything that acts in a match is sold")
+	same(Items.TABLE.ASSISTANT.keys().all(func(name): return Perks.TABLE.ASSISTANT.has(name)) and Items.TABLE.ASSISTANT.size() == 14 and Items.TABLE["NEW CARD"].size() == Perks.TABLE.CARD.size() + Perks.TABLE[Perks.SPECIAL].size() + 1, true, "everything that acts in a match is sold")
 	for week in [1, 2, 3, 4, 5, 6, 7, 0]:  # 0: a playoff shop
 		var seen := {}
 		var team := shopping(1, ["RUN HEAVY", "TAKEAWAYS"]).team
@@ -190,9 +190,9 @@ func odds() -> void:
 				for j in i:
 					same(Shop._same(one, shop.offers[section][j]), false, "nothing twice")
 		same(shop.offers.TEAM[0].kind, "ASSISTANT", "TEAM's first slot is a coach")
-	same([counts.UPGRADE < 0.6 * total.TEAM, counts["NEW PLAY"] < 0.7 * total.PLAYBOOK, counts["BYE WEEK"] > 0], [true, true, true], "nothing crowds the shop: %s of %s" % [counts, total])
+	same([counts.UPGRADE < 0.6 * total.TEAM, counts["NEW CARD"] < 0.7 * total.PLAYBOOK, counts["BYE WEEK"] > 0], [true, true, true], "nothing crowds the shop: %s of %s" % [counts, total])
 	# only Common in weeks 1 and 2, half each in 3 and 4, a third each in 5 and 6, a quarter each from 7 on: by the rule, then as drawn
-	for one in [["TEAM", "UPGRADE"], ["TEAM", "ASSISTANT"], ["PLAYBOOK", "NEW PLAY"]]:
+	for one in [["TEAM", "UPGRADE"], ["TEAM", "ASSISTANT"], ["PLAYBOOK", "NEW CARD"]]:
 		for week in [1, 3, 5, 7]:
 			var shop := shopping(3).shop
 			shop.week = week
@@ -395,7 +395,7 @@ func cards() -> void:
 	var run := shopping(4)
 	var shop := run.shop
 	shop.ap = 100
-	same([buy(run, offer("NEW PLAY", "GROWS", "", 2)), run.team.cards[-1]], ["", {id = 9, family = 2, effect = "GROWS", upgrades = []}], "a new card joins the deck")
+	same([buy(run, offer("NEW CARD", "GROWS", "", 2)), run.team.cards[-1]], ["", {id = 9, family = 2, effect = "GROWS", upgrades = []}], "a new card joins the deck")
 	# removing: once a shop, any card, or none and nothing paid
 	shop.offers.PLAYBOOK[1] = offer("REMOVE ONE CARD")
 	var before := JSON.stringify(run.to_save())
@@ -404,7 +404,7 @@ func cards() -> void:
 	for i in 40:
 		shop._fill()
 		same(shop.offers.PLAYBOOK.any(func(one): return one.kind == "REMOVE ONE CARD"), false, "once a shop")
-	buy(run, offer("NEW PLAY", "", "", 0))
+	buy(run, offer("NEW CARD", "", "", 0))
 	same(run.team.cards[-1].id, 10, "an id is never used again")
 	run.team.cards.assign(run.team.cards.slice(0, 5))
 	shop.open(2, false)
@@ -418,14 +418,6 @@ func cards() -> void:
 	for card in run.team.cards:
 		card.upgrades = ["WINDOW"]
 	same(shop._choices("PLAYBOOK", "CARD UPGRADE"), [], "no card left to upgrade")
-	# Challenge: bought once, in every match after
-	same([buy(run, offer("CHALLENGE")), run.team.challenge, shop._choices("PLAYBOOK", "CHALLENGE")], ["", true, []], "Challenge")
-	for week in 2:
-		run.decide("leave_shop")
-		same(run.game._challenges, 1, "once in every match")
-		run.game.phase = Match.Phase.OVER
-		run.game.score = [3, 0]
-		run.decide("finish_match")
 
 
 func bye_weeks() -> void:
@@ -625,7 +617,7 @@ class Spy:
 		var done: Dictionary = run.decide(what, with)
 		heard.append(JSON.stringify(done.events))
 		if run.game:
-			heard.append(JSON.stringify([run.game.scene(), run.game.hand(), run.game.schemes(), run.game.field_goal(), run.game.rival]))
+			heard.append(JSON.stringify([run.game.scene(), run.game.hand(), run.game.schemes(), run.game.field_goal(), run.game.piles(), run.game.ready_specials(), run.game.rival]))
 		return done
 
 	func heads_view() -> Array: return _hear(run.heads_view())

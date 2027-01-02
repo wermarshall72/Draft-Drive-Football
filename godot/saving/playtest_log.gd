@@ -7,6 +7,7 @@ extends RefCounted
 const SafeFile = preload("res://saving/safe_file.gd")
 const Season = preload("res://rules/season.gd")
 const Rules = preload("res://rules/play_rules.gd")
+const Perks = preload("res://rules/perks.gd")
 const PLAY := ["kind", "side", "family", "yards", "result", "end", "matchup", "good", "distance", "called", "heads", "won"]  # of an event, and no more ("matchup" is a rival play against your scheme)
 
 var on := true
@@ -85,8 +86,8 @@ func before(run, what: String, with: Array) -> Dictionary:
 		"play":
 			var hand: Array = run.game.hand()
 			var scene: Dictionary = run.game.scene()
-			return {down = scene.down, to_go = scene.to_go, spot = scene.spot, half = scene.half, clock = scene.clock, score = scene.score, hand = hand.map(func(one): return [Rules.NAMES[one.family], one.effect]),
-				picked = hand.filter(func(one): return one.id == with[0]).map(func(one): return [Rules.NAMES[one.family], one.effect])[0]}
+			return {down = scene.down, to_go = scene.to_go, spot = scene.spot, half = scene.half, clock = scene.clock, score = scene.score, hand = hand.map(_card),
+				picked = _card((hand + run.game.ready_specials()).filter(func(one): return one.id == with[0])[0])}
 		"choose_scheme": return {scheme = Rules.NAMES[with[0]] + " D"}
 		"leave_shop": return {bye = run.shop.bye}
 		"finish_match":
@@ -112,6 +113,10 @@ func after(run, what: String, made: Dictionary, events: Array) -> void:
 	if run.phase == Season.Phase.OVER:
 		_write("the end", {ending = run.ending, record = run.record()}.merged(_when(run)))
 		number = -1
+
+
+static func _card(one: Dictionary) -> Array:
+	return [Rules.NAMES[one.family] if Perks.is_play(one) else "", one.effect]
 
 
 static func _of(event: Dictionary) -> Dictionary:

@@ -11,12 +11,12 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
 
 - **Rules:** [match.gd](godot/rules/match.gd) (state and decisions), [perks.gd](godot/rules/perks.gd) (the one table of items), [play_rules.gd](godot/rules/play_rules.gd),
   [teams.gd](godot/rules/teams.gd), [rival_ai.gd](godot/rules/rival_ai.gd), [dice.gd](godot/rules/dice.gd). Tests: [test_items.gd](godot/tests/test_items.gd),
-  [test_rules.gd](godot/tests/test_rules.gd), [random_matches.gd](godot/tests/random_matches.gd), [compare_python.gd](godot/tests/compare_python.gd), [first_hand.gd](godot/tests/first_hand.gd) (secrecy).
+  [test_rules.gd](godot/tests/test_rules.gd), [test_special_cards.gd](godot/tests/test_special_cards.gd) (Challenge), [random_matches.gd](godot/tests/random_matches.gd), [compare_python.gd](godot/tests/compare_python.gd), [first_hand.gd](godot/tests/first_hand.gd) (secrecy).
 - **The run:** [season.gd](godot/rules/season.gd) (draft, season, playoffs), [shop.gd](godot/rules/shop.gd), [shop_items.gd](godot/rules/shop_items.gd) (prices and
   chances), [rivals.gd](godot/rules/rivals.gd), [saved_run.gd](godot/saving/saved_run.gd) (the save file). Tests: [test_season.gd](godot/tests/test_season.gd),
   [test_saving.gd](godot/tests/test_saving.gd), [random_seasons.gd](godot/tests/random_seasons.gd); old saves: `godot/tests/old_saves/`. Simulated players: [good_player.gd](godot/tests/good_player.gd),
   [new_player.gd](godot/tests/new_player.gd), run by [season_player.gd](godot/tests/season_player.gd).
-- **Screens:** [game.gd](godot/game.gd) (entry point, `game.tscn`), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd).
+- **Screens:** [game.gd](godot/game.gd) (entry point, `game.tscn`), [match_screen.gd](godot/match_screen.gd), [parts.gd](godot/parts/parts.gd), cards and piles in [card_parts.gd](godot/parts/card_parts.gd).
   Tests: [test_screen.gd](godot/tests/test_screen.gd), [play_window.gd](godot/tests/play_window.gd).
   Testing only: [match_main.gd](godot/match_main.gd) (`match.tscn`), [try_out.gd](godot/try_out.gd).
 - **The run's screens:** `godot/screens/` (shared: [page.gd](godot/screens/page.gd); pause, settings, and questions: [boxes.gd](godot/screens/boxes.gd); one file for each other screen), parts in

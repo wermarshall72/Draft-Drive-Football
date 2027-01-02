@@ -70,8 +70,7 @@ func buy(section: String, slot: int, card := -1) -> String:
 		"UPGRADE": team[offer.side + "_upgrades"][offer.family].append(offer.name)
 		"SCHEME": team.defense_upgrades[offer.family].append("SCHEME")
 		"ASSISTANT": team.assistants.append(offer.name)
-		"CHALLENGE": team.challenge = true
-		"NEW PLAY":
+		"NEW CARD":
 			team.cards.append({id = next_card, family = offer.family, effect = offer.name, upgrades = []})
 			next_card += 1
 		"REMOVE ONE CARD": team.cards.erase(picked[0])
@@ -101,13 +100,16 @@ func why_not(section: String, slot: int) -> String:
 		return "SELL A COACH FIRST"
 	if _does_nothing(offer):
 		return "HE DOESN'T NEED IT"
-	if offer.kind == "REMOVE ONE CARD" and team.cards.size() <= Items.LEAST_CARDS:
+	if offer.kind == "REMOVE ONE CARD" and team.cards.size() <= Items.LEAST_CARDS:  # of any kind
 		return "A DECK NEEDS %d CARDS" % Items.LEAST_CARDS
 	return "" if ap >= Items.price(offer.kind) else "NOT ENOUGH AP"
 
 
-static func _why_not_card(kind: String, card: Dictionary) -> String:
-	return "THAT CARD ALREADY HAS IT" if kind == "CARD UPGRADE" and card.upgrades else ""
+func _why_not_card(kind: String, card: Dictionary) -> String:
+	match kind:
+		"CARD UPGRADE": return "ONLY A PLAY CAN HAVE IT" if not Perks.is_play(card) else "THAT CARD ALREADY HAS IT" if card.upgrades else ""
+		"REMOVE ONE CARD": return "A DECK NEEDS 1 PLAY" if Perks.is_play(card) and team.cards.filter(Perks.is_play).size() == 1 else ""
+	return ""
 
 
 func why_not_unlock(section: String) -> String:
@@ -161,7 +163,7 @@ func slot_price(section: String) -> int:  # 0 when they are all open
 ## The whole shop but the season around it. Each offer has its words, price, and "why" it can't be bought, or "".
 func view() -> Dictionary:
 	var made := {ap = ap, week = week, playoffs = playoffs, day = day, next_day_price = day, next_day_why = why_not_next_day(), bye = bye, sections = {}, players = players(), coaches = coaches(),
-		cards = team.cards.duplicate(true), challenge = team.challenge, most_coaches = Items.MOST_COACHES}
+		cards = team.cards.duplicate(true), most_coaches = Items.MOST_COACHES}
 	for section in SECTIONS:
 		made.sections[section] = {offers = range(slots[section]).map(func(slot): return _shown(section, slot)), locked = Items.SLOT_COSTS.slice(slots[section] - Items.SLOTS),
 			unlock_price = slot_price(section), unlock_why = why_not_unlock(section)}
@@ -225,21 +227,20 @@ func player_after(section: String, slot: int) -> Dictionary:
 	return {} if copy.buy(section, slot) else copy._player(offer.side, offer.family)
 
 
-## Your deck by play, equal cards together: [{family, name, perk (his who runs it), cards: [{ids, effect, line, upgraded, count, left}]}], and your schemes. "left" is how many
-## are in "to_draw" (ids), or -1 without it. "kind" is the offer a card is being picked for: then "why" says why not this one.
-func playbook(to_draw = null, kind := "") -> Dictionary:
+## Every card you own: your plays [{family, name, perk (his who runs it), cards: [{ids, effect, line, upgraded, upgrade, count, why}]}], equal cards together, your
+## "specials" (the same, for cards that aren't plays), and your schemes. "kind" is the offer a card is being picked for: then "why" says why not this one.
+func playbook(kind := "") -> Dictionary:
 	var plays := Rules.FAMILIES.map(func(family): return {family = family, name = Rules.NAMES[family], perk = team.offense_perks[family], cards = []})
+	var specials := []
 	for card in team.cards:
-		var same: Array = plays[card.family].cards.filter(func(one): return one.effect == card.effect and one.upgraded == card.upgrades.size())
+		var kept: Array = plays[card.family].cards if Perks.is_play(card) else specials
+		var same: Array = kept.filter(func(one): return one.effect == card.effect and one.upgraded == card.upgrades.size())
 		if not same:
-			same = [{ids = [], effect = card.effect, line = Perks.line(Perks.CARD, card.effect, card.family), upgraded = card.upgrades.size(), upgrade = Perks.line(Perks.CARD_UPGRADE, "WINDOW") if card.upgrades else "", why = _why_not_card(kind, card)}]
-			plays[card.family].cards.append(same[0])
+			same = [{ids = [], effect = card.effect, when = Perks.when(Perks.card_kind(card.effect), card.effect), line = Perks.line(Perks.card_kind(card.effect), card.effect, card.family), count = 0, upgraded = card.upgrades.size(), upgrade = Perks.line(Perks.CARD_UPGRADE, "WINDOW") if card.upgrades else "", why = _why_not_card(kind, card)}]
+			kept.append(same[0])
 		same[0].ids.append(card.id)
-	for play in plays:
-		for one in play.cards:
-			one.count = one.ids.size()
-			one.left = one.ids.filter(func(id): return id in to_draw).size() if to_draw != null else -1
-	return {plays = plays, count = team.cards.size(), schemes = Rules.FAMILIES.map(func(family):
+		same[0].count += 1
+	return {plays = plays, specials = specials, count = team.cards.size(), schemes = Rules.FAMILIES.map(func(family):
 		return {family = family, name = Rules.NAMES[family] + " D", line = line("SCHEME"), count = team.defense_upgrades[family].count("SCHEME")})}
 
 
@@ -251,7 +252,9 @@ func _shown(section: String, slot: int) -> Dictionary:
 		"UPGRADE": offer.title = position(offer.side, offer.family)
 		"SCHEME": offer.title = Rules.NAMES[offer.family] + " D"
 		"ASSISTANT": offer.merge({title = offer.name, when = Perks.when(Perks.ASSISTANT, offer.name)}, true)
-		"NEW PLAY": offer.title = Rules.NAMES[offer.family]
+		"NEW CARD":
+			offer.special = Perks.is_special(offer.name)
+			offer.merge({title = offer.name, when = Perks.when(Perks.SPECIAL, offer.name)} if offer.special else {title = Rules.NAMES[offer.family]}, true)
 		"TRANSFER":
 			offer.merge({title = "%s %s" % [offer.player.perk, position(offer.side, offer.family)], when = Perks.when(Perks.PERK, offer.player.perk), line = Perks.line(Perks.PERK, offer.player.perk)}, true)
 			if not offer.bought:  # the player he replaces, and every upgrade that goes with that player
@@ -266,7 +269,7 @@ static func line(kind: String, name := "", side := "offense", family := 0) -> St
 		"UPGRADE": return Perks.line(_upgrade_kind(side), name)
 		"SCHEME": return Perks.line(Perks.DEFENDER, "SCHEME")
 		"ASSISTANT": return Perks.line(Perks.ASSISTANT, name)
-		"NEW PLAY": return Perks.line(Perks.CARD, name, family)
+		"NEW CARD": return Perks.line(Perks.card_kind(name), name, family)
 		"CARD UPGRADE": return "PICK 1 CARD: " + Perks.line(Perks.CARD_UPGRADE, "WINDOW")
 	return Items.LINES[kind]
 
@@ -315,22 +318,26 @@ func _draw(section: String) -> void:
 	offers[section].append(offer)
 
 
-## Every rarity among these is equally likely, and so is everything of one rarity.
+## Every rarity among these is equally likely, and so is everything of one rarity. A special card is there once, not once for each play, so it counts for four.
 func _weights(all: Array) -> Array:
-	var rarities := all.map(func(one): return Items.rarity(one.kind, one.name))
-	return rarities.map(func(one): return 1.0 / rarities.count(one))
+	var parts := all.map(func(one): return float(Rules.FAMILIES.size()) if Perks.is_special(one.name) else 1.0)
+	var sums := {}
+	for i in all.size():
+		var rarity := Items.rarity(all[i].kind, all[i].name)
+		sums[rarity] = sums.get(rarity, 0.0) + parts[i]
+	return range(all.size()).map(func(i): return parts[i] / sums[Items.rarity(all[i].kind, all[i].name)])
 
 
 ## Everything of one kind that can be offered now: unlocked, not on offer already, and not something that would do nothing.
 func _choices(section: String, kind: String) -> Array:
-	var sold_out: bool = {"BYE WEEK": bye_bought or playoffs, "CHALLENGE": team.challenge, "REMOVE ONE CARD": kind in used or team.cards.size() <= Items.LEAST_CARDS,
-		"CARD UPGRADE": kind in used or team.cards.all(func(card): return card.upgrades)}.get(kind, false)
+	var sold_out: bool = {"BYE WEEK": bye_bought or playoffs, "REMOVE ONE CARD": kind in used or team.cards.size() <= Items.LEAST_CARDS,
+		"CARD UPGRADE": kind in used or team.cards.all(func(card): return _why_not_card(kind, card) != "")}.get(kind, false)
 	var found := []
 	for name in Items.TABLE[kind]:
 		if sold_out or not Items.unlocked(Items.rarity(kind, name), week, playoffs):
 			continue
 		for side in (SIDES if kind in ["UPGRADE", "TRANSFER"] else [""]):
-			for family in (Rules.FAMILIES if kind in ["UPGRADE", "TRANSFER", "SCHEME", "NEW PLAY"] else [-1]):
+			for family in (Rules.FAMILIES if kind in ["UPGRADE", "TRANSFER", "SCHEME", "NEW CARD"] and not Perks.is_special(name) else [-1]):
 				var offer := {kind = kind, name = name, side = side, family = family, bought = false}
 				if not _does_nothing(offer) and not offers[section].any(func(one): return _same(one, offer)):
 					found.append(offer)

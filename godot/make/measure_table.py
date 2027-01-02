@@ -4,7 +4,7 @@ import json
 import sys
 from math import sqrt
 
-teams, rows, drives, points_made = [], [], [], []
+teams, rows, drives, points_made, chances = [], [], [], [], {}
 for line in sys.stdin:
     if line.startswith("TEAMS|"):
         teams = json.loads(line[6:])
@@ -14,6 +14,9 @@ for line in sys.stdin:
         drives += json.loads(line[7:])
     elif line.startswith("POINTS|"):
         points_made += json.loads(line[7:])
+    elif line.startswith("CHANCES|"):
+        for name, more in json.loads(line[8:]).items():
+            chances[name] = [a + b for a, b in zip(chances.get(name, [0] * 5), more)]
 count = len(rows)
 names = [name for _, name in teams]
 print(f"{count} matches each. Without any: {100 * sum(row[0] > 0 for row in rows) / count:.1f}% wins")
@@ -42,3 +45,5 @@ if drives:
     print(f"Without any: {mean([one[0] for one in drives]):.1f} plays in a rival drive ({mean([one[0] >= 8 for one in drives]):.0%} have 8 or more). Its leader starts with "
           f"{mean([one[1] for one in drives]) / full:.0%} of his stamina and ends with {mean([one[2] for one in drives]) / full:.0%}; {mean([one[2] == 0 for one in drives]):.0%} end with none")
     print(f"  {len(drives) / count:.1f} rival drives a match. Points: {mean([one[0] for one in points_made]):.1f} yours, {mean([one[1] for one in points_made]):.1f} theirs")
+for name, (undoable, held, lost, held_then, used) in chances.items():
+    print(f"CHALLENGE, {name}: in hand after {held / undoable:.0%} of the plays and kicks it could undo, and {held_then / lost:.0%} of those that lost the ball. {used / count:.2f} used a match")

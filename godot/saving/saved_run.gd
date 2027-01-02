@@ -6,8 +6,9 @@ const Season = preload("res://rules/season.gd")
 const SafeFile = preload("res://saving/safe_file.gd")
 const Rules = preload("res://rules/play_rules.gd")
 const Teams = preload("res://rules/teams.gd")
+const Dice = preload("res://rules/dice.gd")
 
-const VERSION := 6  # a change to what is saved adds 1, and a step here that brings an older save up to it
+const VERSION := 7  # a change to what is saved adds 1, and a step here that brings an older save up to it
 const FILES := ["run.json", "run.backup.json"]
 const NEWER := "THIS SAVE IS FROM A NEWER VERSION OF THE GAME"
 const FAILED := "THE GAME COULDN'T BE SAVED"
@@ -85,6 +86,8 @@ static func _read(file: String) -> Dictionary:
 		return {state = "damaged"}
 	if found.version < 6:
 		_to_6(data)
+	if found.version < 7 and not _to_7(data):
+		return {state = "damaged"}
 	var made := Season.from_save(data)
 	return {state = "good", run = made} if made else {state = "damaged"}
 
@@ -193,6 +196,42 @@ static func _to_6(data: Dictionary) -> void:
 				if game._schemes[i]:
 					var old: Dictionary = game._schemes[i]
 					game._schemes[i] = {family = old.family, stops = old.stops, same = old.same, helpers = old.helpers}
+
+
+## Version 7: CHALLENGE is a card, sold as a NEW CARD (which NEW PLAY became). A run that owns it gets one. In a match under way, one already used is in the discard
+## pile, and one not used yet goes somewhere into the deck.
+static func _to_7(data: Dictionary) -> bool:
+	if not (data.shop.get("next_card") is int and data.team.get("cards") is Array and data.get("number") is String and data.get("game") is Dictionary and (not data.game or data.game.has("_challenges"))):
+		return false
+	for offer in data.shop.offers.values().reduce(func(all, more): return all + more, []):
+		if offer.kind == "CHALLENGE":
+			offer.merge({kind = "NEW CARD", name = "CHALLENGE"}, true)
+		elif offer.kind == "NEW PLAY":
+			offer.kind = "NEW CARD"
+	var owned: bool = data.team.get("challenge", false)
+	data.team.erase("challenge")
+	if data.get("_rival") is Dictionary and data._rival.get("team") is Dictionary:
+		data._rival.team.erase("challenge")
+	var id: int = data.shop.next_card
+	if owned:
+		data.team.cards.append(Teams.special("CHALLENGE", id))
+		data.shop.next_card += 1
+	if not data.game:
+		return true
+	var used: bool = data.game._challenges == 0
+	data.game.erase("_challenges")
+	if not owned:
+		return true
+	var place: float = Dice.new("challenge", data.number.to_int()).roll()
+	for game in [data.game, data.game.get("undo")]:
+		if game:
+			var yours: Dictionary = game.teams[0]
+			if used:
+				yours.discard.push_front(id)
+				yours.uses[str(id)] = 1
+			elif yours.hand:  # before the first drive nothing is dealt yet
+				yours.draw.insert(roundi(place * yours.draw.size()), id)
+	return true
 
 
 ## The run is over: its files go. A newer version's never do, and a damaged one is only moved aside.

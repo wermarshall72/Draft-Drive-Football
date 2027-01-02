@@ -1,4 +1,4 @@
-extends "res://parts/parts.gd"
+extends "res://parts/card_parts.gd"
 ## The parts the screens around the match share, on top of the match's own: badges, pictures of what the shop sells, stats, the season, and
 ## the shop's top row. Like the match's, a part is given what to show and knows no rules.
 
@@ -16,8 +16,8 @@ const FLAG := Color("a81a17")
 const RARITY := {"COMMON": Color("cfd6de"), "UNCOMMON": Color("35d06f"), "RARE": Color("3fa2ff"), "VERY RARE": Color("c07bff")}
 ## What each kind of offer is called on it, and its color where it has no side: everything for your offense is red, everything for your defense
 ## blue.
-const KINDS := {"UPGRADE": ["PLAYER UPGRADE", RED], "ASSISTANT": ["ASSISTANT COACH", RED], "TRANSFER": ["TRANSFER", RED], "BYE WEEK": ["BYE WEEK", TEAL], "NEW PLAY": ["NEW PLAY", RED],
-	"SCHEME": ["SCHEME UPGRADE", BLUE], "CARD UPGRADE": ["CARD UPGRADE", RED], "REMOVE ONE CARD": ["REMOVE ONE CARD", RED], "CHALLENGE": ["CHALLENGE", RED]}
+const KINDS := {"UPGRADE": ["PLAYER UPGRADE", RED], "ASSISTANT": ["ASSISTANT COACH", RED], "TRANSFER": ["TRANSFER", RED], "BYE WEEK": ["BYE WEEK", TEAL], "NEW CARD": ["NEW CARD", RED],
+	"SCHEME": ["SCHEME UPGRADE", BLUE], "CARD UPGRADE": ["CARD UPGRADE", RED], "REMOVE ONE CARD": ["REMOVE ONE CARD", RED]}
 
 
 static func kind_color(offer: Dictionary) -> Color:
@@ -37,18 +37,6 @@ static func faded(color: Color) -> Color:
 # -- words -----------------------------------------------------------------------------------
 
 
-static func _broken(entries: Array, room: float) -> Array:
-	var lines := []
-	for one in entries:
-		for words in break_lines(one[1], one[0], one[2], room):
-			lines.append([words, one[1], one[2], one[3]])
-	return lines
-
-
-static func _height(lines: Array, pitch := 0.93) -> float:
-	return lines.reduce(func(sum, one): return sum + one[2] * pitch, 0.0)
-
-
 ## How much of a width a picture may take, "most" or less, so that the words beside it fit: with room to spare if it can still be a good size.
 static func share(entries: Array, wide: float, tall: float, most: float, by := 1.0) -> float:
 	for limits in [[0.82, most * 0.85], [1.0, 0.12]]:
@@ -60,23 +48,6 @@ static func share(entries: Array, wide: float, tall: float, most: float, by := 1
 				return part
 			part -= 0.01
 	return 0.12
-
-
-## Lines one under the other, centered in the area: each entry is [words, font, size, color], broken where it is too wide. "side" as in Kit.text; "by"
-## is how far they are squeezed sideways, and "pitch" a line's height for its letters'.
-func stack(entries: Array, area: Rect2, side := 0, by := 1.0, pitch := 0.93) -> void:
-	var lines := _broken(entries, area.size.x / by)
-	var tall := _height(lines, pitch)
-	if tall > area.size.y + 5:
-		Kit.problems["%s: too much in %s: %s" % [name, area.size, entries.map(func(one): return one[0])]] = true
-	var y := area.get_center().y - tall / 2
-	var x := area.position.x + area.size.x * (side + 1) / 2.0
-	for one in lines:
-		var high: float = one[2] * pitch
-		draw_set_transform(Vector2(x, y + high / 2), 0, Vector2(by, 1))
-		Kit.text(self, one[1], one[0], 0, 0, one[2], one[3], side, area.size.x / by)
-		y += high
-	draw_set_transform(Vector2.ZERO)
 
 
 ## A trigger's tag, then what it does, going on under the tag when it needs more lines. "side" is -1 or 0. With "most" lines, the words may
@@ -151,11 +122,6 @@ func strip(r: Rect2, top: float, bottom: float, from := 0.0, to := 1.0) -> Packe
 	return made
 
 
-func helmet(area: Rect2, color: Color) -> void:
-	art("helmet/shell", area, color)
-	art("helmet/rest", area)
-
-
 ## Standing on the grass, with its shadow.
 func big_helmet(center: Vector2, tall: float, color: Color) -> void:
 	draw_set_transform(center + Vector2(0, tall * 0.44), 0, Vector2(1, 0.12))
@@ -195,10 +161,6 @@ func bust(face: String, area: Rect2, most := 0.62) -> void:
 func arrow(center: Vector2, tall: float, up: bool, color: Color) -> void:
 	var way := -1.0 if up else 1.0
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0, way * tall / 2), center + Vector2(tall * 0.6, -way * tall / 2), center + Vector2(-tall * 0.6, -way * tall / 2)]), color)
-
-
-func right_arrow(center: Vector2, tall: float, color := GOLD) -> void:
-	draw_colored_polygon(PackedVector2Array([center + Vector2(tall * 0.5, 0), center + Vector2(-tall * 0.4, tall * 0.55), center + Vector2(-tall * 0.4, -tall * 0.55)]), color)
 
 
 ## What something costs. Red on black when you can't pay it.
@@ -382,10 +344,10 @@ func deck_foot(one: Dictionary, wide: float) -> float:
 	return maxf(66, _height(_deck_words(one, wide), 0.88) + (32 if one.effect else 12))
 
 
-## One kind of card in your deck, as a small match card: "one" is a playbook's {effect, line, upgrade, count, left, why}. "picked" is gold all round, "why" says
-## what stops it from being picked, and one with none left to draw is dark.
+## One kind of card in your deck, as a small match card: "one" is a playbook's {effect, line, upgrade, count, why}. "picked" is gold all round, and "why" says
+## what stops it from being picked.
 func deck_card(r: Rect2, family: int, face: String, one: Dictionary, picked := false, hot := false) -> void:
-	var off: bool = one.left == 0 or one.why
+	var off: bool = one.why != ""
 	if hot:
 		r.position -= Vector2(1, 3)
 	if picked:
@@ -412,7 +374,7 @@ func deck_card(r: Rect2, family: int, face: String, one: Dictionary, picked := f
 		stack(lines.map(func(line): return [line[0], line[1], line[2], Color("0a4f1c") if picked and not one.effect else line[3]]), words, 0, DECK_BY, 0.88)
 	if off:
 		poly(slant(r, 8), Color(0.04, 0.05, 0.06, 0.62))
-	var says := "%d LEFT" % one.left if one.left >= 0 else "X%d" % one.count as String
+	var says := "X%d" % one.count
 	var plate := Rect2(r.end.x - Kit.width(lean, says, 22) - 18, r.position.y + 5, Kit.width(lean, says, 22) + 20, 27)
 	poly(slant(plate, 5), BLACK)
 	Kit.text(self, lean, says, plate.get_center().x + 2, plate.get_center().y, 22, Color("8d97a0") if off else GOLD, 0)
@@ -433,9 +395,13 @@ func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: 
 			bust(face, area)
 		"ASSISTANT": art("assistants/" + offer.name.to_lower().replace(" ", "_").replace("-", "_"), area.grow(-3))
 		"BYE WEEK": art("assistants/bye_week", area.grow(-3))
-		"NEW PLAY":
-			small_card(middle, tall * 0.9, color, 0.08)
-			Kit.symbol(self, offer.family, middle, tall * 0.48, Color.WHITE, color.darkened(0.5))
+		"NEW CARD":
+			var special := Perks.is_special(offer.name)
+			small_card(middle, tall * 0.9, INK if special else color, 0.08)
+			if special:
+				special_mark(offer.name, middle, tall * 0.5)
+			else:
+				Kit.symbol(self, offer.family, middle, tall * 0.48, Color.WHITE, color.darkened(0.5))
 		"SCHEME": Kit.shield(self, offer.family, middle, tall * 0.88, BLUE, Color.WHITE)
 		"CARD UPGRADE":
 			small_card(middle, tall * 0.9, INK, 0.08)
@@ -446,19 +412,6 @@ func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: 
 				for way in [-1, 1]:
 					var reach := Vector2(tall * 0.27, tall * 0.27 * way)
 					draw_line(middle - reach, middle + reach, BLACK if edge else TIRED, tall * 0.11 + edge)
-		"CHALLENGE":  # the coach's red flag
-			var flag := func(by: float, points: Array): return PackedVector2Array(points.map(func(at): return middle + Vector2(at[0], at[1]) * by))
-			if area.size.x < 50:  # little room beside the words: upright on a pole
-				var wide := minf(area.size.x * 0.88, area.size.y / 1.8)
-				middle.x += 2
-				for edge in [6.0, 0.0]:
-					draw_line(middle + Vector2(-0.36 * wide, -0.78 * wide - edge / 2), middle + Vector2(-0.36 * wide, 0.86 * wide + edge / 2), BLACK if edge else Color.WHITE, 5 + edge)
-				poly(flag.call(wide, [[-0.3, -0.74], [-0.08, -0.82], [0.16, -0.68], [0.44, -0.76], [0.44, -0.08], [0.16, 0.0], [-0.08, -0.14], [-0.3, -0.06]]), Color("ff3b30"), BLACK, 3)
-				return
-			tall *= 0.85
-			poly(flag.call(tall, [[-0.4, -0.28], [-0.12, -0.38], [0.14, -0.24], [0.42, -0.34], [0.36, 0.12], [0.1, 0.24], [-0.14, 0.1], [-0.36, 0.2]]), Color("ff3b30"), BLACK, 4)
-			draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.1, BLACK)
-			draw_circle(middle + Vector2(-0.36, 0.3) * tall, tall * 0.07, Color("ffb52e"))
 
 
 ## Over an offer you can't have now: dim. Its price goes on top of this. One you bought stays to be seen through the dark, under a gray stamp.

@@ -7,7 +7,8 @@ const Kit = preload("res://parts/kit.gd")
 const Match = preload("res://rules/match.gd")
 const Teams = preload("res://rules/teams.gd")
 const Perks = preload("res://rules/perks.gd")
-const SEVEN := {heads = ["RUN HEAVY", "WEAR DOWN"], assistants = ["OPEN FIELD", "BALL-SECURITY CLINIC", "FOURTH-QUARTER CONDITIONING", "PASS BLANKET", "AIR SHOW"], challenge = true}
+const SEVEN := {heads = ["RUN HEAVY", "WEAR DOWN"], assistants = ["OPEN FIELD", "BALL-SECURITY CLINIC", "FOURTH-QUARTER CONDITIONING", "PASS BLANKET", "AIR SHOW"]}
+const FLAG := 99  # the id of a Challenge
 
 var room := SubViewport.new()
 var main: Control
@@ -40,9 +41,12 @@ func _initialize() -> void:
 	quit()
 
 
-func _save(name: String) -> void:
+## "moving": just as it is, with cards on their way.
+func _save(name: String, moving := false) -> void:
 	count += 1
-	if screen.visible:
+	if moving:
+		screen._redraw()
+	elif screen.visible:
 		screen.settle()
 	await process_frame
 	RenderingServer.force_draw(false)
@@ -51,10 +55,15 @@ func _save(name: String) -> void:
 
 
 func _team(changes := {}) -> Dictionary:
-	return Teams.whole(Teams.balanced()).merged(changes, true)
+	var made := Teams.whole(Teams.balanced()).merged(changes, true)
+	if changes.has("challenges"):
+		made.cards = made.cards.duplicate()
+		for i in changes.challenges:
+			made.cards.append(Teams.special("CHALLENGE", FLAG + i))
+	return made
 
 
-## Your drive: one card of each play (the hand holds the first three, or all four), at this spot and down.
+## Your drive: one card of each play (the hand holds the first three, or all four), at this spot and down. A Challenge in the deck is the second card of the hand.
 func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 	screen.start(8, _team(changes))
 	screen.game.start_with(Match.YOU)
@@ -66,7 +75,11 @@ func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 	game.score = [7, 3]
 	var team = game._teams[0]
 	var cards: Array = team.team.cards
-	team.hand = [cards[0], cards[4], cards[6], cards[9]].slice(0, team.hand_size)
+	var flags: Array = cards.filter(func(card): return card.id >= FLAG)
+	team.hand = ([cards[0]] + flags + [cards[6], cards[4], cards[9]] if flags else [cards[0], cards[4], cards[6], cards[9]]).slice(0, team.hand_size)
+	team.draw = cards.filter(func(card): return card not in team.hand)
+	team.draw.reverse()
+	team.discard = []
 	team.offense_left[2] = _of(60)
 	screen.panels = []
 	screen.cards = []
@@ -174,12 +187,27 @@ func _all() -> void:
 	await _save("sideline-assistant-box")
 	_drive(SEVEN.merged({assistants = ["TWO-MINUTE DRILL", "VERTICAL THREAT", "GO-FOR-IT COACH", "BALANCED ATTACK", "FRONT SEVEN FILM"], heads = ["4TH DOWN", "SAME DEFENSE"]}, true), 64, 4)
 	await _save("sideline-seven-kicks")
-	screen.game._undo = {teams = []}
-	_look(2)
+	# a Challenge in hand: not now, and lit beside the kicks
+	_drive(SEVEN.merged({challenges = 1}), 64, 4)
+	await _save("challenge-not-now")
+	_look(1)
+	await _save("challenge-not-now-picked")
+	_drive(SEVEN.merged({challenges = 1}), 30, 3)
+	screen.game._dice = Fixed.new(0.06, 0.0)
+	screen.play(2)
+	screen.skip()
+	_look(-1)
+	await _save("challenge-lit")
+	_look(1)
+	await _save("challenge-lit-picked")
+	screen.game.spot = 64
+	screen._go_on()
+	_look(1)
 	await _save("challenge-seven-kicks")
-	_drive({challenge = true}, 64, 4)
-	screen.game._undo = {teams = []}
-	await _save("challenge-no-coaches")
+	_look(2)
+	await _save("challenge-seven-kicks-play")
+	_drive(SEVEN.merged({challenges = 2, heads = ["BIG HAND", "RUN WALL"]}, true))
+	await _save("challenge-two-in-hand")
 	_defend(SEVEN)
 	await _save("schemes-seven-calm")
 	_look(0)
@@ -308,17 +336,43 @@ func _all() -> void:
 	screen.play(1)
 	_finish()
 	await _save("sideline-play-lands")
-	_drive(SEVEN)
+	_drive(SEVEN.merged({challenges = 1}))
 	screen.game._dice = Fixed.new(0.0, 0.0)
 	screen.play(2)
 	screen.skip()
 	await _save("challenge-turnover")
-	screen.press("challenge")
-	screen.time = 0.3
+	_look(0)
+	await _save("challenge-turnover-picked")
+	_look(-1)
+	screen.press("go")
+	await _save("challenge-schemes")
+	_look(4)
+	await _save("challenge-schemes-picked")
+	screen.play(4)
 	await _save("challenge-undone")
-	_drive(SEVEN, 99, 1)
+	screen.skip()
+	screen.press("discard")
+	await _save("discard-used")
+	screen.press("close")
+	_drive(SEVEN.merged({challenges = 1}), 64, 4)
+	screen.game._kicks = Fixed.new(0.99, 0.0)
+	screen.press("field_goal")
+	screen.skip()
+	await _save("challenge-missed-kick")
+	await _moving()
+	# the discard pile with one card, twelve, and more than have room for their words
+	for many in [0, 1, 12, 21]:
+		_drive(SEVEN.merged({cards = range(25).map(func(i): return {id = i + 1, family = i * 7 % 4, effect = ["", "FRESH LEGS", "SWITCH", "", "WEAR DOWN"][i % 5], upgrades = ["WINDOW"] if i % 3 == 0 else []})}))
+		var mine = screen.game._teams[0]
+		mine.discard = mine.team.cards.filter(func(card): return card not in mine.hand).slice(0, many)
+		mine.draw = mine.team.cards.filter(func(card): return card not in mine.hand and card not in mine.discard)
+		screen._rest()
+		screen.press("discard")
+		await _save("discard-%d" % many)
+		screen.press("close")
+	_drive(SEVEN.merged({challenges = 1}), 99, 1)
 	screen.game._dice = Fixed.new(0.5, 0.99)
-	screen.play(1)
+	screen.play(2)
 	screen.skip()
 	screen.bits = []
 	await _save("challenge-touchdown")
@@ -358,6 +412,51 @@ func _all() -> void:
 		screen._next()
 	_finish()
 	await _save("slowed-list")
+
+
+## Cards on their way, a moment at a time: a played one and the next, a Challenge and the play it undid, the discard pile going back into the deck, and a new hand.
+func _moving() -> void:
+	var step := func(seconds: float):
+		for i in 20:
+			screen._process(seconds / 20)
+	var until := func(ready: Callable):
+		for i in 400:
+			if ready.call():
+				return
+			screen._process(0.01)
+		print("CHECK a card never moved")
+	_drive(SEVEN.merged({challenges = 1}))
+	for short in [false, true]:
+		var name := "moving-shuffle" if short else "moving-play"
+		if short:
+			var mine = screen.game._teams[0]
+			mine.discard += mine.draw
+			mine.draw = []
+			screen._rest()
+		screen.game._dice = Fixed.new(0.99, 0.3)
+		screen.play(2)
+		until.call(func(): return not screen.leaving.is_empty())
+		step.call(0.13)
+		await _save(name + "-1", true)
+		until.call(func(): return screen.mode == "choose")
+		for i in 4:
+			step.call(0.09)
+			await _save("%s-%d" % [name, i + 2], true)
+		screen._rest()
+	screen.play(1)
+	until.call(func(): return screen.mode == "choose")
+	for i in 3:
+		step.call(0.1)
+		await _save("moving-challenge-%d" % (i + 1), true)
+	screen._rest()
+	screen.game._new_drive(Match.YOU, 30)
+	screen._hand_ids = []
+	screen._last = ""
+	screen.cards = []
+	screen._go_on()
+	for i in 5:
+		step.call(0.1)
+		await _save("moving-new-drive-%d" % (i + 1), true)
 
 
 class Fixed:

@@ -13,7 +13,7 @@ const Dice = preload("res://rules/dice.gd")
 
 enum { YOU, RIVAL }
 ## TOSS: call_toss. CHOICE: choose_ball. KICK: kick. OFFENSE: play, punt, kick_field_goal. SCHEME: choose_scheme.
-## TRY: kick_try or go_for_two. TWO: play or kick_try. And challenge(), whenever can_challenge().
+## TRY: kick_try or go_for_two. TWO: play or kick_try. And play() of a Challenge, whenever can_challenge().
 enum Phase { TOSS, CHOICE, KICK, OFFENSE, SCHEME, TRY, TWO, OVER }
 
 const TOUCHBACK_SPOT := 25
@@ -47,15 +47,16 @@ class Team:
 		dice = deck_dice
 		_ready_effects()
 		hand_size += Perks.total(offense_effects(0, 0, {}), "hand")
-		for card in team.cards:
+		for card in team.cards.filter(Perks.is_play):
 			copies[card.family] += 1
 
+	## Everything is shuffled but what is used up, which stays in the discard pile.
 	func new_drive() -> void:
-		draw = dice.shuffled(team.cards)
+		draw = dice.shuffled(team.cards.filter(func(card): return not is_used_up(card)))
 		hand = []
-		discard = []
+		discard = discard.filter(is_used_up)
 		for i in hand_size:
-			hand.append(draw.pop_back())
+			_fill(i, i == hand_size - 1)
 		offense_left = offense_left.map(func(left): return _rested(left, Rules.BAR))
 		plays = []
 
@@ -91,25 +92,57 @@ class Team:
 		_defense = Rules.FAMILIES.map(func(leader):
 			var items := Teams.items_on(team, "defense", leader)
 			return Rules.FAMILIES.map(func(family): return items.reduce(func(all, one): return all + Perks.ready(one[0], one[1], family), [])))
-		for card in team.cards:
+		for card in team.cards.filter(Perks.is_play):
 			_cards[card.id] = Perks.ready(Perks.CARD, card.effect, card.family)
 			for name in card.get("upgrades", []):
 				_cards[card.id] += Perks.ready(Perks.CARD_UPGRADE, name, card.family)
 
 	## Swap the played card, and tire and rest the players.
 	func use(id: int, cost: int, next_scheme: int) -> void:
+		var card := _throw(id)
+		for family in 4:
+			offense_left[family] = offense_left[family] - cost if family == card.family else _rested(offense_left[family], Rules.SNAP_REST)
+		plays.append(card.family)
+		wear_down += next_scheme
+
+	## A special card has done what it does. It may not be in the hand: then the play it undid had drawn it.
+	func use_special(id: int) -> void:
+		if hand.any(func(one): return one.id == id):
+			_throw(id)
+			return
+		var card: Dictionary = team.cards.filter(func(one): return one.id == id)[0]
+		draw.erase(card)
+		discard.append(card)
+		uses[id] = uses.get(id, 0) + 1
+
+	func is_used_up(card: Dictionary) -> bool:
+		return Perks.is_used_up(card, uses)
+
+	## From the hand to the discard pile, and another card in its place.
+	func _throw(id: int) -> Dictionary:
 		var card: Dictionary = hand.filter(func(one): return one.id == id)[0]
 		var at := hand.find(card)
 		discard.append(card)
+		hand.remove_at(at)
+		uses[id] = uses.get(id, 0) + 1
+		_fill(at)
+		return card
+
+	## Draws one card into this place, if there is one. A hand always has a play: with none in it, and nothing more to come ("last"), the next play in the deck
+	## is drawn instead.
+	func _fill(at: int, last := true) -> void:
+		var needs_play := last and not hand.any(Perks.is_play)
+		if draw.is_empty() or needs_play and not draw.any(Perks.is_play):
+			var back: Array = discard.filter(func(card): return not is_used_up(card))
+			if back:
+				draw = dice.shuffled(draw + back)
+				discard = discard.filter(is_used_up)
 		if draw.is_empty():
-			draw = dice.shuffled(discard)
-			discard = []
-		hand[at] = draw.pop_back()
-		for family in 4:
-			offense_left[family] = offense_left[family] - cost if family == card.family else _rested(offense_left[family], Rules.SNAP_REST)
-		uses[card.id] = uses.get(card.id, 0) + 1
-		plays.append(card.family)
-		wear_down += next_scheme
+			return
+		var which := draw.size() - 1
+		while needs_play and which > 0 and not Perks.is_play(draw[which]):
+			which -= 1
+		hand.insert(at, draw.pop_at(which))
 
 	const KEPT := ["draw", "hand", "discard", "offense_left", "defense_left", "uses", "plays", "last_scheme", "wear_down"]
 
@@ -144,7 +177,6 @@ var _rival_schemes_dice
 var _rival_past := []  # its schemes
 var _rival_plays := []
 var _rival_seen := {}
-var _challenges := 0  # left
 var _counts := [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]  # each team's, by COUNTED; replaced whole, never changed, so a Challenge can put the old ones back
 var _undo := {}  # everything as it was before your last play, while it can still be challenged
 
@@ -164,7 +196,6 @@ func _init(team: Dictionary, against: Dictionary, number: int, dice := {}) -> vo
 	_teams = [Team.new(team, stream.call("deck")), Team.new(against.team, stream.call("rival_deck"))]
 	_toss = stream.call("toss")
 	_rival_toss = stream.call("rival_toss")
-	_challenges = 1 if _teams[YOU].team.challenge else 0
 
 
 # -- what a screen may show ------------------------------------------------------------------
@@ -175,16 +206,38 @@ func scene() -> Dictionary:
 
 
 ## Your cards, exactly as they would play now: {id, family, effect, low, high, big_play, turnover, miss, loss, ...}. "helpers"
-## are your coaches' effects on it, and nobody else's.
+## are your coaches' effects on it, and nobody else's. A special card is {id, family (Perks.NO_PLAY), effect, can (whether it can be played now), undoes}.
 func hand() -> Array:
 	if phase not in [Phase.OFFENSE, Phase.TWO]:
 		return []
-	var shown := _read_hand(YOU, false)
-	for card in shown:
+	var shown: Array = _teams[YOU].hand.map(func(card): return _read_card(YOU, card, false) if Perks.is_play(card) else _read_special(card))
+	for card in shown.filter(Perks.is_play):
 		card.erase("inside")  # even past the end of the range, only the window shows
 		if phase == Phase.TWO:
 			card.seconds = 0
 	return shown
+
+
+## Only the plays among them.
+func plays() -> Array:
+	return hand().filter(Perks.is_play)
+
+
+## The special cards still in your hand that can be played now, also once your drive is over.
+func ready_specials() -> Array:
+	return _teams[YOU].hand.filter(func(card): return not Perks.is_play(card)).map(_read_special).filter(func(card): return card.can)
+
+
+func _read_special(card: Dictionary) -> Dictionary:
+	return {id = card.id, family = card.family, effect = card.effect, can = not _undo.is_empty(), undoes = _undo.get("what", {}).duplicate()}
+
+
+## Your deck and discard pile: {deck (only how many), discard ([{id, family, effect, upgrades, used}], the newest last)}. What is left in the deck is never said.
+## Before your first drive, every card is in the deck.
+func piles() -> Dictionary:
+	var team: Team = _teams[YOU]
+	return {deck = team.draw.size() if team.hand else team.team.cards.size() - team.discard.size(), discard = team.discard.map(func(card):
+		return {id = card.id, family = card.family, effect = card.effect, upgrades = card.get("upgrades", []).duplicate(), used = team.is_used_up(card)})}
 
 
 ## Your four schemes for the next defensive drive: {family, stops (in yards), perk_stops (how many of them are his perk's), same (it was last drive's too), power, full_power, stamina (what its leader has
@@ -215,13 +268,6 @@ func stats() -> Array:
 	return made + range(COUNTED.size()).map(func(i): return [COUNTED[i], _counts[YOU][i], _counts[RIVAL][i]])
 
 
-## The cards still in your draw pile, as ids in order of id: never the order they will come in.
-func left_to_draw() -> Array:
-	var ids: Array = _teams[YOU].draw.map(func(card): return card.id)
-	ids.sort()
-	return ids
-
-
 ## What always counts for one of your players, read from the same card or scheme a match plays: {power, chance (big play, or a defender's
 ## turnover), stamina (his rating, or Rules.NEVER)}. He is rested and faces someone just as strong, with no scheme called, and no trigger but ALWAYS is true.
 static func usual(yours: Dictionary, side: String, family: int) -> Dictionary:
@@ -249,9 +295,9 @@ func can_field_goal() -> bool:
 	return phase == Phase.OFFENSE and (down == 4 or clock <= LATE) and field_goal().percent >= 10
 
 
-## Until you decide anything else, your last play or missed field goal can be done over, once a match.
+## Until you decide anything else, your last play or missed field goal can be done over, with a Challenge in your hand.
 func can_challenge() -> bool:
-	return not _undo.is_empty()
+	return not ready_specials().is_empty()
 
 
 ## Whether this decision, one of the functions below, can be made now.
@@ -260,10 +306,9 @@ func may(what: String, with := []) -> bool:
 		"call_toss": return phase == Phase.TOSS and with.size() == 1
 		"choose_ball": return phase == Phase.CHOICE and with.size() == 1
 		"kick": return phase == Phase.KICK
-		"play": return phase in [Phase.OFFENSE, Phase.TWO] and _teams[YOU].hand.any(func(card): return with == [card.id])
+		"play": return _teams[YOU].hand.any(func(card): return with == [card.id] and (phase in [Phase.OFFENSE, Phase.TWO] if Perks.is_play(card) else can_challenge()))
 		"punt": return can_punt()
 		"kick_field_goal": return can_field_goal()
-		"challenge": return can_challenge()
 		"kick_try": return phase in [Phase.TRY, Phase.TWO]
 		"go_for_two": return phase == Phase.TRY
 		"choose_scheme": return phase == Phase.SCHEME and with.size() == 1 and with[0] in Rules.FAMILIES
@@ -302,14 +347,16 @@ func kick() -> Array:
 	return [_punt(RIVAL) if kick_kind == "punt" else _kickoff()]
 
 
+## Any card in your hand.
 func play(id: int) -> Array:
-	assert(phase in [Phase.OFFENSE, Phase.TWO])
+	assert(may("play", [id]))
 	for one in _teams[YOU].hand:
 		if one.id == id:
+			if not Perks.is_play(one):
+				return _challenge(id)
 			var card := _read_card(YOU, one, false)
 			var before := _remember()
 			return _can_undo([_two(YOU, card) if phase == Phase.TWO else _snap(YOU, card)], before)
-	assert(false, "That card is not in your hand.")
 	return []
 
 
@@ -325,23 +372,22 @@ func kick_field_goal() -> Array:
 	return _can_undo([_field_goal(YOU)], before)
 
 
-## Your last play never happened: everything is as it was, but the time it used is gone. The next roll is a new one.
-func challenge() -> Array:
-	assert(can_challenge())
+## Your last play never happened: everything is as it was, but the time it used is gone, and the Challenge is used up. The next roll is a new one.
+func _challenge(id: int) -> Array:
 	var before := scene()
-	_challenges -= 1
 	for name in UNDONE:
 		set(name, _undo[name])
 	for side in 2:
 		for name in Team.KEPT:
 			_teams[side].set(name, _undo.teams[side][name])
 	_undo = {}
+	_teams[YOU].use_special(id)
 	return [_event("challenge", YOU, before, "")]
 
 
 func _remember() -> Dictionary:
 	_undo = {}
-	if not _challenges:
+	if _teams[YOU].team.cards.all(func(card): return Perks.is_play(card) or _teams[YOU].is_used_up(card)):  # nothing could undo it
 		return {}
 	var kept := {teams = _teams.map(func(team): return team.remember()), half = half}
 	for name in UNDONE:
@@ -353,6 +399,11 @@ func _remember() -> Dictionary:
 func _can_undo(events: Array, before: Dictionary) -> Array:
 	if half == before.get("half", 0) and clock > 0 and phase != Phase.OVER and events[-1].end != "field_goal":
 		_undo = before
+		if before:
+			_undo.what = {}
+			for name in ["kind", "family", "result", "yards", "end"]:
+				if events[-1].has(name):
+					_undo.what[name] = events[-1][name]
 	return events
 
 
@@ -784,7 +835,7 @@ func _event(kind: String, side: int, before: Dictionary, end: String, details :=
 
 
 const SAVED := ["_counts", "phase", "score", "half", "clock", "ball", "spot", "down", "to_go", "kicker", "kick_kind", "tries", "_opening_kicker", "_schemes",
-	"_rival_past", "_rival_plays", "_rival_seen", "_challenges"]
+	"_rival_past", "_rival_plays", "_rival_seen"]
 const STREAMS := ["_dice", "_kicks", "_toss", "_rival_toss", "_rival_plays_dice", "_rival_schemes_dice"]
 
 

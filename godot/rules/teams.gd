@@ -1,5 +1,5 @@
 extends RefCounted
-## The teams a match uses. A card is {id, family, effect, and maybe upgrades}; power lists are in the four plays' order.
+## The teams a match uses. A card is {id, family, effect, and maybe upgrades}: a play, or a special card (Perks.is_play); power lists are in the four plays' order.
 
 const Rules = preload("res://rules/play_rules.gd")
 const Dice = preload("res://rules/dice.gd")
@@ -19,7 +19,7 @@ const RIVAL_SPREAD := [-4, -2, 0, 2, 4]
 
 ## Everything a team can have, and what an average one has. Power lists, stamina ratings, perks, and upgrades are one for each play, in order.
 static func whole(team: Dictionary) -> Dictionary:
-	var made := {heads = [], assistants = [], challenge = false, offense_stamina = [50, 50, 50, 50], defense_stamina = [50, 50, 50, 50],
+	var made := {heads = [], assistants = [], offense_stamina = [50, 50, 50, 50], defense_stamina = [50, 50, 50, 50],
 		big_play = [0, 0, 0, 0], takeaways = [0, 0, 0, 0], offense_upgrades = [[], [], [], []], defense_upgrades = [[], [], [], []]}
 	made.merge(team, true)
 	return made
@@ -31,6 +31,11 @@ static func make(deck: Array, offense: Array, defense: Array, offense_perks := [
 		for effect in deck[family]:
 			cards.append({id = cards.size() + 1, family = family, effect = effect})
 	return {cards = cards, offense = offense, defense = defense, offense_perks = offense_perks, defense_perks = defense_perks}
+
+
+## A card that isn't a play, for any deck.
+static func special(effect: String, id: int) -> Dictionary:
+	return {id = id, family = Perks.NO_PLAY, effect = effect, upgrades = []}
 
 
 # -- a player, and what his team makes of him -------------------------------------------------
@@ -113,8 +118,13 @@ static func random(dice) -> Dictionary:
 	for card in team.cards:
 		card.effect = one_of.call(Perks.TABLE[Perks.CARD].keys()) if dice.roll() < 0.5 else ""
 		card.upgrades = ["WINDOW"] if dice.roll() < 0.2 else []
+	for i in dice.between(0, 3):
+		team.cards.append(special("CHALLENGE", team.cards.size() + 1))
+	if dice.roll() < 0.3:  # the smallest deck, with any number of plays but none
+		var plays: Array = dice.shuffled(team.cards.slice(0, 8))
+		team.cards = [plays.pop_back()] + dice.shuffled(plays + team.cards.slice(8)).slice(0, 3)
 	team.merge({heads = some.call(Perks.names(Perks.HEAD), 1) + some.call(Perks.names(Perks.HEAD, true), 1),
-		assistants = some.call(Perks.TABLE[Perks.ASSISTANT].keys(), 5), challenge = dice.roll() < 0.7,
+		assistants = some.call(Perks.TABLE[Perks.ASSISTANT].keys(), 5),
 		offense_stamina = each.call(one_of.bind(Rules.RATINGS)), defense_stamina = each.call(one_of.bind(Rules.RATINGS)),
 		big_play = each.call(one_of.bind([-3, 0, 3])), takeaways = each.call(one_of.bind([-2, 0, 2])),
 		offense_upgrades = each.call(upgrade.call(Perks.PLAYER)), defense_upgrades = each.call(upgrade.call(Perks.DEFENDER))})

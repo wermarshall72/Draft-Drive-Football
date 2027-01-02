@@ -36,7 +36,7 @@ func _initialize() -> void:
 		await _wait(4)
 	var number := 0
 	var limit := Time.get_ticks_msec() + 40000
-	while Time.get_ticks_msec() < limit and (number < 6 or not (kinds.has("KICK INSTEAD") and kinds.has("two played") and kinds.has("CHALLENGE") and kinds.has("coach box"))):
+	while Time.get_ticks_msec() < limit and (number < 6 or not (kinds.has("KICK INSTEAD") and kinds.has("two played") and kinds.has("CHALLENGE") and kinds.has("coach box") and kinds.has("DISCARD PILE") and kinds.has("turned over"))):
 		number += 1
 		await _pick_team(number)
 		screen.speed = 1.0 if number == 1 else 25.0  # the first at its real pace, cut short by presses
@@ -116,8 +116,11 @@ func _pick_team(number: int) -> void:
 				await _press(page.cells()[at].rect.get_center())
 				if str(page.team) == before and not page.cells()[at].get("dim", false):
 					_bad("%s did nothing" % page.cells()[at].title)
-		if number % 3 == 0 and not page.team.challenge:
+		if number % 3 == 0 and page.team.cards.all(screen.Perks.is_play):
+			await _press(page.cells()[4].rect.get_center())
 			await press.call("CHALLENGE")
+			if page.team.cards.all(screen.Perks.is_play):
+				_bad("no CHALLENGE was added")
 		if number == 2:
 			page.team.heads = ["BIG HAND", "WEAR DOWN"]
 	if number == 3:  # there and back again
@@ -144,6 +147,36 @@ func _check_lights(helpers: Array) -> void:
 	kinds["lit"] = kinds.has("lit") or not helpers.is_empty()
 
 
+## The discard pile opens over the match and closes three ways, and nothing behind it can be pressed.
+func _look_at_pile() -> void:
+	var before := str([screen.game.scene(), screen.mode, screen.cards.size()])
+	await _button("discard")
+	if not screen.opened or screen.piles.discard.map(func(card): return card.id) != screen.game.piles().discard.map(func(card): return card.id):
+		_bad("the discard pile opened wrong")
+	await _press(screen.top.list_rect(screen.piles.discard.size()).get_center())
+	if not screen.opened:
+		_bad("a press on the list closed it")
+	kinds["DISCARD PILE"] = kinds.get("DISCARD PILE", 0) + 1
+	match int(kinds["DISCARD PILE"]) % 3:
+		0: await _button("close")
+		1: await _button("discard")
+		2: await _press(screen.top.pause_rect().get_center())
+	if screen.opened or str([screen.game.scene(), screen.mode, screen.cards.size()]) != before:
+		_bad("the discard pile didn't close, or changed something")
+
+
+## A thumb goes down on one assistant coach and slides to the next.
+func _slide_thumb() -> void:
+	var rows := [screen.coaches[2].rect.get_center(), screen.coaches[3].rect.get_center()]
+	for one in [[InputEventScreenTouch.new(), rows[0]], [InputEventScreenDrag.new(), rows[1]], [InputEventScreenTouch.new(), rows[1]]]:
+		if one[0] is InputEventScreenTouch:
+			one[0].pressed = one[1] == rows[0]
+		await _send(one[0], one[1])
+	if screen.coach != 3:
+		_bad("a thumb slid to the next coach, and coach %d shows" % screen.coach)
+	kinds["thumb"] = true
+
+
 func _match(number: int) -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = number
@@ -156,10 +189,19 @@ func _match(number: int) -> bool:
 				var before: Array = screen.panels
 				var id: String = panel.answers[-1].id if panel.answers.size() == 2 and rng.randf() < 0.8 else panel.answers[0].id
 				kinds[panel.shout.replace(screen.game.rival.name, "RIVAL")] = true
+				if rng.randf() < 0.1:
+					await _look_at_pile()
 				if screen.game.can_challenge() and rng.randf() < 0.5:
-					id = "challenge"
 					kinds["CHALLENGE " + panel.shout] = true
-				await _button(id)
+					while screen.clock - screen.chosen_at < 0.22:
+						await _wait()
+					if touch:
+						await _press(screen.spot(0).get_center())
+						if screen.picked != 0 or screen.mode != "panel":
+							_bad("the first tap on a Challenge played it")
+					await _press(screen.spot(0).get_center())
+				else:
+					await _button(id)
 				if screen.mode == "panel" and not screen.panels.is_empty() and screen.panels[0] == panel:
 					_bad("%s did nothing" % id)
 			"act":
@@ -175,7 +217,19 @@ func _match(number: int) -> bool:
 				var game = screen.game
 				var place: Dictionary = game.scene()
 				var at := rng.randi_range(0, screen.cards.size() - 1)
-				var where: Vector2 = screen.top.card_rect(at, screen.cards.size()).get_center()
+				var where: Vector2 = screen.spot(at).get_center()
+				if screen.coming.has(at) and not screen.touching:  # a press on a card still on its way only turns it over
+					var unplayed: Dictionary = game.scene()
+					await _press(where)
+					if screen.coming or screen.picked != at or game.scene() != unplayed:
+						_bad("a press on a card on its way: %s, picked %d" % [screen.coming, screen.picked])
+					kinds["turned over"] = true
+				while screen.coming:
+					await _wait()
+				if touch and number == 1:
+					kinds["turned over"] = true
+				if rng.randf() < 0.05:
+					await _look_at_pile()
 				if game.phase == P.OFFENSE: kinds["%d cards" % screen.cards.size()] = true
 				# first the details, and nothing is played
 				if touch:
@@ -186,16 +240,25 @@ func _match(number: int) -> bool:
 					await _send(InputEventMouseMotion.new(), where)
 				if screen.picked != at or screen.mode != "choose" or game.scene() != place:
 					_bad("first look at card %d: picked %d, %s, pointer %s for %s" % [at, screen.picked, screen.mode, screen.pointer, where])
-				_check_lights(screen.cards[at].helpers)
+				_check_lights(screen.cards[at].get("helpers", []))
 				if screen.coaches and rng.randf() < 0.1:
 					var who := rng.randi_range(0, screen.coaches.size() - 1)
 					await _press(screen.coaches[who].rect.get_center())
 					if screen.coach != who or screen.picked != -1 or game.scene() != place:
 						_bad("coach %d didn't show" % who)
 					kinds["coach box"] = true
+					if touch and screen.coaches.size() > 3:
+						await _slide_thumb()
+				elif screen.cards.back().get("can", true) == false and screen.cards.size() > 1 and rng.randf() < 0.3:
+					for i in 2:
+						await _press(screen.spot(screen.cards.size() - 1).get_center())
+					if screen.mode != "choose" or game.scene() != place:
+						_bad("a Challenge with nothing to undo did something")
 				elif game.can_challenge() and rng.randf() < 0.3:
 					var before: Dictionary = game._undo
-					await _button("challenge")
+					var ready: int = range(screen.cards.size()).filter(func(i): return screen.cards[i].get("can", false))[0]
+					for i in 1 + int(touch and screen.picked != ready):
+						await _press(screen.spot(ready).get_center())
 					kinds["CHALLENGE"] = true
 					if game.can_challenge() or game.spot != before.spot or game.down != before.down or game.score != before.score:
 						_bad("the challenge undid nothing")
@@ -218,8 +281,9 @@ func _match(number: int) -> bool:
 					if touch and screen.picked != at:
 						await _press(where)
 					var phase: int = game.phase
+					var does: bool = screen.cards[at].get("can", true)
 					await _press(where)
 					if phase == P.TWO: kinds["two played"] = true
-					if screen.mode == "choose" and screen.queue.is_empty() and game.scene() == place:
+					if does and screen.mode == "choose" and screen.queue.is_empty() and game.scene() == place:
 						_bad("card %d wasn't played" % at)
 	return false

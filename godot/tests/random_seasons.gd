@@ -90,13 +90,14 @@ func _through_a_file(run) -> Season:
 
 func _sensible(run, number: int) -> void:
 	var shop = run.shop
-	if shop.ap < 0 or run.team.cards.size() < Items.LEAST_CARDS or run.team.assistants.size() > Items.MOST_COACHES or shop.day < 1 or shop.slots.values().max() > 6 or run.week > Season.WEEKS or run.record()[1] > Season.LOSSES:
+	if shop.ap < 0 or run.team.cards.size() < Items.LEAST_CARDS or not run.team.cards.any(Match.Perks.is_play) or run.team.assistants.size() > Items.MOST_COACHES or shop.day < 1 or shop.slots.values().max() > 6 or run.week > Season.WEEKS or run.record()[1] > Season.LOSSES:
 		bad("run %d: %d AP, %d cards, %d coaches, week %d" % [number, shop.ap, run.team.cards.size(), run.team.assistants.size(), run.week])
 	if run.phase != P.MATCH:
 		return
-	var cards: Array = run.game.hand()
-	if run.game.phase in [Match.Phase.OFFENSE, Match.Phase.TWO] and cards.size() != (4 if "BIG HAND" in run.team.heads else 3):
-		bad("run %d: a hand of %d" % [number, cards.size()])
+	var cards: Array = run.game.plays()
+	var used: int = run.game.piles().discard.filter(func(card): return card.used).size()
+	if run.game.phase in [Match.Phase.OFFENSE, Match.Phase.TWO] and (not cards or run.game.hand().size() != mini(4 if "BIG HAND" in run.team.heads else 3, run.team.cards.size() - used)):
+		bad("run %d: a hand of %s" % [number, run.game.hand()])
 	for card in cards:
 		var chances := [card.big_play, card.turnover, card.miss, card.loss]
 		if chances.min() < 0 or chances.reduce(func(a, b): return a + b) > 100 or card.low >= card.high or card.high > card.range_high or card.stamina < 0 or card.stamina > Match.Rules.FULL:

@@ -5,6 +5,7 @@ extends SceneTree
 const Match = preload("res://rules/match.gd")
 const Teams = preload("res://rules/teams.gd")
 const Dice = preload("res://rules/dice.gd")
+const Perks = preload("res://rules/perks.gd")
 const Rules = preload("res://rules/play_rules.gd")
 const Any = preload("res://tests/any_choice.gd")
 const P = Match.Phase
@@ -16,6 +17,19 @@ func bad(what: String) -> void:
 	wrong += 1
 	if wrong < 6:
 		print("WRONG ", what)
+
+
+## Every card is in one pile, a used Challenge in the discard pile, and a hand is as large as it can be, with a play in it.
+func _cards(made, deck: Array, size: int, used: int, number: int) -> void:
+	var yours = made._teams[0]
+	if not yours.hand:
+		return
+	var all: Array = (yours.hand + yours.draw + yours.discard).map(func(card): return card.id)
+	all.sort()
+	var spent: Array = made.piles().discard.filter(func(card): return card.used)
+	var most := mini(size, deck.size() - used)
+	if all != deck or spent.size() != used or yours.hand.size() != most or not yours.hand.any(Perks.is_play) or made.piles().deck != yours.draw.size():
+		bad("match %d: hand %s, draw %s, discard %s, %d used" % [number, yours.hand, yours.draw, made.piles().discard, used])
 
 
 func _initialize() -> void:
@@ -30,14 +44,15 @@ func _initialize() -> void:
 		var size := 4 if "BIG HAND" in team.get("heads", []) else 3
 		var made := Match.new(team, Teams.rival(number), number)
 		var challenges := 0
+		var deck: Array = team.cards.map(func(card): return card.id)
+		deck.sort()
 		var steps := 0
 		while made.phase != P.OVER and steps < 3000:
 			steps += 1
 			var before: Array = made.score.duplicate()
-			var hand: Array = made.hand()
+			var hand: Array = made.plays()
+			_cards(made, deck, size, challenges, number)
 			cards += hand.size()
-			if made.phase in [P.OFFENSE, P.TWO] and hand.size() != size:
-				bad("match %d: %d cards" % [number, hand.size()])
 			for card in hand:
 				var play: Dictionary = Rules.PLAYS[card.family]
 				if card.low < play.low or card.low >= card.high or card.high > card.range_high or [card.turnover, card.loss, card.big_play, card.miss].min() < 0 or card.miss > 0 and card.family < 2 \
@@ -61,7 +76,7 @@ func _initialize() -> void:
 				bad("match %d: stamina out of range" % number)
 			if (made.score[0] < before[0] or made.score[1] < before[1]) and not (events and events[0].kind == "challenge") or made.spot < 1 or made.spot > 100 or made.clock < 0 or made.down > 4 or made.to_go < 1 and made.phase == P.OFFENSE:
 				bad("match %d: %s" % [number, made.scene()])
-		if made.phase != P.OVER or made.score[0] == made.score[1] or challenges > int(team.get("challenge", false)):
+		if made.phase != P.OVER or made.score[0] == made.score[1] or challenges > team.cards.filter(func(card): return not Perks.is_play(card)).size():
 			bad("match %d ended %s with %d challenges" % [number, made.scene(), challenges])
 	print("RANDOM %d matches with random items, all finished, %d cards read, wrong: %d; every ending seen: %s" % [count, cards, wrong, seen])
 	quit(1 if wrong else 0)

@@ -186,8 +186,10 @@ func _initialize() -> void:
 	for item in ITEMS:
 		known.append(item[0] + item[1])
 		_check(item[0], item[1], item[2], item[3])
+	same(Perks.line("SPECIAL CARD", "CHALLENGE"), "UNDO YOUR LAST PLAY OR MISSED FIELD GOAL", "CHALLENGE's line")
+	same(Perks.when("SPECIAL CARD", "CHALLENGE"), "ONCE A GAME", "and when it works: test_special_cards.gd has the rest")
 	for kind in Perks.TABLE:
-		for name in Perks.TABLE[kind]:
+		for name in Perks.TABLE[kind] if kind != Perks.SPECIAL else {}:
 			same(kind + name in known, true, "a test for %s %s" % [kind, name])
 	same([Perks.names("HEAD").size(), Perks.names("HEAD", true).size(), Perks.TABLE.ASSISTANT.size(), Perks.names("PERK").size(), Perks.names("PERK", true).size(), Perks.TABLE.CARD.size()], [6, 6, 14, 6, 6, 8], "how many of each")
 	stacking()

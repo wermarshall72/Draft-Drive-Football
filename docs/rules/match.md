@@ -114,10 +114,17 @@ opposite, and does nothing to the other two, where only the two players' power c
 * Two 8:00 halves; the clock stops once at 2:00. Overtime has no clock, and the next score wins. No safeties, blocks, or return touchdowns.
 * **After a touchdown:** KICK (always good) or GO FOR 2 (one play from the 3, no clock). KICK INSTEAD stays until a card is played.
 * **Kicks:** PUNT on 4th down. FIELD GOAL on 4th down, or any down in the last 2:00, from 10% up.
-* **Hands:** a fresh 3 cards each drive (4 with Big Hand), and a played card is replaced.
-* **CHALLENGE**, once a match, only for a team that has it: undoes your last play (a 2-point try too) or missed field goal, until your next decision.
-  Everything goes back, the rival's scheme too, except the clock and the dice: the next roll is new. Not after a made field goal, a punt, or the
-  kick after a touchdown, or once the half or match has ended.
+* **Hands:** a fresh 3 cards each drive (4 with Big Hand), and a played card is replaced. A hand always has at least one play: when a draw would leave only special cards, the next play in the deck
+  comes instead. With nothing left to draw, you hold fewer.
+* **Two kinds of card.** A play, or a **special card**, which does something else. `Perks.is_play(card)` is the one place that says which. A special card is a row of kind SPECIAL CARD in `perks.gd`, and never
+  counts where plays are counted (COPIES, stats, the last play). The rival has none.
+* **CHALLENGE** is the only special card so far. It takes a spot in your hand, and undoes your last play (a 2-point try too) or missed field goal, until your next decision. One in your hand when the
+  drive ends can still be played then.
+  * It costs no down, clock, or stamina. Everything goes back, the rival's scheme too, except the clock and the dice: the next roll is new. Not after a made field goal, a punt, or the
+    kick after a touchdown, or once the half or match has ended.
+  * The undone play goes back to your hand, and what it had drawn goes back to the deck, unless that was the Challenge itself. The Challenge goes to the discard pile, and another card takes its spot.
+  * Each copy works **once a match**. Used, it stays in the discard pile as USED, through new drives, halftime, and overtime, and is never shuffled back in. Next match it is in the deck again.
+* **Piles** (`Match.piles()`): the deck is only a number, never its cards or order. The discard pile is a list, face up. They are always your offense's, also while the rival has the ball.
 
 ## The rival and secrets
 
@@ -147,5 +154,5 @@ Godot's `RandomNumberGenerator`; a test holds its first rolls, so an engine upda
 For each team, counted as plays end (`_count`): total yards, rushing, passing, plays, big plays, turnovers, longest play (`Match.stats()`).
 
 * Turnovers are fumbles and interceptions only. An incompletion gains 0 yards. A sack is a pass play, and its lost yards count against passing.
-* 2-point tries and kicks don't count. A play undone by CHALLENGE doesn't count.
+* 2-point tries and kicks don't count, and neither does a Challenge, or the play it undid.
 * Rushing plus passing is always total yards.

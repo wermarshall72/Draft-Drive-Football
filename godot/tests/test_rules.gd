@@ -542,18 +542,31 @@ func coin_toss() -> void:
 		same([made.half, made.kicker], [2, 1 - first], "and kicks off the second half")
 
 
+## Everything a Challenge puts back: all but the clock and your piles of cards.
 func _state(made) -> Array:
-	return [made.scene().merged({clock = 0}, true), made.phase, made.kicker, made.kick_kind, made.hand(), made._schemes, made._teams.map(func(t): return t.remember())]
+	var teams: Array = made._teams.map(func(t): return t.remember())
+	for pile in ["hand", "draw", "discard", "uses"]:
+		teams[0].erase(pile)
+	return [made.scene().merged({clock = 0}, true), made.phase, made.kicker, made.kick_kind, made._schemes, teams]
+
+
+## drive(), with a Challenge (card 50) beside the four plays in your hand. It comes from no deck, as they do.
+func drive_with_one() -> RefCounted:
+	var team := Teams.balanced()
+	team.cards.append(Teams.special("CHALLENGE", 50))
+	var made := drive(true, team)
+	made._teams[0].draw = made._teams[0].draw.filter(func(card): return card.id != 50)
+	made._teams[0].hand.append(Teams.special("CHALLENGE", 50))
+	return made
 
 
 func challenge() -> void:
-	var team := Teams.balanced()
-	same([drive().can_challenge(), Teams.whole(team).challenge], [false, false], "no CHALLENGE unless your team has it")
-	team.challenge = true
+	same([drive().can_challenge(), drive().may("play", [50])], [false, false], "no Challenge unless it is in your deck")
+	same([drive_with_one().can_challenge(), drive_with_one().may("play", [50])], [false, false], "nothing to undo on the first play")
 	# [what happens, the die, your spot, down]
 	for one in [["gain", 0.99, 40, 2], ["turnover", 0.0, 40, 1], ["touchdown", 0.99, 97, 1], ["downs", 0.05, 40, 4], ["two good", 0.99, 97, 1], ["two missed", 0.0, 97, 1]]:
 		for card in 4:
-			var made := drive(true, team)
+			var made := drive_with_one()
 			made.spot = one[2]
 			made.to_go = mini(10, 100 - made.spot)
 			made.down = one[3]
@@ -566,21 +579,24 @@ func challenge() -> void:
 			made._teams[0].offense_left = [768, 624, 480, 336]
 			made._teams[1].defense_left = [700, 640, 500, 300]
 			var before := _state(made)
+			var piles: Array = [made._teams[0].hand.duplicate(), made._teams[0].draw.duplicate()]
 			var clock: int = made.clock
 			var left: int = made.clock - int(made.play(100 + card)[0].after.clock)
-			same(made.can_challenge(), true, "challenge after " + one[0])
+			same([made.can_challenge(), made.may("play", [50]), made.ready_specials().map(func(c): return c.id)], [true, true, [50]], "challenge after " + one[0])
 			if one[0] in ["gain", "two missed"]:
 				same([made._teams[0].offense_left[card] < [768, 624, 480, 336][card], made._teams[1].defense_left[0] < 700], [card != 0, true], "the play tired both sides, but never an IRON MAN")
-			var event: Dictionary = made.challenge()[0]
+			var event: Dictionary = made.play(50)[0]
 			same(_state(made), before, "everything goes back after " + one[0])
+			var yours = made._teams[0]
+			same([yours.hand, yours.draw, yours.discard.map(func(c): return c.id), yours.uses], [piles[0].slice(0, 4) + [piles[1][-1]], piles[1].slice(0, -1), [50], {100 + card: 2, 50: 1}], "the play is in your hand again, and another card takes the Challenge's spot")
 			same([made.clock, made.can_challenge(), event.kind], [clock - left, false, "challenge"], "but the clock")
 			same(event.keys().filter(func(k): return str(k) not in ["kind", "side", "before", "after", "end"]), [], "a challenge tells nothing")
 			made._dice = Fixed.new(0.99)
 			made.play(100 + card)
-			same(made.can_challenge(), false, "once a match")
+			same([made.can_challenge(), made.may("play", [50]), made._undo], [false, false, {}], "once a match")
 	# a missed field goal, but not a made one
 	for good in [true, false]:
-		var made := drive(true, team)
+		var made := drive_with_one()
 		made.spot = 70
 		made.down = 4
 		made._kicks = Fixed.new(0.0 if good else 0.99)
@@ -588,26 +604,27 @@ func challenge() -> void:
 		made.kick_field_goal()
 		same(made.can_challenge(), not good, "a field goal")
 		if not good:
-			made.challenge()
+			same(made.ready_specials()[0].undoes, {kind = "field_goal", end = "missed_field_goal"}, "what it would undo")
+			made.play(50)
 			same(_state(made), before, "a missed field goal never happened")
 	# never once you have decided something else
 	var after := {
 		"punt": func(m): m.down = 4; m.punt(),
-		"play": func(m): m.play(m.hand()[0].id); same(m._undo.teams[0].plays.size(), 1, "only the last play"); m._undo = {},
+		"play": func(m): m.play(101); same(m._undo.teams[0].plays.size(), 1, "only the last play"); m._undo = {},
 	}
 	for name in after:
-		var made := drive(true, team)
+		var made := drive_with_one()
 		made._dice = Fixed.new(0.99)
 		made.play(100)
 		after[name].call(made)
 		same(made.can_challenge(), false, "after " + name)
-	var made := drive(true, team)
+	var made := drive_with_one()
 	made._dice = Fixed.new(0.0)
 	made.play(100)
 	made.choose_scheme(2)
 	same(made.can_challenge(), false, "after choosing a scheme")
 	for kick in ["kick_try", "go_for_two"]:
-		made = drive(true, team)
+		made = drive_with_one()
 		made.spot = 99
 		made._dice = Fixed.new(0.99)
 		made.play(100)
@@ -615,19 +632,20 @@ func challenge() -> void:
 		same(made.can_challenge(), false, "after " + kick)
 	# or once the half is over
 	for spot in [40, 99]:
-		made = drive(true, team)
+		made = drive_with_one()
 		made.spot = spot
 		made.clock = 10
 		made._dice = Fixed.new(0.99)
 		made.play(100)
 		same(made.can_challenge(), false, "the half has ended")
 	# the next roll is a new one
-	made = drive(true, team)
+	made = drive_with_one()
 	var rolls := []
 	for i in 12:
-		made._challenges = 1
 		rolls.append(made.play(103)[0].yards)
-		made.challenge()
+		made.play(50)
+		made._teams[0].uses.erase(50)
+		made._teams[0].hand.append(made._teams[0].discard.pop_back())
 	same(rolls.any(func(yards): return yards != rolls[0]), true, "a new roll: %s" % str(rolls))
 
 

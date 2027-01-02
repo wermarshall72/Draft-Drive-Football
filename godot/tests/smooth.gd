@@ -40,7 +40,7 @@ func _initialize() -> void:
 	var screen = game.pages[0].screen
 	await _pass(0.5)
 	await _measure("match, the mouse on one card after another", 2.0, func(t):
-		screen.pointer = screen.top.card_rect(int(t * 6) % screen.cards.size(), screen.cards.size()).get_center()
+		screen.pointer = screen.spot(int(t * 6) % screen.cards.size()).get_center()
 		screen._pick(screen.card_at(screen.pointer)))
 	screen.play(0)
 	await _measure("match, a play", 1.0)

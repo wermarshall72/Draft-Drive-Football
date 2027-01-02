@@ -42,13 +42,14 @@ func matches() -> void:
 	for number in 250:
 		var dice := Dice.new("stats", number)
 		var team := Teams.random(dice)
-		team.challenge = true
+		for i in 2:
+			team.cards.append(Teams.special("CHALLENGE", 90 + i))
 		var game := Match.new(team, Teams.rival(number), number)
 		var seen := []
 		while game.phase != Match.Phase.OVER:
 			var choice := Any.pick(game, dice)
 			var events = game.callv(choice[0], choice[1])
-			if choice[0] == "challenge":
+			if events and events[0].kind == "challenge":
 				if seen[-1].kind == "play":
 					undone += 1
 				seen.pop_back()
@@ -172,7 +173,7 @@ func stamina() -> void:
 			same([about.line != "", about.rows.size() > 0], [true, true], "something to tell of %s" % [thing.id])
 			said += [about.line, about.kind] + about.rows.map(func(row): return "%s %s" % [row[0], row[1]])
 	page.free()
-	same(things, 4 + 8 + 12 + 12 + 14 + 15 + 6, "everything is in the Collection")
+	same(things, 4 + 8 + 12 + 12 + 14 + 16 + 5, "everything is in the Collection")
 	var bar := RegEx.create_from_string("\\bBARS?\\b")
 	same(said.filter(func(line): return bar.search(line) != null), [], "no line talks about bars")
 	var old := RegEx.create_from_string("USED AGAIN|HIS SCHEME|NOT FEWER|NEW SCHEME|SAME SCHEME|^NEW PLAY:|^REPEAT:")
@@ -269,9 +270,8 @@ func playbook(run: Season) -> void:
 	var cards := []
 	for play in view.plays:
 		cards += play.cards
+	cards += view.specials
+	same(cards.filter(func(one): return one.has("left")), [], "nothing about what is left in the deck")
 	same([view.count, cards.reduce(func(sum, one): return sum + one.count, 0)], [run.team.cards.size(), run.team.cards.size()], "every card once")
-	if run.game.phase == Match.Phase.OFFENSE:
-		same(cards.reduce(func(sum, one): return sum + one.left, 0), run.game._teams[0].draw.size(), "the cards left to draw")
-		same(run.game.left_to_draw(), range(0, 99).filter(func(id): return run.game._teams[0].draw.any(func(card): return card.id == id)), "never in the order they will come")
-	for one in run.shop.playbook(null, "CARD UPGRADE").plays[0].cards:
+	for one in run.shop.playbook("CARD UPGRADE").plays[0].cards:
 		same(one.why, "THAT CARD ALREADY HAS IT" if one.upgraded else "", "why not this card")

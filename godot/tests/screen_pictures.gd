@@ -135,6 +135,7 @@ func _over_pages(late) -> void:
 	await _over_page("playbook-late", full, "playbook")
 	await _over_page("playbook-match", Samples.some_drawn(), "playbook")
 	await _over_page("playbook-pick", full, "pick", card.call(4), press.call(2, 0))
+	await _over_page("playbook-pick-challenge", full, "pick", card.call(4), func(page): page.press(["card", page.view.specials[0].ids[0]]))
 	await _over_page("playbook-pick-upgrade", full, "pick", card.call(3), press.call(1, 1))
 	await _over_page("playbook-ten", ten, "playbook")
 	await _over_page("playbook-ten-scrolled", ten, "playbook", {}, func(page): page._scroll(2, 9999))
@@ -156,7 +157,7 @@ func _over_pages(late) -> void:
 		await _over_page("collection-" + tab.to_lower(), null, "collection", {}, turn)
 		if not only or only.begins_with("collection"):
 			await _every_thing(tab, turn)
-	for one in [["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["most-stamina", "UPGRADES", "UPGRADE", "STAMINA 4"], ["player-stamina", "PLAYERS", "PERK", "BALL HAWK"]]:
+	for one in [["challenge", "PLAYS", "SPECIAL CARD", "CHALLENGE"], ["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["most-stamina", "UPGRADES", "UPGRADE", "STAMINA 4"], ["player-stamina", "PLAYERS", "PERK", "BALL HAWK"]]:
 		await _over_page("collection-" + one[0], null, "collection", {}, func(page): page.press(["tab", page.TABS.find(one[1])]); page.press(["thing", one[2], one[3]]))
 
 
@@ -185,6 +186,7 @@ func _all() -> void:
 	await _screen("shop-6-select-upgrade", late, [["offer", "TEAM", 1]])
 	await _screen("shop-7-select-transfer", late, [["offer", "TEAM", 2]])
 	await _screen("shop-8-select-card", late, [["offer", "PLAYBOOK", 1]])
+	await _screen("shop-12-select-challenge", late, [["offer", "PLAYBOOK", 5]])
 	await _screen("shop-9-cannot-have", late, [["offer", "TEAM", 0]])
 	await _screen("shop-10-unlock", Samples.first_shop(), [["locked", "TEAM", 4]])
 	await _screen("shop-11-bye-bought", Samples.bye_bought())

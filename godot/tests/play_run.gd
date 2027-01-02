@@ -14,7 +14,7 @@ const Careful = preload("res://tests/careful.gd")
 const P = Match.Phase
 const SIMULATED := 99  # so a real mouse crossing the window can't join in
 const LIMIT := 100.0  # seconds, for all of it
-const PRESSES := {call_toss = ["tails", "heads"], choose_ball = ["kick_first", "receive"], challenge = "challenge", kick_try = "kick_try", go_for_two = "two", punt = "punt", kick_field_goal = "field_goal"}
+const PRESSES := {call_toss = ["tails", "heads"], choose_ball = ["kick_first", "receive"], kick_try = "kick_try", go_for_two = "two", punt = "punt", kick_field_goal = "field_goal"}
 
 var game: Control
 var touch := false
@@ -73,7 +73,7 @@ func _initialize() -> void:
 	await _new_run(level)
 	runs.append(await _run(strong, from + int(1000 * LIMIT)))
 	_same_without_screens(level)
-	for one in ["next day"] if not strong else ["ASSISTANT", "UPGRADE", "TRANSFER", "BYE WEEK", "NEW PLAY", "SCHEME", "CARD UPGRADE", "REMOVE ONE CARD", "CHALLENGE", "sell", "slot", "canceled", "bye", "next day", "QUARTERFINAL"]:
+	for one in ["next day"] if not strong else ["ASSISTANT", "UPGRADE", "TRANSFER", "BYE WEEK", "NEW CARD", "SCHEME", "CARD UPGRADE", "REMOVE ONE CARD", "CHALLENGE", "CHALLENGE beside a result", "sell", "slot", "canceled", "bye", "next day", "QUARTERFINAL"]:
 		if not seen.has(one):
 			_bad("never saw " + one)
 	for one in ["coaches", "draft", "shop", "match", "result", "pause", "collection", "playbook", "depth"] + (["bracket", "pick"] if strong else []):
@@ -541,8 +541,9 @@ func _buy_all() -> void:
 					await _close_and_go_on()
 					return
 				var can := []
-				for play in run.shop.playbook(null, offer.kind).plays:
-					can += play.cards.filter(func(one): return not one.why).map(func(one): return one.ids[0])
+				var book: Dictionary = run.shop.playbook(offer.kind)
+				for cards in book.plays.map(func(play): return play.cards) + [book.specials]:
+					can += cards.filter(func(one): return not one.why).map(func(one): return one.ids[0])
 				if not can or not seen.has("canceled") or dice.randf() < 0.2:
 					if can:
 						await _pick_card(can[0])
@@ -558,6 +559,8 @@ func _buy_all() -> void:
 			if not run.shop.offers[section][slot].bought:
 				_bad("BUY didn't buy " + offer.kind)
 			seen[offer.kind] = true
+			if offer.name == "CHALLENGE":
+				seen.CHALLENGE = true
 
 
 func _match(strong: bool) -> void:
@@ -575,6 +578,15 @@ func _match(strong: bool) -> void:
 	if dice.randf() < 0.006:
 		await _pause_and_back()
 		return
+	while screen.coming:
+		await _wait()
+	if screen.standing == "beside" and screen.cards and screen.mode == "panel" and dice.randf() < 0.7:
+		for i in 1 + int(touch):
+			await _press(screen.spot(0).get_center())
+		if screen.mode == "panel":
+			_bad("the Challenge beside %s did nothing" % screen.panels[0].shout)
+		seen["CHALLENGE beside a result"] = true
+		return
 	if screen.mode == "panel" and screen.panels[0].answers[0].id == "go":
 		await _button("go")
 		return
@@ -586,7 +598,7 @@ func _match(strong: bool) -> void:
 	else: choice = load("res://tests/any_choice.gd").pick(match_, self)
 	if choice[0] in ["play", "choose_scheme"]:
 		var at: int = range(screen.cards.size()).filter(func(i): return screen.cards[i].get("id", screen.cards[i].family) == choice[1][0])[0]
-		var where: Vector2 = screen.top.card_rect(at, screen.cards.size()).get_center()
+		var where: Vector2 = screen.spot(at).get_center()
 		if touch and screen.picked != at:
 			await _press(where)
 		if dice.randf() < 0.01 and match_.phase == P.OFFENSE:

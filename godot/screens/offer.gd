@@ -54,7 +54,7 @@ static func _plate(r: Rect2) -> Rect2:
 
 ## What kind it is, and which play or player where that is short.
 static func kind(offer: Dictionary) -> String:
-	return "NEW " + offer.title if offer.kind == "NEW PLAY" else "%s UPGRADE" % offer.title if offer.kind == "UPGRADE" else Parts.KINDS[offer.kind][0]
+	return "NEW " + offer.title if offer.kind == "NEW CARD" and not offer.special else "%s UPGRADE" % offer.title if offer.kind == "UPGRADE" else Parts.KINDS[offer.kind][0]
 
 
 static func said(p: Parts, offer: Dictionary) -> Array:
@@ -64,5 +64,5 @@ static func said(p: Parts, offer: Dictionary) -> Array:
 		"ASSISTANT": return [[offer.title, Kit.BOLD, 20, Color.WHITE]]
 		"TRANSFER": return [[offer.title, Kit.BOLD, 20, Color.WHITE], ["%d POWER" % offer.player.power, Kit.BOLD, 21, Parts.GOLD]]
 		"SCHEME": return [[offer.title, Kit.BOLD, 20, Color.WHITE], [offer.line, Kit.BOLD, 20, Parts.GOLD]]
-		"NEW PLAY": return [[offer.name, Kit.BOLD, 20, Color.WHITE], [offer.line, Kit.BOLD, 20, Parts.GOLD]] if offer.name else [["PLAIN CARD", Kit.BOLD, 20, Color.WHITE]]
+		"NEW CARD": return [[offer.name, Kit.BOLD, 20, Color.WHITE], [offer.line, Kit.BOLD, 20, Parts.GOLD]] if offer.name else [["PLAIN CARD", Kit.BOLD, 20, Color.WHITE]]
 	return [[offer.line, Kit.BOLD, 20, Color.WHITE]]

@@ -21,6 +21,7 @@ The short core: rules that apply to every change. Detailed rules live in
 * The Godot match's rules: [docs/rules/match.md](docs/rules/match.md). The run around it: [docs/rules/season.md](docs/rules/season.md). What each view shows and where things are: [godot/VIEWS.md](godot/VIEWS.md).
 * Every coach, perk, card, and upgrade is a row in `godot/rules/perks.gd`, never code of its own. Its rarity is in `shop_items.gd`, which has one price for each kind of item, never for one item or rarity. `godot/rules/` knows nothing about the screen.
 * The defender who leads the drive's scheme faces every play of that drive and tires on each; the other three rest. Stamina left is counted in parts of 960 (`PlayRules.FULL`), a percent only on a screen.
+* A card is a play or a special card (Challenge); `Perks.is_play` is the one place that says which. Nothing that counts plays counts a special card. No screen shows which cards are left in the deck or their order.
 * The rival's scheme, who leads it, and his power and stamina are never shown, named, logged, or hinted at there either.
 * Its words: WINDOW, INCOMPLETION, SCHEME, STAMINA. Stamina is a rating, higher is better, the same for offense and defense; a player's four bars are how much he has left. No line talks about parts of a bar.
 * Checks, when only `godot/` and docs change (they replace the Python suite):

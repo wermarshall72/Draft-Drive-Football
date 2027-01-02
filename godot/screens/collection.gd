@@ -10,7 +10,7 @@ const TABS := ["PLAYS", "PLAYERS", "COACHES", "UPGRADES"]
 const SIDE := 330.0  # how wide the box at the right is
 const PHOTO := 0.44  # how much of it is a picture
 const SIZES := [["POWER", "POWER"], ["BIG PLAY", "BIG PLAY"], ["STAMINA", "STAMINA"], ["TURNOVER", "TURNOVER (DEFENSE)"]]  # a row of upgrades each
-const REST := ["SCHEME", "CARD UPGRADE", "REMOVE ONE CARD", "TRANSFER", "BYE WEEK", "CHALLENGE"]
+const REST := ["SCHEME", "CARD UPGRADE", "REMOVE ONE CARD", "TRANSFER", "BYE WEEK"]
 
 var tab := 0
 var things := []  # [{id: ["thing", kind, name or play], rect, side}]
@@ -25,7 +25,7 @@ func look() -> void:
 	match TABS[tab]:
 		"PLAYS":
 			_group("THE 4 PLAYS", area, 0, 0.42, 4, Rules.FAMILIES.map(func(family): return ["PLAY", family]))
-			_group("SPECIAL CARDS", area, 0.42, 0.58, 4, _named(Perks.CARD, Items.TABLE["NEW PLAY"].keys().filter(func(one): return one != "")))
+			_group("SPECIAL CARDS", area, 0.42, 0.58, 5, Items.TABLE["NEW CARD"].keys().filter(func(one): return one != "").map(func(one): return [Perks.card_kind(one), one]))
 		"PLAYERS":
 			for side in 2:
 				_group(["OFFENSE", "DEFENSE"][side], area, side * 0.5, 0.5, 6, _named(Perks.PERK, Perks.names(Perks.PERK, side == 1)))
@@ -36,7 +36,7 @@ func look() -> void:
 			groups.append(["PLAYER UPGRADES", Rect2(area.position, Vector2(area.size.x, area.size.y * 0.66))])
 			for name in Items.TABLE.UPGRADE:
 				things.append({id = ["thing", "UPGRADE", name], rect = _size_rect(_row_of(name), Items.rarity("UPGRADE", name))})
-			_group("THE REST OF THE SHOP", area, 0.66, 0.34, 6, _named("REST", REST))
+			_group("THE REST OF THE SHOP", area, 0.66, 0.34, 5, _named("REST", REST))
 	if not things.any(func(one): return one.id == told):
 		told = things[0].id
 
@@ -116,12 +116,12 @@ static func about(kind: String, name) -> Dictionary:
 			return {name = Rules.NAMES[name], kind = "THE %s'S PLAY" % Rules.LEADS[name], when = "", defense = false, line = "%d TO %d YARDS. IT GAINS MOST AGAINST %s D." % [play.low, play.high, Rules.NAMES[Rules.OPPOSITES[name]]],
 				rows = [["BIG PLAY", "%d%%" % play.big_play, Parts.BARS], ["TURNOVER", "%d%%" % play.turnover, Parts.TIRED]] + ([["INCOMPLETION", "%d%%" % play.miss, Parts.TIRED]] if play.miss else [])
 					+ [["LOSS" if Rules.is_run(name) else "SACK", "%d%%" % play.loss, Parts.TIRED], ["TIME", "%d SECONDS" % play.seconds, Color.WHITE]]}
-		Perks.CARD:
-			var line := Shop.line("NEW PLAY", name)
-			var other := Shop.line("NEW PLAY", name, "offense", Rules.SHORT_PASS)
+		Perks.CARD, Perks.SPECIAL:
+			var line := Shop.line("NEW CARD", name)
+			var other := Shop.line("NEW CARD", name, "offense", Rules.SHORT_PASS)
 			if other != line:  # it says something else on a pass
 				line = "ON A RUN: %s. ON A PASS: %s" % [line, other]
-			return {name = name, kind = "SPECIAL CARD", when = "", line = line, defense = false, rows = _sold("NEW PLAY", name)}
+			return {name = name, kind = "SPECIAL CARD", when = Perks.when(kind, name), line = line, defense = false, rows = _sold("NEW CARD", name)}
 		Perks.PERK:
 			var defense := Perks.for_defense(Perks.PERK, name)
 			var range_of := func(stat: String, transfer: bool) -> String:
@@ -176,9 +176,9 @@ static func _thing(p: Parts, r: Rect2, kind: String, name) -> void:
 			_mark(p, name, held.get_center(), held.size.y * 0.88)
 			p.squeeze(Kit.BOLD, Rules.NAMES[name], r.get_center().x, r.end.y - 35, 21, Color.WHITE, r.size.x - 8)
 			p.squeeze(Kit.BOLD, "%d TO %d YARDS" % [play.low, play.high], r.get_center().x, r.end.y - 13, 20, Parts.GOLD, r.size.x - 8)
-		Perks.CARD:
-			p.poly(p.cut(r, 8), Parts.INK, Parts.RARITY[Items.RARITIES[Items.rarity("NEW PLAY", name)]], 4)
-			p.stack([[name, p.lean, 24, Color.WHITE], [Shop.line("NEW PLAY", name, "offense", Rules.OUTSIDE_RUN), Kit.BOLD, 20, Parts.GOLD]], r.grow(-8), 0, 0.92)
+		Perks.CARD, Perks.SPECIAL:
+			p.poly(p.cut(r, 8), Parts.INK, Parts.RARITY[Items.RARITIES[Items.rarity("NEW CARD", name)]], 4)
+			p.stack([[name, p.lean, 24, Color.WHITE], [Shop.line("NEW CARD", name, "offense", Rules.OUTSIDE_RUN), Kit.BOLD, 20, Parts.GOLD]], r.grow(-8), 0, 0.92)
 		Perks.PERK:
 			var defense := Perks.for_defense(kind, name)
 			p.bust(Parts.face_name(name, defense), _cell(p, r, name, 27, Parts.side_color(defense)))
@@ -246,6 +246,7 @@ static func _tell(p: Parts, r: Rect2, kind: String, name) -> void:
 		Perks.CARD:
 			p.poly(p.cut(Rect2(middle - Vector2(110, art.size.y * 0.32), Vector2(220, art.size.y * 0.64)), 10), Parts.INK, one.rows[0][2], 5)
 			p.stack([[name, p.lean, 36, Color.WHITE]], Rect2(middle - Vector2(100, art.size.y * 0.3), Vector2(200, art.size.y * 0.6)))
+		Perks.SPECIAL: p.special_mark(name, middle, art.size.y * 0.7)
 		Perks.PERK: p.bust(Parts.face_name(name, one.defense), Rect2(art.position, Vector2(art.size.x, high - 6)))
 		Perks.ASSISTANT: p.art(Parts.assistant_art(name), art)
 		"UPGRADE":

@@ -13,10 +13,13 @@ const Rules = preload("res://rules/play_rules.gd")
 const HEAD := "HEAD"
 const ASSISTANT := "ASSISTANT"
 const PERK := "PERK"
-const CARD := "CARD"  # a special card
+const CARD := "CARD"  # what makes a play card special
+const SPECIAL := "SPECIAL CARD"  # a card that isn't a play
 const CARD_UPGRADE := "CARD UPGRADE"
 const PLAYER := "PLAYER"  # an upgrade for an offense player
 const DEFENDER := "DEFENDER"  # ... and for a defender, or his scheme
+
+const ONCE := "ONCE A GAME"
 
 const TABLE := {
 	HEAD: {
@@ -73,6 +76,7 @@ const TABLE := {
 		"WEAR DOWN": [["ALWAYS", "ANY", "next_scheme", 4]],
 		"FRESH LEGS": [["ALWAYS", "ANY", "free", 1], ["ALWAYS", "ANY", "big_play", 8]],
 	},
+	SPECIAL: {"CHALLENGE": [[ONCE, "NO PLAY", "undo", 1]]},
 	CARD_UPGRADE: {"WINDOW": [["ALWAYS", "ANY", "window", 1]]},
 	PLAYER: {
 		"POWER": [["ALWAYS", "ANY", "power", 2]], "POWER 2": [["ALWAYS", "ANY", "power", 4]],
@@ -111,6 +115,27 @@ static func names(kind: String, defense := false) -> Array:
 
 static func for_defense(kind: String, name: String) -> bool:
 	return rows(kind, name)[0][1].begins_with("RIVAL") or rows(kind, name)[0][1] == "SCHEME"
+
+
+# -- plays and special cards -----------------------------------------------------------------
+
+
+## The one place that says which cards are plays. Everything else in a deck is a special card: a row of SPECIAL, with NO_PLAY as its family.
+static func is_play(card: Dictionary) -> bool:
+	return not is_special(card.effect)
+
+
+static func is_special(effect: String) -> bool:
+	return TABLE[SPECIAL].has(effect)
+
+
+static func card_kind(effect: String) -> String:
+	return SPECIAL if is_special(effect) else CARD
+
+
+## A special card that has been played, and can't be again in this match. "uses" are the match's, by card id.
+static func is_used_up(card: Dictionary, uses: Dictionary) -> bool:
+	return not is_play(card) and uses.has(card.id) and rows(SPECIAL, card.effect)[0][0] == ONCE
 
 
 # -- what it does ----------------------------------------------------------------------------
@@ -248,6 +273,7 @@ static func _words(kind: String, row: Array, family: int) -> String:
 		"field_goal": return "FIELD GOALS %+d%%" % by
 		"next_scheme": return "NEXT SCHEME STOPS %+d" % by
 		"half_clock": return "HALF THE CLOCK"
+		"undo": return "UNDO YOUR LAST PLAY OR MISSED FIELD GOAL"
 	return "%+d%% %s" % [by, CHANCES[row[2]]]
 
 

@@ -6,6 +6,7 @@ extends RefCounted
 const Season = preload("res://rules/season.gd")
 const Match = preload("res://rules/match.gd")
 const Rules = preload("res://rules/play_rules.gd")
+const Perks = preload("res://rules/perks.gd")
 const Good = preload("res://tests/good_player.gd")
 const New = preload("res://tests/new_player.gd")
 
@@ -74,7 +75,7 @@ static func _named(offer: Dictionary, whole := true) -> String:
 	match offer.kind:
 		"ASSISTANT": return "assistant %s%s" % [offer.title, " (%s)" % _line(offer) if whole else ""]
 		"TRANSFER": return "transfer %s%s" % [offer.title, " (%s)" % _stats(offer.player, offer.side == "defense") if whole else ""]
-		"NEW PLAY": return "%s %s card%s" % [offer.name if offer.name else "plain", offer.title, " (%s)" % offer.line if whole and offer.name else ""]
+		"NEW CARD": return "%s card (%s)" % [offer.name, _line(offer)] if offer.special and whole else offer.name + " card" if offer.special else "%s %s card%s" % [offer.name if offer.name else "plain", offer.title, " (%s)" % offer.line if whole and offer.name else ""]
 		"UPGRADE", "SCHEME": return "%s %s" % [offer.title, offer.line.to_lower()]
 	return "%s%s" % [offer.title, " (%s)" % offer.line if whole else ""]
 
@@ -121,7 +122,7 @@ static func _say_bought(view: Dictionary, with: Array, say: Callable) -> void:
 	var about := ""
 	if offer.picks_a_card:
 		var one: Dictionary = view.cards.filter(func(which): return which.id == with[2])[0]
-		about = " on %s%s" % ["a " if one.effect else "a plain ", (one.effect + " " if one.effect else "") + Rules.NAMES[one.family]]
+		about = " on %s%s" % ["a " if one.effect else "a plain ", (one.effect + " " if one.effect else "") + (Rules.NAMES[one.family] if Perks.is_play(one) else "card")]
 	elif offer.kind == "TRANSFER":
 		about = ". Gone: %s%s" % [offer.replaces.perk, "".join(offer.loses.map(func(which): return ", and his %s%s" % [which.line.to_lower(), " x%d" % which.count if which.count > 1 else ""]))]
 	say.call("  BOUGHT %s for %d AP%s" % [_named(offer), offer.price, about])

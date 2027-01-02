@@ -23,7 +23,7 @@ func _initialize() -> void:
 		var dice := Dice.new("screen", number)
 		var team := Teams.random(dice)
 		if number % 2:
-			team.challenge = true
+			team.cards.append(Teams.special("CHALLENGE", 99))
 		if number % 5 == 0:
 			team.heads[0] = "BIG HAND"
 		screen.start(number, team)
@@ -33,27 +33,30 @@ func _initialize() -> void:
 				continue
 			_layout(screen, number)
 			shapes += 1
-			var ids: Array = screen.buttons().map(func(one): return one.id)
+			var ids: Array = screen.buttons().map(func(one): return one.id).filter(func(id): return id not in ["pause", "book", "discard"])
+			var ready: Array = range(screen.cards.size()).filter(func(i): return screen.cards[i].get("can", false))
+			if screen.game.can_challenge() != not ready.is_empty() or not ready and screen.mode == "panel" and screen.cards:
+				wrong["match %d: a Challenge that can be played doesn't show in %s" % [number, screen.mode]] = true
+			_piles(screen, number)
 			if screen.mode == "panel":
 				var shout: String = screen.panels[0].shout
 				if screen.game.phase == P.OVER and screen.panels.size() == 1:
 					break
-				if "challenge" in ids and dice.roll() < 0.7:
+				if ready and dice.roll() < 0.7:
 					kinds[shout] = true
-					_challenge(screen, number)
+					_challenge(screen, number, ready[0])
 				else:
 					var answers: Array = screen.panels[0].answers
 					screen.press(answers[dice.between(0, answers.size() - 1)].id)
-			elif "challenge" in ids and dice.roll() < (0.5 if screen.game.phase == P.SCHEME else 0.02):
-				kinds["missed field goal" if screen.game.phase == P.SCHEME else "play"] = true
-				_challenge(screen, number)
+			elif ready and dice.roll() < (0.5 if screen.game.phase == P.SCHEME else 0.02):
+				kinds["choosing a scheme" if screen.game.phase == P.SCHEME else "play"] = true
+				_challenge(screen, number, ready[0])
 			else:
-				ids.erase("challenge")
-				ids.erase("book")
 				if ids and dice.roll() < 0.4:
 					screen.press(ids[dice.between(0, ids.size() - 1)])
 				else:
-					screen.play(dice.between(0, screen.cards.size() - 1))
+					var can := range(screen.cards.size()).filter(func(i): return not screen.cards[i].has("can"))
+					screen.play(can[dice.between(0, can.size() - 1)])
 		if screen.game.phase != P.OVER:
 			wrong["match %d never ended" % number] = true
 	for one in wrong.keys().slice(0, 8):
@@ -62,9 +65,22 @@ func _initialize() -> void:
 	quit(1 if wrong else 0)
 
 
-func _challenge(screen, number: int) -> void:
+## At rest the piles are the rules' own, and say only how many cards are left.
+func _piles(screen, number: int) -> void:
+	var before := JSON.stringify([screen.game.to_save()])
+	screen.press("discard")
+	_layout(screen, number)
+	screen.press("close")
+	var real: Dictionary = screen.game.piles()
+	if screen.piles.deck != real.deck or screen.piles.discard.map(func(card): return [card.id, card.used]) != real.discard.map(func(card): return [card.id, card.used]) or not screen.piles.deck is int:
+		wrong["match %d: the piles show %s, not %s" % [number, screen.piles, real]] = true
+	if JSON.stringify([screen.game.to_save()]) != before:
+		wrong["match %d: looking at the discard pile changed something" % number] = true
+
+
+func _challenge(screen, number: int, at: int) -> void:
 	var before: Dictionary = screen.game._undo
-	screen.press("challenge")
+	screen.play(at)
 	screen.skip()
 	if screen.mode != "choose" or screen.game.phase != before.phase or screen.game.spot != before.spot or screen.cards.size() != before.teams[0].hand.size():
 		wrong["match %d: a challenge led to %s, phase %d" % [number, screen.mode, screen.game.phase]] = true
@@ -75,11 +91,12 @@ func _layout(screen, number: int) -> void:
 	var things := []
 	for one in screen.buttons():
 		things.append([one.id, one.rect])
-	for one in screen.coaches:
+	for one in screen.coaches if not screen.opened else []:
 		things.append([one.name, one.rect])
-	if screen.mode == "choose":
+	if not screen.opened:
+		things.append(["the deck", top.deck_rect()])
 		for i in screen.cards.size():
-			things.append(["card %d" % i, top.card_rect(i, screen.cards.size())])
+			things.append(["card %d" % i, screen.spot(i)])
 	var room: Rect2 = top.safe.grow_individual(14, 0, 12, 0) if top.phone else top.safe  # as the approved PLAYBOOK button does
 	for i in things.size():
 		if not room.encloses(things[i][1]):

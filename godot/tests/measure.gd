@@ -10,7 +10,7 @@ const Teams = preload("res://rules/teams.gd")
 const Rivals = preload("res://rules/rivals.gd")
 const Good = preload("res://tests/good_player.gd")
 
-const GROUPS := {"coaches": [Perks.HEAD, Perks.ASSISTANT], "perks": [Perks.PERK], "plays": [Perks.CARD], "upgrades": [Perks.PLAYER, Perks.DEFENDER], "transfers": ["TRANSFER"], "trimming": ["TRIM"], "piles": ["PILE"], "together": ["TOGETHER"], "stats": ["STAT"], "shares": ["SHARE"]}
+const GROUPS := {"coaches": [Perks.HEAD, Perks.ASSISTANT], "perks": [Perks.PERK], "plays": [Perks.CARD], "upgrades": [Perks.PLAYER, Perks.DEFENDER], "transfers": ["TRANSFER"], "trimming": ["TRIM"], "piles": ["PILE"], "together": ["TOGETHER"], "stats": ["STAT"], "shares": ["SHARE"], "challenge": ["CHALLENGE"]}
 const WEEK := 3  # whose Standard rival they meet
 const HAS := [["POWER 2", "BIG PLAY 2"], ["POWER 2", "TURNOVER"]]  # what every player on offense, and on defense, has already
 const PLAN := [["HEAD", "SAME DEFENSE"], ["PERK", "STUBBORN"], ["ASSISTANT", "IRON LUNGS"]]  # worth little alone: also measured with stamina and a stronger scheme for one defender
@@ -40,6 +40,7 @@ func _initialize() -> void:
 			"SHARE":
 				for side in ["OFFENSE", "DEFENSE"]:
 					teams += SHARES.filter(func(name): return side == "OFFENSE" or "DECK" not in name).map(func(name): return [kind, side + " " + name])
+			"CHALLENGE": teams += range(1, 4).map(func(i): return [kind, "%d IN THE DECK" % i])
 			"TRIM": teams += range(1, 5).map(func(i): return [kind, "%d CARDS OUT" % i])
 			_:
 				for name in Perks.TABLE[kind]:
@@ -55,12 +56,14 @@ func _initialize() -> void:
 		print("BY|", JSON.stringify(teams.map(func(one): return _play(one[0], one[1], number))))
 	print("DRIVES|", JSON.stringify(_drives))
 	print("POINTS|", JSON.stringify(_points))
+	print("CHANCES|", JSON.stringify(_chances))
 	quit()
 
 
 var _group := ""
 var _drives := []  # of the first team: [plays, its leader's stamina before and after, all there is]
 var _points := []
+var _chances := {}  # for each number of Challenges: plays that could be undone and how many with one in hand, the same for those that lost the ball, and how many were used
 
 
 func _play(kind: String, name: String, number: int) -> int:
@@ -93,6 +96,9 @@ func _play(kind: String, name: String, number: int) -> int:
 			if "%" in name:
 				by = 10 if "BIG PLAY" in name else 5
 			team[what] = [by, by, by, by]
+		"CHALLENGE":
+			for i in name.to_int():
+				team.cards.append(Teams.special("CHALLENGE", 91 + i))
 		"SHARE": _share(team, name, family)
 		"TOGETHER":
 			team.heads = ["WEAR DOWN"]
@@ -117,7 +123,14 @@ func _play(kind: String, name: String, number: int) -> int:
 			Teams.sign(team, side, family, Teams.transfer("", side == "defense", dice.shuffled(["power", "stamina", "chance"]).slice(0, 2)))
 	var made := Match.new(team, rival, number)
 	while made.phase != Match.Phase.OVER:
+		if kind == "CHALLENGE" and not made._undo.is_empty():
+			var at: Array = _chances.get_or_add(name, [0, 0, 0, 0, 0])
+			var lost: bool = made.phase == Match.Phase.SCHEME
+			at[2 if lost else 0] += 1
+			at[3 if lost else 1] += int(made.can_challenge())
 		var choice := Good.choose(made)
+		if kind == "CHALLENGE" and choice[0] == "play" and made.can_challenge() and choice[1] == [made.ready_specials()[0].id]:
+			_chances[name][4] += 1
 		var events = made.callv(choice[0], choice[1])
 		if choice[0] == "choose_scheme" and name == "NOTHING":
 			var led: Array = events.filter(func(event): return event.has("your_leader"))

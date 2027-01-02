@@ -17,22 +17,46 @@ const SECOND := 0.03  # yards a second of clock is worth late in a half
 const NEXT_DRIVE := 0.5
 const DRIVE_PLAYS := 5  # about how many plays a rival runs in a drive, and his leader tires on each
 const YOU := 0
+## Points a play must have cost to be worth the last Challenge: in the first half, in the second, and with little time left. With another one still unused, SPARE of that.
+const ENOUGH := [1.0, 0.8, 0.6]
+const SPARE := 0.6
+const DOWN := 0.5  # points each down is worth
+const ENDING := 180
 
 
 static func choose(made) -> Array:
+	if made.can_challenge() and _wants_back(made):
+		return ["play", [made.ready_specials()[0].id]]
 	if made.phase == Match.Phase.SCHEME:
-		if made.can_challenge():  # your last play or kick lost the ball
-			return ["challenge", []]
 		return ["choose_scheme", [_scheme(made)]]
 	var plain: Array = Careful.choose(made)
 	if plain[0] != "play":
 		return plain
-	var hand: Array = made.hand()
+	var hand: Array = made.plays()
+	var own := _own(made)
 	var seen := {}  # how much better or worse each play in hand is than its own numbers say: a person sees that in its window
 	for i in hand.size():
-		seen[hand[i].family] = Ai.surprise(_blind(made, made._teams[YOU].hand[i]), roundi(Ai.average(hand[i])))
+		seen[hand[i].family] = Ai.surprise(_blind(made, own[i]), roundi(Ai.average(hand[i])))
 	var worth := range(hand.size()).map(func(i): return _worth(made, hand[i], i, seen))
 	return ["play", [hand[worth.find(worth.max())].id]]
+
+
+static func _own(made) -> Array:
+	return made._teams[YOU].hand.filter(Perks.is_play)
+
+
+## Whether the last play cost enough points to spend a Challenge on. One in hand takes a play's spot, and one left over is worth nothing, so less is enough later on, and with another in the deck.
+static func _wants_back(made) -> bool:
+	var was: Dictionary = made._undo
+	var now: float = made.score[YOU] - was.score[YOU] + (_drive_worth(made.spot, made.down, made.to_go) if made.phase == Match.Phase.OFFENSE else -_drive_worth(made.spot, 1, 10) if made.phase == Match.Phase.SCHEME else 0.0)
+	var team = made._teams[YOU]
+	var unused: int = (team.draw + team.hand + team.discard).filter(func(card): return not Perks.is_play(card) and not team.is_used_up(card)).size()
+	return _drive_worth(was.spot, was.down, was.to_go) - now >= (ENOUGH[0] if made.half == 1 else ENOUGH[1] if made.clock > ENDING else ENOUGH[2]) * (SPARE if unused > 1 else 1.0)
+
+
+## About how many points a drive is worth from here.
+static func _drive_worth(spot: int, down: int, to_go: int) -> float:
+	return 0.3 + 0.055 * spot - DOWN * (down - 1) - 0.06 * (to_go - 10)
 
 
 ## The card by its own numbers alone. Remembered for the match, because the same few come up again and again.
@@ -52,7 +76,7 @@ static func _blind(made, card: Dictionary) -> Dictionary:
 
 
 static func _worth(made, card: Dictionary, at: int, seen: Dictionary) -> float:
-	var own: Dictionary = _blind(made, made._teams[YOU].hand[at]).inside
+	var own: Dictionary = _blind(made, _own(made)[at]).inside
 	var worth: float = Careful._worth(made, card) + NEXT_SCHEME * own.next_scheme + NEXT * _ahead(made, card, at, seen)
 	if made.clock <= 180 and made.half < Match.OVERTIME:
 		worth += SECOND * card.seconds * (1 if made.half == 2 and made.score[0] > made.score[1] else -1)
@@ -77,13 +101,16 @@ static func _ahead(made, card: Dictionary, at: int, seen: Dictionary) -> float:
 			known[one.id] = Careful._worth(made, Rules.pushed(read, read.inside.matchup + seen.get(one.family, 0)))
 		return known[one.id]
 	var best := -INF
-	for i in team.hand.size():
+	var own := _own(made)
+	for i in own.size():
 		if i != at:
-			best = maxf(best, gain.call(team.hand[i]))
-	var pile: Array = team.draw if team.draw else team.discard + [team.hand[at]]
+			best = maxf(best, gain.call(own[i]))
+	var pile: Array = team.draw if team.draw else team.discard.filter(func(one): return not team.is_used_up(one)) + [own[at]]
+	if best == -INF:  # with no other play in hand, one comes for sure
+		pile = own.slice(at, at + 1) + pile.filter(Perks.is_play)
 	var sum := 0.0
 	for one in pile:
-		sum += maxf(best, gain.call(one))
+		sum += maxf(best, gain.call(one)) if Perks.is_play(one) else best
 	team.plays = was[0]
 	team.offense_left = was[1]
 	team.uses = was[2]
@@ -138,7 +165,7 @@ const SCHEME := 1.1
 const TRIM := 3.0  # one card fewer
 const THICK := 0.6  # one card more, past 8
 const UPGRADED := 1.4
-const CHALLENGE := 3.0
+const CHALLENGE := [7.0, 3.4, 2.6]  # measured: the first one in the deck, the second, and any after
 ## How much each play's player matters to it, then its defense. "ONE LB" puts nearly everything into that player, and "TWO LB CB" into those two.
 const DIRECTIONS := {
 	"RUN": [1.5, 1.5, 0.6, 0.6, 1.0], "PASS": [0.6, 0.6, 1.5, 1.5, 1.0], "BALANCED": [1.0, 1.0, 1.0, 1.0, 1.0], "DEFENSE": [0.8, 0.8, 0.8, 0.8, 1.3],
@@ -212,8 +239,11 @@ func _player(who: Dictionary, side: String, family: int, bought: float) -> float
 
 
 ## What a deck is worth: strong plays, weighted by its direction, and few enough cards to find them.
-func _deck(cards: Array) -> float:
+func _deck(all: Array) -> float:
+	var cards := all.filter(Perks.is_play)
 	var sum := 0.0
+	for i in all.size() - cards.size():
+		sum += CHALLENGE[mini(i, 2)] * cards.size() / 8
 	for card in cards:
 		sum += (CARDS[card.effect] * (_suits(Perks.CARD, card.effect) if card.effect else 1.0) + UPGRADED * card.upgrades.size() + 1.5) * _counts("offense", card.family)
 	return sum * 8 / cards.size() - (TRIM * (cards.size() - 8) if cards.size() < 8 else THICK * (cards.size() - 8))
@@ -233,9 +263,8 @@ func _offer(view: Dictionary, offer: Dictionary) -> float:
 			return worth * _counts(offer.side, offer.family) * rival
 		"ASSISTANT": return WORTH[offer.name] * _suits(Perks.ASSISTANT, offer.name)
 		"SCHEME": return SCHEME * _counts("defense", offer.family) * rival
-		"NEW PLAY": return _deck(view.cards + [{effect = offer.name, family = offer.family, upgrades = []}]) - _deck(view.cards)
+		"NEW CARD": return _deck(view.cards + [{effect = offer.name, family = offer.family, upgrades = []}]) - _deck(view.cards)
 		"REMOVE ONE CARD", "CARD UPGRADE": return _after(view, offer.kind, _card(view, offer.kind)) - _deck(view.cards)
-		"CHALLENGE": return CHALLENGE
 		"BYE WEEK": return 12.0 if view.season.losses_left == 1 and view.season.week >= 8 else 0.0
 		"TRANSFER":
 			var old: Dictionary = offer.replaces.duplicate()
@@ -267,7 +296,7 @@ func _after(view: Dictionary, kind: String, id: int) -> float:
 
 ## The best card to take out or upgrade. It keeps at least one run and one pass, whatever its direction.
 func _card(view: Dictionary, kind: String) -> int:
-	var all: Array = view.cards.filter(func(card): return kind == "REMOVE ONE CARD" or not card.upgrades)
+	var all: Array = view.cards.filter(func(card): return Perks.is_play(card) and (kind == "REMOVE ONE CARD" or not card.upgrades))
 	var worth := all.map(func(card):
 		var last: bool = view.cards.filter(func(one): return one.family == card.family).size() == 1 and not direction.begins_with("ONE")
 		return _after(view, kind, card.id) - (3.0 if last and kind == "REMOVE ONE CARD" else 0.0))
@@ -288,7 +317,7 @@ func shop(view: Dictionary) -> Array:
 		for slot in offers.size():
 			var offer: Dictionary = offers[slot]
 			var swap: bool = weakest != "" and offer.kind == "ASSISTANT" and not offer.bought
-			if offer.why and not swap or offer.kind == "CARD UPGRADE" and view.cards.all(func(card): return card.upgrades):
+			if offer.why and not swap or offer.kind == "CARD UPGRADE" and view.cards.all(func(card): return card.upgrades or not Perks.is_play(card)):
 				continue
 			var price: int = offer.price - (view.coaches[0].sell if swap else 0)
 			var worth: float = _offer(view, offer) - (WORTH[weakest] * _suits(Perks.ASSISTANT, weakest) if swap else 0.0)

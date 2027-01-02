@@ -134,14 +134,23 @@ func _deck(body: Rect2) -> Array:
 	var made := []
 	var wide := (body.size.x - 32) / 5
 	var tall := (body.size.y - 66) / 2
-	for i in team.cards.size():
-		var card: Dictionary = team.cards[i]
+	var plays: Array = team.cards.filter(Perks.is_play)
+	for i in plays.size():
+		var card: Dictionary = plays[i]
 		var at := body.position + Vector2(i % 5 * (wide + 8), i / 5 * tall)
 		made.append({rect = Rect2(at, Vector2(wide, tall - 58)), label = Rules.NAMES[card.family], color = Parts.RED, title = card.effect if card.effect else "PLAIN",
 			line = Perks.line(Perks.CARD, card.effect, card.family) if card.effect else "", on = card.effect != "", do = func(): card.effect = _after([""] + Perks.TABLE[Perks.CARD].keys(), card.effect)})
 		made.append({rect = Rect2(at + Vector2(0, tall - 54), Vector2(wide, 44)), title = Perks.line(Perks.CARD_UPGRADE, "WINDOW"), on = not card.upgrades.is_empty(),
 			do = func(): card.upgrades = [] if card.upgrades else ["WINDOW"]})
-	made.append({rect = Rect2(body.position.x, body.end.y - 62, body.size.x, 56), title = "CHALLENGE", line = "ONCE A MATCH: UNDO YOUR LAST PLAY OR MISSED FIELD GOAL", wide = true, on = team.challenge, do = func(): team.challenge = not team.challenge})
+	var specials: Array = Perks.TABLE[Perks.SPECIAL].keys()
+	for i in specials.size():  # none of it, then one, two, or three
+		var name: String = specials[i]
+		var have: int = team.cards.filter(func(card): return card.effect == name).size()
+		made.append({rect = Rect2(body.position.x + i * body.size.x / specials.size(), body.end.y - 62, body.size.x / specials.size(), 56), title = name, line = "%s: %s" % [Perks.when(Perks.SPECIAL, name), Perks.line(Perks.SPECIAL, name)],
+			wide = "X%d" % have, on = have > 0, do = func():
+				team.cards = team.cards.filter(func(card): return card.effect != name)
+				for k in (have + 1) % 4:
+					team.cards.append(Teams.special(name, 100 + 10 * i + k))})
 	return made
 
 
@@ -182,10 +191,10 @@ func _cell(p: Parts, cell: Dictionary, hot: bool, down: bool) -> void:
 		Kit.text(p, Kit.BOLD, cell.tag, x + 7, y + 26, 20, Parts.BLACK if on else Color.WHITE)
 		for i in words.size():
 			Kit.text(p, Kit.BOLD, words[i], x + tag + 10, y + 26 + i * 21, 20, ink)
-	elif cell.has("wide"):
+	elif cell.has("wide"):  # "wide" is how many of it
 		var named := Kit.text(p, p.lean, cell.title, x, r.get_center().y, 26, ink)
 		Kit.text(p, Kit.BOLD, cell.line, x + named + 20, r.get_center().y, 22, ink, -1, room - named - 20)
-		Kit.text(p, p.lean, "ON" if on else "OFF", r.end.x - 18, r.get_center().y, 26, Parts.GOLD if on else Color.WHITE, 1)
+		Kit.text(p, p.lean, cell.wide, r.end.x - 18, r.get_center().y, 26, Parts.GOLD if on else Color.WHITE, 1)
 	else:
 		var lines := []  # [words, size, color], one under the other
 		if cell.has("label"):

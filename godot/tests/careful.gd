@@ -43,7 +43,7 @@ static func choose(made) -> Array:
 			return ["choose_scheme", [worth.find(worth.max())]]
 	var lead: int = made.score[0] - made.score[1]
 	var kick := "field_goal" if Ai.last_chance_kick(made.spot, made.clock, made.half, lead) else Ai.fourth_down(made.spot, made.to_go, made.clock, made.half, lead) if made.down == 4 else "go"
-	var hand: Array = made.hand()
+	var hand: Array = made.plays()
 	if made.down == 4 and kick != "go" and lead > -20:  # they see their cards, so a good enough one is worth a try
 		var best: float = hand.map(func(card): return reach(made, card)).max()
 		if best >= (0.75 if kick == "field_goal" else 0.6 if made.spot >= 45 else 0.8):

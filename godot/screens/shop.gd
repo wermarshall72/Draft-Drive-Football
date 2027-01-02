@@ -238,9 +238,10 @@ func paint_top(p: Parts) -> void:
 		transfer_box(p, box, _offer(), after if after else _offer().replaces, chosen or _reason())
 	else:
 		var words := [[_offer().line if _offer().line else "PLAIN CARD", Color.WHITE]]
-		if _offer().kind == "NEW PLAY" and _offer().name:
+		var named: bool = _offer().kind == "ASSISTANT" or _offer().kind == "NEW CARD" and _offer().special  # its name says it all
+		if _offer().kind == "NEW CARD" and _offer().name and not named:
 			words.push_front([_offer().name, Parts.GOLD])
-		simple_box(p, box, "%s UPGRADE" % _offer().title if _offer().kind == "SCHEME" else _offer().title if _offer().kind == "ASSISTANT" else Offer.kind(_offer()), words, _offer().when)
+		simple_box(p, box, "%s UPGRADE" % _offer().title if _offer().kind == "SCHEME" else _offer().title if named else Offer.kind(_offer()), words, _offer().when)
 	var go := _go_rect(box)
 	if _reason():
 		p.poly(p.cut(go, 9), Parts.FLAG)

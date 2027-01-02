@@ -27,11 +27,10 @@ Before every match. 12 AP each time, and what you don't spend carries over.
 
   | TEAM | Parts | AP | PLAYBOOK | Parts | AP |
   |---|---|---|---|---|---|
-  | Player upgrade | 6 | 2 | New play | 6 | 2 |
+  | Player upgrade | 6 | 2 | New card | 6 | 2 |
   | Assistant coach | 3 | 4 | Scheme upgrade | 3 | 2 |
   | Transfer | 2 | 5 | Remove One Card | 1 | 2 |
   | Bye Week | 1 | 6 | Card upgrade | 1 | 4 |
-  | | | | Challenge | 1 | 4 |
 
 * **Rarity means two things: when something unlocks, and how strong it is. Never dearer, and never offered less often.** They unlock in the shops of weeks 3 (Uncommon), 5 (Rare),
   and 7 (Very Rare). Every unlocked rarity that has something to offer is equally likely, the same for upgrades, plays, and coaches:
@@ -43,16 +42,16 @@ Before every match. 12 AP each time, and what you don't spend carries over.
   | 5 and 6 | a third | a third | a third | |
   | 7 and later | a quarter | a quarter | a quarter | a quarter |
 
-* **New plays** always join the deck and never replace a card. Common is a plain play. Uncommon: REPEAT (the card's name), RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS. Very Rare:
-  GROWS, WEAR DOWN.
+* **New cards** always join the deck and never replace a card, with no limit on copies. Common is a plain play. Uncommon: REPEAT (the card's name), RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS,
+  CHALLENGE. Very Rare: GROWS, WEAR DOWN. Each name of one rarity is equally likely. CHALLENGE ([what it does](match.md#the-match)) is no play, so it is never called one.
 * **Assistant coaches:** five at most, no two alike. They sell for half, rounded down.
 * **Player upgrades** last all run, with no limit on one player: power, stamina, and big play for offense, power, stamina, and turnover for defenders. Their sizes: [match.md](match.md#items-one-table).
 * **Stamina** isn't offered in a size that would save him nothing more than a smaller one, which happens only near 100; that counts his perk, his upgrades, and your coaches.
 * **Transfer:** two strengths, no weakness, 8 more power and 10 more stamina than a drafted player (`TRANSFER_POWER`, `TRANSFER_STAMINA`: up to 68 and 70), and any perk of that side. He replaces that position's player, whose upgrades are lost; upgrades of the scheme stay. Once a
   position a run. The offer says who goes and what is lost.
-* **Remove One Card** and the **card upgrade** (Window +1 yard) are each sold once a shop. A deck never goes below 4 cards, and a card is upgraded once. You pay only when
+* **Remove One Card** and the **card upgrade** (Window +1 yard) are each sold once a shop. A deck never goes below 4 cards of any kind, and its last play can't be removed. A play is upgraded once; a special card can't be. You pay only when
   you pick the card, so changing your mind is free.
-* **Challenge** is bought once and works in every match after. **Bye Week** skips this week's match, once a run, and is never sold in the playoffs.
+* **Bye Week** skips this week's match, once a run, and is never sold in the playoffs.
 
 ## Rivals
 
@@ -103,6 +102,8 @@ add when one, two, or all four players get them, and `stats` what each stat is w
   player keeps the bars he had and every defender starts rested.
 * Version 6 (step 4D-1B) counts stamina in a match in parts of 960 instead of percent, and a scheme no longer holds its leader's numbers. Everyone keeps his share. In a match already going, a leader
   pays for each play from then on, and nothing for the ones he has faced. Real saves of versions 4 and 5, some in the middle of a drive, are in `tests/old_saves/`.
+* Version 7 (step 4D-2) made Challenge a card. An older run that owns it gets one in its deck; in the middle of a match, a used one is in the discard pile and an unused one in the deck. An offer of it
+  becomes a new card. Real version 6 saves, one able to challenge and one that already had, are in `tests/old_saves/`.
 * **The team and settings** (`profile.gd`: name, color, playtest log and full screen on or off) are in `team.json` beside the run, written the same safe way (`safe_file.gd`). A damaged one is
   moved aside. A run keeps the name and color it started with.
   Version 2 (step 4C) added full screen, off at first; a version 1 file loads with the team kept.

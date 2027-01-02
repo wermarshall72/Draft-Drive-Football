@@ -1642,3 +1642,38 @@ Only the last one fixes it over a whole run; in single matches one defender is s
 Neither is among the very best. In 1,000 matches for every item (give or take 2 to 4), head coaches: Same Defense 7.3, Many Plays 7.1, Wear Down 6.2, Run Heavy 5.6, New Defense 5.5. Perks: Closer 4.0, Stubborn 3.6, Clutch 3.3, Wild Card 2.2, Bruiser 2.0.
 
 **Standard titles,** the good player, which now knows these two are worth more: 24.5% (840 runs, give or take 2.9), from 20.9% (560 runs, 3.4). The target is 1 in 5. The rivals were not changed.
+
+## Pictures of a new match layout (2027-01-02)
+
+* **Pictures only.** Nine moments in versions A, B, and C at three sizes, a sheet of each side by side, and four stills of a card moving: `docs/mockups/godot/match-layout/`, from the real match's numbers. The user picked C the same day, with its assistant coaches one to a row, as in the shop; the pictures show that. Built in step 4D-2; A, B, and what drew them are deleted.
+* **At 1280 wide,** piles, one card, and coaches: A 208, 173, 280; B 240, 173, 248; C 160, 200, 220. C's cards are wider than the 173 asked for: with the same things in the same order, only width makes them easier to read.
+* **Skinny cards:** at 173, POWER stands over BIG PLAY and a scheme's play stands under STOPS and BEATEN BY. In all three, the stamina bars stand under their word. No words are under size 20.
+* **On an iPhone** everything to press has at least 44 points, with the room around it that a thumb already gets, except C's rows of assistants: about 28 points each.
+
+## Rebuild step 4D-2: the match layout, and Challenge as a card (2027-01-02)
+
+* **The match looks like version C** of the pictures at all three sizes: deck and discard pile at the left, 200-wide cards, coaches in one column at the right. Cards move in well under a second and a press skips it.
+* **Challenge is a card,** the first of a kind "special card" that later ones can join. The button, its 4 AP offer, and everything in the PLAYBOOK about what is left to draw are gone. Save version 7.
+* **Sold like the other Rare cards:** SWITCH, COPIES, and FRESH LEGS each come in four plays, so `shop.gd` counts Challenge four times to make the four names equally likely. That is about 4.5% of PLAYBOOK slots in weeks 5 and 6
+  and 3.4% later. The old offer was about 8%.
+
+**What it is worth** (7,000 matches each, a middling team, `make/measure.sh challenge 7000`):
+
+| | Wins added in 100 | In hand when it could be used | Used a match |
+|---|---|---|---|
+| Before: the button | +10.8 (give or take 1.0) | 100% | |
+| One card | +7.0 (1.6) | 72% | 0.64 |
+| Two cards | +10.4 (1.6) | 79% | 1.43 |
+| Three cards | +13.0 (1.5) | 84% | 2.20 |
+
+The good player spends a spare one on smaller losses than its last one, which is worth about 5 wins in 100 with two in the deck.
+
+**Titles of the good player** (420 runs each):
+
+| | Before | After | Target |
+|---|---|---|---|
+| Easy | 55.0% (4.8) | 61.0% (4.7) | 1 in 2 |
+| Standard | 21.7% (3.9) | 25.7% (4.2) | 1 in 5 |
+| Hard | 5.0% (2.1) | 8.3% (2.6) | 1 in 15 |
+
+All three rose a little, each within or near what chance alone could do. It now puts 6% of its AP into new cards, where plays and Challenge together had 3%. The rivals, prices, and other odds were not changed.

@@ -56,7 +56,7 @@ This is where most of the code goes away. Every head coach, assistant coach, per
   trigger waits for the "Later" list.
 * The engine reads the row to change the card, and the same row writes its line. So the words can't be wrong, and no item needs code of its own.
 * Anything that doesn't fit a row is not in the base game.
-* `godot/rules/perks.gd` is that table (step 1). No item needed code of its own; Challenge is a button, not a row.
+* `godot/rules/perks.gd` is that table (step 1). No item needed code of its own. Challenge is a row too, of its own kind: SPECIAL CARD (step 4D-2).
 * **"Max yards +3" moves two things:** the end of the bar and the top of the window. Moving only the end of the bar would almost never be felt.
 
 **10 power is 1 yard, and power upgrades are +2, 4, 6, and 8** (step 3B). Yards are whole, so a small upgrade doesn't always move the window. Rivals' power isn't in
@@ -146,7 +146,7 @@ Every one costs 4 AP; a rarer one is stronger and unlocks later.
 ## 7. Cards
 
 * **Deck:** 8 offense cards to start, all plain: 2 of each play. Hand of 3 (4 with Big Hand). A played card is replaced. New plays bought in the
-  shop join the deck; Remove One Card takes one out, never below 4.
+  shop join the deck; Remove One Card takes one out, never below 4 cards, nor the last play.
 * **No defense cards or deck.** You pick one of four schemes each defensive drive, and buy upgrades for them in the shop.
 * **Rarity is strength** (2026-12-29): a Common play is a plain card, and each rarity above it has a stronger effect. New plays always join the deck; they
   never replace a card. Every one costs 2 AP.
@@ -174,7 +174,7 @@ Every one costs 4 AP; a rarer one is stronger and unlocks later.
 | All special defense cards | Cut; their best ideas are scheme upgrades and perks |
 | Offensive, Defensive, and Discard draw cards | Cut |
 | Breather, Water Break, Second Wind | Cut |
-| Challenge | Keep, changed: bought in the shop, then a CHALLENGE button in every match, once a match. It undoes your last play or missed field goal. Everything goes back but the clock |
+| Challenge | Keep, changed: a card in the deck, sold like any Rare card (2027-01-02). Each copy works once a match. It undoes your last play or missed field goal. Everything goes back but the clock |
 
 ## 8. Shop
 
@@ -182,7 +182,7 @@ Every one costs 4 AP; a rarer one is stronger and unlocks later.
 |---|---|
 | TEAM and PLAYBOOK, 12 AP a week, AP carries over, Next Day, two more slots a section | Keep |
 | Rarities unlock at weeks 3, 5, and 7 | Keep |
-| Prices | **One for each kind**, whatever the rarity: player upgrade 2, new play 2, assistant coach 4, Transfer 5, scheme upgrade 2, Bye Week 6, Challenge 4, card upgrade 4, Remove One Card 2 |
+| Prices | **One for each kind**, whatever the rarity: player upgrade 2, new card 2, assistant coach 4, Transfer 5, scheme upgrade 2, Bye Week 6, card upgrade 4, Remove One Card 2 |
 | Rarity | When it unlocks, and how strong it is. Every unlocked rarity is equally likely. Never dearer |
 | Player upgrades, whole run | Change: one size a rarity. Power +2, 4, 6, 8. Big play +2, 4, 6, 8%. Stamina +4, 8, 12, 16. Defenders: power, stamina, or turnover +1, 2, 3%, starting at Uncommon. **No limit on how many one player holds**, but never offer one that would do nothing, or a stamina size that helps no more than a smaller one |
 | Player upgrades, next game only | Cut |
@@ -201,7 +201,7 @@ DEPTH CHART, and START MATCH along the bottom.
 * As the practice match: two 8:00 halves, downs, windows, schemes, kicks, and next score wins in overtime (instead of today's college overtime).
 * **Built in step 0:** two halves, overtime, perks for the user, tries, mouse and touch, in the approved look ([../godot/VIEWS.md](../godot/VIEWS.md)). After a touchdown the result box shows two big buttons, KICK (always good, 7 points) and GO FOR 2.
   GO FOR 2 shows your hand, with KICK INSTEAD still there **until you play a card**: looking at your plays never costs you the kick.
-* **Built in step 1** ([rules/match.md](rules/match.md)): Challenge, one more card for Big Hand, and the coin toss: call HEADS or TAILS, and the winner picks RECEIVE or KICK.
+* **Built in step 1** ([rules/match.md](rules/match.md)): Challenge (a card since step 4D-2), one more card for Big Hand, and the coin toss: call HEADS or TAILS, and the winner picks RECEIVE or KICK.
 * **Your coaches stand on the sideline**, beside your cards, all match: head coaches left, assistants right. Pick a card or a scheme and the ones
   helping it light up with what they add ("+1 YARD"). The rest are dim. Sketch: look C in [mockups/godot/step1/who-helped.png](mockups/godot/step1/who-helped.png).
 * An incompletion never looks like yards gained and then taken back.
@@ -242,7 +242,7 @@ One session and one prompt each, committed only after the user has checked it. T
 | 4A. Pictures first. **Done 2026-12-29: every screen and the match's new look are picked** ([final pictures](mockups/godot/step4/round3/), [the match](mockups/godot/step4/round3/compare-match.png)) | Real pictures, not playable, of the shop, draft, coach pick, and match result in the match's style, with side-by-side choices | The user picks one of each |
 | 4B. A run you can play. **Built 2026-12-29, not yet tried by the user** ([the picked looks of the missing screens](mockups/godot/step4b/final/)) | The match in its new look, and the approved coach pick, draft, shop, and result, joined into one saved run from start to finish, with plain stand-ins for the screens still missing. Also the playtest log, and pictures to choose from: main menu, team page, playbook and pick a card, depth chart, bracket, endings, pause, and Collection | A whole run can be played and continued, and the user picks the missing screens' looks |
 | 4C. The last screens, then the big playtest. **Done 2026-12-31: the user played it, and it is much less confusing** ([details](plan-history.md#rebuild-step-4c-the-last-screens-2026-12-31)) | The picked screens, built in place of the stand-ins, plus the Collection, settings, playbook cards like the match's, and stamina as a number ([pictures](mockups/godot/step4c/)). No sound or How to Play yet | The user **plays full runs of the whole game and says if it is right.** Rules change here, not after |
-| 4D. What the big playtest asked for ([the list](playtest-2026-12-31.md)), in parts. **4D-1 built 2026-12-31 and 4D-1B 2027-01-01, not yet tried by the user** ([details](plan-history.md#rebuild-step-4d-1b-stamina-that-matters-2027-01-01)) | 4D-1: the scheme's leader faces every play, one kind of stamina for both sides, bonuses that always show, clearer words. 4D-1B: stamina that matters. 4D-2: the shop and small fixes. 4D-3: sharper pictures | The user plays again and is happy |
+| 4D. What the big playtest asked for ([the list](playtest-2026-12-31.md)), in parts. **4D-1 built 2026-12-31 and 4D-1B 2027-01-01, not yet tried by the user** ([details](plan-history.md#rebuild-step-4d-1b-stamina-that-matters-2027-01-01)) | 4D-1: the scheme's leader faces every play, one kind of stamina for both sides, bonuses that always show, clearer words. 4D-1B: stamina that matters. 4D-2: the match layout, with deck and discard pile, and Challenge as a card (**built 2027-01-02, not yet tried by the user**, [details](plan-history.md#rebuild-step-4d-2-the-match-layout-and-challenge-as-a-card-2027-01-02)). 4D-3: the shop and small fixes. 4D-4: sharper pictures | The user plays again and is happy |
 | 5. Switch over | Godot becomes the game. `src/`, the Python tests, scripts, and old rules files are deleted, and the rejected looks in `godot/looks/`; docs and AGENTS.md rewritten short. Git keeps the old game | Line goals met, nothing needs Python but the art scripts |
 | 6. Sound | Sounds and music move over | The user approves them |
 | 7. Tutorial | One play side by side: good scheme, bad scheme, low stamina, better player, with its window and chances moving | Someone new plays a match without help |
@@ -268,7 +268,7 @@ Measured again with step 4D-1B's rules (2027-01-01); every table is in [plan-his
 * **Titles for a good player who builds a smart team** (2026-12-29): Standard about 1 in 5, Easy 1 in 2, Hard 1 in 15. On Standard that means winning about 85% of
   matches in week 1, 75% by week 10, and 65% in the playoffs. (The old target, 55 to 60% at the start, would reach the playoffs in only about 1 run in 7.)
   A real player already beat the old simulations, so don't ease difficulty from them alone.
-* **Where it stands:** the good simulated player wins it all in 56% of Easy runs, 24% of Standard (2027-01-02, after Wear Down and Bruiser were doubled), and 9% of Hard. The "new player" wins 61% of its Standard matches and 1% of titles.
+* **Where it stands:** the good simulated player wins it all in 61% of Easy runs, 26% of Standard, and 8% of Hard (2027-01-02, with Challenge as a card). The "new player" wins 61% of its Standard matches and 1% of titles.
 * **Kinds of upgrade:** a player who favors stamina wins 80% of matches, as a mix does. Power, big play, and turnover were last measured in step 4D-1 (75 to 77%).
 * **Too strong:** every defender's upgrade into one of them, 28% of Standard titles against 21% for a mix. Left alone until the user has playtested it (2027-01-02).
 * **The final is the hardest match:** the same playoff teams win 64, 54, and 43% against the three rounds of Standard. Inside runs it looks flatter, because only the strongest teams get there.
@@ -341,7 +341,7 @@ gaining boxes. The idea for step 4:
 | Rarity and bought offers | A thick border with the rarity's name on a tab of its color; a gray BOUGHT stamp. The game never suggests which coach to sell (2026-12-29) |
 | The season's progress bar | On top of every screen of a run but the match, with DRAFT set apart from week 1 (2026-12-29) |
 | How step 4B is split | First what is approved, playable, plus pictures of the rest (4B); then the rest (4C) (2026-12-30) |
-| PLAYBOOK button | Your deck by play, with how many and their effects, and your four schemes with their upgrades; in a match also which cards are left to draw. Same screen in the shop and the match. The table of basic numbers goes (2026-12-30) |
+| PLAYBOOK button | Your deck by play, with how many and their effects, and your four schemes with their upgrades. It never says what is left to draw (2027-01-02). Same screen in the shop and the match. The table of basic numbers goes (2026-12-30) |
 | Main menu | The old night stadium in the new style, with small repeating movement: the flags and the crowd (2026-12-30) |
 | Team name and color | Set once, remembered, and changed from the main menu. A run asks only for the difficulty (2026-12-30) |
 | Buying in the shop | Select, then buy: the first click or tap selects and shows the details, and a BUY button buys (2026-12-30) |

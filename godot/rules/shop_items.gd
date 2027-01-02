@@ -12,8 +12,8 @@ const MOST_COACHES := 5
 const LEAST_CARDS := 4
 
 ## One price for each kind, whatever its rarity and the week: rarer is stronger and unlocks later, never dearer.
-const PRICES := {"UPGRADE": 2, "ASSISTANT": 4, "TRANSFER": 5, "BYE WEEK": 6, "NEW PLAY": 2, "SCHEME": 2, "CARD UPGRADE": 4, "REMOVE ONE CARD": 2, "CHALLENGE": 4}
-## {kind: {name: rarity}}. A NEW PLAY without a name is a plain one.
+const PRICES := {"UPGRADE": 2, "ASSISTANT": 4, "TRANSFER": 5, "BYE WEEK": 6, "NEW CARD": 2, "SCHEME": 2, "CARD UPGRADE": 4, "REMOVE ONE CARD": 2}
+## {kind: {name: rarity}}. A NEW CARD without a name is a plain play.
 const TABLE := {
 	"UPGRADE": {
 		"POWER": COMMON, "BIG PLAY": COMMON, "STAMINA": COMMON, "POWER 2": UNCOMMON, "BIG PLAY 2": UNCOMMON, "STAMINA 2": UNCOMMON, "TURNOVER": UNCOMMON,
@@ -27,25 +27,24 @@ const TABLE := {
 	},
 	"TRANSFER": {"": RARE},
 	"BYE WEEK": {"": VERY_RARE},
-	"NEW PLAY": {
-		"": COMMON, "REPEAT": UNCOMMON, "RED ZONE": UNCOMMON, "LAST 2:00": UNCOMMON, "SWITCH": RARE, "COPIES": RARE, "FRESH LEGS": RARE, "GROWS": VERY_RARE, "WEAR DOWN": VERY_RARE,
+	"NEW CARD": {
+		"": COMMON, "REPEAT": UNCOMMON, "RED ZONE": UNCOMMON, "LAST 2:00": UNCOMMON, "SWITCH": RARE, "COPIES": RARE, "FRESH LEGS": RARE, "CHALLENGE": RARE, "GROWS": VERY_RARE, "WEAR DOWN": VERY_RARE,
 	},
 	"SCHEME": {"": COMMON},
 	"CARD UPGRADE": {"": RARE},
 	"REMOVE ONE CARD": {"": COMMON},
-	"CHALLENGE": {"": RARE},
 }
 ## What a slot offers: first a kind, by these parts, among the kinds that have something to offer...
 const ODDS := {
 	"TEAM": {"UPGRADE": 6, "ASSISTANT": 3, "TRANSFER": 2, "BYE WEEK": 1},
-	"PLAYBOOK": {"NEW PLAY": 6, "SCHEME": 3, "REMOVE ONE CARD": 1, "CARD UPGRADE": 1, "CHALLENGE": 1},
+	"PLAYBOOK": {"NEW CARD": 6, "SCHEME": 3, "REMOVE ONE CARD": 1, "CARD UPGRADE": 1},
 }
-## ... then a rarity, all equally likely among those that are unlocked and have something. So is everything of that kind and rarity.
+## ... then a rarity, all equally likely among those that are unlocked and have something. So is everything of that kind and rarity:
+## a play comes in four, one for each play, so a special card counts four times, and CHALLENGE is offered as often as SWITCH.
 const LINES := {
 	"TRANSFER": "A STRONGER PLAYER TAKES ONE POSITION. ITS UPGRADES ARE LOST",
 	"BYE WEEK": "SKIP THIS WEEK'S MATCH",
 	"REMOVE ONE CARD": "TAKE 1 CARD OUT OF YOUR DECK",
-	"CHALLENGE": "ONCE A MATCH: UNDO YOUR LAST PLAY OR MISSED FIELD GOAL",
 }
 const PICKS_A_CARD := ["REMOVE ONE CARD", "CARD UPGRADE"]
 

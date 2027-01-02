@@ -301,9 +301,9 @@ func team_view() -> Dictionary:
 	return {heads = your_heads(), players = shop.players(), coaches = shop.coaches()}
 
 
-## Your deck and schemes; in a match, "left" says how many of each card are still to be drawn.
+## Every card you own, and your schemes: the same in a match.
 func playbook_view() -> Dictionary:
-	return shop.playbook(game.left_to_draw() if game and game.phase in [Match.Phase.OFFENSE, Match.Phase.TWO] else null)
+	return shop.playbook()
 
 
 ## The match just played, or a Bye Week: {season (with it counted), rival, score, result ("WIN", "LOSS", or "BYE"), stats, next}. "next" is what
@@ -386,7 +386,9 @@ static func _known(made: Dictionary) -> bool:
 	for perk in made.team.offense_perks + made.team.defense_perks + made.choices.map(func(one): return one.perk):
 		ids.append([Perks.PERK, perk])
 	for card in made.team.cards + made._rival.get("team", {}).get("cards", []):
-		ids.append([Perks.CARD, card.effect])
+		if Perks.is_play(card) != (card.family in Rules.FAMILIES):
+			return false
+		ids.append([Perks.card_kind(card.effect), card.effect])
 	for family in 4:
 		for one in made.team.offense_upgrades[family]:
 			ids.append([Perks.PLAYER, one])

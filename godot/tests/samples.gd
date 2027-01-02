@@ -38,7 +38,7 @@ static func first_shop() -> Season:
 	var run := week(1)
 	run.shop.offers = {
 		TEAM = [_offer("ASSISTANT", "VERTICAL THREAT"), _offer("UPGRADE", "POWER", "offense", 2), _offer("UPGRADE", "STAMINA", "offense", 3), _offer("UPGRADE", "POWER", "defense", 1)],
-		PLAYBOOK = [_offer("NEW PLAY", "", "", 0), _offer("SCHEME", "", "", 3), _offer("REMOVE ONE CARD"), _offer("NEW PLAY", "", "", 2)]}
+		PLAYBOOK = [_offer("NEW CARD", "", "", 0), _offer("SCHEME", "", "", 3), _offer("REMOVE ONE CARD"), _offer("NEW CARD", "", "", 2)]}
 	_check(run)
 	return run
 
@@ -67,7 +67,7 @@ static func late_shop() -> Season:
 	transfer.player = Teams.transfer("HOME RUN", false, ["power", "chance"])
 	run.shop.offers = {
 		TEAM = [_offer("ASSISTANT", "TWO-MINUTE DRILL"), _offer("UPGRADE", "POWER 2", "offense", 2), transfer, _offer("BYE WEEK"), _offer("UPGRADE", "TURNOVER 3", "defense", 3), _offer("UPGRADE", "STAMINA 2", "offense", 3)],
-		PLAYBOOK = [_offer("NEW PLAY", "FRESH LEGS", "", 1), _offer("NEW PLAY", "REPEAT", "", 3), _offer("SCHEME", "", "", 0), _offer("CARD UPGRADE"), _offer("REMOVE ONE CARD"), _offer("CHALLENGE")]}
+		PLAYBOOK = [_offer("NEW CARD", "FRESH LEGS", "", 1), _offer("NEW CARD", "REPEAT", "", 3), _offer("SCHEME", "", "", 0), _offer("CARD UPGRADE"), _offer("REMOVE ONE CARD"), _offer("NEW CARD", "CHALLENGE")]}
 	_check(run)
 	run.shop.ap = 7
 	run.decide("buy", ["TEAM", 4])
@@ -109,9 +109,9 @@ static func full() -> Season:
 	var run := late_shop()
 	run.team.offense_upgrades.assign([["POWER", "POWER 2", "STAMINA"], ["POWER", "POWER 2", "BIG PLAY 2"], ["POWER 3", "POWER 3", "STAMINA 2", "BIG PLAY"], ["BIG PLAY 4"]])
 	run.team.defense_upgrades.assign([["POWER", "SCHEME", "SCHEME"], ["TURNOVER"], ["POWER 2", "TURNOVER", "SCHEME"], ["TURNOVER 3", "POWER 4", "TURNOVER 2"]])
-	_add_cards(run, [[0, "WEAR DOWN"], [0, "REPEAT"], [0, "WEAR DOWN"], [1, "FRESH LEGS"], [1, "SWITCH"], [2, "COPIES"], [2, "LAST 2:00"], [2, "COPIES"], [3, "GROWS"], [3, "RED ZONE"]])
+	_add_cards(run, [[0, "WEAR DOWN"], [0, "REPEAT"], [0, "WEAR DOWN"], [1, "FRESH LEGS"], [1, "SWITCH"], [2, "COPIES"], [2, "LAST 2:00"], [2, "COPIES"], [3, "GROWS"], [3, "RED ZONE"], [-1, "CHALLENGE"]])
 	run.team.cards[0].upgrades.append("WINDOW")
-	run.team.cards[-2].upgrades.append("WINDOW")
+	run.team.cards[-3].upgrades.append("WINDOW")
 	return run
 
 

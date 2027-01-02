@@ -69,7 +69,7 @@ func _match(number: int) -> void:
 				screen._pick(-1)
 				await _save("choose-" + kind)
 				var at := rng.randi_range(0, screen.cards.size() - 1)
-				screen.pointer = screen.top.card_rect(at, screen.cards.size()).get_center() + Vector2(50, 0)
+				screen.pointer = screen.spot(at).get_center() + Vector2(50, 0)
 				screen._pick(at)
 				await _save("choose-%s-picked" % kind)
 				if screen.game.can_field_goal() and rng.randf() < 0.5:

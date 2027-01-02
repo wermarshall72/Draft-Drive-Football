@@ -1,5 +1,5 @@
 extends "res://screens/page.gd"
-## PLAYBOOK: your deck by play, two cards side by side, and your schemes. With an offer ({section, slot, offer}), it is where a card is picked for it. A column
+## PLAYBOOK: your deck by play, two cards side by side, your schemes, and your special cards in the top row, where the plays need no room. With an offer ({section, slot, offer}), it is where a card is picked for it. A column
 ## with more cards than fit scrolls by wheel, by two fingers, or by dragging it.
 
 const Perks = preload("res://rules/perks.gd")
@@ -30,7 +30,7 @@ func _init() -> void:
 
 
 func look() -> void:
-	view = host.run.shop.playbook(null, with.offer.kind) if with else host.run.playbook_view()
+	view = host.run.shop.playbook(with.offer.kind) if with else host.run.playbook_view()
 	for family in 4:
 		tall[family] = view.plays[family].cards.reduce(func(most, one): return maxf(most, p.deck_foot(one, _wide(12)) + FACE), 174.0 if p.phone else 212.0)
 		var room := _room(family)
@@ -56,7 +56,7 @@ func _column(family: int) -> Rect2:
 
 func _room(family: int) -> Rect2:
 	var area := _column(family)
-	return Rect2(area.position.x, area.position.y + HEAD, area.size.x, area.size.y - HEAD - (4.0 if with else FOOT + 10))
+	return Rect2(area.position.x, area.position.y + HEAD, area.size.x, area.size.y - HEAD - (4.0 if with and not view.specials else FOOT + 10))
 
 
 ## A card's place in its column's own layer.
@@ -90,6 +90,23 @@ func _use_rect() -> Rect2:
 	return Rect2(p.safe.end.x - 326, p.safe.position.y, 318, p.top_tall())
 
 
+## Your special cards: beside the title, or under all four plays while you pick one, where the schemes are not shown.
+func _special_rect(i: int) -> Rect2:
+	if with:
+		var area := _column(0)
+		var long: float = (_column(3).end.x - area.position.x - 2 * PAD) / view.specials.size()
+		return Rect2(area.position.x + PAD + i * long, area.end.y - FOOT - 4, long - 8, FOOT)
+	var left := p.safe.position.x + 26 + maxf(Kit.width(p.lean, _title()[0], 44), Kit.width(Kit.BOLD, _title()[1], 21))
+	var wide := minf((p.back_rect().position.x - 20 - left) / view.specials.size(), 760.0)
+	return Rect2(left + i * wide, p.safe.position.y, wide - 8, p.top_tall())
+
+
+func _title() -> Array:
+	if not with:
+		return ["PLAYBOOK", "%d CARDS" % view.count]
+	return [with.offer.kind, "PICK 1 OF YOUR %d CARDS%s" % [view.count, ": " + Perks.line(Perks.CARD_UPGRADE, "WINDOW") if with.offer.kind == "CARD UPGRADE" else ""]]
+
+
 # -- pressing --------------------------------------------------------------------------------
 
 
@@ -105,6 +122,9 @@ func spots() -> Array:
 			r.position += room.position
 			if not one.why and r.intersection(room).size.y > 20:
 				made.append({id = ["card", one.ids[0]], rect = r.intersection(room)})
+	for i in view.specials.size():
+		if not view.specials[i].why:
+			made.append({id = ["card", view.specials[i].ids[0]], rect = _special_rect(i)})
 	return made
 
 
@@ -148,12 +168,11 @@ func paint(p: Parts) -> void:
 	p.turf()
 	if with:
 		var kind: String = with.offer.kind
-		p.title(kind, "PICK 1 OF YOUR %d CARDS%s" % [view.count, ": " + Perks.line(Perks.CARD_UPGRADE, "WINDOW") if kind == "CARD UPGRADE" else ""])
+		p.title.callv(_title())
 		p.wide_button(_cancel_rect(), "CANCEL", "", false, false, "", state(["close"]))
 		p.wide_button(_use_rect(), "REMOVE IT" if kind == "REMOVE ONE CARD" else "UPGRADE IT", "%d AP" % with.offer.price, true, on < 0, "", state(["use"]))
 	else:
-		var left: int = view.plays.reduce(func(sum, play): return sum + play.cards.reduce(func(all, one): return all + maxi(0, one.left), 0), 0)
-		p.back_row("PLAYBOOK", "%d CARDS%s" % [view.count, ", %d LEFT TO DRAW" % left if host.run.game and view.plays.any(func(play): return play.cards.any(func(one): return one.left >= 0)) else ""], state(["close"]))
+		p.back_row(_title()[0], _title()[1], state(["close"]))
 	for family in 4:
 		var play: Dictionary = view.plays[family]
 		var area := _column(family)
@@ -165,6 +184,28 @@ func paint(p: Parts) -> void:
 		p.loud("X%d" % play.cards.reduce(func(sum, one): return sum + one.count, 0), area.end.x - 6, y, 27, Parts.GOLD, 1, 6)
 		if not with:
 			_scheme(p, Rect2(area.position.x + PAD, area.end.y - FOOT - 6, area.size.x - 2 * PAD, FOOT), view.schemes[family])
+	for i in view.specials.size():
+		_special(p, _special_rect(i), view.specials[i])
+
+
+## A special card, lying down: its picture, its name, how many, and what it does where there is room.
+func _special(p: Parts, r: Rect2, one: Dictionary) -> void:
+	var picked: bool = on in one.ids
+	p.panel(r, Parts.GOLD if picked else Parts.FACE, picked or state(["card", one.ids[0]]) == 1)
+	p.draw_colored_polygon(p.strip(r, 2, r.size.y - 2, 0.0, 64 / r.size.x), Parts.INK)
+	p.special_mark(one.effect, Vector2(r.position.x + 36, r.get_center().y), r.size.y * 0.62)
+	var x := r.position.x + 80
+	var room := r.end.x - 14 - x
+	var ink := Parts.BLACK if picked else Color.WHITE
+	var y := r.position.y + r.size.y * 0.3
+	var low := r.position.y + r.size.y * 0.72
+	p.loud(one.effect, x, y, 25, ink, -1, 0)
+	p.loud("X%d" % one.count, r.end.x - 10, y, 25, Parts.BLACK if picked else Parts.GOLD, 1, 0)
+	var wide: bool = not one.why and not picked and room > 480
+	if wide:
+		p.tagged(one.when, one.line, Rect2(x, r.position.y + r.size.y * 0.7 - 10.5, room, 21), -1, 1)
+	else:
+		p.tight(Kit.BOLD, one.why if one.why else "PICKED" if picked else one.when, x, low, 20, Parts.TIRED if one.why else ink, room)
 
 
 func _paint_pile(p: Parts, family: int) -> void:

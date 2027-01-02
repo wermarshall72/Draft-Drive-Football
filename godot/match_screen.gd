@@ -3,7 +3,7 @@ extends Control
 ## picture comes from parts/parts.gd. What shows is always "shown", the scene after the last event that finished on screen: the
 ## rules play a rival's whole drive at once.
 
-const Parts = preload("res://parts/parts.gd")
+const Parts = preload("res://parts/card_parts.gd")
 const Kit = preload("res://parts/kit.gd")
 const Match = preload("res://rules/match.gd")
 const Rules = preload("res://rules/play_rules.gd")
@@ -13,6 +13,11 @@ const P = Match.Phase
 ## Seconds the ball moves, then how long the result stays. A click or tap skips both.
 const TIMES := {play = [0.45, 0.75], big = [0.8, 1.1], rival = [0.4, 0.55], kick = [0.75, 0.3], field_goal = [0.8, 0.9], toss = [0.9, 0.0], challenge = [0.0, 0.8]}
 const SETTLE := 0.2  # after a skip, a second quick click can't pick the next card
+
+## Seconds a card takes: to the discard pile, out of the deck and turned over, between two of them, and the discard pile back into the deck. "after" is how
+## long what happened stays before the played card goes. None of it holds up a choice, and a press ends it.
+const MOVES := {leave = 0.26, come = 0.34, next = 0.06, shuffle = 0.26, after = 0.3, after_special = 0.1}
+const SHUFFLED := 0.9  # how long the deck says so
 
 const FLASH := 0.9  # how long the coaches who helped stay lit once a play lands
 
@@ -29,6 +34,9 @@ var last_answers := [_answer("go", "NEXT", "TEAM STATS")]  # under the final sco
 var shown := {}
 var mode := "panel"  # "panel": an answer is needed. "choose": a card or scheme. "act": something is playing
 var cards := []  # the hand or schemes on show
+var standing := "hand"  # where they stand: a "hand", "schemes" (a special card that can still be played comes after them), or one "beside" a result
+var piles := {deck = 0, discard = []}  # as they show: the rules' own, once every card has come to rest
+var opened := false  # the discard pile's list
 var picked := -1
 var played := -1  # the hand's place of the card being played
 var queue := []  # events not finished on screen; the first is playing
@@ -59,8 +67,19 @@ var marks := Parts.new(_paint_marks)
 var sides := Parts.new(_paint_sides)
 var hand := []
 var top := Parts.new(_paint_top)
-var _slide := range(4).map(func(_i): return [0.0, 0.0])  # each card's window as it is drawn
+var _slide := range(5).map(func(_i): return [0.0, 0.0])  # each card's window as it is drawn
 var _field_slide := []
+
+# cards on the move, by "pace", which is the clock but faster when the match is
+var loose := []  # layers for the backs of cards between the piles
+var pace := 0.0
+var leaving := {}  # the played card on its way to the discard pile: {at, from}
+var coming := {}  # by place in the hand, a card on its way there: {at, from, back (it comes from the deck)}
+var backs := []  # backs of cards on their way: {at, long, from, to, big (how large, at each end)}
+var beats := []  # when a pile changes: {at, do}, the next first
+var shuffled := -9.0
+var _hand_ids := []  # the hand as last shown this drive
+var _last := ""  # the kind of the last event
 
 
 func _init() -> void:
@@ -70,10 +89,14 @@ func _init() -> void:
 	add_child(stage)
 	for layer in [field, marks, sides]:
 		stage.add_child(layer)
-	for i in 4:
+	for i in 5:
 		var card := Parts.new(_paint_card.bind(i))
 		hand.append(card)
 		stage.add_child(card)
+	for i in 3:
+		loose.append(Parts.new(func(p): p.card_back(Rect2(Vector2.ZERO, p.size), _teams()[0][1])))
+		loose[i].visible = false
+		stage.add_child(loose[i])
 	stage.add_child(top)
 	top.z_index = 2
 
@@ -87,17 +110,24 @@ func fit_to(whole: Vector2, area: Rect2, on_phone: bool) -> void:
 
 
 func _layers() -> Array:
-	return [turf, field, marks, sides, top] + hand
+	return [turf, field, marks, sides, top] + hand + loose
 
 
-## Where each coach stands. Without any, everything is where it was before there were coaches.
+## Where each coach stands.
 func _stand() -> void:
 	var heads: Array = team.get("heads", [])
 	var assistants: Array = team.get("assistants", [])
-	for layer in _layers():
-		layer.coached = heads.size() + assistants.size() > 0
-	coaches = range(heads.size()).map(func(i): return {kind = Perks.HEAD, name = heads[i], rect = top.head_rect(i, team.get("challenge", false))})
-	coaches += range(assistants.size()).map(func(i): return {kind = Perks.ASSISTANT, name = assistants[i], rect = top.assistant_rect(i)})
+	coaches = range(heads.size()).map(func(i): return {kind = Perks.HEAD, name = heads[i], rect = top.coach_rect(i, true)})
+	coaches += range(assistants.size()).map(func(i): return {kind = Perks.ASSISTANT, name = assistants[i], rect = top.coach_rect(i, false)})
+
+
+## Where a card on show stands.
+func spot(index: int) -> Rect2:
+	if standing == "beside":
+		return top.card_rect(3)
+	if standing == "schemes":
+		return top.card_rect(index) if index < 4 else top.spare_rect()
+	return top.card_rect(index, cards.size())
 
 
 ## A match by itself, for the try-out page and tests. Without a "with", you keep the team you have.
@@ -127,6 +157,11 @@ func open(which: RefCounted, yours: Dictionary, how: Callable, last := {}) -> vo
 	panels = []
 	picked = -1
 	played = -1
+	opened = false
+	_hand_ids = []
+	shuffled = -9.0
+	_last = ""
+	_rest()
 	if game.phase != P.TOSS:
 		if last.get("what") == "choose_scheme":
 			scheme = last.with[0]
@@ -142,6 +177,7 @@ func open(which: RefCounted, yours: Dictionary, how: Callable, last := {}) -> vo
 			_go_on()
 		bits = []
 		shake = 0
+		_rest()
 		return
 	panels = [_toss_panel("HEADS OR TAILS?", "CALL IT!", 2, false, [_answer("heads", "HEADS", ""), _answer("tails", "TAILS", "")])]
 	mode = "panel"
@@ -207,46 +243,49 @@ func _picking_defense() -> bool:
 
 ## The rival's plays are running.
 func _rival_drive() -> bool:
-	return mode == "act" and queue[0].side == Match.RIVAL and queue[0].kind in ["play", "field_goal", "two", "punt_next"]
+	return mode == "act" and queue and queue[0].side == Match.RIVAL and queue[0].kind in ["play", "field_goal", "two", "punt_next"]
 
 
 func buttons() -> Array:
-	var made := [{id = "pause", rect = top.pause_rect()}]
-	if mode != "act" and game.can_challenge():
-		made.append({id = "challenge", rect = top.challenge_rect(), words = ["CHALLENGE"], gold = true})
+	var pile := {id = "discard", rect = top.discard_rect()}
+	if opened:
+		return [{id = "close", rect = top.close_rect(piles.discard.size()), words = ["CLOSE"]}, pile]
+	var made := [{id = "pause", rect = top.pause_rect()}, pile, {id = "book", rect = top.playbook_rect(), words = ["PLAYBOOK"]}]
 	if mode == "panel":
 		var answers: Array = panels[0].answers
 		for i in answers.size():
-			made.append(answers[i].merged({rect = top.answer_rect(i, answers.size())}))
+			made.append(answers[i].merged({rect = top.answer_rect(i, answers.size(), standing == "beside")}))
 		return made
 	if _rival_drive():
 		return made + [{id = "skip", rect = top.skip_rect(), words = ["SKIP"]}]
 	if mode != "choose" or game.phase == P.SCHEME:
 		return made
-	made.append({id = "book", rect = top.playbook_rect(), words = ["PLAYBOOK"]})
+	var tall := 66.0 if top.phone else 56.0
 	if game.phase == P.TWO:
 		made.append({id = "kick_try", rect = top.kick_rect(88, 0), words = ["KICK", "INSTEAD"], small = "+1"})
 	if game.can_punt():
-		made.append({id = "punt", rect = top.kick_rect(50, 0), words = ["PUNT"]})
+		made.append({id = "punt", rect = top.kick_rect(tall, 0), words = ["PUNT"]})
 	if game.can_field_goal():
-		made.append({id = "field_goal", rect = top.kick_rect(88, 62 if game.can_punt() else 0), words = ["FIELD", "GOAL"], small = "%d%%" % game.field_goal().percent})
+		made.append({id = "field_goal", rect = top.kick_rect(88, tall + (8 if top.phone else 10) if game.can_punt() else 0.0), words = ["FIELD", "GOAL"], small = "%d%%" % game.field_goal().percent})
 	return made
 
 
 func card_at(point: Vector2) -> int:
-	if mode == "choose":
+	if mode != "act" and not opened:
 		for i in cards.size():
-			if top.card_rect(i, cards.size()).has_point(point):
+			if spot(i).has_point(point):
 				return i
 	return -1
 
 
+## On a phone, the nearest one to a tap.
 func coach_at(point: Vector2) -> int:
-	if mode != "act":
-		for i in coaches.size():
-			if coaches[i].rect.has_point(point):
-				return i
-	return -1
+	return -1 if mode == "act" or opened or card_at(point) >= 0 else Kit.touched(coaches, point, top.phone)
+
+
+## A special card that can still be played stands in the end zone while you choose a scheme.
+func _spare() -> bool:
+	return standing == "schemes" and cards.size() > 4
 
 
 ## A kick is one of the choices on show.
@@ -257,7 +296,7 @@ func _kicks() -> bool:
 ## Who is helping, and what they add: {name: "+1 YARD"}. The rules say so (rules/perks.gd); nothing here works it out.
 func _lit() -> Dictionary:
 	if mode == "choose" and picked >= 0:
-		return _gains(cards[picked].helpers)
+		return _gains(cards[picked].get("helpers", []))
 	if mode == "choose" and not touching and button_at(pointer) == "field_goal":
 		return _gains(game.field_goal().helpers)
 	return flash
@@ -305,7 +344,7 @@ func _paint_field(p: Parts) -> void:
 		headline = game.rival.name + " BALL"
 	var when: String = "OVERTIME" if scene.half > 2 else "%s HALF  %d:%02d" % [["1ST", "2ND"][scene.half - 1], scene.clock / 60, scene.clock % 60]
 	p.score(_teams(), scene.score, has_ball, headline, when)
-	p.grass(_teams(), not (_kicks() and p.coached))
+	p.grass(_teams(), not _kicks() and not _spare())
 
 
 func _paint_marks(p: Parts) -> void:
@@ -328,13 +367,13 @@ func _paint_marks(p: Parts) -> void:
 		p.shout(panel.shout, panel.get("color", Parts.GOLD), 0.4, 0, 1.0 + 0.5 * (1 - age) ** 2)
 	else:
 		_paint_lines(p, shown)
-		if _field_slide and game.phase != P.SCHEME:
+		if _field_slide and standing == "hand":
 			var past: bool = shown.spot + cards[picked].high >= 100 if picked >= 0 else false  # any of the end zone is a touchdown
 			p.field_window(minf(shown.spot + _field_slide[0] - 0.5, 100), 120.0 if past else shown.spot + _field_slide[1] + 0.5)
 			_paint_lines(p, shown)
 		p.ball(yard(shown.ball, shown.spot), yard(shown.ball, shown.spot))
-		if _picking_defense():
-			p.question("WHAT WILL YOU STOP?", game.rival.name, game.rival.labels, yard(shown.ball, shown.spot))
+		if _picking_defense() and picked < 4:
+			p.question("WHAT WILL YOU STOP?", game.rival.name, game.rival.labels, yard(shown.ball, shown.spot), _spare())
 	for bit in bits:
 		p.draw_set_transform(bit.at, bit.turn)
 		p.draw_rect(Rect2(-6, -4, 12, 8), bit.color)
@@ -414,10 +453,21 @@ func _paint_card(p: Parts, index: int) -> void:
 	if index >= cards.size():
 		return
 	var card: Dictionary = cards[index]
-	if card.has("stops"):
-		p.scheme_card(card, index == picked)
+	var hot := index == picked or index == played
+	if coming.has(index) and coming[index].back and _turned(index) < 0.5:
+		p.card_back(Rect2(Vector2.ZERO, p.size), _teams()[0][1])
 		return
-	var look := {hot = index == picked or index == played, low = _slide[index][0], high = _slide[index][1]}
+	if card.has("stops"):
+		p.scheme_card(card, hot)
+		return
+	if not Perks.is_play(card):
+		if not _spare() or index < 4:
+			p.special_card(card, hot)
+		else:
+			p.poly(p.cut(Rect2(Vector2.ZERO, p.size).grow(8 if hot else 6), 9), Parts.GOLD)
+			p.face_up(Rect2(Vector2.ZERO, p.size), card, false, true)
+		return
+	var look := {hot = hot, low = _slide[index][0], high = _slide[index][1]}
 	if index == played and queue and queue[0].kind in ["play", "two"] and queue[0].result in ["gain", "big_play"]:
 		var part := clampf(time / _times(queue[0])[0], 0, 1)
 		look.landed = lerpf(Rules.PLAYS[card.family].low, queue[0].landed, 1 - (1 - part) ** 2)
@@ -427,20 +477,48 @@ func _paint_card(p: Parts, index: int) -> void:
 func _paint_top(p: Parts) -> void:
 	if game == null:
 		return
-	if mode == "panel":
-		p.result(panels[0])
+	if opened:
+		p.discard_list(piles.discard)
+	elif mode == "panel":
+		p.result(panels[0], standing == "beside")
 	elif _rival_drive():
 		p.drive(_face(scheme, true), scheme, plays, leader, leader_was)
-	elif mode == "choose" and picked >= 0 and game.phase != P.SCHEME:
-		p.matrix(cards[picked], picked, shown.spot, _kicks())
+	if mode != "act" and picked >= 0 and not opened:
+		var card: Dictionary = cards[picked]
+		if card.has("low"):
+			p.matrix(card, spot(picked), shown.spot, _kicks())
+		elif card.has("can"):
+			p.special_box(card, spot(picked), _undoes(card), p.yard_x(yard(shown.ball, shown.spot)))
 	if coach >= 0:
 		p.coach_box(coaches[coach].kind, coaches[coach].name)
-	var over := button_at(pointer) if not touching or held else ""
+	var over := _over()
 	for one in buttons():
-		p.button(one, one.id == over, one.id == held and one.id == over)
+		if one.id != "discard":  # it is drawn with the piles
+			p.button(one, one.id == over, one.id == held and one.id == over)
 
 
+func _over() -> String:
+	return button_at(pointer) if not touching or held else ""
+
+
+## What a special card would undo, in its longer description.
+static func _undoes(card: Dictionary) -> String:
+	if not card.can:
+		return "NOTHING TO UNDO YET"
+	var was: Dictionary = card.undoes
+	if was.get("kind") == "field_goal":
+		return "LAST KICK: MISSED FIELD GOAL"
+	var run := Rules.is_run(was.family)
+	var words: String = {turnover = "FUMBLE" if run else "INTERCEPTED", incompletion = "INCOMPLETION", loss = ("LOSS" if run else "SACK") + ", " + _gain(was.yards)}.get(was.result, _gain(was.yards))
+	return "LAST PLAY: %s, %s" % [Rules.NAMES[was.family], "TOUCHDOWN" if was.end == "touchdown" else words]
+
+
+## The piles at the left, and the coaches at the right.
 func _paint_sides(p: Parts) -> void:
+	if game == null:
+		return
+	p.deck(piles.deck, _teams()[0][1], pace - shuffled < SHUFFLED)
+	p.discard(piles.discard, _over() == "discard")
 	var lit := _lit()
 	var picking := not lit.is_empty() or mode == "choose" and picked >= 0
 	for i in coaches.size():
@@ -485,6 +563,8 @@ func _run(events: Array) -> void:
 func _begin() -> void:  # an event starts to show
 	var event: Dictionary = queue[0]
 	shown = event.before
+	if event.side == Match.RIVAL or event.kind == "kickoff":  # your next drive gets a new hand
+		_hand_ids = []
 	flash = {}
 	field.queue_redraw()
 	sides.queue_redraw()
@@ -553,6 +633,9 @@ func _process(delta: float) -> void:
 	if game == null:
 		return
 	clock += delta
+	if opened:  # everything waits
+		return
+	pace += delta * speed
 	if mode == "act":
 		var before := time
 		time += delta * speed
@@ -561,7 +644,10 @@ func _process(delta: float) -> void:
 			_known(queue[0])
 		marks.queue_redraw()
 		if played >= 0:
-			hand[played].queue_redraw()
+			if not leaving:
+				hand[played].queue_redraw()
+				if time >= times[0] + (MOVES.after if Perks.is_play(cards[played]) else MOVES.after_special):
+					_leave()
 		if time >= times[0] + times[1]:
 			_next()
 	elif clock - chosen_at < 0.4:
@@ -569,6 +655,7 @@ func _process(delta: float) -> void:
 	if flash and clock - flash_at > FLASH and not (mode == "act" and queue.size() == 1):  # the last play's stay until it is done
 		flash = {}
 		sides.queue_redraw()
+	_move()
 	_place(false, delta)
 	if shake > 0:
 		shake = maxf(0, shake - delta * 3)
@@ -606,16 +693,45 @@ func skip() -> void:
 
 ## After the last event: a result to answer, the next kickoff, or the next choice.
 func _settle(event: Dictionary) -> void:
+	_last = event.kind
+	if played >= 0:
+		if not leaving:
+			_leave()
+		while beats:
+			beats.pop_front().do.call()
+		_hand_ids.erase(cards[played].id)
+		cards[played] = {}
+		leaving = {}
 	played = -1
 	panels = _results(event)
 	chosen_at = clock
 	if panels:
 		mode = "panel"
-		cards = []
+		_stand_beside()
 		if event.before.half != event.after.half and panels.size() > 1:  # the half ends after this panel
 			shown = event.after.merged({half = event.before.half, clock = 0}, true)
 	else:
 		_go_on()
+
+
+## Your hand is gone, but for a special card that can still be played.
+func _stand_beside() -> void:
+	var old := _where()
+	cards = game.ready_specials().slice(0, 1)
+	standing = "beside" if cards else "hand"
+	_rest()
+	for i in cards.size():
+		hand[i].position = old.get(cards[i].id, Vector2(spot(i).position.x, size.y + 30))
+		hand[i].rotation = 0.0
+
+
+## Where each card on show is right now, by id.
+func _where() -> Dictionary:
+	var made := {}
+	for i in cards.size():
+		if cards[i].has("id") and standing != "schemes":
+			made[cards[i].id] = hand[i].position
+	return made
 
 
 func _go_on() -> void:  # whatever the rules need next
@@ -632,21 +748,36 @@ func _go_on() -> void:  # whatever the rules need next
 	chosen_at = clock
 	shown = game.scene()
 	picked = -1
-	var old := cards
-	cards = game.schemes() if game.phase == P.SCHEME else game.hand()
-	top.held = cards.size()
+	var first := _hand_ids.is_empty()
+	var where := _where()
+	if game.phase == P.SCHEME:
+		cards = game.schemes() + game.ready_specials().slice(0, 1)
+		standing = "schemes"
+		_rest()
+	else:
+		cards = game.hand()
+		standing = "hand"
 	for i in cards.size():
-		var stays: bool = old.size() == cards.size() and old[i].get("id", -1) == cards[i].get("id", -2)
-		if not stays:  # dealt from below
-			hand[i].position = Vector2(top.card_rect(i, cards.size()).position.x, size.y + 30 + i * 26)
+		if where.has(cards[i].get("id", -1)):
+			hand[i].position = where[cards[i].id]
+		else:  # dealt from below, unless it comes from a pile
+			hand[i].position = Vector2(spot(i).position.x, size.y + 30 + i * 26)
 			hand[i].rotation = 0.12
 			if cards[i].has("low"):
 				_slide[i] = [float(cards[i].low), float(cards[i].high)]
-	if old.is_empty() and game.phase == P.OFFENSE and game.down == 1 and game.hand_helpers():
-		_flash(game.hand_helpers())
-	if not touching:
-		_pick(card_at(pointer), coach_at(pointer))
+	if standing == "hand":
+		_deal(where)
+		if first and game.phase == P.OFFENSE and game.down == 1 and game.hand_helpers():
+			_flash(game.hand_helpers())
+	_point()
 	_redraw()
+
+
+## What the mouse is on shows its details; a card that is still coming, once it is there.
+func _point() -> void:
+	if not touching:
+		var at := card_at(pointer)
+		_pick(-1 if coming.has(at) else at, coach_at(pointer))
 
 
 ## The panels an ending needs, first to last. None: play goes straight on.
@@ -660,6 +791,9 @@ func _results(event: Dictionary) -> Array:
 	if yours and event.kind == "two" and not event.good and game.can_challenge():  # wait, in case they want it back
 		return [{shout = "NO GOOD!", color = Color.WHITE, face = _face(event.family, false), family = event.family, title = _player(event.family, false), band = "play", headline = you.name + " BALL",
 			has_ball = 0, big = _gain(event.yards), note = "YOU NEEDED %d" % event.before.to_go, answers = [_answer("go", "KICK OFF", "THEIR BALL")]}]
+	if yours and event.kind == "field_goal" and not event.good and game.can_challenge():  # the same
+		return [{shout = "NO GOOD!", color = Color.WHITE, face = _face(2, false), family = 2, title = "FIELD GOAL", headline = game.rival.name + " BALL", has_ball = 1,
+			big = "THEIR BALL", note = "A %d-YARD KICK" % event.distance, answers = [_answer("go", "DEFEND", "FROM " + place(shown.ball, shown.spot))]}]
 	if yours and event.kind == "play" and end in ["touchdown", "interception", "fumble", "downs"]:
 		var card := {face = _face(event.family, false), family = event.family, title = _player(event.family, false), band = "play", headline = "%s BALL" % game.rival.name,
 			has_ball = 1, from = yard(0, event.before.spot), to = yard(0, event.before.spot + event.yards), big = _gain(event.yards)}
@@ -739,6 +873,8 @@ func _do(what: String, with := []) -> Array:
 
 
 func press(id: String) -> void:
+	if mode != "act":
+		_rest()
 	match id:
 		"pause": pause.emit()
 		"book": book.emit()
@@ -752,14 +888,15 @@ func press(id: String) -> void:
 			panels = []
 			_do("choose_ball", [id == "receive"])
 			_go_on()
-		"challenge":
-			panels = []
-			cards = []
-			_run(_do("challenge"))
+		"discard", "close":
+			opened = id == "discard" and not opened
+			_pick(-1)
 		"go":
 			panels.pop_front()
 			shown = game.scene()
 			chosen_at = clock
+			if panels:
+				_stand_beside()
 			if panels.is_empty():
 				if game.phase != P.KICK:  # which is a decision of its own
 					_do("seen")
@@ -772,6 +909,7 @@ func press(id: String) -> void:
 			_run(_do("kick_try"))
 		"two":
 			panels = []
+			cards = []
 			_do("go_for_two")
 			_go_on()
 		"punt":
@@ -784,7 +922,8 @@ func press(id: String) -> void:
 
 
 func play(index: int) -> void:
-	if game.phase == P.SCHEME:
+	_rest()
+	if cards[index].has("stops"):
 		scheme = cards[index].family
 		_lead(cards[index], cards[index])
 		plays = []
@@ -793,6 +932,9 @@ func play(index: int) -> void:
 		game_events = _do("choose_scheme", [scheme])
 		_run(game_events.duplicate())
 		return
+	if not cards[index].get("can", true):
+		return
+	panels = []
 	played = index
 	_run(_do("play", [cards[index].id]))
 
@@ -806,6 +948,7 @@ func _pick(index: int, which_coach := -1) -> void:
 	if index == picked:
 		return
 	picked = index
+	coming.erase(index)
 	_field_slide = [] if index < 0 or not cards[index].has("low") else _field_slide if _field_slide else [float(cards[index].low), float(cards[index].high)]
 	_redraw()
 
@@ -821,10 +964,15 @@ func hear(event: InputEvent) -> void:
 		var was := button_at(pointer)
 		pointer = event.position
 		touching = false
-		_pick(card_at(pointer), coach_at(pointer))
+		_point()
 		if was != button_at(pointer):
 			top.queue_redraw()
 			sides.queue_redraw()
+	elif event is InputEventScreenDrag and held.begins_with("coach"):  # a thumb can slide along the small rows to the one it wants
+		pointer = event.position
+		if coach_at(pointer) >= 0 and coach_at(pointer) != coach:
+			held = "coach %d" % coach_at(pointer)
+			_pick(-1, coach_at(pointer))
 	elif event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
 		touching = event is InputEventScreenTouch
 		pointer = event.position
@@ -833,13 +981,21 @@ func hear(event: InputEvent) -> void:
 		else:
 			_up()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		press("pause")
+		press("close" if opened else "pause")
 
 
 func _down() -> void:
 	held = button_at(pointer)
+	var unseen := coming.has(card_at(pointer))
+	if mode != "act" and not opened:
+		_rest()
 	if held:
 		top.queue_redraw()
+		sides.queue_redraw()
+	elif opened:
+		held = "close"
+	elif unseen:  # this press only turned it over
+		_pick(card_at(pointer))
 	elif mode == "act" and not _rival_drive():
 		skip()
 	elif clock - chosen_at >= SETTLE:
@@ -853,9 +1009,10 @@ func _up() -> void:
 	if was.begins_with("coach"):
 		if was == "coach %d" % coach_at(pointer):
 			_pick(-1, coach_at(pointer))
-	elif was.begins_with("card") and mode == "panel" and touching:
-		_pick(-1)
-	elif was == "card %d" % card and mode == "choose":
+	elif was == "close":  # also anywhere outside the list
+		if opened and not top.list_rect(piles.discard.size()).has_point(pointer) or button_at(pointer) == was:
+			press(was)
+	elif was == "card %d" % card and mode != "act":
 		if card >= 0 and (picked == card or not touching):
 			play(card)
 		elif touching:
@@ -863,6 +1020,124 @@ func _up() -> void:
 	elif was and was == button_at(pointer):
 		press(was)
 	top.queue_redraw()
+	sides.queue_redraw()
+
+
+# -- cards between the hand and the piles ----------------------------------------------------
+
+
+## The piles as the rules have them, each card with its player's face.
+func _real_piles() -> Dictionary:
+	var made: Dictionary = game.piles()
+	for card in made.discard:
+		card.face = _face(card.family, false) if Perks.is_play(card) else ""
+	return made
+
+
+## Every card is where it belongs, at once.
+func _rest() -> void:
+	beats = []
+	coming = {}
+	backs = []
+	if mode != "act" or queue.is_empty() or _rival_drive():
+		piles = _real_piles()
+	_redraw()
+
+
+func _beat(at: float, do: Callable) -> void:
+	beats.append({at = at, do = do})
+
+
+## The played card goes to the discard pile.
+func _leave() -> void:
+	var card: Dictionary = cards[played]
+	leaving = {at = pace, from = hand[played].position + hand[played].size / 2}
+	var seen := {id = card.id, family = card.family, effect = card.effect, upgrades = ["WINDOW"] if card.get("upgraded", 0) else [], used = not Perks.is_play(card),
+		face = _face(card.family, false) if Perks.is_play(card) else ""}
+	_beat(pace + MOVES.leave, func(): piles.discard.append(seen))
+
+
+## The new hand: what was not in it comes out of the deck, one after the other, and a play that was undone out of the discard pile. "where" says where
+## the cards on show until now stood.
+func _deal(where: Dictionary) -> void:
+	beats = []
+	coming = {}
+	backs = []
+	var real := _real_piles()
+	var kept: Array = real.discard.map(func(card): return card.id)
+	var at := pace
+	var deck: Vector2 = top.pile_card(top.deck_rect()).get_center()
+	var pile: Vector2 = top.pile_card(top.discard_rect()).get_center()
+	var small: float = Parts.PILE_CARD / Parts.CARD.x
+	var ids: Array = cards.map(func(card): return card.id)
+	var undone: Array = piles.discard.filter(func(card): return card.id in ids).map(func(card): return card.id) if _last == "challenge" else []
+	var fresh := ids.filter(func(id): return id not in undone and id not in _hand_ids)
+	if _last == "challenge":
+		for id in where:
+			if id not in ids:  # what the undone play had drawn goes back
+				backs.append({at = at, long = MOVES.leave, from = where[id] + Parts.CARD / 2, to = deck, big = [1.0, small]})
+	elif piles.discard.any(func(card): return card.id not in kept):
+		for i in 3:
+			backs.append({at = at + i * 0.04, long = MOVES.shuffle - 0.08, from = pile, to = deck, big = [small, small]})
+		piles = {deck = piles.deck, discard = piles.discard.filter(func(card): return card.id in kept)}
+		shuffled = pace
+		at += MOVES.shuffle
+	if piles.deck != real.deck:
+		_beat(at, func(): piles.deck = real.deck + fresh.size())
+	for i in cards.size():
+		var id: int = cards[i].id
+		if id in undone:
+			coming[i] = {at = at, from = pile, back = false}
+			_beat(at, func(): piles.discard = piles.discard.filter(func(card): return card.id != id))
+		elif id in fresh:
+			coming[i] = {at = at, from = deck, back = true}
+			if piles.deck != real.deck:
+				_beat(at, func(): piles.deck -= 1)
+		else:
+			continue
+		at += MOVES.next
+	_beat(at + MOVES.come, func(): piles = real)
+	_hand_ids = ids
+	_move()
+
+
+## How far a card that comes is turned over, 0 to 1. It turns once it is there.
+func _turned(index: int) -> float:
+	return clampf(((pace - coming[index].at) / MOVES.come - 0.55) / 0.45, 0, 1)
+
+
+func _move() -> void:
+	while beats and pace >= beats[0].at:
+		beats.pop_front().do.call()
+		sides.queue_redraw()
+	if pace - shuffled < SHUFFLED + 0.1:
+		sides.queue_redraw()
+	for i in coming.keys():
+		if pace >= coming[i].at + MOVES.come:
+			coming.erase(i)
+			hand[i].queue_redraw()
+			_point()
+		elif coming[i].back:
+			hand[i].queue_redraw()
+	backs = backs.filter(func(one): return pace < one.at + one.long)
+	for i in loose.size():
+		var layer: Parts = loose[i]
+		layer.visible = i < backs.size() and pace >= backs[i].at
+		if layer.visible:
+			var one: Dictionary = backs[i]
+			var part := smoothstep(0, 1, (pace - one.at) / one.long)
+			layer.size = Parts.CARD
+			layer.pivot_offset = layer.size / 2
+			layer.position = one.from.lerp(one.to, part) - layer.size / 2
+			layer.scale = Vector2.ONE * lerpf(one.big[0], one.big[1], part)
+
+
+## A card on its way between a pile and the hand.
+func _fly(card: Parts, from: Vector2, to: Vector2, part: float, big: Array) -> void:
+	part = smoothstep(0, 1, part)
+	card.position = from.lerp(to, part) - Vector2(0, sin(part * PI) * 20) - card.size / 2
+	card.rotation = -0.07 * sin(part * PI)
+	card.scale = Vector2.ONE * lerpf(big[0], big[1], part)
 
 
 # -- movement --------------------------------------------------------------------------------
@@ -871,9 +1146,13 @@ func _up() -> void:
 ## Cards lift, lean toward the pointer, and settle; windows slide to where they belong.
 func _place(at_once: bool, delta := 0.0) -> void:
 	var near := 1.0 if at_once else 1.0 - exp(-16.0 * delta)
-	for i in 4:
+	var small: float = Parts.PILE_CARD / Parts.CARD.x
+	for i in hand.size():
 		var card: Parts = hand[i]
-		var home: Rect2 = top.card_rect(i, cards.size() if cards else top.held)
+		if i >= cards.size() or mode == "act" and played < 0:
+			card.visible = false
+			continue
+		var home := spot(i)
 		if card.size != home.size:
 			card.size = home.size
 			card.pivot_offset = home.size / 2
@@ -881,19 +1160,29 @@ func _place(at_once: bool, delta := 0.0) -> void:
 		var goal := home.position
 		var turn := 0.0
 		var big := 1.0
-		var on: bool = i < cards.size() and (mode == "choose" or played >= 0)
+		var on: bool = not (coming.has(i) and pace < coming[i].at) and not (i == played and leaving and pace >= leaving.at + MOVES.leave)
 		if card.visible != on:
 			card.visible = on
-		var over_others := 1 if i in [picked, played] else 0
+		var over_others := 1 if i in [picked, played] or coming.has(i) else 0
 		if card.z_index != over_others:
 			card.z_index = over_others
+		if i == played and leaving:
+			_fly(card, leaving.from, top.pile_card(top.discard_rect()).get_center(), (pace - leaving.at) / MOVES.leave, [1.03, small])
+			continue
+		if coming.has(i):
+			var turned := _turned(i)
+			card.modulate = Color.WHITE
+			_fly(card, coming[i].from, home.get_center(), (pace - coming[i].at) / (MOVES.come * 0.55), [small, 1.0])
+			if coming[i].back:
+				card.scale.x *= maxf(0.03, absf(cos(turned * PI)))
+			continue
 		if i == played:
 			goal.y -= 20
 			big = 1.03
 		elif played >= 0:
 			goal.y += 16
 		elif i == picked:
-			goal.y -= 12
+			goal.y -= 3 if top.phone and standing == "hand" else 12  # the details reach lower there
 			if not touching:
 				turn = clampf((pointer.x - home.get_center().x) / home.size.x, -0.5, 0.5) * 0.04
 		var tint := Color(0.45, 0.45, 0.5) if played >= 0 and i != played else Color.WHITE
@@ -904,7 +1193,7 @@ func _place(at_once: bool, delta := 0.0) -> void:
 			card.position = goal if there else card.position.lerp(goal, near)
 			card.rotation = turn if there else lerpf(card.rotation, turn, near)
 			card.scale = Vector2.ONE * big if there else card.scale.lerp(Vector2.ONE * big, near)
-		if i < cards.size() and cards[i].has("low"):
+		if cards[i].has("low"):
 			if _slid(_slide[i], cards[i], near):
 				card.queue_redraw()
 			if i == picked and _field_slide and _slid(_field_slide, cards[i], near):
@@ -922,6 +1211,9 @@ func _slid(slide: Array, card: Dictionary, near: float) -> bool:
 
 ## Finish every movement at once (for pictures).
 func settle() -> void:
+	if mode != "act":
+		_rest()
+	_move()
 	_place(true)
 	chosen_at = clock - 1
 	_redraw()
