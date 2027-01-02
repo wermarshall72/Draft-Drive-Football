@@ -423,7 +423,7 @@ its rules files, and leaves a game that can be played from start to finish.
     * [x] The missing screens' looks, picked 2026-12-30: `docs/mockups/godot/step4b/final/`.
     * [x] Step 4C, the last screens, the Collection, and settings: built 2026-12-31, **not yet tried by the user**. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4c-the-last-screens-2026-12-31).
     * [x] The big playtest: played 2026-12-31. Much less confusing; the list of changes is in [playtest-2026-12-31.md](docs/playtest-2026-12-31.md).
-    * [ ] Next: the rest of step 4D: 4D-3, the shop and small fixes, then 4D-4, sharper pictures. (4D-2, the match layout, is built.) The user plays the next big playtest only when all of it is in (2027-01-02). Then step 5.
+    * [ ] Next: the rest of step 4D: 4D-4, sharper pictures. (4D-2, the match layout, and 4D-3, the shop, are built.) The user plays the next big playtest only when all of it is in (2027-01-02). Then step 5.
         * [x] 4D-1, who faces whom, stamina, bonuses that always show, and words: built 2026-12-31, **not yet tried by the user**. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1-who-faces-whom-stamina-and-words-2026-12-31).
         * [x] 4D-1B, stamina that matters: built 2027-01-01, **not yet tried by the user**. The target for what decides a play: power 50%, stamina 30%, big play (or turnover) 20%.
           Measured: offense 63, 30, 7; defense 43, 30, 27. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1b-stamina-that-matters-2027-01-01).
@@ -432,7 +432,10 @@ its rules files, and leaves a game that can be played from start to finish.
         * [x] **Big play on offense is worth 7% of the total, not 20%: decided, leave it** (the user, 2027-01-02). 20% was a ballpark, and how often big plays happen today is good.
         * [x] **Double Wear Down and Bruiser** (the user, 2027-01-02), to -20 and -40: built 2027-01-02. They add about 4 and 2, and 7 together. Standard titles are 24.5% (give or take 2.9), from 21%; the rivals were left alone.
           Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1c-wear-down-and-bruiser-doubled-2027-01-02).
-        * [ ] 4D-3, the shop and small fixes. 4D-4, sharper pictures. (They were 4D-2 and 4D-3 until the match layout became 4D-2.)
+        * [x] 4D-3, the shop and small fixes: built 2027-01-02, **not yet tried by the user**. Remove One Card stays as it is until the playtest (the user).
+          Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-3-the-shop-and-small-fixes-2027-01-02).
+        * [ ] 4D-4, sharper pictures.
+        * [ ] **Shop odds: look at all of them together, once everything that will be sold is built** (the user, 2027-01-02). Until then change none, Transfers included: they stay as often as now.
         * [x] **The windows give the rival's scheme away** on about 9 first hands in 10, to someone who works the numbers out. Decided by the user 2027-01-01: leave them as they are. Measure with `godot/make/first_hand.sh`.
     * [x] **Show the deck and the discard pile in the match,** version C of the pictures, with Challenge as a card: step 4D-2, built 2027-01-02, **not yet tried by the user**.
       Rules: [match.md](docs/rules/match.md#the-match). Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-2-the-match-layout-and-challenge-as-a-card-2027-01-02).

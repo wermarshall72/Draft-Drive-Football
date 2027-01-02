@@ -476,8 +476,9 @@ func head(name: String, middle: float, chin: float, tall: float, bottom: float, 
 	var kept := minf(art.get_height(), (bottom - top) / by)
 	var left := middle - face.get_center().x * by
 	var start := maxf(0, (edge.position.x - left) / by)
-	var from := Rect2(start, 0, minf(art.get_width(), (edge.end.x - left) / by) - start, kept)
-	draw_texture_rect_region(art, Rect2(left + from.position.x * by, top, from.size.x * by, kept * by), from)
+	var high := maxf(0, (edge.position.y - top) / by)
+	var from := Rect2(start, high, minf(art.get_width(), (edge.end.x - left) / by) - start, kept - high)
+	draw_texture_rect_region(art, Rect2(Vector2(left, top) + from.position * by, from.size * by), from)
 
 
 ## What a player stands in front of.

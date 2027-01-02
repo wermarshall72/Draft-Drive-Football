@@ -138,7 +138,7 @@ func _deck(body: Rect2) -> Array:
 	for i in plays.size():
 		var card: Dictionary = plays[i]
 		var at := body.position + Vector2(i % 5 * (wide + 8), i / 5 * tall)
-		made.append({rect = Rect2(at, Vector2(wide, tall - 58)), label = Rules.NAMES[card.family], color = Parts.RED, title = card.effect if card.effect else "PLAIN",
+		made.append({rect = Rect2(at, Vector2(wide, tall - 58)), label = Rules.NAMES[card.family], color = Parts.RED, title = card.effect if card.effect else "BASIC",
 			line = Perks.line(Perks.CARD, card.effect, card.family) if card.effect else "", on = card.effect != "", do = func(): card.effect = _after([""] + Perks.TABLE[Perks.CARD].keys(), card.effect)})
 		made.append({rect = Rect2(at + Vector2(0, tall - 54), Vector2(wide, 44)), title = Perks.line(Perks.CARD_UPGRADE, "WINDOW"), on = not card.upgrades.is_empty(),
 			do = func(): card.upgrades = [] if card.upgrades else ["WINDOW"]})

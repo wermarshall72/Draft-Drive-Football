@@ -11,6 +11,7 @@ const Perks = preload("res://rules/perks.gd")
 const Match = preload("res://rules/match.gd")
 const Dice = preload("res://rules/dice.gd")
 const Careful = preload("res://tests/careful.gd")
+const AnySeason = preload("res://tests/any_season.gd")
 const Player = preload("res://tests/season_player.gd")
 const P = Season.Phase
 const STATS := ["power", "stamina", "chance"]
@@ -26,6 +27,10 @@ const WEEKS := {
 		"ASSISTANT GROUND GAME", "ASSISTANT BALANCED ATTACK", "ASSISTANT PASS BLANKET", "TRANSFER ", "NEW CARD CHALLENGE", "CARD UPGRADE "],
 	7: ["UPGRADE POWER 4", "UPGRADE STAMINA 4", "UPGRADE BIG PLAY 4", "UPGRADE TURNOVER 3", "NEW CARD GROWS", "NEW CARD WEAR DOWN", "ASSISTANT TWO-MINUTE DRILL", "ASSISTANT FRONT SEVEN FILM", "BYE WEEK "],
 }
+
+## Every offer of 24 random runs, recorded before step 4D-3 changed how the shop looks. A change to what is sold, its chances, or its dice changes them: record
+## them again then, and only then.
+const OFFERS := ["13b43b533391", "57b6fab845fe", "d14cff850f2d", "0e5cdc859fa5", "ef02854f0432", "dd6f463ba66e", "6f16f0a1b318", "6b2be4698eab", "f6a33ee01069", "980be31ba3eb", "b599fc934b45", "7e8c59976fa3", "d65e9388ed18", "cdde8a474481", "f7dc2ac1e559", "f299ffe4f270", "bf6661cdefed", "59cee7cc1621", "9e1b99633483", "05fc479a9d4e", "38971fd2e789", "8cf63828b9b5", "b9ad89de6cad", "f47e892fb5ee"]
 
 var checks := 0
 var wrong := 0
@@ -43,6 +48,7 @@ func _initialize() -> void:
 	start_and_draft()
 	prices_and_unlocks()
 	odds()
+	same_offers()
 	slots_and_days()
 	coaches()
 	upgrades()
@@ -560,6 +566,23 @@ func endings() -> void:
 			result(run, [7, 0])
 		result(run, [6, 7])
 		same([run.phase, run.ending, run.playoff_round, run.record()], [P.OVER, "ELIMINATED", lost_round + 1, [10, 0]], "a loss in round %d" % (lost_round + 1))
+
+
+## The same run with the same choices is offered the same things.
+func same_offers() -> void:
+	for number in OFFERS.size():
+		var dice := Dice.new("same offers", number)
+		var run: Season = Season.begin("OWLS", "2340c4", "EASY", number)
+		for family in 4:
+			for side in ["offense", "defense"]:  # so strong that most runs are long
+				run.team[side + "_upgrades"][family].append_array(["POWER", "POWER", "POWER", "POWER", "POWER"])
+		var all := []
+		while run.phase != P.OVER:
+			if run.phase == P.SHOP:
+				all.append([run.week, run.shop.day, run.shop.ap, run.shop.offers.duplicate(true)])
+			var choice := AnySeason.pick(run, dice)
+			run.decide(choice[0], choice[1])
+		same(JSON.stringify(all, "", true).sha256_text().left(12), OFFERS[number], "all offers of run %d" % number)
 
 
 ## The rival's defenders and schemes are given numbers that nothing else can be. No view, event, or line of the story may hold one.

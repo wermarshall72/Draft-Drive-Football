@@ -30,7 +30,7 @@ var game: RefCounted
 var decide := Callable()  # makes every decision in the match: (name, what with) -> its events
 var team := {}  # yours: the one the match was started with
 var you := {name = "OWLS", color = "2340c4"}
-var last_answers := [_answer("go", "NEXT", "TEAM STATS")]  # under the final score
+var last_answers := [_answer("go", "FINISH GAME", "")]  # under the final score
 var shown := {}
 var mode := "panel"  # "panel": an answer is needed. "choose": a card or scheme. "act": something is playing
 var cards := []  # the hand or schemes on show

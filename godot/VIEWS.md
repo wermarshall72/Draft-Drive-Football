@@ -89,13 +89,14 @@ elsewhere cancels. A press while something moves only finishes the movement. PAU
 | Always shown | Why it helps choose |
 |---|---|
 | My AP, and each offer's price; an offer I can't have is dim, its price red, or it says why (SELL A COACH FIRST) | What I can afford |
-| Each offer: its kind, what it does, its picture, and its rarity as a thick colored border with its name on a tab; one I bought is dark under a gray BOUGHT stamp | What I am choosing between |
-| Slots 5 and 6 with their unlock price | Another way to spend AP |
+| Each offer: its kind, what it does, its picture, and its rarity as a thick colored border with its name on a tab, dashed for a Transfer; one I bought is dark under a gray BOUGHT stamp | What I am choosing between |
+| A play: the small card of the match's discard pile, with my own player, and its bonus in words beside it. Without one it is called BASIC SHORT PASS, and nothing is beside it. Challenge: its own small card | Which play it is, and who would run it |
+| Slots 5 and 6, faint, with their price on the offers' yellow plate; slot 6's is red until slot 5 is open | Another way to spend AP |
 | My eight players with power, and my five coach spots with their lines | What the offers would add to |
 | The week, wins, losses, and the next opponent's name and labels | What I am getting ready for |
 | NEXT DAY with its price, PLAYBOOK, DEPTH CHART, START MATCH | The other choices |
 
-Asked for (point, or first tap): a player upgrade's stats before and after; a Transfer beside the player he replaces, and which upgrades are lost; a coach's SELL and what it pays.
+Asked for (point, or first tap): a player upgrade's stats before and after; a Transfer beside the player he replaces, and which upgrades are lost; a coach's SELL and what it pays; one of my players' card from the DEPTH CHART, under all eight. Only one box is open at a time.
 Left out: the next opponent's power numbers. Never shown: anything about their defenders or scheme.
 
 ## Draft: "Who do I want?"
@@ -111,6 +112,7 @@ Always shown: three coaches a side with picture, name, and line; HIRED on the tw
 
 Always shown: WIN or LOSS between both helmets, names, and scores, seven team stats with bars, a tile a week (green for a win, red for a loss, its bar in the rival's color, the latest edged in gold), my record, losses out of three, and one button.
 Left out: the next opponent, who is at the top of the shop one press later.
+It comes after the match's own final score, whose one button says FINISH GAME.
 
 After a Bye Week: BYE WEEK, no score, and the season. In the playoffs the season box shows the three rounds.
 
@@ -149,7 +151,7 @@ Pause: KEEP PLAYING, COLLECTION, RETURN TO MENU, QUIT RUN, and the settings. Set
 
 ## Collection: "What is in the game?"
 
-Always shown: four tabs (PLAYS, PLAYERS, COACHES, UPGRADES) with everything in the game, and a box about the one pointed at or tapped: its line, and its rarity, first week, and price. BACK returns to exactly where I was, also in the middle of a match.
+Always shown: four tabs (CARDS, PLAYERS, COACHES, UPGRADES) with everything in the game, and a box about the one pointed at or tapped: its line, and its rarity, first week, and price. BACK returns to exactly where I was, also in the middle of a match.
 Never shown: anything about my rival.
 
 ## Try-out page (testing only)
@@ -171,12 +173,13 @@ Five tabs turn any item on, with its line. Pressing a player's UPGRADE goes thro
 | `screens/page.gd` | What every screen shares: its layers, cards that lift, and what is pressed |
 | `screens/menu.gd`, `team.gd`, `playbook.gd` (also pick a card), `depth.gd`, `bracket.gd`, `ending.gd` (all three), `collection.gd` | One screen each |
 | `screens/boxes.gd` | The boxes over a screen: pause, settings, "are you sure" |
-| `screens/shop.gd`, `offer.gd` | The shop, and one offer in it with its rarity border |
+| `screens/shop.gd`, `offer.gd` | The shop, and one offer in it with its rarity border. A new card is drawn by `card_parts.gd`, a player's card by `depth.gd` |
 | `screens/draft.gd`, `coaches.gd`, `result.gd` | The other screens |
 | `tests/samples.gd` | The teams, weeks, and offers in the pictures, from the real rules |
 | `make/screen_pictures.sh` | The game's real screens at three sizes, and side by side, into `docs/mockups/godot/step4c/built/`; also checks that everything fits |
 | `make/play_runs.sh`, `tests/play_run.gd` | Whole runs through the real screens by mouse and touch, closed and continued everywhere, compared with the same decisions without screens |
 | `tests/smooth.gd` | Pictures a second in the shop and the match, and how many are drawn while nothing moves |
+| `tests/test_shop_screen.gd` | What the shop really draws and does, by mouse and touch at three sizes: every new card, locked slots, and players' cards |
 | `tests/test_stats.gd` | The match's stats, players' numbers against their cards, and the screens' views |
 | `make/make_badges.py` | Assistant coach pictures and the team helmet, from the Python game's art, into `art/assistants/` and `art/helmet/` |
 | `match_main.gd`, `match.tscn`, `try_out.gd` | The try-out page and one match, for testing only |

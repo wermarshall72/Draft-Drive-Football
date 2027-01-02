@@ -1,25 +1,27 @@
 extends "res://screens/page.gd"
 ## The SHOP. An offer is drawn by offer.gd. Pointing shows an offer's details; a press selects it, and its BUY button buys it. Selling a coach
-## and unlocking a slot take the same two steps.
+## and unlocking a slot take the same two steps. Pointing at one of your players, or a tap, shows his card from the DEPTH CHART.
 
 const Perks = preload("res://rules/perks.gd")
 const Items = preload("res://rules/shop_items.gd")
 const Offer = preload("res://screens/offer.gd")
+const Depth = preload("res://screens/depth.gd")
 const SECTIONS := ["TEAM", "PLAYBOOK"]
 const BUTTON := 60.0  # BUY's height, in a box
 ## The old shop's movements, in seconds. Each offer rises in turn, whatever it is; the one selected keeps still.
-const BALL := {every = 8.0, flight = 1.1, spin = 0.44}
+const BALL := {every = 8.0, flight = 1.1, spin = 0.44, high = 26.0}
 const RISE := {first = 3.0, every = 6.0, long = 0.42, high = 6.0, across = 0.13 / 220, down = 0.13 / 173}
 const OPENING := {long = 2.0, blink = 0.12, colored = 0.24, moves = [0.6, 1.05], helmet = [1.1, 1.5], name = [1.5, 1.75]}
 
 var view := {}  # the run's shop_view
 var at := {}  # where everything is
-var chosen := []  # the offer, locked slot, or coach that is selected
+var chosen := []  # the offer, locked slot, coach, or (by touch) player that is selected
 var chosen_at := 0.0
 var after := {}  # the player an offer changes, as he would be with it
 var opening := INF  # seconds since a new week's shop opened. A run that goes on starts with everything in place
 var open_for := 0.0
-var ball := Parts.new(func(on): Kit.football(on, Vector2.ZERO, 40))
+var rolled := 0.0  # how far the ball has turned round its own length
+var ball := Parts.new(func(on): Kit.football(on, Vector2.ZERO, 40, 0.0, rolled))
 var strip := Parts.new(_paint_strip)
 
 
@@ -97,12 +99,16 @@ func spots() -> Array:
 		made.append({id = [str(id)], rect = feet[id]})
 	for i in view.coaches.size():
 		made.append({id = ["coach", i], rect = _coach_rect(i)})
+	for i in view.players.size():
+		made.append({id = ["player", i], rect = _player_rect(i).grow(3 if p.phone else 0)})  # no gap a thumb can miss in
 	if not chosen:
 		return made
+	if chosen[0] == "player":
+		return made + [{id = ["card"], rect = _card_rect(chosen[1]), first = true}]  # nothing under it can be pressed
 	if chosen[0] == "coach":
 		return made + [{id = ["sell"], rect = _sell_rect(chosen[1]), first = true}]
-	var box := _box()
-	return made + [{id = ["box"], rect = box, first = true}] if _reason() else [{id = ["go"], rect = _go_rect(box), first = true}, {id = ["box"], rect = box, first = true}] + made
+	var box := _box(chosen)  # it keeps its place while the mouse is on a player
+	return made + [{id = ["box"], rect = box, first = true}] if _reason(chosen) else [{id = ["go"], rect = _go_rect(box, chosen), first = true}, {id = ["box"], rect = box, first = true}] + made
 
 
 func press(id: Array) -> void:
@@ -113,13 +119,14 @@ func press(id: Array) -> void:
 		"offer", "locked", "coach":
 			var bought: bool = kind == "offer" and view.sections[id[1]].offers[id[2]].bought
 			_choose([] if bought or id == chosen and not touching else id)
+		"player": _choose(id if touching else [])  # a mouse only points at him
 		"box": pass
 		"go":
 			var was := chosen
 			if was[0] == "locked":
 				decide("unlock_slot", [was[1]])
-			elif _offer().picks_a_card:
-				var offer := _offer()
+			elif _offer(was).picks_a_card:
+				var offer := _offer(was)
 				_choose([])
 				host.open("pick", {section = was[1], slot = was[2], offer = offer})
 			else:
@@ -138,8 +145,8 @@ func decide(what: String, given := []) -> String:
 
 
 func _still_there() -> bool:
-	if chosen[0] == "coach":
-		return chosen[1] < view.coaches.size()
+	if chosen[0] in ["coach", "player"]:
+		return chosen[0] == "player" or chosen[1] < view.coaches.size()
 	var offers: Array = view.sections[chosen[1]].offers
 	return chosen[2] >= offers.size() if chosen[0] == "locked" else not offers[chosen[2]].bought
 
@@ -155,9 +162,11 @@ func pointed() -> void:
 	redraw()
 
 
-## What the box is about: what is selected, else what the mouse is on. [] when that is nothing with details.
+## What the one open box is about: the player the mouse is on, else what is selected, else what the mouse is on. [] when that is nothing with details.
 func _shown() -> Array:
-	var id := chosen if chosen else over
+	var id := over if over and over[0] == "player" or not chosen else chosen
+	if id and id[0] == "player":
+		return id
 	if not id or id[0] not in ["offer", "locked"] or id[0] == "locked" and not chosen:
 		return []
 	return id if id[0] == "locked" or id[2] < view.sections[id[1]].offers.size() and not view.sections[id[1]].offers[id[2]].bought else []
@@ -167,15 +176,18 @@ func _after(id: Array) -> Dictionary:
 	return host.run.shop.player_after(id[1], id[2]) if id and id[0] == "offer" else {}
 
 
-func _offer() -> Dictionary:
-	var id := _shown()
+func _offer(id := _shown()) -> Dictionary:
 	return view.sections[id[1]].offers[id[2]] if id and id[0] == "offer" else {}
 
 
 ## Why what is shown can't be had, in the rules' own words, or "".
-func _reason() -> String:
-	var id := _shown()
-	return "" if not id else view.sections[id[1]].unlock_why if id[0] == "locked" else _offer().why
+func _reason(id := _shown()) -> String:
+	if not id or id[0] == "player":
+		return ""
+	if id[0] == "locked":
+		var next: int = view.sections[id[1]].offers.size()
+		return view.sections[id[1]].unlock_why if id[2] == next else "UNLOCK SLOT %d FIRST" % (next + 1)
+	return _offer(id).why
 
 
 func is_up(id: Array) -> bool:
@@ -214,7 +226,7 @@ func paint_card(p: Parts, id: Array, r: Rect2, hot: bool) -> void:
 	var shown: Dictionary = view.sections[id[1]]
 	if id[0] == "locked":
 		var i: int = id[2] - shown.offers.size()
-		p.locked_slot(r, id[2] + 1, shown.locked[i], i == 0 and not shown.unlock_why)
+		p.locked_slot(r, id[2] + 1, Offer.plate(r), shown.locked[i], i == 0 and not shown.unlock_why)
 	else:
 		Offer.paint(p, r, shown.offers[id[2]], _face(shown.offers[id[2]]), hot)
 
@@ -229,15 +241,18 @@ func paint_top(p: Parts) -> void:
 	var id := _shown()
 	if not id:
 		return
+	if id[0] == "player":
+		Depth.player_card(p, _card_rect(id[1]), view.players[id[1]])
+		return
 	var box := _box()
 	if id[0] == "locked":
-		simple_box(p, box, "UNLOCK SLOT %d" % (view.sections[id[1]].offers.size() + 1), [["ONE MORE %s OFFER EVERY DAY" % id[1], Color.WHITE]], "")
+		simple_box(p, box, "UNLOCK SLOT %d" % (id[2] + 1), [["ONE MORE %s OFFER EVERY DAY" % id[1], Color.WHITE]], "")
 	elif _offer().kind == "UPGRADE":
 		upgrade_box(p, box, _player(_offer()), after if after else _player(_offer()), _offer())
 	elif _offer().kind == "TRANSFER":
 		transfer_box(p, box, _offer(), after if after else _offer().replaces, chosen or _reason())
 	else:
-		var words := [[_offer().line if _offer().line else "PLAIN CARD", Color.WHITE]]
+		var words := [[_offer().line, Color.WHITE]] if _offer().line else []
 		var named: bool = _offer().kind == "ASSISTANT" or _offer().kind == "NEW CARD" and _offer().special  # its name says it all
 		if _offer().kind == "NEW CARD" and _offer().name and not named:
 			words.push_front([_offer().name, Parts.GOLD])
@@ -256,6 +271,8 @@ func _player(offer: Dictionary) -> Dictionary:
 
 
 func _face(offer: Dictionary) -> String:
+	if offer.kind == "NEW CARD" and not offer.special:  # whoever runs that play for you now
+		return Parts.face_name(view.players[offer.family].perk, false)
 	if offer.kind == "UPGRADE":
 		return Parts.face_name(_player(offer).perk, offer.side == "defense")
 	return Parts.face_name(offer.player.perk, offer.side == "defense") if offer.kind == "TRANSFER" else ""
@@ -284,6 +301,19 @@ func _paint_strip(p: Parts) -> void:
 	p.season_strip(Rect2(left, p.safe.position.y, rival.position.x - 14 - left, at.top), season, moving)
 
 
+func _player_rect(i: int) -> Rect2:
+	var area: Rect2 = at.side
+	var tile := Vector2((area.size.x - 24 - 18) / 4, 56 if p.phone else 68)
+	return Rect2(Vector2(area.position.x + 12 + i % 4 * (tile.x + 6), area.position.y + 30 + i / 4 * (tile.y + 6)), tile)
+
+
+## His card, under all eight, so that it covers none of them.
+func _card_rect(i: int) -> Rect2:
+	var big := Depth.card_size(p)
+	var from := _player_rect(i)
+	return Rect2(Vector2(clampf(from.get_center().x - big.x / 2, at.side.position.x + 8, at.side.end.x - 12 - big.x), _player_rect(7).end.y + 12), big)
+
+
 func _coach_rect(i: int) -> Rect2:
 	var area: Rect2 = at.side
 	var y := area.position.y + 30 + 2 * (56 if p.phone else 68) + 12 + 27
@@ -302,15 +332,14 @@ func _right(p: Parts, area: Rect2) -> void:
 	var x := area.position.x + 12
 	p.loud("YOUR PLAYERS", x + 6, area.position.y + 15, 24)
 	Kit.text(p, Kit.BOLD, "POWER", area.end.x - 10, area.position.y + 15, 20, Parts.QUIET, 1)
-	var tile := Vector2((area.size.x - 24 - 18) / 4, 56 if p.phone else 68)
 	for i in 8:
-		p.player_tile(Rect2(Vector2(x + i % 4 * (tile.x + 6), area.position.y + 30 + i / 4 * (tile.y + 6)), tile), view.players[i])
+		p.player_tile(_player_rect(i), view.players[i], _shown() == ["player", i])
 	var y := _coach_rect(0).position.y - 27
 	p.loud("YOUR COACHES", x + 4, y + 13, 24)
 	Kit.text(p, Kit.BOLD, "%d OF %d" % [view.coaches.size(), view.most_coaches], area.end.x - 12, y + 13, 21, Parts.QUIET, 1)
 	for i in view.most_coaches:
 		coach_row(p, _coach_rect(i), view.coaches[i] if i < view.coaches.size() else {}, chosen == ["coach", i] or over == ["coach", i])
-	if chosen and chosen[0] == "coach":
+	if chosen and chosen[0] == "coach" and not _shown():
 		var sell := _sell_rect(chosen[1])
 		var words := "+%d AP" % view.coaches[chosen[1]].sell
 		p.panel(sell, Parts.BAD.lightened(0.15) if state(["sell"]) else Parts.BAD)
@@ -341,20 +370,20 @@ static func coach_row(p: Parts, r: Rect2, coach: Dictionary, chosen: bool) -> vo
 # -- what is pointed at or selected ----------------------------------------------------------
 
 
-func _box() -> Rect2:
-	var id := _shown()
+func _box(id := _shown()) -> Rect2:
 	var from := slot_rect(at, id[1], id[2])
-	var offer := _offer()
-	var more := BUTTON + 8 if chosen or _reason() else 0.0
+	var offer := _offer(id)
+	var more := BUTTON + 8 if chosen or _reason(id) else 0.0
 	if offer and offer.kind == "TRANSFER":
 		var tall := 332.0 + 21 * _transfer_lines(offer)
 		return Rect2(from.end.x + 22, clampf(from.get_center().y - tall / 2, at.body.position.y + 4, at.body.end.y - tall), TRANSFER, tall)
-	var size_ := Vector2(372, 226 + more) if offer and offer.kind == "UPGRADE" else Vector2(340, 126 + more)
+	var nothing: bool = offer and offer.kind == "NEW CARD" and not offer.name  # a play without a bonus: only its title
+	var size_ := Vector2(372, 226 + more) if offer and offer.kind == "UPGRADE" else Vector2(340, (50 if nothing else 126) + more)
 	return Rect2(from.end.x + 22, clampf(from.position.y - 20, 0, p.safe.end.y - 104 - size_.y), size_.x, size_.y)
 
 
-func _go_rect(box: Rect2) -> Rect2:
-	if _offer() and _offer().kind == "TRANSFER":
+func _go_rect(box: Rect2, id := _shown()) -> Rect2:
+	if _offer(id) and _offer(id).kind == "TRANSFER":
 		return Rect2(box.end.x - 218, box.end.y - 84, 206, 72)
 	return Rect2(box.position.x + 10, box.end.y - BUTTON - 10, box.size.x - 18, BUTTON)
 
@@ -366,7 +395,7 @@ static func simple_box(p: Parts, area: Rect2, name: String, lines: Array, when: 
 	var words := Rect2(area.position.x + 14, area.position.y + 48, area.size.x - 26, 70)
 	if when:
 		p.tagged(when, lines[0][0], words)
-	else:
+	elif lines:
 		p.stack(lines.map(func(one): return [one[0], Kit.BOLD, 22, one[1]]), words)
 
 
@@ -466,8 +495,12 @@ func tick(delta: float) -> void:
 	var t := fmod(open_for, BALL.every) - (BALL.every - BALL.flight)
 	ball.visible = t > 0
 	if t > 0:  # across the sign, and behind the season's box
-		ball.position = Vector2(lerpf(-40, p.safe.position.x + 210, t / BALL.flight), p.safe.position.y + 34 - 26 * sin(PI * t / BALL.flight))
-		ball.rotation = TAU * t / BALL.spin
+		var part := t / BALL.flight
+		var far := p.safe.position.x + 250
+		ball.position = Vector2(far * part - 40, p.safe.position.y + 34 - BALL.high * sin(PI * part))
+		ball.rotation = Vector2(far, -BALL.high * PI * cos(PI * part)).angle()  # a spiral: its nose leads, and it rolls
+		rolled = TAU * t / BALL.spin
+		ball.queue_redraw()
 
 
 ## A new week: everything new comes in.

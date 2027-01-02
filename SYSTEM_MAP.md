@@ -20,7 +20,7 @@ Folders: `src/engine/` (game rules, no pygame), `src/ui/` (pygame screens),
   Tests: [test_screen.gd](godot/tests/test_screen.gd), [play_window.gd](godot/tests/play_window.gd).
   Testing only: [match_main.gd](godot/match_main.gd) (`match.tscn`), [try_out.gd](godot/try_out.gd).
 - **The run's screens:** `godot/screens/` (shared: [page.gd](godot/screens/page.gd); pause, settings, and questions: [boxes.gd](godot/screens/boxes.gd); one file for each other screen), parts in
-  [screen_parts.gd](godot/parts/screen_parts.gd). Tests: [play_run.gd](godot/tests/play_run.gd), [test_stats.gd](godot/tests/test_stats.gd), [smooth.gd](godot/tests/smooth.gd).
+  [screen_parts.gd](godot/parts/screen_parts.gd). Tests: [play_run.gd](godot/tests/play_run.gd), [test_stats.gd](godot/tests/test_stats.gd), [test_shop_screen.gd](godot/tests/test_shop_screen.gd), [smooth.gd](godot/tests/smooth.gd).
   Pictures: [screen_pictures.gd](godot/tests/screen_pictures.gd).
 - **Files:** [saved_run.gd](godot/saving/saved_run.gd), [profile.gd](godot/saving/profile.gd) (team and settings), [safe_file.gd](godot/saving/safe_file.gd), [playtest_log.gd](godot/saving/playtest_log.gd).
 - **Scripts:** `godot/make/` ([check_rules.sh](godot/make/check_rules.sh), [pictures.sh](godot/make/pictures.sh), [step_pictures.sh](godot/make/step_pictures.sh), [screen_pictures.sh](godot/make/screen_pictures.sh),

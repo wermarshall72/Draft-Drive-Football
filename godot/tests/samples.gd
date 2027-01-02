@@ -74,6 +74,30 @@ static func late_shop() -> Season:
 	return run
 
 
+## The Transfer on offer there was bought: the RB is someone else now, and so is the picture on NEW OUTSIDE RUN.
+static func transfer_bought() -> Season:
+	var run := late_shop()
+	run.decide("buy", ["TEAM", 2])
+	return run
+
+
+## Week 1, with too little AP left for anything but an upgrade.
+static func poor_shop() -> Season:
+	var run := first_shop()
+	run.shop.ap = 3
+	return run
+
+
+## Six new cards at once, from this one on: every bonus, each on another play, then the basic ones and Challenge.
+static func every_bonus(from := 0) -> Season:
+	var run := late_shop()
+	var all := Shop.Items.TABLE["NEW CARD"].keys().filter(func(name): return name and name != "CHALLENGE")
+	all = range(all.size()).map(func(i): return _offer("NEW CARD", all[i], "", (i + 1) % 4)) + [1, 2, 3, 0].map(func(family): return _offer("NEW CARD", "", "", family)) + [_offer("NEW CARD", "CHALLENGE")]
+	run.shop.offers.PLAYBOOK = all.slice(from, from + 6)
+	_check(run)
+	return run
+
+
 ## One offer of each rarity from that shop, none of them blocked.
 static func one_of_each(run: Season) -> Array:
 	var shown: Dictionary = run.shop_view().sections

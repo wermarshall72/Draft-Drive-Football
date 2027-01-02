@@ -320,7 +320,7 @@ func rival_box(r: Rect2, rival: Dictionary, slide := 0.0, letters := 99) -> void
 # -- what the shop sells ---------------------------------------------------------------------
 
 
-## A card from the deck, seen small: a play's symbol, or "mark" on a plain one.
+## An empty card, for a symbol or a mark.
 func small_card(center: Vector2, tall: float, color: Color, turn := 0.0) -> void:
 	draw_set_transform(center, turn)
 	var r := Rect2(Vector2(-0.36, -0.5) * tall, Vector2(0.72, 1) * tall)
@@ -384,7 +384,7 @@ func deck_card(r: Rect2, family: int, face: String, one: Dictionary, picked := f
 		stack([[one.why, Kit.BOLD, 20, Color.WHITE]], note.grow(-4), 0, DECK_BY, 0.95)
 
 
-## The picture of an offer, over one flat color that fills "shape"; the picture itself stands in "area". "face" is your player there now.
+## The picture of an offer that is no card, over one flat color that fills "shape"; the picture itself stands in "area". "face" is your player there now.
 func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: String) -> void:
 	var color := kind_color(offer)
 	draw_colored_polygon(shape, flat(color))
@@ -395,13 +395,6 @@ func offer_art(offer: Dictionary, shape: PackedVector2Array, area: Rect2, face: 
 			bust(face, area)
 		"ASSISTANT": art("assistants/" + offer.name.to_lower().replace(" ", "_").replace("-", "_"), area.grow(-3))
 		"BYE WEEK": art("assistants/bye_week", area.grow(-3))
-		"NEW CARD":
-			var special := Perks.is_special(offer.name)
-			small_card(middle, tall * 0.9, INK if special else color, 0.08)
-			if special:
-				special_mark(offer.name, middle, tall * 0.5)
-			else:
-				Kit.symbol(self, offer.family, middle, tall * 0.48, Color.WHITE, color.darkened(0.5))
 		"SCHEME": Kit.shield(self, offer.family, middle, tall * 0.88, BLUE, Color.WHITE)
 		"CARD UPGRADE":
 			small_card(middle, tall * 0.9, INK, 0.08)
@@ -426,15 +419,27 @@ func offer_state(r: Rect2, offer: Dictionary) -> void:
 		poly(slant(r, 8), Color(0.05, 0.07, 0.08, 0.5))
 
 
-## Faint, so the offers stand out. "can": you have the AP and it is next.
-func locked_slot(r: Rect2, number: int, cost: int, can: bool) -> void:
+## A thick edge in dashes of one length, a corner always inside one.
+func dashed_edge(points: PackedVector2Array, color: Color, width: float) -> void:
+	poly(points, Color.TRANSPARENT, BLACK, width)
+	for i in points.size():
+		var from := points[i]
+		var to := points[(i + 1) % points.size()]
+		var count := maxi(2, roundi(from.distance_to(to) / 25))
+		for k in count + 1:  # half of one at each end
+			draw_line(from.lerp(to, maxf(0, (k - 0.31) / count)), from.lerp(to, minf(1, (k + 0.31) / count)), color, width)
+		draw_rect(Rect2(from - Vector2(width, width) / 2, Vector2(width, width)), color)
+
+
+## Faint, so the offers stand out, but for its price, which stands where an offer's does ("plate"). "can": you have the AP and it is next.
+func locked_slot(r: Rect2, number: int, plate: Rect2, cost: int, can: bool) -> void:
 	poly(slant(r, 8), Color(WELL, 0.55), Color(1, 1, 1, 0.14), 2)
 	var ink := Color("a3adb6") if can else Color("7d8790")
 	var middle := r.get_center() + Vector2(4, 0)
-	draw_arc(middle - Vector2(0, 38), 8, PI, TAU, 12, ink, 3)
-	draw_rect(Rect2(middle.x - 11, middle.y - 38, 22, 16), ink)
-	Kit.text(self, lean, "SLOT %d" % number, middle.x, middle.y - 3, 23, ink, 0)
-	Kit.text(self, lean, "%d AP" % cost, middle.x, middle.y + 27, 23, GOLD.darkened(0.12) if can else ink, 0)
+	draw_arc(middle - Vector2(0, 30), 8, PI, TAU, 12, ink, 3)
+	draw_rect(Rect2(middle.x - 11, middle.y - 30, 22, 16), ink)
+	Kit.text(self, lean, "SLOT %d" % number, middle.x, middle.y + 5, 23, ink, 0)
+	price(plate, "%d AP" % cost, can)
 
 
 # -- people ----------------------------------------------------------------------------------

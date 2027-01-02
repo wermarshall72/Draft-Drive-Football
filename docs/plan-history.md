@@ -1677,3 +1677,16 @@ The good player spends a spare one on smaller losses than its last one, which is
 | Hard | 5.0% (2.1) | 8.3% (2.6) | 1 in 15 |
 
 All three rose a little, each within or near what chance alone could do. It now puts 6% of its AP into new cards, where plays and Challenge together had 3%. The rivals, prices, and other odds were not changed.
+
+## Rebuild step 4D-3: the shop and small fixes (2027-01-02)
+
+How things look and read, from the big playtest. No rule, price, chance, or save changed. Not yet tried by the user. Pictures: `docs/mockups/godot/step4d3/`.
+
+* **Plays in the shop** are the small card of the match's discard pile (`face_up`), with your own player at that position, so a Transfer changes them. The bonus is written beside the card and so isn't on it a second time.
+  A play without one is called BASIC SHORT PASS with nothing beside it. Challenge has its own small card. PLAIN CARD is gone everywhere.
+* **On a phone** an offer is only 130 tall, so the card is lower there: the same layout, with less room round the name. Tall hair now ends at the small card's edge, also on the discard pile.
+* **Locked slots** have the offers' yellow price plate and stay faint. Slot 6 says UNLOCK SLOT 5 FIRST; before, pressing it offered slot 5.
+* **Transfers** have a dashed border in their rarity's color.
+* **Your players:** pointing at one, or a tap, opens his DEPTH CHART card under all eight, so it never covers a player. It covers some coaches while it is open.
+* **Small fixes:** FINISH GAME under the final score, the Collection's CARDS tab, and a football that flies nose first with its laces rolling round it, as often and as long as before.
+* **Tests:** `test_shop_screen.gd` reads what is really drawn. `test_season.gd` holds every offer of 24 random runs, recorded before the change.

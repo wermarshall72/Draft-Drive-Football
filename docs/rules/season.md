@@ -13,13 +13,13 @@ can't be made says why in plain words and changes nothing.
 * **Draft:** one pick for each of the eight positions, offense first. Each has three players with different perks. No perk is on your team twice.
 * Each drafted player has one strength and one weakness, in different stats, and the three choices each have a different strength. An offense player's stats
   are power (60, 50, 40), stamina (60, 50, 40), and big play (+3%, 0, -3%). A defender's third stat is takeaways (+2%, 0, -2%).
-* **Deck:** 8 plain cards, 2 of each play. There is no defense deck.
+* **Deck:** 8 basic cards, 2 of each play. There is no defense deck.
 
 ## Shop
 
 Before every match. 12 AP each time, and what you don't spend carries over.
 
-* **TEAM and PLAYBOOK**, 4 slots each. Slot 5 costs 4 AP and slot 6 costs 5, in each section, and they stay open all run.
+* **TEAM and PLAYBOOK**, 4 slots each. Slot 5 costs 4 AP and slot 6 costs 5, in each section, and they stay open all run. Slot 6 comes after slot 5.
 * **NEXT DAY** changes every offer: 1 AP, then 2, then 3, starting again at 1 in the next shop.
 * **One price for each kind of item**, whatever its rarity, the same all run. Tune a price only for the whole kind.
 * **What is offered:** TEAM's first slot is always an assistant coach (unless you own every one unlocked so far). Every other slot first picks a kind by the parts below, then a
@@ -42,7 +42,7 @@ Before every match. 12 AP each time, and what you don't spend carries over.
   | 5 and 6 | a third | a third | a third | |
   | 7 and later | a quarter | a quarter | a quarter | a quarter |
 
-* **New cards** always join the deck and never replace a card, with no limit on copies. Common is a plain play. Uncommon: REPEAT (the card's name), RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS,
+* **New cards** always join the deck and never replace a card, with no limit on copies. Common is a basic play, called that in the shop (BASIC SHORT PASS); one with a bonus is called NEW SHORT PASS. Uncommon: REPEAT (the card's name), RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS,
   CHALLENGE. Very Rare: GROWS, WEAR DOWN. Each name of one rarity is equally likely. CHALLENGE ([what it does](match.md#the-match)) is no play, so it is never called one.
 * **Assistant coaches:** five at most, no two alike. They sell for half, rounded down.
 * **Player upgrades** last all run, with no limit on one player: power, stamina, and big play for offense, power, stamina, and turnover for defenders. Their sizes: [match.md](match.md#items-one-table).

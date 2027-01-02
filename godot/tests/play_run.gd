@@ -11,6 +11,7 @@ const Match = preload("res://rules/match.gd")
 const Samples = preload("res://tests/samples.gd")
 const Good = preload("res://tests/good_player.gd")
 const Careful = preload("res://tests/careful.gd")
+const Kit = preload("res://parts/kit.gd")
 const P = Match.Phase
 const SIMULATED := 99  # so a real mouse crossing the window can't join in
 const LIMIT := 100.0  # seconds, for all of it
@@ -27,6 +28,7 @@ var made := []  # [what, with, the run after it], and what the test gave itself:
 var dice := RandomNumberGenerator.new()
 var frames := 0
 var spent := 0.0
+var words := {}  # everything any screen has said
 
 
 class Window_ extends "res://game.gd":
@@ -64,6 +66,7 @@ func _initialize() -> void:
 	if "x" in args[-1]:
 		root.size = Vector2i(int(args[-1].split("x")[0]), int(args[-1].split("x")[1]))
 		await _wait(4)
+	Kit.heard = []
 	await _open()
 	await _first_time()
 	var from := Time.get_ticks_msec()
@@ -84,6 +87,12 @@ func _initialize() -> void:
 	await _settings()
 	await _long_column()
 	await _endings()
+	_hear()
+	for old in words:
+		if "PLAIN" in old:
+			_bad("a screen still says " + old)
+	if not words.has("FINISH GAME") or strong and not words.has("BASIC SHORT PASS"):
+		_bad("never said FINISH GAME or BASIC SHORT PASS")
 	print("RUNS %s in %s, log %s: %s, %d decisions, %d presses, closed on %s, wrong: %d; %.1f ms a frame" % [args[0], root.size, "on" if keeps_log else "off", runs, made.size(), presses, gone_on, wrong, spent / frames])
 	quit(1 if wrong else 0)
 
@@ -137,6 +146,12 @@ func _key(code: Key, letter := 0) -> void:
 	key.device = SIMULATED
 	root.push_input(key)
 	await _wait()
+
+
+func _hear() -> void:
+	for one in Kit.heard:
+		words[one] = true
+	Kit.heard.clear()
 
 
 func _page() -> Dictionary:
@@ -463,7 +478,23 @@ func _draft(strong: bool) -> void:
 	await _spot(["draft"])
 
 
+## All eight players' cards, opened and closed.
+func _look_at_players() -> void:
+	var page = _page().screen
+	for i in 8:
+		await _spot(["player", i])
+		if page._shown() != ["player", i]:
+			_bad("player %d has no card" % i)
+		await _press(Vector2(3, 3))
+		if page._shown() or page.chosen:
+			_bad("player %d's card stays open" % i)
+	seen["players"] = true
+
+
 func _shop(strong: bool) -> void:
+	_hear()
+	if not seen.has("players") or dice.randf() < 0.1:
+		await _look_at_players()
 	var run = game.run
 	var give := 60 if strong else 0
 	run.shop.ap += give
@@ -588,7 +619,12 @@ func _match(strong: bool) -> void:
 		seen["CHALLENGE beside a result"] = true
 		return
 	if screen.mode == "panel" and screen.panels[0].answers[0].id == "go":
+		var last: bool = game.run.game.phase == P.OVER and screen.panels.size() == 1
+		if last and [screen.panels[0].answers[0].words, screen.panels[0].answers[0].small] != [["FINISH GAME"], ""]:
+			_bad("the last button says %s" % [screen.panels[0].answers[0]])
 		await _button("go")
+		if last:
+			_on("result", "FINISH GAME")
 		return
 	var match_ = game.run.game
 	var choice: Array

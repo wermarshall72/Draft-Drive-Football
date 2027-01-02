@@ -10,6 +10,7 @@ const PLAYERS := [preload("res://art/players/lineman.png"), preload("res://art/p
 const LEAST_TEXT := 20  # at 1280x720: 15 pixels at 960x540, and 12 points on an iPhone
 
 static var problems := {}
+static var heard = null  # a test's list, which then gets every line that is drawn
 static var _boxes := {}
 
 
@@ -19,6 +20,8 @@ static func width(font: Font, words: String, size: int) -> float:
 
 ## Capital letters centered on "middle_y". "side" is -1 (starts at x), 0 (centered on x), or 1 (ends at x).
 static func text(on: CanvasItem, font: Font, words: String, x: float, middle_y: float, size: int, color: Color, side := -1, room := 0.0) -> float:
+	if heard != null:
+		heard.append(words)
 	var wide := width(font, words, size)
 	if room > 0 and wide > room + 0.5:
 		problems["%s: '%s' is %d wide in %d" % [on.name, words, wide, room]] = true
@@ -92,7 +95,8 @@ static func player(on: CanvasItem, family: int, feet: Vector2, tall: float, colo
 	on.draw_texture_rect(art, Rect2(feet - Vector2(size.x / 2, size.y), size), false, color)
 
 
-static func football(on: CanvasItem, center: Vector2, long: float, turn := 0.0) -> void:
+## "roll" is how far it has turned round its own length, for a thrown one: laces and seams go over its side and come back.
+static func football(on: CanvasItem, center: Vector2, long: float, turn := 0.0, roll := 0.0) -> void:
 	var rim := PackedVector2Array()
 	for i in 28:
 		var a := TAU * i / 28
@@ -100,10 +104,23 @@ static func football(on: CanvasItem, center: Vector2, long: float, turn := 0.0) 
 	on.draw_colored_polygon(rim, Color("8a4320"))
 	rim.append(rim[0])
 	on.draw_polyline(rim, Color("2a130a"), maxf(1.5, long * 0.05))
-	on.draw_line(center + Vector2(-long * 0.2, 0).rotated(turn), center + Vector2(long * 0.2, 0).rotated(turn), Color.WHITE, long * 0.06)
+	if roll:
+		for quarter in 4:
+			var seam := roll + quarter * PI / 2
+			if cos(seam) > 0.1:
+				var line := PackedVector2Array()
+				for i in range(2, 13):
+					var a := PI * i / 14
+					line.append(center + Vector2(cos(a) * long / 2, sin(seam) * sin(a) ** 1.35 * long * 0.31).rotated(turn))
+				on.draw_polyline(line, Color("5f2c14"), long * 0.045)
+	if cos(roll) < 0.1:  # they are on the far side
+		return
+	var laces := sin(roll) * long * 0.28  # thinner as they go over the edge
+	var thin := cos(roll)
+	on.draw_line(center + Vector2(-long * 0.2, laces).rotated(turn), center + Vector2(long * 0.2, laces).rotated(turn), Color.WHITE, long * 0.06 * thin)
 	for i in 4:
 		var x := long * (-0.135 + 0.09 * i)
-		on.draw_line(center + Vector2(x, -long * 0.08).rotated(turn), center + Vector2(x, long * 0.08).rotated(turn), Color.WHITE, long * 0.045)
+		on.draw_line(center + Vector2(x, laces - long * 0.08 * thin).rotated(turn), center + Vector2(x, laces + long * 0.08 * thin).rotated(turn), Color.WHITE, long * 0.045)
 
 
 static func ordinal(down: int) -> String:

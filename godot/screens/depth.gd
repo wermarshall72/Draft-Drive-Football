@@ -11,6 +11,16 @@ func look() -> void:
 	view = host.run.team_view()
 
 
+## How large a player's card is, here and in the shop.
+static func card_size(p: Parts) -> Vector2:
+	var tall := p.safe.size.y - 18 - p.top_tall() - _strip(p) - 32
+	return Vector2((p.safe.size.x - 8 - STAFF - 14 - 30) / 4, (tall - 10) / 2)
+
+
+static func _strip(p: Parts) -> float:
+	return 66.0 if p.phone else 78.0
+
+
 func spots() -> Array:
 	return [{id = ["close"], rect = p.back_rect()}]
 
@@ -29,14 +39,14 @@ func paint(p: Parts) -> void:
 	p.back_row("DEPTH CHART", "EVERYONE YOU HAVE", state(["close"]))
 	var s := p.safe
 	var y := s.position.y + p.top_tall() + 12
-	var strip := 66.0 if p.phone else 78.0
+	var strip := _strip(p)
 	var end := s.end.y - 6 - strip - 32
-	var tall := (end - y - 10) / 2
+	var card := card_size(p)
+	var tall := card.y
 	for i in 2:
 		_head(p, Rect2(s.position.x, y + i * (tall + 10), STAFF, tall), view.heads[i], i == 1)
-	var wide := (s.size.x - 8 - STAFF - 14 - 30) / 4
 	for i in 8:
-		_player(p, Rect2(s.position.x + STAFF + 14 + i % 4 * (wide + 10), y + i / 4 * (tall + 10), wide, tall), view.players[i])
+		player_card(p, Rect2(Vector2(s.position.x + STAFF + 14 + i % 4 * (card.x + 10), y + i / 4 * (tall + 10)), card), view.players[i])
 	_assistants(p, Rect2(s.position.x, end + 32, s.size.x - 8, strip))
 
 
@@ -47,7 +57,8 @@ static func _head(p: Parts, r: Rect2, coach: Dictionary, defense: bool) -> void:
 	p.tagged_in(coach, Rect2(r.position.x + 8, r.end.y - 70, r.size.x - 14, 64), 0)
 
 
-static func _player(p: Parts, r: Rect2, who: Dictionary) -> void:
+## Everything about one of your players. The shop opens the same card.
+static func player_card(p: Parts, r: Rect2, who: Dictionary) -> void:
 	p.panel(r)
 	var wide := r.size.x
 	var defense: bool = who.side == "defense"

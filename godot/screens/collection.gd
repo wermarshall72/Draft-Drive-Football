@@ -6,7 +6,7 @@ const Perks = preload("res://rules/perks.gd")
 const Items = preload("res://rules/shop_items.gd")
 const Shop = preload("res://rules/shop.gd")
 const Teams = preload("res://rules/teams.gd")
-const TABS := ["PLAYS", "PLAYERS", "COACHES", "UPGRADES"]
+const TABS := ["CARDS", "PLAYERS", "COACHES", "UPGRADES"]
 const SIDE := 330.0  # how wide the box at the right is
 const PHOTO := 0.44  # how much of it is a picture
 const SIZES := [["POWER", "POWER"], ["BIG PLAY", "BIG PLAY"], ["STAMINA", "STAMINA"], ["TURNOVER", "TURNOVER (DEFENSE)"]]  # a row of upgrades each
@@ -23,7 +23,7 @@ func look() -> void:
 	groups = []
 	var area := _area()
 	match TABS[tab]:
-		"PLAYS":
+		"CARDS":
 			_group("THE 4 PLAYS", area, 0, 0.42, 4, Rules.FAMILIES.map(func(family): return ["PLAY", family]))
 			_group("SPECIAL CARDS", area, 0.42, 0.58, 5, Items.TABLE["NEW CARD"].keys().filter(func(one): return one != "").map(func(one): return [Perks.card_kind(one), one]))
 		"PLAYERS":

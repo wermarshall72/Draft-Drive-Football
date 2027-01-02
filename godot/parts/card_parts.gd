@@ -316,7 +316,7 @@ func _pile_words(words: String, count: int, area: Rect2, spot: Rect2) -> void:
 	loud(str(count), middle, area.get_center().y + 12, 50 if count < 10 else 40, Color.WHITE, 0, 10)
 
 
-## A card seen small, as on the discard pile: {family, effect, upgrades, used, face (his picture)}. With "words", what it does is under it. "lit": a special
+## A card seen small, as on the discard pile: {family, effect, upgrades, used, face (his picture)}. On the shop's offers too. With "words", what it does is under it. "lit": a special
 ## card that can be played.
 func face_up(r: Rect2, card: Dictionary, words := false, lit := false) -> void:
 	var special := not Perks.is_play(card)
@@ -337,7 +337,8 @@ func face_up(r: Rect2, card: Dictionary, words := false, lit := false) -> void:
 		foot = 88
 	elif effect:
 		foot = 22
-	var photo := Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4, r.size.y - foot - band_tall / 2 - (16 if short else 2)))
+	var under := 2.0 if not short else 16.0 if r.size.y > 90 else 5.0  # below the band. A low card keeps the room for his picture
+	var photo := Rect2(r.position + Vector2(2, 2), Vector2(r.size.x - 4, r.size.y - foot - band_tall / 2 - under))
 	var used: bool = card.get("used", false)
 	draw_rect(photo, GOLD if lit else Color("3c444c") if special else flat(RED))
 	if special:
@@ -353,7 +354,7 @@ func face_up(r: Rect2, card: Dictionary, words := false, lit := false) -> void:
 		for i in 2:
 			squeeze(Kit.HEAVY, named[i], r.get_center().x, band.position.y + 10 + i * 18, 20, Color.WHITE, r.size.x - 6)
 	else:
-		squeeze(lean if words else Kit.HEAVY, " ".join(named), r.get_center().x, band.get_center().y, 22 if words else 20, Color.WHITE, r.size.x - (14 if words else 4))
+		squeeze(lean if words else Kit.HEAVY, " ".join(named), r.get_center().x, band.get_center().y, 22 if words else 20, Color.WHITE, r.size.x - (14 if words else 2))
 	if words:
 		var left := Rect2(r.position.x + 3, band.end.y + 2, r.size.x - 6, r.end.y - band.end.y - 5)
 		if effect:

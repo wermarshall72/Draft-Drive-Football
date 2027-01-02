@@ -152,12 +152,12 @@ func _over_pages(late) -> void:
 	await _over_page("ask", late, "menu", {}, func(page): page.press(["HARD"]); game._end_change())
 	await _over_page("ask-quit", late, "pause", {}, func(page): page.press(["quit"]); game._end_change())
 	await _over_page("settings", late, "settings", {on_menu = true})
-	for tab in ["PLAYS", "PLAYERS", "COACHES", "UPGRADES"]:
+	for tab in ["CARDS", "PLAYERS", "COACHES", "UPGRADES"]:
 		var turn := func(page): page.press(["tab", page.TABS.find(tab)])
 		await _over_page("collection-" + tab.to_lower(), null, "collection", {}, turn)
 		if not only or only.begins_with("collection"):
 			await _every_thing(tab, turn)
-	for one in [["challenge", "PLAYS", "SPECIAL CARD", "CHALLENGE"], ["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["most-stamina", "UPGRADES", "UPGRADE", "STAMINA 4"], ["player-stamina", "PLAYERS", "PERK", "BALL HAWK"]]:
+	for one in [["challenge", "CARDS", "SPECIAL CARD", "CHALLENGE"], ["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["most-stamina", "UPGRADES", "UPGRADE", "STAMINA 4"], ["player-stamina", "PLAYERS", "PERK", "BALL HAWK"]]:
 		await _over_page("collection-" + one[0], null, "collection", {}, func(page): page.press(["tab", page.TABS.find(one[1])]); page.press(["thing", one[2], one[3]]))
 
 
@@ -190,6 +190,15 @@ func _all() -> void:
 	await _screen("shop-9-cannot-have", late, [["offer", "TEAM", 0]])
 	await _screen("shop-10-unlock", Samples.first_shop(), [["locked", "TEAM", 4]])
 	await _screen("shop-11-bye-bought", Samples.bye_bought())
+	await _screen("shop-13-point-player", late, [], ["player", 1])
+	await _screen("shop-14-point-last-player", Samples.full(), [], ["player", 7])
+	await _screen("shop-15-transfer-bought", Samples.transfer_bought())
+	await _screen("shop-16-slots-too-dear", Samples.poor_shop(), [["locked", "TEAM", 4]])
+	await _screen("shop-17-slot-6-first", Samples.first_shop(), [["locked", "PLAYBOOK", 5]])
+	await _screen("shop-18-select-basic", Samples.first_shop(), [["offer", "PLAYBOOK", 3]])
+	await _screen("shop-19-every-bonus", Samples.every_bonus())
+	await _screen("shop-20-long-bonuses", Samples.every_bonus(4), [["offer", "PLAYBOOK", 0]])
+	await _football()
 	if not only or only.begins_with("shop"):
 		await _every_offer()
 	if size_name == "1280x720":
@@ -206,6 +215,27 @@ func _all() -> void:
 	await _over_pages(late)
 	if size_name != "960x540":
 		await _screen("match-1-your-play", Samples.first_play(), [])
+
+
+## The ball's whole flight over SHOP, a piece of the real screen for each moment.
+func _football() -> void:
+	if only and not "shop-football".begins_with(only):
+		return
+	var frames := []
+	for i in 12:
+		await _screen("shop-football", Samples.first_shop())
+		game.show()
+		var screen = game.pages[0].screen
+		screen.open_for = Shop.BALL.every - Shop.BALL.flight * (1 - (i + 1) / 13.0)
+		screen.tick(0)
+		await _save("shop-football", Callable())
+		game.hide()
+		var by := room.size.x / float(room.size_2d_override.x)
+		frames.append(ImageTexture.create_from_image(taken["shop-football"].get_region(Rect2i(0, 0, int(330 * by), int(80 * by)))))
+	await _save("shop-football", func(p):
+		p.draw_rect(Rect2(Vector2.ZERO, p.size), Parts.BLACK)
+		for i in 12:
+			p.draw_texture_rect(frames[i], Rect2(20 + i % 3 * 420, 20 + i / 3 * 120, 410, 410 * 80 / 330.0), false))
 
 
 func _face(view: Dictionary, offer: Dictionary) -> String:
@@ -273,7 +303,9 @@ const SHEETS := {
 	"old-and-new": [["YOUR OLD SCREENS", "NEW"], [[OLD + "balatro/step26/dark-staff-both-picked.png", "coaches-2-both-picked", DESK], [OLD + "balatro/step30/screen-draft-qb-dark.png", "draft-1-first-pick", DESK],
 		[OLD + "balatro/step32/week-8-shop.png", "shop-2-week-8", DESK], [OLD + "retro/step22/05-result-win-bright-after-1280x720.png", "result-1-win-week-1", DESK]]],
 	"shop": [["WEEK 1", "WEEK 8", "SELECT A COACH"], [["shop-1-week-1", "shop-2-week-8", "shop-5-select-coach", DESK], ["shop-1-week-1", "shop-2-week-8", "shop-5-select-coach", PHONE]]],
-	"shop-pointing": [["POINT AT AN UPGRADE", "POINT AT A TRANSFER"], [["shop-3-point-upgrade", "shop-4-point-transfer", DESK], ["shop-3-point-upgrade", "shop-4-point-transfer", PHONE]]],
+	"shop-pointing": [["POINT AT AN UPGRADE", "POINT AT A TRANSFER", "POINT AT A PLAYER"], [["shop-3-point-upgrade", "shop-4-point-transfer", "shop-13-point-player", DESK], ["shop-3-point-upgrade", "shop-4-point-transfer", "shop-13-point-player", PHONE]]],
+	"shop-slots": [["UNLOCK SLOT 5", "NOT ENOUGH AP", "SLOT 6 FIRST"], [["shop-10-unlock", "shop-16-slots-too-dear", "shop-17-slot-6-first", DESK], ["shop-10-unlock", "shop-16-slots-too-dear", "shop-17-slot-6-first", PHONE]]],
+	"shop-plays": [["EVERY BONUS", "BEFORE THE TRANSFER", "AFTER THE TRANSFER"], [["shop-19-every-bonus", "shop-2-week-8", "shop-15-transfer-bought", DESK], ["shop-19-every-bonus", "shop-2-week-8", "shop-15-transfer-bought", PHONE]]],
 	"draft": [["FIRST PICK", "SEVENTH PICK", "POINT AT A PLAYER"], [["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", DESK], ["draft-1-first-pick", "draft-2-seventh-pick", "draft-3-point-drafted", PHONE]]],
 	"coaches": [["NONE PICKED", "BOTH PICKED"], [["coaches-1-none-picked", "coaches-2-both-picked", DESK], ["coaches-1-none-picked", "coaches-2-both-picked", PHONE]]],
 	"result": [["WIN", "LOSS"], [["result-1-win-week-1", "result-2-loss-week-8", DESK], ["result-1-win-week-1", "result-2-loss-week-8", PHONE]]],
@@ -284,7 +316,7 @@ const SHEETS := {
 	"bracket": [["THE START", "BEFORE THE FINAL"], [["bracket-1-start", "bracket-2-final", DESK], ["bracket-1-start", "bracket-2-final", PHONE]]],
 	"endings": [["CHAMPION", "FIRED", "ELIMINATED"], [["ending-champion", "ending-fired", "ending-eliminated", DESK], ["ending-champion", "ending-fired", "ending-eliminated", PHONE]]],
 	"boxes": [["PAUSED IN A MATCH", "SETTINGS", "A QUESTION"], [["pause-match", "settings", "ask", DESK], ["pause-match", "settings", "ask", PHONE]]],
-	"collection": [["PLAYS", "PLAYERS", "COACHES", "UPGRADES"], [["collection-plays", "collection-players", "collection-coaches", "collection-upgrades", DESK], ["collection-plays", "collection-players", "collection-coaches", "collection-upgrades", PHONE]]]}
+	"collection": [["CARDS", "PLAYERS", "COACHES", "UPGRADES"], [["collection-cards", "collection-players", "collection-coaches", "collection-upgrades", DESK], ["collection-cards", "collection-players", "collection-coaches", "collection-upgrades", PHONE]]]}
 const CELL := Vector2(960, 540)
 
 
