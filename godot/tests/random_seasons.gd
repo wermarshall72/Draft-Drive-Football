@@ -99,5 +99,5 @@ func _sensible(run, number: int) -> void:
 		bad("run %d: a hand of %d" % [number, cards.size()])
 	for card in cards:
 		var chances := [card.big_play, card.turnover, card.miss, card.loss]
-		if chances.min() < 0 or chances.reduce(func(a, b): return a + b) > 100 or card.low >= card.high or card.high > card.range_high or card.half_bars < 0 or card.half_bars > 8:
+		if chances.min() < 0 or chances.reduce(func(a, b): return a + b) > 100 or card.low >= card.high or card.high > card.range_high or card.stamina < 0 or card.stamina > Match.Rules.FULL:
 			bad("run %d: %s" % [number, card])

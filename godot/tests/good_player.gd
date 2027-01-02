@@ -15,6 +15,7 @@ const NEXT := 0.4  # what the next play counts, against this one
 const NEXT_SCHEME := 0.35  # yards each yard on the next scheme is worth now
 const SECOND := 0.03  # yards a second of clock is worth late in a half
 const NEXT_DRIVE := 0.5
+const DRIVE_PLAYS := 5  # about how many plays a rival runs in a drive, and his leader tires on each
 const YOU := 0
 
 
@@ -44,7 +45,7 @@ static func _blind(made, card: Dictionary) -> Dictionary:
 		_match = made.get_instance_id()
 		_known = {}
 	var team = made._teams[YOU]
-	var key := [card.id, team.uses.get(card.id, 0), team.half_bars[card.family], team.plays[-1] if team.plays else -1, card.family in team.plays, made.down == 4, made.spot >= Perks.RED_ZONE_START, made.clock <= Match.LATE]
+	var key := [card.id, team.uses.get(card.id, 0), team.offense_left[card.family], team.plays[-1] if team.plays else -1, card.family in team.plays, made.down == 4, made.spot >= Perks.RED_ZONE_START, made.clock <= Match.LATE]
 	if not _known.has(key):
 		_known[key] = made._read_card(YOU, card, true)
 	return _known[key]
@@ -61,9 +62,9 @@ static func _worth(made, card: Dictionary, at: int, seen: Dictionary) -> float:
 ## What the best next play would gain once this one is run: the cards that stay, and an average draw.
 static func _ahead(made, card: Dictionary, at: int, seen: Dictionary) -> float:
 	var team = made._teams[YOU]
-	var was := [team.plays, team.half_bars, team.uses, made.down, made.to_go]
+	var was := [team.plays, team.offense_left, team.uses, made.down, made.to_go]
 	team.plays = team.plays + [card.family]
-	team.half_bars = range(4).map(func(family): return mini(8, team.half_bars[family] + 1) if family != card.family else team.half_bars[family] - card.uses)
+	team.offense_left = range(4).map(func(family): return mini(Rules.FULL, team.offense_left[family] + Rules.SNAP_REST) if family != card.family else team.offense_left[family] - card.uses)
 	team.uses = team.uses.duplicate()
 	team.uses[card.id] = team.uses.get(card.id, 0) + 1
 	var left: int = made.to_go - roundi(Ai.average(card))
@@ -73,7 +74,7 @@ static func _ahead(made, card: Dictionary, at: int, seen: Dictionary) -> float:
 	var gain := func(one: Dictionary) -> float:
 		if not known.has(one.id):
 			var read := _blind(made, one)
-			known[one.id] = Careful._worth(made, Rules.pushed(read, read.inside.push + seen.get(one.family, 0)))
+			known[one.id] = Careful._worth(made, Rules.pushed(read, read.inside.matchup + seen.get(one.family, 0)))
 		return known[one.id]
 	var best := -INF
 	for i in team.hand.size():
@@ -84,50 +85,69 @@ static func _ahead(made, card: Dictionary, at: int, seen: Dictionary) -> float:
 	for one in pile:
 		sum += maxf(best, gain.call(one))
 	team.plays = was[0]
-	team.half_bars = was[1]
+	team.offense_left = was[1]
 	team.uses = was[2]
 	made.down = was[3]
 	made.to_go = was[4]
 	return sum / pile.size()
 
 
-## The scheme that saves the most now, and leaves the best one for the next drive.
+## The scheme that saves the most now, and leaves the best one for the next drive: whoever leads this one tires play by play, and the others rest.
+## A leader counts as he will be halfway through a usual drive.
 static func _scheme(made) -> int:
-	var often := Rules.FAMILIES.map(func(f): return (4.0 if Rules.is_run(f) == made.rival.run_heavy else 1.0) + made._rival_plays.count(f))
-	var saves := func(schemes: Array) -> Array:
-		return schemes.map(func(s): return s.stops * often[s.family] - Rules.SCHEME_GIVE * often[Rules.OPPOSITES[s.family]])
-	var now: Array = saves.call(made.schemes())
-	var worth := Rules.FAMILIES.map(func(family):
-		return now[family] + NEXT_DRIVE * saves.call(Rules.FAMILIES.map(func(f): return made._read_scheme(YOU, f, f == family))).max())
-	return worth.find(worth.max())
+	var team = made._teams[YOU]
+	var plays := Careful.often(made)
+	var left: Array = team.defense_left
+	var worth := func(family: int, before: Array, same: bool) -> float:
+		team.defense_left = before.duplicate()
+		for i in DRIVE_PLAYS / 2:
+			team.defense_left[family] -= made._read_scheme(YOU, family, same).uses
+		var scheme: Dictionary = made._read_scheme(YOU, family, same)
+		team.defense_left = left
+		var made_up: float = Careful.saves(scheme, plays)
+		var now: Dictionary = made._now(YOU, 1 - YOU)
+		now.same_scheme = same
+		for play in 4:  # what his perk and the coaches take off their window
+			made_up -= plays[play] * Perks.total(team.defense_effects(family, play, now), "window")
+		return made_up
+	var all: Array = made.schemes()
+	var ends: bool = made.clock <= Match.LATE and made.half < Match.OVERTIME  # everyone is full again after the half
+	var total := all.map(func(scheme):
+		var now: float = worth.call(scheme.family, left, scheme.same)
+		if ends:
+			return now
+		var after: Array = range(4).map(func(f): return maxi(0, left[f] - DRIVE_PLAYS * scheme.uses) if f == scheme.family else mini(Rules.FULL, left[f] + Rules.BAR))
+		return now + NEXT_DRIVE * Rules.FAMILIES.map(func(f): return worth.call(f, after, f == scheme.family)).max())
+	return total.find(total.max())
 
 
 # -- the run ---------------------------------------------------------------------------------
 
-## About how many more matches in 100 each wins (docs/plan-history.md, step 3): what someone who has played a lot would feel.
+## About how many more matches in 100 each wins (docs/plan-history.md, steps 3 and 4D-1B): what someone who has played a lot would feel.
 const WORTH := {
-	"RUN HEAVY": 6.5, "PASS HEAVY": 6.1, "MANY PLAYS": 5.2, "SAME PLAY": 5.1, "4TH DOWN": 5.2, "BIG HAND": 7.5, "RUN WALL": 4.5, "PASS WALL": 4.0, "NEW DEFENSE": 6.0, "SAME DEFENSE": 4.0, "TAKEAWAYS": 5.0, "WEAR DOWN": 4.6,
-	"TWO-MINUTE DRILL": 7.5, "FRONT SEVEN FILM": 6.5, "FOURTH-QUARTER CONDITIONING": 5.6, "IRON LUNGS": 2.8, "GO-FOR-IT COACH": 3.8, "GROUND GAME": 6.5, "BALANCED ATTACK": 7.2, "VERTICAL THREAT": 3.2, "OPEN FIELD": 3.0,
+	"RUN HEAVY": 6.5, "PASS HEAVY": 6.1, "MANY PLAYS": 5.2, "SAME PLAY": 5.1, "4TH DOWN": 5.2, "BIG HAND": 7.5, "RUN WALL": 4.5, "PASS WALL": 4.0, "NEW DEFENSE": 6.0, "SAME DEFENSE": 7.0, "TAKEAWAYS": 5.0, "WEAR DOWN": 4.5,
+	"TWO-MINUTE DRILL": 7.5, "FRONT SEVEN FILM": 6.5, "FOURTH-QUARTER CONDITIONING": 4.5, "IRON LUNGS": 6.0, "GO-FOR-IT COACH": 3.8, "GROUND GAME": 6.5, "BALANCED ATTACK": 7.2, "VERTICAL THREAT": 3.2, "OPEN FIELD": 3.0,
 	"BOMBS AWAY": 3.2, "BALL-SECURITY CLINIC": 6.5, "AIR SHOW": 4.5, "RUN STUFFERS": 5.0, "PASS BLANKET": 6.7,
-	"CLUTCH": 1.4, "BROKEN RECORD": 1.5, "WILD CARD": 2.4, "IRON MAN": 1.2, "HOME RUN": 2.0, "SURE HANDS": 1.8, "CLOSER": 2.5, "LAST STAND": 2.2, "BALL HAWK": 2.0, "BRUISER": 2.2, "STUBBORN": 1.5, "SHAPESHIFTER": 1.5,
+	"CLUTCH": 1.4, "BROKEN RECORD": 1.5, "WILD CARD": 2.4, "IRON MAN": 2.9, "HOME RUN": 2.0, "SURE HANDS": 1.8, "CLOSER": 3.5, "LAST STAND": 2.2, "BALL HAWK": 2.0, "BRUISER": 2.2, "STUBBORN": 4.5, "SHAPESHIFTER": 0.8,
 }
 const CARDS := {"": 0.0, "REPEAT": 0.8, "RED ZONE": 1.1, "LAST 2:00": 0.8, "SWITCH": 2.2, "COPIES": 1.3, "FRESH LEGS": 2.2, "GROWS": 3.0, "WEAR DOWN": 2.9}
 const TEN_POWER := {offense = 2.7, defense = 2.5}
-const PERCENT := {offense = 0.26, defense = 0.95}  # each 1% of big play, or of turnover
-const HALF_BARS := [0.0, 0.0, 1.0, 2.9, 4.0]  # what a play that costs this many loses you, against one that costs the least
+const PERCENT := {offense = 0.17, defense = 0.95}  # each 1% of big play, or of turnover
+const TEN_STAMINA := {offense = 1.1, defense = 1.5}
 const SCHEME := 1.1
 const TRIM := 3.0  # one card fewer
 const THICK := 0.6  # one card more, past 8
 const UPGRADED := 1.4
 const CHALLENGE := 3.0
-const DIRECTIONS := {  # how much each play's player matters to it, then its defense
+## How much each play's player matters to it, then its defense. "ONE LB" puts nearly everything into that player, and "TWO LB CB" into those two.
+const DIRECTIONS := {
 	"RUN": [1.5, 1.5, 0.6, 0.6, 1.0], "PASS": [0.6, 0.6, 1.5, 1.5, 1.0], "BALANCED": [1.0, 1.0, 1.0, 1.0, 1.0], "DEFENSE": [0.8, 0.8, 0.8, 0.8, 1.3],
 	"ONE INSIDE RUN": [3.0, 0.3, 0.3, 0.3, 0.5], "ONE OUTSIDE RUN": [0.3, 3.0, 0.3, 0.3, 0.5], "ONE SHORT PASS": [0.3, 0.3, 3.0, 0.3, 0.5], "ONE DEEP PASS": [0.3, 0.3, 0.3, 3.0, 0.5],
 }
-const FAVORITES := {"POWER": ["power"], "BIG PLAY": ["big_play"], "TURNOVER": ["turnover"], "STAMINA": ["half_bars", "free"]}  # upgrades a player can favor, by what they move
+const FAVORITES := {"POWER": ["power"], "BIG PLAY": ["big_play"], "TURNOVER": ["turnover"], "STAMINA": ["stamina"]}  # upgrades a player can favor, by what they move
 const FAVORED := [0.3, 3.0]  # what its other upgrades count, and its favorites
 const SAME_TRIGGER := 1.3
-const AGAINST := {"REPEAT": ["NEW PLAY", "SWITCH"], "NEW PLAY": ["REPEAT"], "SAME SCHEME": ["NEW SCHEME"], "NEW SCHEME": ["SAME SCHEME"]}
+const AGAINST := {"SAME PLAY AGAIN": ["FIRST USE THIS DRIVE", "SWITCH"], "FIRST USE THIS DRIVE": ["SAME PLAY AGAIN"], "USED LAST DRIVE": ["NOT USED LAST DRIVE"], "NOT USED LAST DRIVE": ["USED LAST DRIVE"]}
 const LEAST := [0.35, 0.5, 0.65, 0.75]  # worth for each AP, by the rarities unlocked: with nothing that good, look at another day
 
 var direction := ""
@@ -158,11 +178,23 @@ func pick_player(view: Dictionary) -> int:
 	return worth.find(worth.max())
 
 
+## How much each of the eight matters, offense first.
+func _how() -> Array:
+	var names: Array = Rules.LEADS + Rules.DEFENDERS
+	var named := names.filter(func(one): return one in direction.split(" "))
+	if named and direction.begins_with("MIX "):  # all four on offense alike, and every defender's upgrade into these
+		return [1.0, 1.0, 1.0, 1.0] + Rules.DEFENDERS.map(func(one): return 4.0 / named.size() if one in named else 0.1)
+	if named:
+		return names.map(func(one): return 6.0 / named.size() if one in named else 0.3)
+	var how: Array = DIRECTIONS[direction if direction else "BALANCED"]
+	return how.slice(0, 4) + [how[4], how[4], how[4], how[4]]
+
+
 ## How much a row's plays and trigger go with its direction and head coaches.
 func _suits(kind: String, name: String) -> float:
 	var row: Array = Perks.rows(kind, name)[0]
-	var how: Array = DIRECTIONS[direction if direction else "BALANCED"]
-	var suits: float = how[4] if Perks.for_defense(kind, name) else (how[0] + how[1]) / 2 if row[1] == "RUN" else (how[2] + how[3]) / 2 if row[1] == "PASS" else how[3] if row[1] == "DEEP PASS" else 1.0
+	var how := _how()
+	var suits: float = how.slice(4).reduce(func(a, b): return a + b) / 4 if Perks.for_defense(kind, name) else (how[0] + how[1]) / 2 if row[1] == "RUN" else (how[2] + how[3]) / 2 if row[1] == "PASS" else how[3] if row[1] == "DEEP PASS" else 1.0
 	for coach in heads:
 		var when: String = Perks.rows(Perks.HEAD, coach)[0][0]
 		if when != "ALWAYS" and coach != name:
@@ -171,12 +203,12 @@ func _suits(kind: String, name: String) -> float:
 
 
 func _counts(side: String, family: int) -> float:
-	return DIRECTIONS[direction if direction else "BALANCED"][4 if side == "defense" else family]
+	return _how()[family + (4 if side == "defense" else 0)]
 
 
 func _player(who: Dictionary, side: String, family: int, bought: float) -> float:
-	var tires: float = HALF_BARS[Rules.PLAY_COSTS[who.stamina]] if side == "offense" and who.perk != "IRON MAN" else 0.0
-	return (who.power * bought / 10 * TEN_POWER[side] + who.chance * PERCENT[side] - tires) * _counts(side, family) + WORTH[who.perk] * _suits(Perks.PERK, who.perk) * _counts(side, family)
+	var stamina: float = (100 if who.perk == "IRON MAN" else who.stamina) / 10.0 * TEN_STAMINA[side]
+	return (who.power * bought / 10 * TEN_POWER[side] + who.chance * PERCENT[side] + stamina) * _counts(side, family) + WORTH[who.perk] * _suits(Perks.PERK, who.perk) * _counts(side, family)
 
 
 ## What a deck is worth: strong plays, weighted by its direction, and few enough cards to find them.
@@ -195,10 +227,7 @@ func _offer(view: Dictionary, offer: Dictionary) -> float:
 	match offer.kind:
 		"UPGRADE":
 			var row: Array = Perks.rows(Perks.DEFENDER if offer.side == "defense" else Perks.PLAYER, offer.name)[0]
-			var worth: float = row[3] / 10.0 * TEN_POWER[offer.side] if row[2] == "power" else row[3] * PERCENT[offer.side]
-			if row[2] in ["half_bars", "free"]:
-				var now := _tires(view, offer.family)
-				worth = HALF_BARS[now] - HALF_BARS[0 if row[2] == "free" else maxi(1, now + row[3])]
+			var worth := _row_worth(row, offer.side)
 			if favorite:
 				worth *= FAVORED[int(row[2] in FAVORITES[favorite])]
 			return worth * _counts(offer.side, offer.family) * rival
@@ -213,20 +242,16 @@ func _offer(view: Dictionary, offer: Dictionary) -> float:
 			var lost := 0.0
 			for one in offer.loses:
 				var row: Array = Perks.rows(Perks.DEFENDER if offer.side == "defense" else Perks.PLAYER, one.name)[0]
-				lost += one.count * (row[3] / 10.0 * TEN_POWER[offer.side] if row[2] == "power" else row[3] * PERCENT[offer.side] if row[2] in ["big_play", "turnover"] else 1.0)
+				lost += one.count * _row_worth(row, offer.side)
 			return _player(offer.player, offer.side, offer.family, 1.0) - _player(old, offer.side, offer.family, 1.0) - lost * _counts(offer.side, offer.family)
 	return 0.0
 
 
-static func _tires(view: Dictionary, family: int) -> int:
-	var who: Dictionary = view.players[family]
-	if who.perk == "IRON MAN" or who.upgrades.any(func(one): return one.name == "STAMINA 4"):
-		return 0
-	var less := int(view.coaches.any(func(one): return one.name == "FOURTH-QUARTER CONDITIONING"))
-	for one in who.upgrades:
-		if one.name.begins_with("STAMINA"):
-			less -= Perks.rows(Perks.PLAYER, one.name)[0][3] * one.count
-	return maxi(1, Rules.PLAY_COSTS[who.stamina] - less)
+static func _row_worth(row: Array, side: String) -> float:
+	match row[2]:
+		"power": return row[3] / 10.0 * TEN_POWER[side]
+		"stamina": return row[3] / 10.0 * TEN_STAMINA[side]
+	return row[3] * PERCENT[side]
 
 
 func _after(view: Dictionary, kind: String, id: int) -> float:

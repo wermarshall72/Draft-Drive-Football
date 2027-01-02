@@ -38,6 +38,8 @@ var panels := []  # results waiting for their button, the first on show
 var plays := []  # the rival's drive so far, for its list
 var drive_yards := 0
 var scheme := 0  # yours, this drive
+var leader := {}  # its leader as he is now: {stamina, power, full_power}
+var leader_was := 0  # ... and his stamina before the play on show
 var pointer := Vector2(-1, -1)
 var touching := false
 var held := ""  # the button the mouse or finger went down on
@@ -428,11 +430,9 @@ func _paint_top(p: Parts) -> void:
 	if mode == "panel":
 		p.result(panels[0])
 	elif _rival_drive():
-		p.drive(_face(scheme, true), scheme, plays)
+		p.drive(_face(scheme, true), scheme, plays, leader, leader_was)
 	elif mode == "choose" and picked >= 0 and game.phase != P.SCHEME:
 		p.matrix(cards[picked], picked, shown.spot, _kicks())
-	elif _picking_defense() and picked >= 0 and coach < 0:
-		p.again(cards[picked], picked)
 	if coach >= 0:
 		p.coach_box(coaches[coach].kind, coaches[coach].name)
 	var over := button_at(pointer) if not touching or held else ""
@@ -495,7 +495,16 @@ func _begin() -> void:  # an event starts to show
 	if event.kind == "two":
 		row.when = "FOR 2"
 	plays.append(row)
+	if event.has("your_leader"):
+		_lead(event.your_leader[0], event.your_leader[0])
+	else:  # a kick
+		leader_was = leader.get("stamina", 0)
 	top.queue_redraw()
+
+
+func _lead(now: Dictionary, before: Dictionary) -> void:
+	leader = now
+	leader_was = before.stamina
 
 
 func _known(event: Dictionary) -> void:  # its ball has come down
@@ -509,6 +518,8 @@ func _known(event: Dictionary) -> void:  # its ball has come down
 		else:
 			row.yards = "%+d" % event.yards if event.yards else "0"
 			row.merge(_verdict(event), true)
+			if event.has("your_leader"):  # a run saved by an older version doesn't say
+				_lead(event.your_leader[1], event.your_leader[0])
 		top.queue_redraw()
 	if event.end == "touchdown" and event.kind == "play" and event.side == Match.YOU:
 		shake = 1.0
@@ -689,7 +700,7 @@ func _rival_ending(event: Dictionary) -> Dictionary:
 	var family: int = last.get("family", scheme)
 	var stopped: bool = last.get("matchup", "") == "stopped"
 	var end := event.end as String
-	var card := {face = _face(family, true), family = family, title = _player(family, true), band = "scheme" if stopped else "play", headline = you.name + " BALL", has_ball = 0,
+	var card := {face = _face(scheme, true), family = family, title = _player(scheme, true), band = "scheme" if stopped else "play", headline = you.name + " BALL", has_ball = 0,
 		from = yard(1, last.before.spot), to = yard(1, last.before.spot + last.get("yards", 0)), big = _gain(last.get("yards", 0)), perk = "", note = ""}
 	var answer := _answer("go", "TAKE BALL", "THEY KICK OFF" if game.phase == P.KICK else "AT " + place(shown.ball, shown.spot))
 	match end:
@@ -702,11 +713,11 @@ func _rival_ending(event: Dictionary) -> Dictionary:
 		"missed_field_goal":
 			card.merge({shout = "THEY MISSED!", big = "NO GOOD!", band = "", from = yard(1, event.before.spot), to = yard(1, event.before.spot), note = "A %d-YARD KICK" % event.distance}, true)
 		"interception", "fumble":
-			card.merge({shout = "INTERCEPTED!" if end == "interception" else "FUMBLE!", big = "YOUR BALL!", perk = _perk(family, true) if _perk(family, true) == "BALL HAWK" else "", perk_on = true, perk_chance = last.get("your_perk_chance", -1)}, true)
+			card.merge({shout = "INTERCEPTED!" if end == "interception" else "FUMBLE!", big = "YOUR BALL!", perk = _perk(scheme, true) if _perk(scheme, true) == "BALL HAWK" else "", perk_on = true, perk_chance = last.get("your_perk_chance", -1)}, true)
 		"downs":
 			card.merge({shout = "STOPPED!", big = "ONLY " + _gain(last.yards).trim_prefix("+") if last.yards > 0 else _gain(last.yards), note = "THEY NEEDED %d ON 4TH DOWN" % last.before.to_go}, true)
 		"punt":
-			card.merge({shout = "THEY PUNT!", band = "scheme", family = scheme, face = _face(scheme, true), title = _player(scheme, true), big = "%s THIS DRIVE" % _gain(drive_yards),
+			card.merge({shout = "THEY PUNT!", band = "scheme", family = scheme, big = "%s THIS DRIVE" % _gain(drive_yards),
 				note = "4TH & %d AT %s" % [event.before.to_go, place(1, event.before.spot)], from = yard(1, event.before.spot), to = yard(1, event.before.spot)}, true)
 			answer.small = "AFTER THE PUNT"
 		"half", "game":
@@ -775,6 +786,7 @@ func press(id: String) -> void:
 func play(index: int) -> void:
 	if game.phase == P.SCHEME:
 		scheme = cards[index].family
+		_lead(cards[index], cards[index])
 		plays = []
 		drive_yards = 0
 		cards = []

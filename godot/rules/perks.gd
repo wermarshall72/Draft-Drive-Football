@@ -5,7 +5,8 @@ extends RefCounted
 ## A row is [when it works, which plays, what it moves, how much]. An item with two effects has two rows.
 ## Whose plays: ANY, RUN, PASS, DEEP PASS, and FIELD GOAL are yours; RIVAL ... are theirs; SCHEME is your own defense.
 ## A player's upgrade comes in sizes: its name, then "2", "3", and "4". There is one for each rarity, but turnover starts at Uncommon.
-## A perk and a player's upgrade work for that player's own play, a card's row for that card, and a coach's for the whole team.
+## An offense player's perk and upgrades work for his own play, a card's row for that card, and a coach's for the whole team. A defender's work on
+## every play of a drive whose scheme he leads, and only then.
 
 const Rules = preload("res://rules/play_rules.gd")
 
@@ -21,22 +22,22 @@ const TABLE := {
 	HEAD: {
 		"RUN HEAVY": [["ALWAYS", "RUN", "window", 1]],
 		"PASS HEAVY": [["ALWAYS", "PASS", "window", 1]],
-		"MANY PLAYS": [["NEW PLAY", "ANY", "window", 1]],
-		"SAME PLAY": [["REPEAT", "ANY", "window", 3]],
+		"MANY PLAYS": [["FIRST USE THIS DRIVE", "ANY", "window", 1]],
+		"SAME PLAY": [["SAME PLAY AGAIN", "ANY", "window", 3]],
 		"4TH DOWN": [["4TH DOWN", "ANY", "window", 3], ["ALWAYS", "FIELD GOAL", "field_goal", 5]],
 		"BIG HAND": [["START OF DRIVE", "ANY", "hand", 1]],
 		"RUN WALL": [["ALWAYS", "RIVAL RUN", "window", -1]],
 		"PASS WALL": [["ALWAYS", "RIVAL PASS", "window", -1]],
-		"NEW DEFENSE": [["NEW SCHEME", "SCHEME", "stops", 2]],
-		"SAME DEFENSE": [["SAME SCHEME", "SCHEME", "tired_most", -2]],
+		"NEW DEFENSE": [["NOT USED LAST DRIVE", "SCHEME", "stops", 2]],
+		"SAME DEFENSE": [["USED LAST DRIVE", "RIVAL PLAY", "window", -2]],
 		"TAKEAWAYS": [["ALWAYS", "RIVAL PLAY", "turnover", 1]],
-		"WEAR DOWN": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 1]],
+		"WEAR DOWN": [["ALWAYS", "RIVAL PLAY", "rival_stamina", -20]],
 	},
 	ASSISTANT: {
 		"TWO-MINUTE DRILL": [["ALWAYS", "ANY", "power", 8]],
 		"FRONT SEVEN FILM": [["ALWAYS", "SCHEME", "power", 8]],
-		"FOURTH-QUARTER CONDITIONING": [["ALWAYS", "ANY", "half_bars", -1]],
-		"IRON LUNGS": [["SAME SCHEME", "SCHEME", "tired_most", -1]],
+		"FOURTH-QUARTER CONDITIONING": [["ALWAYS", "ANY", "stamina", 10]],
+		"IRON LUNGS": [["ALWAYS", "SCHEME", "stamina", 10]],
 		"GO-FOR-IT COACH": [["4TH DOWN", "ANY", "window", 2]],
 		"GROUND GAME": [["ALWAYS", "RUN", "window", 1]],
 		"BALANCED ATTACK": [["SWITCH", "ANY", "window", 1]],
@@ -50,22 +51,22 @@ const TABLE := {
 	},
 	PERK: {
 		"CLUTCH": [["4TH DOWN", "ANY", "window", 4]],
-		"BROKEN RECORD": [["REPEAT", "ANY", "window", 3]],
-		"WILD CARD": [["NEW PLAY", "ANY", "window", 2]],
+		"BROKEN RECORD": [["SAME PLAY AGAIN", "ANY", "window", 3]],
+		"WILD CARD": [["FIRST USE THIS DRIVE", "ANY", "window", 2]],
 		"IRON MAN": [["ALWAYS", "ANY", "free", 1]],
 		"HOME RUN": [["ALWAYS", "ANY", "big_play", 8]],
 		"SURE HANDS": [["ALWAYS", "ANY", "turnover", -3]],
 		"CLOSER": [["AHEAD", "RIVAL PLAY", "window", -2]],
 		"LAST STAND": [["GOAL LINE", "RIVAL PLAY", "window", -3]],
 		"BALL HAWK": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
-		"BRUISER": [["ALWAYS", "RIVAL PLAY", "rival_half_bars", 2]],
-		"STUBBORN": [["SAME SCHEME", "SCHEME", "tired_most", -2]],
-		"SHAPESHIFTER": [["NEW SCHEME", "SCHEME", "stops", 2]],
+		"BRUISER": [["ALWAYS", "RIVAL PLAY", "rival_stamina", -40]],
+		"STUBBORN": [["USED LAST DRIVE", "RIVAL PLAY", "window", -3]],
+		"SHAPESHIFTER": [["NOT USED LAST DRIVE", "SCHEME", "stops", 2]],
 	},
 	CARD: {
 		"GROWS": [["EACH USE", "ANY", "window", 1]],
 		"COPIES": [["EACH 2 IN DECK", "ANY", "window", 1]],
-		"REPEAT": [["REPEAT", "ANY", "window", 3]],
+		"REPEAT": [["SAME PLAY AGAIN", "ANY", "window", 3]],
 		"SWITCH": [["SWITCH", "ANY", "window", 2]],
 		"RED ZONE": [["RED ZONE", "ANY", "window", 4]],
 		"LAST 2:00": [["LAST 2:00", "ANY", "half_clock", 1]],
@@ -78,14 +79,16 @@ const TABLE := {
 		"POWER 3": [["ALWAYS", "ANY", "power", 6]], "POWER 4": [["ALWAYS", "ANY", "power", 8]],
 		"BIG PLAY": [["ALWAYS", "ANY", "big_play", 2]], "BIG PLAY 2": [["ALWAYS", "ANY", "big_play", 4]],
 		"BIG PLAY 3": [["ALWAYS", "ANY", "big_play", 6]], "BIG PLAY 4": [["ALWAYS", "ANY", "big_play", 8]],
-		"STAMINA": [["ALWAYS", "ANY", "half_bars", -1]], "STAMINA 2": [["ALWAYS", "ANY", "half_bars", -2]],
-		"STAMINA 3": [["ALWAYS", "ANY", "half_bars", -3]], "STAMINA 4": [["ALWAYS", "ANY", "free", 1]],
+		"STAMINA": [["ALWAYS", "ANY", "stamina", 4]], "STAMINA 2": [["ALWAYS", "ANY", "stamina", 8]],
+		"STAMINA 3": [["ALWAYS", "ANY", "stamina", 12]], "STAMINA 4": [["ALWAYS", "ANY", "stamina", 16]],
 	},
 	DEFENDER: {
 		"POWER": [["ALWAYS", "SCHEME", "power", 2]], "POWER 2": [["ALWAYS", "SCHEME", "power", 4]],
 		"POWER 3": [["ALWAYS", "SCHEME", "power", 6]], "POWER 4": [["ALWAYS", "SCHEME", "power", 8]],
 		"TURNOVER": [["ALWAYS", "RIVAL PLAY", "turnover", 1]], "TURNOVER 2": [["ALWAYS", "RIVAL PLAY", "turnover", 2]],
 		"TURNOVER 3": [["ALWAYS", "RIVAL PLAY", "turnover", 3]],
+		"STAMINA": [["ALWAYS", "SCHEME", "stamina", 4]], "STAMINA 2": [["ALWAYS", "SCHEME", "stamina", 8]],
+		"STAMINA 3": [["ALWAYS", "SCHEME", "stamina", 12]], "STAMINA 4": [["ALWAYS", "SCHEME", "stamina", 16]],
 		"SCHEME": [["ALWAYS", "SCHEME", "stops", 1]],
 	},
 }
@@ -119,16 +122,16 @@ static func for_defense(kind: String, name: String) -> bool:
 static func times(when: String, family: int, now: Dictionary) -> int:
 	match when:
 		"ALWAYS", "START OF DRIVE": return 1
-		"REPEAT": return int(now.get("last_play", NO_PLAY) == family)
+		"SAME PLAY AGAIN": return int(now.get("last_play", NO_PLAY) == family)
 		"SWITCH": return int(now.get("last_play", NO_PLAY) >= 0 and Rules.is_run(now.last_play) != Rules.is_run(family))
-		"NEW PLAY": return int(family not in now.get("plays", []))
+		"FIRST USE THIS DRIVE": return int(family not in now.get("plays", []))
 		"4TH DOWN": return int(now.get("down", 0) == 4)
 		"RED ZONE": return int(now.get("spot", 0) >= RED_ZONE_START)
 		"GOAL LINE": return int(now.get("spot", 0) >= GOAL_LINE_START)
 		"LAST 2:00": return int(now.get("clock", 999) <= LATE)
 		"AHEAD": return int(now.get("lead", 0) > 0)
-		"SAME SCHEME": return int(now.get("same_scheme") == true)
-		"NEW SCHEME": return int(now.get("same_scheme") == false)
+		"USED LAST DRIVE": return int(now.get("same_scheme") == true)
+		"NOT USED LAST DRIVE": return int(now.get("same_scheme") == false)
 		"EACH USE": return now.get("uses", 0)
 		"EACH 2 IN DECK": return now.get("copies", 0) / 2
 	return 0
@@ -178,8 +181,8 @@ static func total(effects: Array, moves: String) -> int:
 static func helped(effect: Dictionary, result: String) -> bool:
 	match effect.moves:
 		"big_play": return result == "big_play"
-		"rival_half_bars": return true
-		"half_bars": return result != "turnover"
+		"rival_stamina": return true
+		"stamina": return result != "turnover"
 	var bad: String = {"turnover": "turnover", "miss": "incompletion", "loss": "loss"}.get(effect.moves, "")
 	return result == bad if bad and effect.by > 0 else result in ["gain", "big_play"]
 
@@ -210,8 +213,13 @@ static func summed(kind: String, names: Array) -> Array:
 		for row in rows(kind, name):
 			by[row[2]] = by.get(row[2], 0) + row[3]
 	if by.has("free"):
-		by.erase("half_bars")
+		by.erase("stamina")
 	return by.keys().map(func(moves): return _words(kind, ["ALWAYS", "ANY", moves, by[moves]], 0))
+
+
+## All that makes a scheme stop more than it usually does, added up.
+static func stops_more(by: int) -> String:
+	return _words(DEFENDER, ["ALWAYS", "SCHEME", "stops", by], 0)
 
 
 static func _words(kind: String, row: Array, family: int) -> String:
@@ -220,7 +228,7 @@ static func _words(kind: String, row: Array, family: int) -> String:
 		match row[0]:
 			"EACH USE": return "%+d YARD%s EACH USE" % [by, "" if by == 1 else "S"]
 			"EACH 2 IN DECK": return "%+d YARD PER 2 IN DECK" % by
-			"REPEAT": return "%+d IF JUST PLAYED" % by
+			"SAME PLAY AGAIN": return "%+d IF JUST PLAYED" % by
 			"SWITCH": return "%+d AFTER A %s" % [by, "PASS" if Rules.is_run(family) else "RUN"]
 			"RED ZONE": return "%+d INSIDE THE %d" % [by, 100 - RED_ZONE_START]
 		if row[2] == "free":
@@ -232,11 +240,9 @@ static func _words(kind: String, row: Array, family: int) -> String:
 		"window": return "%sWINDOW %+d %s" % ["RIVAL " if row[1].begins_with("RIVAL") and not _tag(row).begins_with("RIVAL") else "", by, yards]
 		"max_yards": return "MAX YARDS %+d" % by
 		"power": return "%s%+d POWER" % [players, by]
-		"half_bars": return "%s%+d STAMINA" % [players, -by * Rules.STAMINA_STEP]
-		"stops": return "%sSTOPS %d MORE %s" % ["HIS SCHEME " if kind == PERK else "", by, yards]
-		"tired_most":
-			return "%sSTOPS %d MORE %s, NOT FEWER" % ["HIS SCHEME " if kind == PERK else "", -by, yards]
-		"rival_half_bars": return "THEIR PLAYER %+d STAMINA" % (-by * Rules.STAMINA_STEP)
+		"stamina": return "%s%+d STAMINA" % [players, by]
+		"stops": return "STOPS %d MORE %s" % [by, yards]
+		"rival_stamina": return "THEIR PLAYER %+d STAMINA" % by
 		"free": return "NEVER LOSES STAMINA"
 		"hand": return "HOLD %d CARDS, NOT %d" % [Rules.HAND_SIZE + by, Rules.HAND_SIZE]
 		"field_goal": return "FIELD GOALS %+d%%" % by
@@ -252,7 +258,7 @@ static func gain(effect: Dictionary) -> String:
 		"window": return "%+d YARD%s" % [by, "" if absi(by) == 1 else "S"]
 		"max_yards": return "%+d MAX YARDS" % by
 		"power": return "%+d POWER" % by
-		"half_bars", "rival_half_bars": return "%+d STAMINA" % (-by * Rules.STAMINA_STEP)
+		"stamina", "rival_stamina": return "%+d STAMINA" % by
 		"stops": return "STOPS %+d" % by
 		"hand": return "%+d CARD" % by
 		"field_goal": return "%+d%% KICK" % by

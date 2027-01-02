@@ -67,7 +67,7 @@ func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 	var team = game._teams[0]
 	var cards: Array = team.team.cards
 	team.hand = [cards[0], cards[4], cards[6], cards[9]].slice(0, team.hand_size)
-	team.half_bars[2] -= 3
+	team.offense_left[2] = _of(60)
 	screen.panels = []
 	screen.cards = []
 	_look(-1)
@@ -76,14 +76,33 @@ func _drive(changes: Dictionary, spot := 42, down := 2, clock := 312) -> void:
 
 
 func _defend(changes: Dictionary) -> void:
-	screen.start(8, _team(changes))
+	screen.start(changes.get("number", 8), _team(changes))
 	screen.game.start_with(Match.YOU)
 	screen.game.kick()
 	screen.game._teams[0].last_scheme = 1
+	screen.game._teams[0].defense_left = changes.get("left", [100, 70, 100, 100]).map(_of)
 	screen.game._undo = {}
 	screen.cards = []
 	_look(-1)
 	screen._go_on()
+
+
+## A percent as the match counts it.
+static func _of(percent: float) -> int:
+	return roundi(percent * Match.Rules.FULL / 100)
+
+
+## The rival's drive, at the moment this play of it (from 0) has ended. Looks for a match where the drive is that long.
+func _rival_drive(changes: Dictionary, leader: int, play: int) -> void:
+	for number in 200:
+		_defend(changes.merged({number = number}, true))
+		screen.play(leader)
+		if screen.queue.size() > play + 1 and screen.queue.slice(0, play + 1).all(func(event): return event.kind == "play"):
+			break
+	for i in play:
+		_finish()
+		screen._next()
+	_finish()
 
 
 func _look(card: int, coach := -1) -> void:
@@ -111,11 +130,11 @@ func _all() -> void:
 	main.try_out.clear()
 	for family in 4:
 		for side in ["offense", "defense"]:
-			main.try_out.team[side + "_stamina"][family] = ["GOOD", "NORMAL", "BAD", "BAD"][family]
+			main.try_out.team[side + "_stamina"][family] = [60, 50, 40, 40][family]
 	# every size of every upgrade, one row each, picked by pressing the cell as you would
 	for tab in [2, 3]:
 		main.try_out.tab = tab
-		for kind in (["POWER", "BIG PLAY", "STAMINA"] if tab == 2 else ["POWER", "TURNOVER"]):
+		for kind in (["POWER", "BIG PLAY", "STAMINA"] if tab == 2 else ["POWER", "TURNOVER", "STAMINA"]):
 			for family in Perks.TABLE[["PLAYER", "DEFENDER"][tab - 2]].keys().filter(func(name): return name.begins_with(kind)).size():
 				var wanted: String = kind + ["", " 2", " 3", " 4"][family]
 				for press in 20:
@@ -165,19 +184,20 @@ func _all() -> void:
 	await _save("schemes-seven-calm")
 	_look(0)
 	await _save("schemes-seven-lit")
-	_defend(SEVEN.merged({heads = ["SAME PLAY", "SAME DEFENSE"], assistants = ["IRON LUNGS", "RUN STUFFERS", "FRONT SEVEN FILM"], defense_stamina = ["BAD", "GOOD", "GOOD", "BAD"]}, true))
+	_defend(SEVEN.merged({heads = ["SAME PLAY", "SAME DEFENSE"], assistants = ["IRON LUNGS", "RUN STUFFERS", "FRONT SEVEN FILM"], defense_stamina = [40, 60, 60, 40]}, true))
 	_look(1)
-	await _save("schemes-tired-saved")
-	_defend({defense_stamina = ["BAD", "GOOD", "NORMAL", "BAD"]})
+	await _save("schemes-same-defense")
+	# four defenders, from nearly empty to full, and scheme upgrades in words
+	_defend({defense_stamina = [40, 60, 50, 40], left = [12, 40, 65, 90], defense_upgrades = [["SCHEME"], ["SCHEME", "SCHEME", "SCHEME"], [], ["STAMINA 4"]]})
 	await _save("schemes-stamina")
-	for card in 2:
+	for card in 4:
 		_look(card)
-		await _save("schemes-used-again-" + ["bad", "good"][card])
-	for level in ["GOOD", "NORMAL", "BAD"]:  # one card picked with each
+		await _save("schemes-stamina-picked-%d" % (card + 1))
+	for level in [60, 50, 40]:  # one card picked with each
 		_drive({offense_stamina = [level, level, level, level]})
 		_look(1)
-		await _save("stamina-" + level.to_lower())
-	_drive({offense_stamina = ["BAD", "BAD", "BAD", "BAD"]})
+		await _save("stamina-%d" % level)
+	_drive({offense_stamina = [40, 40, 40, 40]})
 	_look(0)
 	await _save("stamina-iron-man")
 	_look(2)
@@ -185,11 +205,38 @@ func _all() -> void:
 	# a very tired player: with no bars left, a weak one shows 0 power, and his window still has both ends
 	for power in [40, 60]:
 		_drive({offense = [power, power, power, power], offense_perks = ["CLUTCH", "HOME RUN", "SURE HANDS", "WILD CARD"]})
-		for half in [2, 0]:
-			screen.game._teams[0].half_bars = [half, half, half, half]
+		for left in [25, 0]:
+			screen.game._teams[0].offense_left = [left, left, left, left].map(_of)
 			screen._go_on()
 			_look(1)
-			await _save("very-tired-%d-power-%s" % [power, ["no-bars", "1-bar"][half / 2]])
+			await _save("very-tired-%d-power-%s" % [power, ["no-bars", "1-bar"][left / 25]])
+	# the color from red to green, and half bars
+	_drive({cards = Teams.balanced().cards.duplicate(true), heads = ["BIG HAND", "RUN WALL"]})
+	for step in 3:
+		screen.game._teams[0].offense_left = [[5, 13, 25, 38], [45, 50, 62, 70], [75, 88, 95, 100]][step].map(_of)
+		screen._go_on()
+		_look(-1)
+		await _save("stamina-colors-%d" % (step + 1))
+	# the best there is: nothing costs a player or a defender with 100 stamina anything
+	_drive({offense_perks = ["CLUTCH", "HOME RUN", "SURE HANDS", "WILD CARD"], offense_stamina = [100, 100, 100, 100]})
+	_look(1)
+	await _save("stamina-100")
+	_defend({defense_stamina = [100, 100, 100, 100]})
+	_look(0)
+	await _save("schemes-stamina-100")
+	# your leader gets tired as their drive goes on: early, late, nearly empty, and never
+	for one in [["early", 0, 50, {}], ["late", 5, 50, {}], ["nearly-empty", 2, 40, {left = [100, 42, 100, 100]}], ["100", 4, 100, {}]]:
+		_rival_drive({defense_stamina = [one[2], one[2], one[2], one[2]]}.merged({left = [100, 100, 100, 100]}).merged(one[3], true), 1, one[1])
+		await _save("rival-drive-" + one[0])
+	# BROKEN RECORD after an Inside Run, for a tired player
+	_drive({offense_perks = ["BROKEN RECORD", "HOME RUN", "CLUTCH", "WILD CARD"]})
+	screen.game._teams[0].hand = screen.game._teams[0].team.cards.slice(0, 3)
+	screen.game._teams[0].plays = [0]
+	screen.game._teams[0].offense_left[0] = _of(45)
+	screen._go_on()
+	for card in [0, 2]:
+		_look(card)
+		await _save("broken-record-%d" % (card + 1))
 	# exact power: 52, then over 100
 	for one in [[52, 50, ["POWER"]], [108, 90, ["POWER 4", "POWER 4", "POWER"]]]:
 		_drive({offense = [one[1], one[1], one[1], one[1]], offense_upgrades = [one[2], one[2], one[2], one[2]]})
@@ -222,10 +269,10 @@ func _all() -> void:
 	_defend({heads = ["SAME PLAY", "SAME DEFENSE"], defense_perks = ["STUBBORN", "STUBBORN", "STUBBORN", "STUBBORN"]})
 	_look(1)
 	await _save("scheme-same-stubborn")
-	# extra big play chance, rested and with 2 bars lost; then a scheme used again, whose Ball Hawk is tired
+	# extra big play chance, rested and with half his stamina gone; then a Ball Hawk who led the last drive
 	for tired in [false, true]:
 		_drive({big_play = [0, 3, 0, 0], offense_upgrades = [[], ["BIG PLAY", "BIG PLAY 2"], [], []], heads = ["RUN HEAVY", "TAKEAWAYS"], assistants = ["OPEN FIELD"]})
-		screen.game._teams[0].half_bars[1] = 4 if tired else 8
+		screen.game._teams[0].offense_left[1] = _of(50 if tired else 100)
 		screen._go_on()
 		_look(1)
 		await _save("big-play-" + ["rested", "tired"][int(tired)])
@@ -233,8 +280,16 @@ func _all() -> void:
 	await _save("scheme-again-calm")
 	_look(1)
 	await _save("scheme-again-picked")
+	# a Shapeshifter's yards are his perk's line, and the gold line is only for what else adds to them
+	for more in ["alone", "upgrade", "wear-down"]:
+		_defend({defense_perks = ["LAST STAND", "BALL HAWK", "SHAPESHIFTER", "BRUISER"], defense_upgrades = [[], [], ["SCHEME"] if more == "upgrade" else [], []]})
+		screen.game._teams[0].wear_down = 4 if more == "wear-down" else 0
+		for picked in [-1, 2]:
+			screen._go_on()
+			_look(picked)
+			await _save("shapeshifter-%s-%s" % [more, "calm" if picked < 0 else "picked"])
 	# Big Hand's four cards, with everything at once
-	var four := SEVEN.merged({heads = ["BIG HAND", "RUN WALL"], offense_stamina = ["BAD", "NORMAL", "GOOD", "NORMAL"]}, true)
+	var four := SEVEN.merged({heads = ["BIG HAND", "RUN WALL"], offense_stamina = [40, 50, 60, 50]}, true)
 	four.cards = Teams.balanced().cards.duplicate(true)
 	for i in four.cards.size():
 		four.cards[i].effect = ["COPIES", "", "WEAR DOWN", "", "GROWS", "", "FRESH LEGS", "", "", "LAST 2:00"][i]

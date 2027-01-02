@@ -4,8 +4,10 @@ extends RefCounted
 
 const Season = preload("res://rules/season.gd")
 const SafeFile = preload("res://saving/safe_file.gd")
+const Rules = preload("res://rules/play_rules.gd")
+const Teams = preload("res://rules/teams.gd")
 
-const VERSION := 4  # a change to what is saved adds 1, and a step here that brings an older save up to it
+const VERSION := 6  # a change to what is saved adds 1, and a step here that brings an older save up to it
 const FILES := ["run.json", "run.backup.json"]
 const NEWER := "THIS SAVE IS FROM A NEWER VERSION OF THE GAME"
 const FAILED := "THE GAME COULDN'T BE SAVED"
@@ -79,6 +81,10 @@ static func _read(file: String) -> Dictionary:
 		_to_3(data)
 	if found.version < 4:
 		_to_4(data)
+	if found.version < 5 and not _to_5(data):
+		return {state = "damaged"}
+	if found.version < 6:
+		_to_6(data)
 	var made := Season.from_save(data)
 	return {state = "good", run = made} if made else {state = "damaged"}
 
@@ -118,6 +124,75 @@ static func _to_4(data: Dictionary) -> void:
 	for match_ in [data.get("game"), data.game.get("undo") if data.get("game") is Dictionary else null]:
 		if match_ is Dictionary and match_:
 			match_["_counts"] = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+
+
+const OLD_RATINGS := {GOOD = 60, NORMAL = 50, BAD = 40}
+const OLD_MOVES := ["half_bars", "rival_half_bars", "tired_most"]  # what items moved before stamina was a percent
+
+
+## Version 5: stamina is a number for a player and a percent in a match. In a match already under way the offense keeps what it had left, and every defender
+## starts rested: how tired he would be was never saved. False if it isn't a run.
+static func _to_5(data: Dictionary) -> bool:
+	var shop: Dictionary = data.shop
+	var teams := [data.team, data._rival.get("team", {}) if data.get("_rival") is Dictionary else {}]
+	if not (data.get("choices") is Array and shop.get("transfers") is Array and teams.all(func(one): return one is Dictionary)):
+		return false
+	for team in teams:
+		for side in ["offense", "defense"]:
+			if team.has(side + "_stamina"):
+				team[side + "_stamina"] = team[side + "_stamina"].map(_rating)
+	for at in shop.transfers:
+		data.team[at.split(" ")[0] + "_stamina"][at.split(" ")[1].to_int()] += Teams.TRANSFER_STAMINA
+	for who in data.choices:
+		who.stamina = _rating(who.stamina)
+	for offer in shop.offers.values().reduce(func(all, more): return all + more, []):
+		if offer.get("player"):
+			offer.player.stamina = _rating(offer.player.stamina) + Teams.TRANSFER_STAMINA
+	if data.get("last") is Dictionary:
+		for event in data.last.get("events", []):
+			if event.has("helpers"):
+				event.helpers = event.helpers.filter(_still_moves)
+	if data.get("game"):
+		_match_to_5(data.game)
+		if data.game.get("undo"):
+			_match_to_5(data.game.undo)
+	return true
+
+
+static func _rating(word) -> int:
+	return OLD_RATINGS.get(word, Rules.RATINGS[1])
+
+
+static func _still_moves(effect: Dictionary) -> bool:
+	return effect.moves not in OLD_MOVES
+
+
+static func _match_to_5(game: Dictionary) -> void:
+	for side in 2:
+		var kept: Dictionary = game.teams[side]
+		kept.offense_left = kept.half_bars.map(func(half_bars): return half_bars * 12.5)
+		kept.defense_left = [100, 100, 100, 100]
+		kept.erase("half_bars")
+		var scheme: Dictionary = game._schemes[side]
+		if scheme:  # its drive goes on: no longer weaker for being used again
+			var tired: int = 4 - scheme.bars
+			scheme.merge({stops = scheme.stops + tired, same = tired > 0, helpers = scheme.helpers.filter(_still_moves)}, true)
+
+
+## Version 6: stamina in a match is counted in parts of Rules.FULL, not in percent and a scheme no longer holds its leader's
+## numbers. Everyone keeps his share. A leader pays for each play from here on, and nothing for those he has already faced.
+static func _to_6(data: Dictionary) -> void:
+	if not data.get("game"):
+		return
+	for game in [data.game, data.game.get("undo")]:
+		if game:
+			for kept in game.teams:
+				for side in ["offense_left", "defense_left"]:
+					kept[side] = kept[side].map(func(left): return roundi(left * Rules.FULL / 100.0))
+			for i in 2:
+				if game._schemes[i]:
+					var old: Dictionary = game._schemes[i]
+					game._schemes[i] = {family = old.family, stops = old.stops, same = old.same, helpers = old.helpers}
 
 
 ## The run is over: its files go. A newer version's never do, and a damaged one is only moved aside.

@@ -124,10 +124,12 @@ static func about(kind: String, name) -> Dictionary:
 			return {name = name, kind = "SPECIAL CARD", when = "", line = line, defense = false, rows = _sold("NEW PLAY", name)}
 		Perks.PERK:
 			var defense := Perks.for_defense(Perks.PERK, name)
-			var power := func(strong: Array, weak: Array): return Teams.player(name, defense, strong, weak).power
-			var first: int = Teams.transfer(name, defense, []).power
+			var range_of := func(stat: String, transfer: bool) -> String:
+				var ends := [Teams.transfer(name, defense, []), Teams.transfer(name, defense, [stat])] if transfer else [Teams.player(name, defense, [], [stat]), Teams.player(name, defense, [stat])]
+				return "%d TO %d" % [ends[0][stat], ends[1][stat]]
 			return {name = name, kind = "%s PLAYER" % ("DEFENSE" if defense else "OFFENSE"), when = Perks.when(Perks.PERK, name), line = Perks.line(Perks.PERK, name), defense = defense,
-				rows = [["DRAFTED", "%d TO %d POWER" % [power.call([], ["power"]), power.call(["power"], [])], Color.WHITE], ["TRANSFER", "%d TO %d POWER" % [first, Teams.transfer(name, defense, ["power"]).power], Color.WHITE],
+				rows = [["POWER", range_of.call("power", false), Color.WHITE], ["STAMINA", range_of.call("stamina", false), Color.WHITE],
+					["TRANSFER POWER", range_of.call("power", true), Color.WHITE], ["TRANSFER STAMINA", range_of.call("stamina", true), Color.WHITE],
 					["TRANSFERS START", "WEEK %d" % Items.UNLOCKS[Items.rarity("TRANSFER")], Color.WHITE], ["TRANSFER PRICE", "%d AP" % Items.price("TRANSFER"), Parts.GOLD]]}
 		Perks.HEAD, Perks.ASSISTANT:
 			var defense := Perks.for_defense(kind, name)
@@ -248,7 +250,7 @@ static func _tell(p: Parts, r: Rect2, kind: String, name) -> void:
 		Perks.ASSISTANT: p.art(Parts.assistant_art(name), art)
 		"UPGRADE":
 			var line := Parts.number_first(one.line)
-			p.loud(line[0] if line[0] else str(Rules.stamina(0)), middle.x, middle.y, 100, Parts.GOLD, 0, 20)
+			p.loud(line[0], middle.x, middle.y, 100, Parts.GOLD, 0, 20)
 	var y := r.position.y + high
 	p.name_band(r, high - 24, 44, one.name, Parts.STEEL, 29)
 	Kit.text(p, Kit.BOLD, one.kind, r.get_center().x + 2, y + 40, 21, Parts.QUIET, 0, r.size.x - 16)

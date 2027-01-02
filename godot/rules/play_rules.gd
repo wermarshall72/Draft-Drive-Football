@@ -12,20 +12,21 @@ const OPPOSITES := [DEEP_PASS, SHORT_PASS, OUTSIDE_RUN, INSIDE_RUN]
 
 const HAND_SIZE := 3
 const HALF_SECONDS := 480
-const FULL_BARS := 4  # everyone's, at the start of a drive
-const BAR_POWER := 20  # what each whole bar lost costs: 2 yards
-## A player's stamina is how fast he tires: the half bars a play costs him, and the yards a defender's scheme loses when it is
-## used twice in a row. Nothing brings either under the GOOD one, except what stops the cost altogether.
-const STAMINA := ["GOOD", "NORMAL", "BAD"]
-const PLAY_COSTS := {GOOD = 1, NORMAL = 2, BAD = 4}
-const TIRED_COSTS := {GOOD = 1, NORMAL = 2, BAD = 3}
-const STAMINA_STEP := 20  # on screen, stamina is a number like power: 100 loses nothing, and each half bar a play costs is 20 less
+## How much stamina someone has left is counted in whole parts of 960, so that every cost and rest is exact: everyone starts a match with 960, and a bar is
+## 240. A screen shows bars or a percent (percent()). A player's rating says how fast he tires: play_cost() on offense, lead_cost() leading a scheme.
+const FULL := 960
+const BAR := 240  # also what comes back between your drives, and for a defensive drive a defender sits out
+const SNAP_REST := 120  # what comes back for a snap sat out on offense
+const BAR_POWER := 20  # what each bar lost costs, and less for less: 2 yards
+const SLOW_RATING := 70  # from here to 100 a cost shrinks slowly, to nothing
+const MOST_RATING := 100  # a higher one saves nothing more
+const NEVER := -1000  # the "rating" of someone who never loses any
+const RATINGS := [60, 50, 40]  # drafted players': strong, normal, weak
 const STOPPED_YARDS := 3  # the most a play can gain and still be STOPPED
 const SCHEME_STOP := 5
 const SCHEME_GIVE := 4
 const AVERAGE_POWER := 50
 const MOST_CHANCE_PUSH := 10
-const TIRED_SCHEME_QUARTERS := 2  # a tired scheme's defender loses half of his extra turnover chance
 
 ## The range (low to high) never changes; an even matchup lands within "spread" of "middle".
 const PLAYS := [
@@ -52,9 +53,9 @@ static func matchup(play: int, scheme: int, yards: int, to_go: int) -> String:
 	return "beaten" if play == OPPOSITES[scheme] else ""
 
 
-## "lost" is what being tired costs it, in yards; "more" is everything that helps it.
-static func read_scheme(family: int, lost: int, more: int) -> Dictionary:
-	return {family = family, stops = maxi(0, SCHEME_STOP - lost + more), bars = FULL_BARS - lost}
+## "more" is everything that helps it against the play it stops.
+static func read_scheme(family: int, more := 0) -> Dictionary:
+	return {family = family, stops = SCHEME_STOP + more, same = false}
 
 
 static func scheme_yards(scheme: Dictionary, play: int) -> int:
@@ -68,22 +69,36 @@ static func power_yards(power: int, against: int) -> int:
 	return yards if power >= against else -yards
 
 
-## How an offense player's stamina is said: GOOD is 80, NORMAL 60, BAD 20. Only words: what tires him is the half bars.
-static func stamina(half_bars_a_play: int) -> int:
-	return maxi(0, 100 - STAMINA_STEP * half_bars_a_play)
+## What one play takes from the offense player who runs it: 2 bars with a rating of 40, 1 bar with 60, half a bar with 70, nothing with 100.
+static func play_cost(rating: int) -> int:
+	return 4 * lead_cost(rating)
 
 
-static func bars_lost(half_bars: int) -> int:  # whole ones
-	return (2 * FULL_BARS - half_bars) / 2
+## What one play takes from the defender who leads the scheme: a quarter of that, because he faces them all.
+static func lead_cost(rating: int) -> int:
+	if rating == NEVER:
+		return 0
+	return 3 * (80 - rating) if rating <= SLOW_RATING else maxi(0, MOST_RATING - rating)
 
 
-static func tired_power(half_bars: int, bar_power := BAR_POWER) -> int:
-	return bar_power * bars_lost(half_bars)
+## As a screen says it, to a whole percent. Something is never said to be nothing.
+static func percent(stamina: int) -> int:
+	return maxi((stamina * 100 + FULL / 2) / FULL, int(stamina > 0))
 
 
-## What being tired leaves of an extra chance, once it has lost this many quarters. The one place it is rounded, to whole percents.
-static func left_of(extra: int, quarters: int) -> int:
-	return (extra * (4 - quarters) + 2) / 4
+## A rating as every screen says it.
+static func rating_words(rating: int) -> String:
+	return "MAX" if rating == NEVER else str(rating)
+
+
+## Power lost by someone with this much stamina left, to a whole point.
+static func tired_power(stamina: int) -> int:
+	return ((FULL - stamina) * BAR_POWER + BAR / 2) / BAR
+
+
+## What being tired leaves of an extra chance: the same share as his stamina. The one place it is rounded, to whole percents.
+static func left_of(extra: int, stamina: int) -> int:
+	return (extra * stamina + FULL / 2) / FULL
 
 
 static func _chance(normal: int, moved_by: int, extra: int) -> int:
@@ -103,27 +118,28 @@ static func _make_room(card: Dictionary) -> void:
 		over -= less
 
 
-## Everything a card shows, and exactly what its snap rolls. "who" is {power, against, half_bars, scheme (empty for a
-## blind reading), yards (moved by coaches, perks, and the card), what they add: max_yards, big_play, turnover, miss, loss, and
-## maybe bar_power}. A very tired player's power shows as 0 and never less, but every bar still costs him its whole 2 yards.
+## Everything a card shows, and exactly what its snap rolls. "who" is {power, against (both as tired as they are), full_power, stamina, scheme (empty for a
+## blind reading), yards (the bonuses: what coaches, perks, and the card move), what they add: max_yards, big_play, turnover, miss, and loss}.
+## A very tired player's power shows as 0 and never less, but he still loses every yard.
 ## "inside" is never for a screen: it could tell the rival's scheme.
 static func read_card(family: int, who: Dictionary) -> Dictionary:
-	var tired: int = who.power - tired_power(who.half_bars, who.get("bar_power", BAR_POWER))
-	var push: int = power_yards(tired, who.against) + who.yards
+	var matchup := power_yards(who.power, who.against)
 	if who.scheme:
-		push += scheme_yards(who.scheme, family)
-	return pushed({family = family, power = maxi(0, tired), full_power = who.power, half_bars = who.half_bars, inside = who}, push)
+		matchup += scheme_yards(who.scheme, family)
+	return pushed({family = family, power = maxi(0, who.power), full_power = who.full_power, stamina = who.stamina, inside = who}, matchup)
 
 
-## The window moves with "push", and never leaves the range. More max yards moves the range's end and the window's top alike.
-static func pushed(card: Dictionary, push: int) -> Dictionary:
+## The window moves with "matchup", the scheme and the two players' power, and is held to its bar. Then the bonuses move it from there, so one
+## always shows unless the window is at that end of its bar. More max yards moves the bar's end and the window's top alike.
+static func pushed(card: Dictionary, matchup: int) -> Dictionary:
 	var play: Dictionary = PLAYS[card.family]
 	var moved := card.duplicate()
 	var more: Dictionary = card.inside.duplicate()
-	more.push = push
+	more.matchup = matchup
 	moved.inside = more
-	var middle: int = play.middle + push
-	var change := clampi(push, -MOST_CHANCE_PUSH, MOST_CHANCE_PUSH)
+	var held := clampi(matchup, play.low + 1 - play.spread - play.middle, play.high - 1 + play.spread - play.middle)
+	var middle: int = play.middle + held + more.yards
+	var change := clampi(matchup + more.yards, -MOST_CHANCE_PUSH, MOST_CHANCE_PUSH)
 	moved.range_high = play.high + more.max_yards
 	moved.low = maxi(play.low, mini(middle - play.spread, play.high - 1))
 	moved.high = mini(play.high, maxi(middle + play.spread, play.low + 1)) + more.max_yards

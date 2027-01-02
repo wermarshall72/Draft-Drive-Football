@@ -2,25 +2,26 @@
 
 The rules of the match in `godot/`, the game this project is moving to. No other file in `docs/rules/` applies to it, except
 the wording, secrecy, and code rules in AGENTS.md. Code: `godot/rules/`. What each view shows: [godot/VIEWS.md](../../godot/VIEWS.md).
-With no coaches, stats, or upgrades, and a hand of 4, it plays exactly like the Python [practice match](practice-match.md), plus perks and tries, but for two numbers the comparison asks for: a bar
-costs 10 power there, and some perks and cards still have their old size (`tests/compare_python.gd`).
+It began as the Python [practice match](practice-match.md). Since steps 4D-1 and 4D-1B who faces whom, stamina, and when bonuses are added are its own, so the comparison
+(`tests/compare_python.gd`) holds only what is still the same: a push turned into a window and chances, the scheme matrix, field goal odds, and how downs, clock, tries, and halves go.
 The run around it, and saving: [season.md](season.md).
 
 ## A play
 
-* Four plays, each led by one player against the same defender. In an even matchup (`PLAYS` in `play_rules.gd`):
+* Four plays, each run by one player. **He faces the defender who leads the drive's scheme**, whichever play it is: with Inside Run D, the D-line meets their O-line, RB, QB, or WR. In an even matchup (`PLAYS` in `play_rules.gd`):
 
-  | Play | Player vs defender | Bar | Window | Big play | Turnover | Incompletion | Loss or sack | Clock |
+  | Play | Player, and who leads the scheme that stops it | Bar | Window | Big play | Turnover | Incompletion | Loss or sack | Clock |
   |---|---|---|---|---|---|---|---|---|
-  | Inside Run | O-line vs D-line | 1 to 9 | 4 to 6 | 5%: +10 to 30 | 2% | - | 3%: 1 to 2 | 30 s |
-  | Outside Run | RB vs LB | -1 to 12 | 4 to 8 | 9%: +10 to 40 | 3% | - | 6%: 2 to 4 | 30 s |
-  | Short Pass | QB vs safety | 2 to 14 | 6 to 10 | 7%: +10 to 30 | 3% | 25% | 3%: 3 to 6 | 25 s |
-  | Deep Pass | WR vs CB | 4 to 22 | 9 to 17 | 10%: +15 to 45 | 4% | 45% | 6%: 4 to 8 | 25 s |
+  | Inside Run | O-line, D-line | 1 to 9 | 4 to 6 | 5%: +10 to 30 | 2% | - | 3%: 1 to 2 | 30 s |
+  | Outside Run | RB, LB | -1 to 12 | 4 to 8 | 9%: +10 to 40 | 3% | - | 6%: 2 to 4 | 30 s |
+  | Short Pass | QB, safety | 2 to 14 | 6 to 10 | 7%: +10 to 30 | 3% | 25% | 3%: 3 to 6 | 25 s |
+  | Deep Pass | WR, CB | 4 to 22 | 9 to 17 | 10%: +15 to 45 | 4% | 45% | 6%: 4 to 8 | 25 s |
 
 * The play lands anywhere in its WINDOW, each yard alike, unless one of the four chances happens. An incompletion uses 5 seconds.
-* The window moves by whole yards, all added into one push: scheme (BAD -5, OK 0, GOOD +4), power (each 10 more than the defender
-  is +1), and every item. It never leaves its bar and stays at least two yards wide.
-* The chances follow the push: about 1% per 2 yards, 1% a yard for incompletions, for the first 10 yards. Items are added after that.
+* **The window moves in two steps** (`play_rules.gd`). First the matchup: scheme (BAD -5, OK 0, GOOD +4) and power (each 10 more than the leader of the scheme is +1), held to the bar. Then the
+  bonuses of perks, coaches, cards, and upgrades, held to the bar again. So a bonus always moves the window, however badly the play is beaten, unless it is already at that end of its bar.
+  It stays at least two yards wide.
+* The chances follow matchup and bonuses together: about 1% per 2 yards, 1% a yard for incompletions, for the first 10 yards. Items that change a chance are added after that.
   A chance that exists never goes under 1%; one that doesn't (a run's incompletion) stays 0.
 * **No chance has a ceiling**, but a play's four add up to 100% at most. When they would pass it, incompletion gives way first, then loss or sack, then the smaller
   of big play and turnover (`_make_room`, the one place).
@@ -33,14 +34,15 @@ The run around it, and saving: [season.md](season.md).
 `[when it works, which plays, what it moves, how much]`; two effects are two rows. The row changes the numbers, writes the words,
 and lights up the coach. **No item has code of its own**; add a row, and its test in `godot/tests/test_items.gd`.
 
-* A perk and a player's upgrade work on that player's own play, a card's row on that card, a coach's on the whole team. Effects add up.
+* An offense player's perk and upgrades work on his own play, a card's row on that card, a coach's on the whole team. **A defender's work on every play of a drive whose scheme he leads**, and never otherwise.
+  Effects add up.
 * A player's upgrades come in sizes, one a rarity: `POWER`, `POWER 2`, `POWER 3`, `POWER 4`. Turnover has only three, starting at Uncommon:
 
   | | Common | Uncommon | Rare | Very Rare |
   |---|---|---|---|---|
   | Power, for an offense player or a defender | +2 | +4 | +6 | +8 |
   | Big play | +2% | +4% | +6% | +8% |
-  | Stamina, as shown (each 20 is half a bar less a play) | +20 | +40 | +60 | never loses stamina |
+  | Stamina, for an offense player or a defender | +4 | +8 | +12 | +16 |
   | Turnover (defenders) | - | +1% | +2% | +3% |
 
 * **Small power upgrades count because rivals are uneven.** Power still turns into whole yards, to the nearest 10. A rival's players differ by steps of 2, so +2 adds a yard against one
@@ -49,51 +51,58 @@ and lights up the coach. **No item has code of its own**; add a row, and its tes
 
   | Trigger | True when |
   |---|---|
-  | REPEAT | This play was the last one this drive |
+  | SAME PLAY AGAIN | This play was the last one this drive |
   | SWITCH | The last play this drive was the other type, run or pass |
-  | NEW PLAY | This play hasn't been used this drive |
+  | FIRST USE THIS DRIVE | This play hasn't been used this drive |
   | 4TH DOWN | It is 4th down |
   | RED ZONE | You are inside their 20 |
   | GOAL LINE | The rival is inside your 30 |
   | LAST 2:00 | 2:00 or less in the half |
   | AHEAD | Your score is higher |
-  | SAME SCHEME, NEW SCHEME | The scheme is, or isn't, the one from your last defensive drive. On your first, every scheme is new |
+  | USED LAST DRIVE, NOT USED LAST DRIVE | The scheme is, or isn't, the one from your last defensive drive. On your first, none was used |
   | EACH USE, EACH 2 IN DECK | Counts: this card's plays this match; pairs of this play in the deck |
 
 * The 4th Down coach's field goal bonus works on every down.
 
 ## Player stats
 
-* **Power** 40, 50, or 60. **Big play** -3%, normal, or +3%. **Takeaways** (defense) -2%, normal, or +2% turnover on his own play.
-* **Stamina** GOOD, NORMAL, or BAD: how fast he tires. The numbers are `PLAY_COSTS` and `TIRED_COSTS` in `play_rules.gd`.
+* **Power** 40, 50, or 60. **Big play** -3%, normal, or +3%. **Takeaways** (defense) -2%, normal, or +2% turnover.
+* **Stamina** 60, 50, or 40; a Transfer has 10 more. It is a rating, higher is better, the same for both sides and on every screen (what it costs: below).
 
-  | | GOOD | NORMAL | BAD |
-  |---|---|---|---|
-  | Offense: a play costs him | half a bar | 1 bar | 2 bars |
-  | Defense: his scheme, used two drives in a row, stops | 1 fewer yard | 2 fewer | 3 fewer |
+## Getting tired
 
-* **On screen stamina is a number like power, higher is better** (`PlayRules.stamina()`, the one place). It says what one play costs him: nothing is 100, half a bar 80, 1 bar 60, 1 and a half
-  bars 40, 2 bars 20. So GOOD is 80, NORMAL 60, BAD 20, and only someone who never loses stamina shows 100. Lines say what they add to it: "+20 STAMINA", "THEIR PLAYER -20 STAMINA".
-  No line talks about parts of a bar. The bars on match cards, and a defender's USED AGAIN, stay as they are.
-* **Every offense player has 4 bars** and starts each drive full. **Each whole bar lost costs 20 power, which is 2 yards**, with no exceptions and for the
-  rival too (`BAR_POWER`). Everyone but the player who just played gets half a bar back.
-* A card never shows less than 0 power, in red like any tired player's. The window still loses every yard, and always keeps two ends.
-* Items that save stamina never bring a play under half a bar. Wear Down and Bruiser add their loss after that. Iron Man and Fresh Legs cost nothing,
-  whoever he faces. A play never takes more than he has left.
-* **Being tired cuts extra big plays too.** Each whole bar lost takes away a quarter of everything that raises his big play chance: his stat, perk, upgrades, coaches, and
-  card. A minus never fades, and neither does the play's own chance. **A tired scheme** gives half its defender's extra turnover chance, unless something keeps it
-  from tiring (Stubborn, Same Defense, Iron Lungs). Rounded once, to a whole percent (`left_of`). Cards, schemes, and coaches show what is really left.
-* Same Defense, Stubborn, and Iron Lungs turn it around: their scheme, used again, stops more yards than a rested one, not fewer. The best one counts, not the sum.
-* A defender's stamina can't be upgraded.
-* A picked card shows as hollow bars exactly what its play will take (`uses` on the card).
+* Everyone starts a match full: four bars, which fill smoothly to the real amount. The rules count in whole parts of 960, so a bar is 240 and nothing is ever rounded (`PlayRules.FULL`).
+  Only a screen says a percent, to the nearest whole one (`PlayRules.percent`).
+* **What one play takes**, by his rating. Every point counts the same up to 70, and then a third as much, down to nothing at 100. Never more than he has left:
+
+  | Rating | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
+  |---|---|---|---|---|---|---|---|---|
+  | Offense, the player who runs it (`play_cost`) | 62.5% | 50%, 2 bars | 37.5% | 25%, 1 bar | 12.5% | 8.3% | 4.2% | 0 |
+  | Defense, the leader of the scheme (`lead_cost`) | 15.6% | 12.5% | 9.4% | 6.25% | 3.1% | 2.1% | 1% | 0 |
+
+* **The leader of a scheme pays after every play he faces**, a quarter of what the same rating costs on offense, and nothing more when the drive ends. A rival's drive is about 5 plays, so a 50 loses
+  about 2 bars. A 2-point try is a play; kicks and punts are not. His power and his extra turnover chance drop as he tires; what the scheme stops and gives up doesn't.
+* **Rest:** an offense player gets half a bar back for each snap he sits out, and every offense player gets a bar back between your drives. A defender gets a bar back for each defensive drive he
+  sits out. Everyone is full at halftime and at the start of overtime.
+* **Being tired costs power smoothly:** 20 for each bar lost, in between for less, to the nearest whole number. 20 power is 2 yards. All of this is the same for the rival.
+* A Challenge puts back exactly what the undone play took, on both sides.
+* **It cuts extra chances by the same share.** At 60%, 60% is left of everything that raises his big play or turnover chance: stat, perk, upgrades, coaches, and card. A minus
+  never fades, and neither does the play's own chance. Rounded once, to a whole percent.
+* A card never shows less than 0 power. The window still loses every yard.
+* Items change the rating, and 100 is the most that helps: Wear Down -20 and Bruiser -40 for the rival's player (they add up, and a play still takes no more than he has left), Fourth-Quarter Conditioning +10 for your offense, Iron Lungs +10 for
+  your defense. Iron Man and Fresh Legs cost nothing, whoever they face, and show MAX.
+* **Stubborn and Same Defense** make up for a leader used twice in a row: USED LAST DRIVE takes 3 yards (Stubborn) or 2 (Same Defense, which
+  works for all four defenders) off every play of the drive. Together they take 5.
+* **The gold STOPS MORE YARDS line** on a scheme card is only for what scheme upgrades, coaches, and a WEAR DOWN play add. What his perk adds (Shapeshifter) is said by the perk's own line (`perk_stops`), and counts in the scheme all the same.
+* A picked card or scheme shows hollow exactly what one play will take (`uses`): "-38%" on a card, "-9% A PLAY" on a scheme. While the rival's drive runs, your leader's bars and power
+  stand with his picture and drop after each play (`your_leader` in each of their plays). Theirs is never in an event, on a screen, or in a log.
+* The bars' color runs from red (one bar or less) through orange and yellow to green (full) (`Parts.stamina_color`).
 
 ## Schemes
 
-One a drive. GOOD, OK, and BAD come from opposites: Inside Run and Deep Pass, Outside Run and Short Pass. A scheme stops its own play and
-is beaten by that play's opposite. What makes a scheme stop more yards counts only against the play it stops.
+One a drive. GOOD, OK, and BAD come from opposites: Inside Run and Deep Pass, Outside Run and Short Pass. A scheme stops its own play, is beaten by that play's
+opposite, and does nothing to the other two, where only the two players' power counts. **"Stops more yards" counts only against the play it stops.** Every other defensive row works on the whole drive.
 
-* A picked scheme says what using it two drives in a row costs: "USED AGAIN: STOPS 2 FEWER YARDS, -3% TURNOVER". That counts everything, so it includes a bonus
-  for a new scheme (New Defense, Shapeshifter) that would be gone.
 * **STOPPED! or SLOWED** (`Rules.matchup`, the one place): when the scheme matches the rival's play, STOPPED! if they gain 3 yards or fewer and get no
   first down, else SLOWED. BIG PLAY, TOUCHDOWN, TURNOVER!, INCOMPLETION, LOSS, and SACK! win over both. A failed 4th down's headline is always STOPPED!.
   Your own plays never say either: it would name the rival's scheme.
@@ -115,6 +124,9 @@ is beaten by that play's opposite. What makes a scheme stop more yards counts on
 * **The rival's scheme and its defenders' power are never shown, named, or logged.** They live in `Match`'s private parts and a card's `inside`,
   which `Match.hand()` removes. Nothing lights up, dims, or changes color because of them.
 * The rival guesses: it reads its hand without your scheme, defenders, or items, and picks its schemes without your hand. It has special cards and scheme upgrades, but no coaches or perks.
+* **It rests its defenders** (`rival_ai.gd`): a scheme is less likely the more power its leader has lost. It never looks at your hand.
+* **The windows still give a scheme away.** `make/first_hand.sh` measures how often your first hand, compared with every scheme, leaves only one possible:
+  about 88% from the windows alone or with the chances. The user decided to leave it (2027-01-01). A person has to work it out from both teams' numbers; nothing on the screen says it.
 * Its two labels are true in nearly every match. RUN HEAVY or PASS HEAVY is its plays, BLITZ HEAVY (run) or COVERAGE HEAVY (pass) its schemes.
 
 ## Your coaches on the sideline

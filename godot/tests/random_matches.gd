@@ -41,18 +41,24 @@ func _initialize() -> void:
 			for card in hand:
 				var play: Dictionary = Rules.PLAYS[card.family]
 				if card.low < play.low or card.low >= card.high or card.high > card.range_high or [card.turnover, card.loss, card.big_play, card.miss].min() < 0 or card.miss > 0 and card.family < 2 \
-						or card.turnover + card.loss + card.big_play + card.miss > 100 or card.half_bars > 8 or card.uses > card.half_bars or card.has("inside"):
+						or card.turnover + card.loss + card.big_play + card.miss > 100 or card.stamina > Rules.FULL or card.uses < 0 or card.uses > card.stamina or card.has("inside"):
 					bad("match %d: %s" % [number, card])
-			var stamina: Array = made._teams[0].half_bars.duplicate()
+			var stamina: Array = made._teams[0].offense_left.duplicate()
 			var plays: int = made._teams[0].plays.size()
+			var half: int = made.half
 			var events := Any.choose(made, dice)
 			if events and events[0].side == 0 and events[0].kind == "play" and made._teams[0].plays.size() == plays + 1:
 				var played: Dictionary = hand.filter(func(c): return c.family == events[0].family and made._teams[0].uses.has(c.id))[0]
-				if stamina[played.family] - made._teams[0].half_bars[played.family] not in hand.filter(func(c): return c.family == played.family).map(func(c): return c.uses):
+				if made.half != half:  # it ended the half, and everyone is full again
+					if made._teams.any(func(one): return (one.offense_left + one.defense_left).min() < Rules.FULL):
+						bad("match %d: someone is tired after the half" % number)
+				elif stamina[played.family] - made._teams[0].offense_left[played.family] not in hand.filter(func(c): return c.family == played.family).map(func(c): return c.uses):
 					bad("match %d: a play used what no card showed" % number)
 			for event in events:
 				seen[event.kind + " " + event.end] = seen.get(event.kind + " " + event.end, 0) + 1
 				challenges += int(event.kind == "challenge")
+			if made._teams.any(func(one): return (one.offense_left + one.defense_left).min() < 0 or (one.offense_left + one.defense_left).max() > Rules.FULL):
+				bad("match %d: stamina out of range" % number)
 			if (made.score[0] < before[0] or made.score[1] < before[1]) and not (events and events[0].kind == "challenge") or made.spot < 1 or made.spot > 100 or made.clock < 0 or made.down > 4 or made.to_go < 1 and made.phase == P.OFFENSE:
 				bad("match %d: %s" % [number, made.scene()])
 		if made.phase != P.OVER or made.score[0] == made.score[1] or challenges > int(team.get("challenge", false)):

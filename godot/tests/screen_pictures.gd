@@ -156,7 +156,7 @@ func _over_pages(late) -> void:
 		await _over_page("collection-" + tab.to_lower(), null, "collection", {}, turn)
 		if not only or only.begins_with("collection"):
 			await _every_thing(tab, turn)
-	for one in [["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["never-tires", "UPGRADES", "UPGRADE", "STAMINA 4"]]:
+	for one in [["long-name", "COACHES", "ASSISTANT", "FOURTH-QUARTER CONDITIONING"], ["most-stamina", "UPGRADES", "UPGRADE", "STAMINA 4"], ["player-stamina", "PLAYERS", "PERK", "BALL HAWK"]]:
 		await _over_page("collection-" + one[0], null, "collection", {}, func(page): page.press(["tab", page.TABS.find(one[1])]); page.press(["thing", one[2], one[3]]))
 
 

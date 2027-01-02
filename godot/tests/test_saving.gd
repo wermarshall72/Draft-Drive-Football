@@ -12,12 +12,13 @@ const Dice = preload("res://rules/dice.gd")
 const Any = preload("res://tests/any_season.gd")
 const Teams = preload("res://rules/teams.gd")
 const Player = preload("res://tests/season_player.gd")
+const Rules = preload("res://rules/play_rules.gd")
 
 ## What each part keeps that isn't saved, and why that is safe. A new variable must be saved or explained here.
 const NOT_SAVED := {
 	"season": {"number": "saved as text", "shop": "saved by itself", "game": "saved by itself"},
 	"shop": {"team": "the run's", "_dice": "saved as text", "_player_dice": "saved as text"},
-	"match": {"rival": "the run's", "_teams": "saved as teams", "_undo": "saved as undo", "bar_power": "only the comparison with the Python game changes it"},
+	"match": {"rival": "the run's", "_teams": "saved as teams", "_undo": "saved as undo"},
 	"team": {"team": "the run's", "dice": "saved as decks", "_offense": "worked out from the team", "_defense": "the same", "_cards": "the same", "copies": "the same", "hand_size": "the same"},
 }
 
@@ -46,6 +47,8 @@ func _initialize() -> void:
 	older_versions()
 	before_small_upgrades()
 	before_stats()
+	before_stamina_percents()
+	before_exact_stamina()
 	unknown_ids()
 	team_and_settings()
 	older_team()
@@ -240,6 +243,7 @@ func older_versions() -> void:
 	data.shop.offers.PLAYBOOK[0] = {kind = "PLAIN CARD", name = "", side = "", family = 2, bought = false}
 	data.shop.offers.PLAYBOOK[1] = {kind = "SPECIAL CARD", name = "GROWS", side = "", family = 1, bought = true}
 	data.shop.offers.TEAM[1] = {kind = "UPGRADE", name = "STAMINA", side = "defense", family = 3, bought = false}
+	as_version_4(data)
 	whole.run = JSON.stringify(data)
 	whole.checksum = whole.run.sha256_text()
 	whole.version = 1
@@ -268,6 +272,7 @@ func before_small_upgrades() -> void:
 		data.team.offense_upgrades[2] = ["POWER", "POWER 4"]
 		data.team.offense[2] = 80  # a Transfer of then
 		data.shop.offers.TEAM[1] = {kind = "UPGRADE", name = "TURNOVER 4", side = "defense", family = 3, bought = false}
+		as_version_4(data)
 		whole.run = JSON.stringify(data)
 		whole.checksum = whole.run.sha256_text()
 		whole.version = 2
@@ -276,7 +281,128 @@ func before_small_upgrades() -> void:
 		same(loaded.load_run(), "loaded", "a version 2 save in a " + phase)
 		var run = loaded.run
 		same([run.team.defense_upgrades[1], run.shop.offers.TEAM[1].name], [["TURNOVER", "TURNOVER 3", "POWER 4", "TURNOVER 3", "TURNOVER 2"], "TURNOVER 3"], "the sizes that are left")
-		same([Teams.power(run.team, "offense", 2), run._rival.get("team", {}).get("offense")], [90, data._rival.get("team", {}).get("offense")], "his power, and the same rival")
+		same([Match.usual(run.team, "offense", 2).power, run._rival.get("team", {}).get("offense")], [90, data._rival.get("team", {}).get("offense")], "his power, and the same rival")
+		Player.play(run, func(_line): pass, Player.who("good"))
+		same(run.phase == Season.Phase.OVER, true, "the run goes on to its end")
+
+
+## A current save as version 4 wrote it, for the tests of even older ones.
+func as_version_4(data: Dictionary) -> void:
+	var words := {60: "GOOD", 50: "NORMAL", 40: "BAD", 70: "GOOD"}
+	for team in [data.team, data._rival.get("team", {})]:
+		for side in ["offense_stamina", "defense_stamina"]:
+			if team.has(side):
+				team[side] = team[side].map(func(rating): return words[rating])
+	for who in data.choices + data.shop.offers.TEAM.filter(func(one): return one.has("player")).map(func(one): return one.player):
+		who.stamina = words[who.stamina]
+	for game in [data.game, data.game.get("undo", {})]:
+		if game:
+			for kept in game.teams:
+				kept.half_bars = kept.offense_left.map(func(left): return left / 120)
+				kept.erase("offense_left")
+				kept.erase("defense_left")
+			for scheme in game._schemes:
+				if scheme:
+					scheme.merge({bars = 4, power = 50})
+					scheme.erase("same")
+
+
+## Real saves from before stamina was a percent (version 4, in tests/old_saves): in the draft, in a shop with a Transfer on offer, before a scheme, and in the
+## middle of a drive that can be challenged, with tired players. Nothing else in them changes, and each run goes on to its end.
+func before_stamina_percents() -> void:
+	var ratings := {"GOOD": 60, "NORMAL": 50, "BAD": 40}
+	for moment in ["draft", "shop", "scheme", "offense"]:
+		for again in ([false, true] if moment == "offense" else [false]):  # and one whose rival used its scheme two drives in a row
+			fresh_folder()
+			DirAccess.make_dir_recursive_absolute(SavedRun.folder())
+			var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/old_saves/run-4-%s.json" % moment))
+			var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
+			if again:
+				data.game._schemes[1].merge({bars = 2, stops = 3}, true)
+				whole.run = JSON.stringify(data)
+				whole.checksum = whole.run.sha256_text()
+			write("run.json", JSON.stringify(whole))
+			var kept := SavedRun.new()
+			same([whole.version, kept.load_run()], [4.0, "loaded"], "a version 4 save: " + moment)
+			var run: Season = kept.run
+			for side in ["offense", "defense"]:
+				var wanted: Array = range(4).map(func(f): return ratings[data.team[side + "_stamina"][f]] + (10 if "%s %d" % [side, f] in data.shop.transfers else 0))
+				same(run.team[side + "_stamina"], wanted, "ratings, and 10 more for a Transfer")
+			same([run.team.offense, run.team.defense, run.team.cards, run.team.heads, run.team.assistants, run.team.offense_upgrades, run.team.defense_upgrades, run.shop.ap, run.history],
+				[data.team.offense, data.team.defense, data.team.cards, data.team.heads, data.team.assistants, data.team.offense_upgrades, data.team.defense_upgrades, data.shop.ap, data.history], "everything else you had")
+			same(run.choices.map(func(one): return one.stamina), data.choices.map(func(one): return ratings[one.stamina]), "the players on offer in the draft")
+			for i in run.shop.offers.TEAM.size():
+				if run.shop.offers.TEAM[i].has("player"):
+					same(run.shop.offers.TEAM[i].player.stamina, ratings[data.shop.offers.TEAM[i].player.stamina] + 10, "a Transfer on offer")
+			if run.game:
+				same([run.game.score, run.game.clock, run.game.spot, run.game.down, run.game.to_go, run.game.stats().size()], [data.game.score, data.game.clock, data.game.spot, data.game.down, data.game.to_go, 7], "the match stands where it stood")
+				for side in 2:
+					same(run.game._teams[side].offense_left, data.game.teams[side].half_bars.map(func(half): return half * 120), "what the offense had left")
+					same(run.game._teams[side].defense_left, [960, 960, 960, 960], "the defense starts rested")
+			if moment == "offense":
+				var scheme: Dictionary = run.game._schemes[1]
+				same([scheme.family, scheme.stops, scheme.same, scheme.keys().size()], [data.game._schemes[1].family, 5 if again else data.game._schemes[1].stops, again, 4], "the rival's scheme goes on")
+				same([run.game.can_challenge(), run.game.hand().size() in [3, 4]], [true, true], "your last play can still be undone")
+				same([run.decide("challenge").why, run.game.hand().size() in [3, 4]], ["", true], "and is")
+			same([kept.save(), JSON.parse_string(FileAccess.get_file_as_string(path("run.json"))).version], ["", float(SavedRun.VERSION)], "saved as a new one")
+			var loaded := SavedRun.new()
+			loaded.load_run()
+			same(JSON.stringify(loaded.run.to_save(), "", true) == JSON.stringify(run.to_save(), "", true), true, "which loads as the same run")
+			Player.play(run, func(_line): pass, Player.who("good"))
+			same(run.phase == Season.Phase.OVER, true, "the run goes on to its end")
+	# one that isn't a run at all is damaged, not a crash
+	for harm in [func(data): data.erase("choices"), func(data): data.shop.erase("transfers")]:
+		fresh_folder()
+		DirAccess.make_dir_recursive_absolute(SavedRun.folder())
+		var whole: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/old_saves/run-4-shop.json"))
+		var data: Dictionary = JSON.parse_string(whole.run)
+		harm.call(data)
+		whole.run = JSON.stringify(data)
+		whole.checksum = whole.run.sha256_text()
+		write("run.json", JSON.stringify(whole))
+		same(SavedRun.new().load_run(), "damaged", "a version 4 save without a part")
+
+
+## Real saves from when stamina was a percent and a leader paid as his drive ended (version 5, in tests/old_saves): a shop, the middle of a drive against a tired
+## leader that can be challenged, and the middle of the rival's drive, with its punt to come. Everyone keeps his share, and nothing more is paid for plays already faced.
+func before_exact_stamina() -> void:
+	for moment in ["shop", "offense", "defense"]:
+		fresh_folder()
+		DirAccess.make_dir_recursive_absolute(SavedRun.folder())
+		var text := FileAccess.get_file_as_string("res://tests/old_saves/run-5-%s.json" % moment)
+		write("run.json", text)
+		var whole: Dictionary = JSON.parse_string(text)
+		var data: Dictionary = SavedRun.SafeFile.whole_numbers(JSON.parse_string(whole.run))
+		var kept := SavedRun.new()
+		same([whole.version, kept.load_run()], [5.0, "loaded"], "a version 5 save: " + moment)
+		var run: Season = kept.run
+		same([run.team, run.shop.ap, run.history], [data.team, data.shop.ap, data.history], "your team, AP, and record")
+		if run.game:
+			var game = run.game
+			same([game.score, game.clock, game.spot, game.down, game.to_go], [data.game.score, data.game.clock, data.game.spot, data.game.down, data.game.to_go], "the match stands where it stood")
+			var exactly := func(left): return roundi(left * 9.6)
+			for side in 2:
+				same([game._teams[side].offense_left, game._teams[side].defense_left], [data.game.teams[side].offense_left.map(exactly), data.game.teams[side].defense_left.map(exactly)], "everyone's share")
+				if data.game._schemes[side]:
+					var old: Dictionary = data.game._schemes[side]
+					same(game._schemes[side], {family = old.family, stops = old.stops, same = old.same, helpers = old.helpers}, "the scheme goes on")
+			if moment == "offense":
+				var leader: int = data.game._schemes[1].family
+				var left: int = game._teams[1].defense_left[leader]
+				same(game.hand()[0].has("inside"), false, "a hand")
+				same(run.decide("challenge").why, "", "your last play can still be undone")
+				same([game._teams[0].offense_left, game._teams[1].defense_left[leader]], [data.game.undo.teams[0].offense_left.map(exactly), left], "with what it took")
+				run.decide("play", [game.hand()[0].id])
+				same(game._teams[1].defense_left[leader] < left or game.half != data.game.half, true, "and the next one tires their leader")
+			else:
+				var before: Array = game._teams[0].defense_left.duplicate()
+				var leader: int = data.game._schemes[0].family
+				run.decide("kick")
+				same(game._teams[0].defense_left, range(4).map(func(f): return before[f] if f == leader else mini(960, before[f] + 240)), "the drive ends, and its leader pays nothing more")
+		same([kept.save(), JSON.parse_string(FileAccess.get_file_as_string(path("run.json"))).version], ["", float(SavedRun.VERSION)], "saved as a new one")
+		var loaded := SavedRun.new()
+		loaded.load_run()
+		same(JSON.stringify(loaded.run.to_save(), "", true) == JSON.stringify(run.to_save(), "", true), true, "which loads as the same run")
 		Player.play(run, func(_line): pass, Player.who("good"))
 		same(run.phase == Season.Phase.OVER, true, "the run goes on to its end")
 
@@ -316,6 +442,7 @@ func before_stats() -> void:
 		data.game.erase("_counts")
 		if data.game.get("undo"):
 			data.game.undo.erase("_counts")
+		as_version_4(data)
 		whole.run = JSON.stringify(data)
 		whole.checksum = whole.run.sha256_text()
 		whole.version = 3
@@ -327,6 +454,8 @@ func before_stats() -> void:
 		for run in [kept.run, loaded.run]:
 			run.last = {}
 			if run.game:
+				for team in run.game._teams:  # an older save knows no tired defenders, and only half bars
+					team.rest()
 				run.game._counts = [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
 				run.game._undo = {}
 		var dice := [Dice.new("on", 1), Dice.new("on", 1)]

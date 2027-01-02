@@ -40,9 +40,7 @@ const ODDS := {
 	"TEAM": {"UPGRADE": 6, "ASSISTANT": 3, "TRANSFER": 2, "BYE WEEK": 1},
 	"PLAYBOOK": {"NEW PLAY": 6, "SCHEME": 3, "REMOVE ONE CARD": 1, "CARD UPGRADE": 1, "CHALLENGE": 1},
 }
-## ... then a rarity, all equally likely among those that are unlocked and have something. So is everything of that kind and rarity, but
-## for one: stamina comes up half as often for a player who already tires slowly.
-const SLOW_TO_TIRE := 0.5
+## ... then a rarity, all equally likely among those that are unlocked and have something. So is everything of that kind and rarity.
 const LINES := {
 	"TRANSFER": "A STRONGER PLAYER TAKES ONE POSITION. ITS UPGRADES ARE LOST",
 	"BYE WEEK": "SKIP THIS WEEK'S MATCH",

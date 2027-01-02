@@ -203,11 +203,9 @@ static func _with_player(yours: Dictionary, side: String, family: int, who: Dict
 
 
 static func _said(defense: bool, now: Dictionary, average: Dictionary) -> Array:
-	var made := [["POWER", str(now.power), now.power, average.power], ["TURNOVER" if defense else "BIG PLAY", "%d%%" % now.chance, now.chance, average.chance]]
-	if defense:
-		made.append(["USED AGAIN", "%+d YARD%s" % [-now.costs, "" if absi(now.costs) == 1 else "S"], -now.costs, -average.costs])
-	else:
-		made.append(["STAMINA", str(Rules.stamina(now.costs)), -now.costs, -average.costs])
+	var tires := func(rating: int): return Rules.MOST_RATING + 1 if rating == Rules.NEVER else rating
+	var made := [["POWER", str(now.power), now.power, average.power], ["TURNOVER" if defense else "BIG PLAY", "%d%%" % now.chance, now.chance, average.chance],
+		["STAMINA", Rules.rating_words(now.stamina), tires.call(now.stamina), tires.call(average.stamina)]]
 	return made.map(func(one): return [one[0], one[1], signi(one[2] - one[3]), one[2]])
 
 
@@ -317,14 +315,10 @@ func _draw(section: String) -> void:
 	offers[section].append(offer)
 
 
-## How likely each of these is, by the rule beside Items.SLOW_TO_TIRE.
+## Every rarity among these is equally likely, and so is everything of one rarity.
 func _weights(all: Array) -> Array:
-	var each := all.map(func(one): return Items.SLOW_TO_TIRE if one.name.begins_with("STAMINA") and Teams.tires(team, one.side, one.family) <= Rules.PLAY_COSTS.NORMAL else 1.0)
 	var rarities := all.map(func(one): return Items.rarity(one.kind, one.name))
-	var sums := [0.0, 0.0, 0.0, 0.0]
-	for i in all.size():
-		sums[rarities[i]] += each[i]
-	return range(all.size()).map(func(i): return each[i] / sums[rarities[i]])
+	return rarities.map(func(one): return 1.0 / rarities.count(one))
 
 
 ## Everything of one kind that can be offered now: unlocked, not on offer already, and not something that would do nothing.
@@ -347,29 +341,24 @@ static func _same(one: Dictionary, other: Dictionary) -> bool:
 	return ["kind", "name", "side", "family"].all(func(part): return one[part] == other[part])
 
 
-## An upgrade of the other side, a coach or position you already have, or stamina that saves a player no more than a smaller size would.
+## An upgrade of the other side, a coach or position you already have, or stamina that helps a player no more than a smaller size would.
 func _does_nothing(offer: Dictionary) -> bool:
 	match offer.kind:
 		"UPGRADE":
 			if not Perks.TABLE[_upgrade_kind(offer.side)].has(offer.name):
 				return true
-			return offer.name.begins_with("STAMINA") and not _saves_more(offer.family, offer.name)
-		"ASSISTANT": return offer.name in team.assistants or offer.name == "IRON LUNGS" and "SAME DEFENSE" in team.heads
+			return offer.name.begins_with("STAMINA") and not _saves_more(offer.side, offer.family, offer.name)
+		"ASSISTANT": return offer.name in team.assistants
 		"TRANSFER": return "%s %d" % [offer.side, offer.family] in transfers
 	return false
 
 
-## Whether this size leaves his plays costing less than they do now, and less than the next smaller size would. A play that costs half a
-## bar already is close to free: he gets it back on the next one.
-func _saves_more(family: int, size: String) -> bool:
-	var now := Teams.tires(team, "offense", family)
+## Whether this size makes him tire slower than he does now, and than the next smaller size would.
+func _saves_more(side: String, family: int, size: String) -> bool:
+	var now := Teams.rating(team, side, family)
+	var with := func(which: String): return mini(Rules.MOST_RATING, now + Perks.rows(_upgrade_kind(side), which)[0][3])
 	var at := STAMINA_SIZES.find(size)
-	return now > Rules.PLAY_COSTS.GOOD and _cost_with(now, size) < (_cost_with(now, STAMINA_SIZES[at - 1]) if at else now)
-
-
-static func _cost_with(now: int, size: String) -> int:
-	var row: Array = Perks.rows(Perks.PLAYER, size)[0]
-	return 0 if row[2] == "free" else maxi(Rules.PLAY_COSTS.GOOD, now + row[3])
+	return now != Rules.NEVER and with.call(size) > (with.call(STAMINA_SIZES[at - 1]) if at else now)
 
 
 func _scheme_upgrades(offer: Dictionary) -> Array:  # they belong to the scheme, not the player

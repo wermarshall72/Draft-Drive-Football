@@ -41,7 +41,7 @@ static func choose_card(rival: Dictionary, hand: Array, to_go: int, seen: Dictio
 	var best := 0
 	var most := -INF
 	for i in hand.size():
-		var now := Rules.pushed(hand[i], hand[i].inside.push + seen.get(hand[i].family, 0))
+		var now := Rules.pushed(hand[i], hand[i].inside.matchup + seen.get(hand[i].family, 0))
 		var worth := expected_gain(now)
 		if Rules.is_run(now.family) == rival.run_heavy:
 			worth += KEEP_LABEL if keep_to_type else LIKED_PLAY
@@ -54,13 +54,14 @@ static func choose_card(rival: Dictionary, hand: Array, to_go: int, seen: Dictio
 	return best
 
 
+## It rests its defenders: a tired one's scheme is called less, by the yards that being tired costs him. It knows nothing of the player's hand.
 static func choose_scheme(rival: Dictionary, schemes: Array, past: Array, dice) -> int:
 	var own := past.filter(func(family): return Rules.is_run(family) == rival.blitz_heavy).size()
 	var run: bool = rival.blitz_heavy
 	if own - (past.size() - own) >= 2 and dice.roll() < OTHER_SCHEME:
 		run = not run
 	var options := schemes.filter(func(scheme): return Rules.is_run(scheme.family) == run)
-	return options[dice.weighted(options.map(func(scheme): return scheme.stops ** 2 + 1))].family
+	return options[dice.weighted(options.map(func(scheme): return maxf(0, scheme.stops - Rules.tired_power(scheme.stamina) / 10.0) ** 2 + 1))].family
 
 
 static func field_goal_chance(spot: int) -> float:

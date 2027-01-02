@@ -53,7 +53,7 @@ static func _line(one: Dictionary) -> String:  # a coach's or perk's trigger and
 
 
 static func _stats(who: Dictionary, defense: bool) -> String:
-	return "%d power, %s stamina, %s %s" % [who.power, who.stamina.to_lower(), "%+d%%" % who.chance if who.chance else "normal", "takeaways" if defense else "big play"]
+	return "%d power, %d stamina, %s %s" % [who.power, who.stamina, "%+d%%" % who.chance if who.chance else "normal", "takeaways" if defense else "big play"]
 
 
 static func _draft(run, say: Callable, player) -> void:

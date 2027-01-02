@@ -7,26 +7,28 @@ const Perks = preload("res://rules/perks.gd")
 const Match = preload("res://rules/match.gd")
 const Teams = preload("res://rules/teams.gd")
 enum { IN, OUT, SHORT, DEEP }
+const LEADER := 8  # last drive's scheme was the one that is called in these tests, for this play...
+const OTHER := 9  # ... or it was another
 
 ## [kind, name, its full line, the cases]. A case is [play, what is going on, what moves]; nothing moving is {}.
 ## The numbers are written out here again on purpose: a changed table must fail.
 const ITEMS := [
 	["HEAD", "RUN HEAVY", "RUN: WINDOW +1 YARD", [[IN, {}, {window = 1}], [OUT, {}, {window = 1}], [SHORT, {}, {}], [DEEP, {}, {}]]],
 	["HEAD", "PASS HEAVY", "PASS: WINDOW +1 YARD", [[IN, {}, {}], [OUT, {}, {}], [SHORT, {}, {window = 1}], [DEEP, {}, {window = 1}]]],
-	["HEAD", "MANY PLAYS", "NEW PLAY: WINDOW +1 YARD", [[IN, {}, {window = 1}], [IN, {plays = [1, 2]}, {window = 1}], [IN, {plays = [0, 2]}, {}]]],
-	["HEAD", "SAME PLAY", "REPEAT: WINDOW +3 YARDS", [[OUT, {plays = [1]}, {window = 3}], [OUT, {plays = [1, 0]}, {}], [OUT, {}, {}]]],
+	["HEAD", "MANY PLAYS", "FIRST USE THIS DRIVE: WINDOW +1 YARD", [[IN, {}, {window = 1}], [IN, {plays = [1, 2]}, {window = 1}], [IN, {plays = [0, 2]}, {}]]],
+	["HEAD", "SAME PLAY", "SAME PLAY AGAIN: WINDOW +3 YARDS", [[OUT, {plays = [1]}, {window = 3}], [OUT, {plays = [1, 0]}, {}], [OUT, {}, {}]]],
 	["HEAD", "4TH DOWN", "4TH DOWN: WINDOW +3 YARDS. FIELD GOALS +5%", [[SHORT, {down = 4}, {window = 3, kick = 5}], [SHORT, {down = 3}, {kick = 5}]]],
 	["HEAD", "BIG HAND", "START OF DRIVE: HOLD 4 CARDS, NOT 3", [[IN, {}, {hand = 1}]]],
 	["HEAD", "RUN WALL", "RIVAL RUN: WINDOW -1 YARD", [[IN, {}, {window = -1}], [OUT, {}, {window = -1}], [SHORT, {}, {}]]],
 	["HEAD", "PASS WALL", "RIVAL PASS: WINDOW -1 YARD", [[SHORT, {}, {window = -1}], [DEEP, {}, {window = -1}], [OUT, {}, {}]]],
-	["HEAD", "NEW DEFENSE", "NEW SCHEME: STOPS 2 MORE YARDS", [[IN, {}, {stops = 2}], [IN, {last_scheme = 1}, {stops = 2}], [IN, {last_scheme = 0}, {}]]],
-	["HEAD", "SAME DEFENSE", "SAME SCHEME: STOPS 2 MORE YARDS, NOT FEWER", [[IN, {last_scheme = 0}, {stops = 4}], [IN, {last_scheme = 0, level = "BAD"}, {stops = 5}], [IN, {last_scheme = 0, level = "GOOD"}, {stops = 3}], [IN, {last_scheme = 1}, {}]]],
+	["HEAD", "NEW DEFENSE", "NOT USED LAST DRIVE: STOPS 2 MORE YARDS", [[IN, {}, {stops = 2}], [IN, {last_scheme = OTHER}, {stops = 2}], [IN, {last_scheme = LEADER}, {}]]],
+	["HEAD", "SAME DEFENSE", "USED LAST DRIVE: RIVAL WINDOW -2 YARDS", [[IN, {last_scheme = LEADER}, {window = -2}], [OUT, {last_scheme = LEADER}, {window = -2}], [DEEP, {last_scheme = LEADER}, {window = -2}], [IN, {last_scheme = OTHER}, {}], [IN, {}, {}]]],
 	["HEAD", "TAKEAWAYS", "RIVAL PLAY: +1% TURNOVER", [[IN, {}, {turnover = 1}], [DEEP, {}, {turnover = 1}]]],
-	["HEAD", "WEAR DOWN", "RIVAL PLAY: THEIR PLAYER -20 STAMINA", [[IN, {}, {left = -1}], [DEEP, {}, {left = -1}], [IN, {fresh = true}, {}]]],
+	["HEAD", "WEAR DOWN", "RIVAL PLAY: THEIR PLAYER -20 STAMINA", [[IN, {}, {left = -240}], [DEEP, {}, {left = -240}], [IN, {left = 400}, {left = -40}], [IN, {fresh = true}, {}]]],
 	["ASSISTANT", "TWO-MINUTE DRILL", "ALWAYS: OFFENSE PLAYERS +8 POWER", [[IN, {}, {power = 8}], [DEEP, {}, {power = 8}]]],
 	["ASSISTANT", "FRONT SEVEN FILM", "ALWAYS: DEFENSE PLAYERS +8 POWER", [[IN, {}, {defender = 8}], [DEEP, {}, {defender = 8}]]],
-	["ASSISTANT", "FOURTH-QUARTER CONDITIONING", "ALWAYS: OFFENSE PLAYERS +20 STAMINA", [[IN, {}, {left = 1}], [DEEP, {level = "BAD"}, {left = 1}], [IN, {level = "GOOD"}, {}], [IN, {half_bars = 1}, {}]]],
-	["ASSISTANT", "IRON LUNGS", "SAME SCHEME: STOPS 1 MORE YARD, NOT FEWER", [[IN, {last_scheme = 0}, {stops = 3}], [IN, {last_scheme = 0, level = "BAD"}, {stops = 4}], [IN, {last_scheme = 0, level = "GOOD"}, {stops = 2}], [IN, {last_scheme = 1}, {}]]],
+	["ASSISTANT", "FOURTH-QUARTER CONDITIONING", "ALWAYS: OFFENSE PLAYERS +10 STAMINA", [[IN, {}, {left = 120}], [DEEP, {rating = 40}, {left = 120}], [IN, {rating = 100}, {}], [IN, {left = 200}, {}]]],
+	["ASSISTANT", "IRON LUNGS", "ALWAYS: DEFENSE PLAYERS +10 STAMINA", [[IN, {}, {led = -30}], [IN, {last_scheme = IN}, {led = -30}], [DEEP, {rating = 40}, {led = -30}], [IN, {rating = 100}, {}]]],
 	["ASSISTANT", "GO-FOR-IT COACH", "4TH DOWN: WINDOW +2 YARDS", [[DEEP, {down = 4}, {window = 2}], [DEEP, {down = 3}, {}]]],
 	["ASSISTANT", "GROUND GAME", "RUN: WINDOW +1 YARD", [[IN, {}, {window = 1}], [OUT, {}, {window = 1}], [SHORT, {}, {}]]],
 	["ASSISTANT", "BALANCED ATTACK", "SWITCH: WINDOW +1 YARD", [[IN, {plays = [2]}, {window = 1}], [SHORT, {plays = [1]}, {window = 1}], [IN, {plays = [2, 1]}, {}], [IN, {}, {}]]],
@@ -38,34 +40,34 @@ const ITEMS := [
 	["ASSISTANT", "RUN STUFFERS", "RIVAL RUN: +8% LOSS", [[IN, {}, {loss = 8}], [DEEP, {}, {}]]],
 	["ASSISTANT", "PASS BLANKET", "RIVAL PASS: +8% INCOMPLETION", [[SHORT, {}, {miss = 8}], [IN, {}, {}]]],
 	["PERK", "CLUTCH", "4TH DOWN: WINDOW +4 YARDS", [[SHORT, {down = 4}, {window = 4}], [SHORT, {down = 1}, {}]]],
-	["PERK", "BROKEN RECORD", "REPEAT: WINDOW +3 YARDS", [[IN, {plays = [2, 0]}, {window = 3}], [IN, {plays = [0, 2]}, {}]]],
-	["PERK", "WILD CARD", "NEW PLAY: WINDOW +2 YARDS", [[DEEP, {plays = [0]}, {window = 2}], [DEEP, {plays = [3, 0]}, {}]]],
-	["PERK", "IRON MAN", "ALWAYS: NEVER LOSES STAMINA", [[IN, {}, {left = 2}], [IN, {level = "BAD"}, {left = 4}], [IN, {level = "GOOD"}, {left = 1}]]],
+	["PERK", "BROKEN RECORD", "SAME PLAY AGAIN: WINDOW +3 YARDS", [[IN, {plays = [2, 0]}, {window = 3}], [IN, {plays = [0, 2]}, {}]]],
+	["PERK", "WILD CARD", "FIRST USE THIS DRIVE: WINDOW +2 YARDS", [[DEEP, {plays = [0]}, {window = 2}], [DEEP, {plays = [3, 0]}, {}]]],
+	["PERK", "IRON MAN", "ALWAYS: NEVER LOSES STAMINA", [[IN, {}, {left = 360}], [IN, {rating = 40}, {left = 480}], [IN, {rating = 60}, {left = 240}]]],
 	["PERK", "HOME RUN", "ALWAYS: +8% BIG PLAY", [[OUT, {}, {big_play = 8}]]],
 	["PERK", "SURE HANDS", "ALWAYS: -3% TURNOVER", [[DEEP, {}, {turnover = -3}]]],
 	["PERK", "CLOSER", "AHEAD: RIVAL WINDOW -2 YARDS", [[SHORT, {score = [7, 0]}, {window = -2}], [SHORT, {score = [7, 7]}, {}], [SHORT, {score = [0, 3]}, {}]]],
 	["PERK", "LAST STAND", "GOAL LINE: RIVAL WINDOW -3 YARDS", [[IN, {spot = 70}, {window = -3}], [IN, {spot = 69}, {}]]],
 	["PERK", "BALL HAWK", "RIVAL PLAY: +2% TURNOVER", [[DEEP, {}, {turnover = 2}]]],
-	["PERK", "BRUISER", "RIVAL PLAY: THEIR PLAYER -40 STAMINA", [[OUT, {}, {left = -2}], [OUT, {fresh = true}, {}]]],
-	["PERK", "STUBBORN", "SAME SCHEME: HIS SCHEME STOPS 2 MORE YARDS, NOT FEWER", [[SHORT, {last_scheme = 2}, {stops = 4}], [SHORT, {last_scheme = 1}, {}]]],
-	["PERK", "SHAPESHIFTER", "NEW SCHEME: HIS SCHEME STOPS 2 MORE YARDS", [[SHORT, {last_scheme = 1}, {stops = 2}], [SHORT, {last_scheme = 2}, {}]]],
+	["PERK", "BRUISER", "RIVAL PLAY: THEIR PLAYER -40 STAMINA", [[OUT, {}, {left = -480}], [IN, {}, {left = -480}], [OUT, {fresh = true}, {}]]],
+	["PERK", "STUBBORN", "USED LAST DRIVE: RIVAL WINDOW -3 YARDS", [[SHORT, {last_scheme = LEADER}, {window = -3}], [IN, {last_scheme = LEADER}, {window = -3}], [SHORT, {last_scheme = OTHER}, {}]]],
+	["PERK", "SHAPESHIFTER", "NOT USED LAST DRIVE: STOPS 2 MORE YARDS", [[SHORT, {last_scheme = OTHER}, {stops = 2}], [SHORT, {}, {stops = 2}], [SHORT, {last_scheme = LEADER}, {}]]],
 	["CARD", "GROWS", "EACH USE: +1 YARD EACH USE", [[IN, {uses = 3}, {window = 3}], [IN, {uses = 1}, {window = 1}], [IN, {}, {}]]],
 	["CARD", "COPIES", "EACH 2 IN DECK: +1 YARD PER 2 IN DECK", [[IN, {copies = 4}, {window = 2}], [IN, {copies = 3}, {window = 1}], [IN, {copies = 1}, {}]]],
-	["CARD", "REPEAT", "REPEAT: +3 IF JUST PLAYED", [[IN, {plays = [0]}, {window = 3}], [IN, {plays = [1]}, {}], [IN, {}, {}]]],
+	["CARD", "REPEAT", "SAME PLAY AGAIN: +3 IF JUST PLAYED", [[IN, {plays = [0]}, {window = 3}], [IN, {plays = [1]}, {}], [IN, {}, {}]]],
 	["CARD", "SWITCH", "SWITCH: +2 AFTER A PASS", [[IN, {plays = [3]}, {window = 2}], [IN, {plays = [1]}, {}], [IN, {}, {}]]],
 	["CARD", "RED ZONE", "RED ZONE: +4 INSIDE THE 20", [[IN, {spot = 80}, {window = 4}], [IN, {spot = 79}, {}]]],
 	["CARD", "LAST 2:00", "LAST 2:00: HALF THE CLOCK", [[IN, {clock = 120}, {seconds = -15}], [SHORT, {clock = 9}, {seconds = -12}], [IN, {clock = 121}, {}]]],
 	["CARD", "WEAR DOWN", "ALWAYS: NEXT SCHEME STOPS +4", [[IN, {}, {next_stops = 4}]]],
-	["CARD", "FRESH LEGS", "ALWAYS: USES NO STAMINA. +8% BIG PLAY", [[IN, {}, {left = 2, big_play = 8}], [IN, {level = "BAD"}, {left = 4, big_play = 8}]]],
+	["CARD", "FRESH LEGS", "ALWAYS: USES NO STAMINA. +8% BIG PLAY", [[IN, {}, {left = 360, big_play = 8}], [IN, {rating = 40}, {left = 480, big_play = 8}]]],
 	["CARD UPGRADE", "WINDOW", "ALWAYS: WINDOW +1 YARD", [[OUT, {}, {window = 1}]]],
 	["PLAYER", "POWER", "ALWAYS: +2 POWER", [[OUT, {}, {power = 2}]]],
 	["PLAYER", "POWER 2", "ALWAYS: +4 POWER", [[OUT, {}, {power = 4}]]],
 	["PLAYER", "POWER 3", "ALWAYS: +6 POWER", [[OUT, {}, {power = 6}]]],
 	["PLAYER", "POWER 4", "ALWAYS: +8 POWER", [[OUT, {}, {power = 8}]]],
-	["PLAYER", "STAMINA", "ALWAYS: +20 STAMINA", [[OUT, {}, {left = 1}], [OUT, {level = "BAD"}, {left = 1}], [OUT, {level = "GOOD"}, {}]]],
-	["PLAYER", "STAMINA 2", "ALWAYS: +40 STAMINA", [[OUT, {}, {left = 1}], [OUT, {level = "BAD"}, {left = 2}], [OUT, {level = "GOOD"}, {}]]],
-	["PLAYER", "STAMINA 3", "ALWAYS: +60 STAMINA", [[OUT, {}, {left = 1}], [OUT, {level = "BAD"}, {left = 3}], [OUT, {level = "GOOD"}, {}]]],
-	["PLAYER", "STAMINA 4", "ALWAYS: NEVER LOSES STAMINA", [[OUT, {}, {left = 2}], [OUT, {level = "BAD"}, {left = 4}], [OUT, {level = "GOOD"}, {left = 1}]]],
+	["PLAYER", "STAMINA", "ALWAYS: +4 STAMINA", [[OUT, {}, {left = 48}], [OUT, {rating = 40}, {left = 48}], [OUT, {rating = 100}, {}]]],
+	["PLAYER", "STAMINA 2", "ALWAYS: +8 STAMINA", [[OUT, {}, {left = 96}], [OUT, {rating = 40}, {left = 96}], [OUT, {rating = 100}, {}]]],
+	["PLAYER", "STAMINA 3", "ALWAYS: +12 STAMINA", [[OUT, {}, {left = 144}], [OUT, {rating = 40}, {left = 144}], [OUT, {rating = 100}, {}]]],
+	["PLAYER", "STAMINA 4", "ALWAYS: +16 STAMINA", [[OUT, {}, {left = 192}], [OUT, {rating = 40}, {left = 192}], [OUT, {rating = 100}, {}]]],
 	["PLAYER", "BIG PLAY", "ALWAYS: +2% BIG PLAY", [[OUT, {}, {big_play = 2}]]],
 	["PLAYER", "BIG PLAY 2", "ALWAYS: +4% BIG PLAY", [[OUT, {}, {big_play = 4}]]],
 	["PLAYER", "BIG PLAY 3", "ALWAYS: +6% BIG PLAY", [[OUT, {}, {big_play = 6}]]],
@@ -74,6 +76,10 @@ const ITEMS := [
 	["DEFENDER", "POWER 2", "ALWAYS: +4 POWER", [[OUT, {}, {defender = 4}]]],
 	["DEFENDER", "POWER 3", "ALWAYS: +6 POWER", [[OUT, {}, {defender = 6}]]],
 	["DEFENDER", "POWER 4", "ALWAYS: +8 POWER", [[OUT, {}, {defender = 8}]]],
+	["DEFENDER", "STAMINA", "ALWAYS: +4 STAMINA", [[OUT, {}, {led = -12}], [OUT, {rating = 40}, {led = -12}], [OUT, {rating = 100}, {}]]],
+	["DEFENDER", "STAMINA 2", "ALWAYS: +8 STAMINA", [[OUT, {}, {led = -24}], [OUT, {rating = 40}, {led = -24}], [OUT, {rating = 100}, {}]]],
+	["DEFENDER", "STAMINA 3", "ALWAYS: +12 STAMINA", [[OUT, {}, {led = -36}], [OUT, {rating = 40}, {led = -36}], [OUT, {rating = 100}, {}]]],
+	["DEFENDER", "STAMINA 4", "ALWAYS: +16 STAMINA", [[OUT, {}, {led = -48}], [OUT, {rating = 40}, {led = -48}], [OUT, {rating = 100}, {}]]],
 	["DEFENDER", "TURNOVER", "RIVAL PLAY: +1% TURNOVER", [[OUT, {}, {turnover = 1}]]],
 	["DEFENDER", "TURNOVER 2", "RIVAL PLAY: +2% TURNOVER", [[OUT, {}, {turnover = 2}]]],
 	["DEFENDER", "TURNOVER 3", "RIVAL PLAY: +3% TURNOVER", [[OUT, {}, {turnover = 3}]]],
@@ -97,6 +103,11 @@ func same(got, wanted, about: String) -> void:
 		print("WRONG %s: %s, not %s" % [about, got, wanted])
 
 
+## The scheme the tests call for a play: one that neither stops it nor is beaten by it, so nothing is near an end of its bar. Its leader has the item.
+static func neutral(family: int) -> int:
+	return [OUT, IN, IN, OUT][family]
+
+
 func give(team: Dictionary, kind: String, name: String, family: int) -> void:
 	match kind:
 		"HEAD": team.heads.append(name)
@@ -110,14 +121,15 @@ func give(team: Dictionary, kind: String, name: String, family: int) -> void:
 
 ## Your average team, with these items. Its first four cards are one of each play.
 func team_with(items: Array, family: int, now := {}) -> Dictionary:
+	var leader := neutral(family)
 	var team := Teams.whole(Teams.make([[""], [""], [""], [""]], [50, 50, 50, 50], [50, 50, 50, 50]))
 	team.cards = team.cards.duplicate(true)
 	for i in 6:
 		team.cards.append({id = 10 + i, family = family if i < now.get("copies", 2) - 1 else (family + 1) % 4, effect = ""})
-	team.defense_stamina[family] = now.get("level", "NORMAL")
-	team.offense_stamina[family] = now.get("level", "NORMAL")
+	team.defense_stamina[leader] = now.get("rating", 50)
+	team.offense_stamina[family] = now.get("rating", 50)
 	for one in items:
-		give(team, one[0], one[1], family)
+		give(team, one[0], one[1], leader if Perks.for_defense(one[0], one[1]) else family)
 	return team
 
 
@@ -133,33 +145,36 @@ func look(items: Array, defense: bool, family: int, now: Dictionary) -> Dictiona
 	made.down = now.get("down", 1)
 	made.clock = now.get("clock", 400)
 	var team = made._teams[side]
+	if defense:
+		team.team.offense_stamina[family] = now.get("theirs", 50)
 	var size: int = team.hand.size()
 	team.hand = Rules.FAMILIES.map(func(f): return {id = f + 1, family = f, effect = ""}) if defense else made._teams[0].team.cards.slice(0, 4)
 	if defense:
 		team._cards = {family + 1: Perks.ready("CARD", "FRESH LEGS" if now.get("fresh", false) else "", family)}
 	team.plays = now.get("plays", []).duplicate()
 	team.uses = {family + 1: now.get("uses", 0)}
-	team.half_bars[family] = now.get("half_bars", 8)
-	made._teams[0].last_scheme = now.get("last_scheme", -1)
+	team.offense_left[family] = now.get("left", 960)
+	var leader := neutral(family)
+	var last: int = now.get("last_scheme", -1)
+	made._teams[0].last_scheme = leader if last == LEADER else family if last == OTHER else last
 	var schemes: Array = made.schemes()
-	# a scheme that neither stops this play nor is beaten by it, so nothing is near an end of its bar
-	var neutral: int = [OUT, IN, IN, OUT][family]
-	made._schemes[1 - side] = Rules.read_scheme(neutral, 0, 0).merged({helpers = []})
+	made._schemes[1 - side] = schemes[leader].duplicate() if defense else Rules.read_scheme(leader).merged({helpers = [], uses = 0})
+	made._schemes[1 - side].stops = Rules.SCHEME_STOP
 	var card: Dictionary = made._read_hand(side, false)[family]
 	var seen := {hand = size, kick = made.field_goal().percent, low = card.low, high = card.high, range_high = card.range_high, power = card.power,
-		seconds = card.seconds, stops = schemes[family].stops, defender = schemes[family].power, again = schemes[family].again}
+		seconds = card.seconds, stops = schemes[leader].stops, defender = schemes[leader].power, led = schemes[leader].uses}
 	for chance in ["big_play", "turnover", "miss", "loss"]:
 		seen[chance] = card[chance]
 	var lit := {}
-	for effect in card.helpers + ([] if now.has("fresh") else schemes[family].helpers if defense else made.field_goal().helpers):
+	for effect in card.helpers + ([] if now.has("fresh") else schemes[leader].helpers.filter(func(one): return one.moves in ["stops", "stamina"]) if defense else made.field_goal().helpers):
 		lit[effect.name] = true
 	seen.lit = lit.keys()
-	seen.on = [card.perk_on, card.effect_on, schemes[family].perk_on]
-	seen.push = card.inside.push
+	seen.on = [card.perk_on, card.effect_on, schemes[leader].perk_on]
+	seen.push = card.inside.matchup + card.inside.yards
 	card.guess = card
 	made._run(side, card)
-	seen.left = team.half_bars[family]
-	same(now.get("half_bars", 8) - seen.left, card.uses, "the cost a card shows is what its play uses")
+	seen.left = team.offense_left[family]
+	same(now.get("left", 960) - seen.left, card.uses, "the cost a card shows is what its play uses")
 	made._teams[0].last_scheme = -1
 	if not defense:
 		seen.next_stops = made.schemes()[(family + 1) % 4].stops
@@ -194,10 +209,6 @@ func _check(kind: String, name: String, line: String, cases: Array) -> void:
 		# yards of window, and the yards the power is worth in an even matchup, move the chances too, as docs/rules/match.md says
 		var push: int = wanted.get("window", 0) + Rules.power_yards(wanted.get("power", 0), 0) - Rules.power_yards(wanted.get("defender", 0), 0)
 		wanted.erase("window")
-		var tired: int = {GOOD = 1, NORMAL = 2, BAD = 3}[one[1].get("level", "NORMAL")]
-		var again: int = {"NEW DEFENSE": 2, "SHAPESHIFTER": 2, "SAME DEFENSE": -tired - 2, "STUBBORN": -tired - 2, "IRON LUNGS": -tired - 1}.get(name, 0)
-		if again:  # what using a scheme again costs, whether or not it is tired now
-			wanted.again = again
 		for number in Rules.pushed(_card(family), push):
 			if number in ["low", "high", "big_play", "turnover", "miss", "loss"]:
 				var by: int = Rules.pushed(_card(family), push)[number] - Rules.pushed(_card(family), 0)[number]
@@ -217,7 +228,7 @@ func _check(kind: String, name: String, line: String, cases: Array) -> void:
 
 
 func _card(family: int) -> Dictionary:
-	return {family = family, inside = {max_yards = 0, big_play = 0, turnover = 0, miss = 0, loss = 0}}
+	return {family = family, inside = {yards = 0, max_yards = 0, big_play = 0, turnover = 0, miss = 0, loss = 0}}
 
 
 func _sorted(what: Dictionary) -> Array:
@@ -234,22 +245,33 @@ func stacking() -> void:
 	same([both.turnover, both.big_play], [1, 7 + 6 + 2], "chances add up, and never go under 1%")
 	both = look([["HEAD", "RUN WALL"], ["PERK", "CLOSER"], ["ASSISTANT", "FRONT SEVEN FILM"]], true, OUT, {score = [7, 0]})
 	same([both.push, both.low, both.high], [-4, 0, 4], "defense adds up")
-	# stamina: savers first, but never under half a bar; then what the defense adds; and a saver with nothing left to save stays dim
-	for one in [["GOOD", 7], ["NORMAL", 7], ["BAD", 6]]:
-		both = look([["PLAYER", "STAMINA"], ["ASSISTANT", "FOURTH-QUARTER CONDITIONING"]], false, IN, {level = one[0]})
-		same([both.left, both.lit], [one[1], ["FOURTH-QUARTER CONDITIONING"] if one[0] == "BAD" else []], "both savers with %s stamina" % one[0])
+	# stamina: everything that changes his rating adds up, and 100 is the most that helps. A saver with nothing left to save stays dim
+	for one in [[40, 960 - 12 * (80 - 54), true], [60, 960 - 4 * (100 - 74), true], [96, 960, true], [100, 960, false]]:
+		both = look([["PLAYER", "STAMINA"], ["ASSISTANT", "FOURTH-QUARTER CONDITIONING"]], false, IN, {rating = one[0]})
+		same([both.left, both.lit], [one[1], ["FOURTH-QUARTER CONDITIONING"] if one[2] and one[0] != 96 else []], "both savers with a rating of %d" % one[0])
 	for free in [["PERK", "IRON MAN"], ["CARD", "FRESH LEGS"]]:
-		both = look([free, ["ASSISTANT", "FOURTH-QUARTER CONDITIONING"]], false, IN, {level = "BAD"})
-		same([both.left, both.lit], [8, []], "nothing to save with %s" % free[1])
-	both = look([["PERK", "BRUISER"], ["HEAD", "WEAR DOWN"]], true, IN, {})
-	same(both.left, 8 - 2 - 2 - 1, "BRUISER and WEAR DOWN add up")
-	# a tired scheme: whoever saves it is credited once, and only for what it really saved
-	both = look([["HEAD", "SAME DEFENSE"], ["ASSISTANT", "IRON LUNGS"]], true, IN, {last_scheme = IN, level = "BAD"})
-	same([both.stops, both.lit], [7, ["SAME DEFENSE"]], "SAME DEFENSE leaves IRON LUNGS nothing to do")
-	both = look([["PERK", "STUBBORN"], ["HEAD", "SAME DEFENSE"], ["ASSISTANT", "IRON LUNGS"]], true, IN, {last_scheme = IN})
-	same([both.stops, both.lit], [7, []], "STUBBORN leaves them nothing to do")
+		both = look([free, ["ASSISTANT", "FOURTH-QUARTER CONDITIONING"]], false, IN, {rating = 40})
+		same([both.left, both.lit], [960, []], "nothing to save with %s" % free[1])
+	both = look([["PERK", "BRUISER"], ["HEAD", "WEAR DOWN"]], true, IN, {theirs = 70})
+	same(both.left, 960 - 12 * (80 - 10), "BRUISER and WEAR DOWN add up")
+	both = look([["PERK", "BRUISER"], ["HEAD", "WEAR DOWN"]], true, IN, {rating = 40, left = 500})
+	same(both.left, 0, "to all he has left at most")
+	both = look([["DEFENDER", "STAMINA 2"], ["ASSISTANT", "IRON LUNGS"]], true, IN, {})
+	same([both.led, both.lit], [3 * (80 - 68), ["IRON LUNGS"]], "a defender's stamina adds up")
+	# a defender who leads again is tired and no more: both who like it take 3 yards each off every play
+	both = look([["PERK", "STUBBORN"], ["HEAD", "SAME DEFENSE"]], true, IN, {last_scheme = LEADER})
+	same([both.stops, both.push, both.lit], [5, -5, ["SAME DEFENSE"]], "STUBBORN and SAME DEFENSE add up")
 	both = look([["HEAD", "NEW DEFENSE"], ["PERK", "SHAPESHIFTER"], ["DEFENDER", "SCHEME"], ["DEFENDER", "SCHEME"]], true, IN, {})
 	same(both.stops, 5 + 2 + 2 + 2, "stops add up")
+	# the card's gold line leaves out what the perk's own line says: [last scheme, a scheme upgrade, a WEAR DOWN's yards, stops, the perk's]
+	for one in [[-1, [], 0, 7, 2], [2, [], 0, 5, 0], [-1, ["SCHEME"], 0, 8, 2], [-1, [], 4, 11, 2], [2, ["SCHEME"], 4, 10, 0]]:
+		var safety := Teams.whole(Teams.make([[""], [""], [""], [""]], [50, 50, 50, 50], [50, 50, 50, 50]))
+		safety.defense_perks[2] = "SHAPESHIFTER"
+		safety.defense_upgrades[2] = one[1]
+		var drive := Match.new(safety, Teams.rival(0), 1)
+		drive._teams[0].last_scheme = one[0]
+		drive._teams[0].wear_down = one[2]
+		same([drive.schemes()[2].stops, drive.schemes()[2].perk_stops, drive.schemes()[1].perk_stops], [one[3], one[4], 0], "SHAPESHIFTER's own yards with %s" % [one])
 	# everything at once, both ways: the bar and the chances still hold
 	for defense in [false, true]:
 		for family in 4:
@@ -266,7 +288,7 @@ func stacking() -> void:
 ## Who flashes when a play lands: only the coaches with a part in how it ended.
 func lights() -> void:
 	for one in [["window", 1, "gain", true], ["window", 1, "incompletion", false], ["big_play", 3, "big_play", true], ["big_play", 3, "gain", false], ["turnover", 2, "turnover", true],
-			["turnover", 2, "gain", false], ["turnover", -2, "gain", true], ["turnover", -2, "turnover", false], ["miss", -5, "gain", true], ["miss", -5, "incompletion", false], ["miss", -5, "turnover", false], ["half_bars", -1, "turnover", false], ["half_bars", -1, "incompletion", true], ["loss", 4, "loss", true], ["loss", 4, "gain", false], ["rival_half_bars", 1, "loss", true]]:
+			["turnover", 2, "gain", false], ["turnover", -2, "gain", true], ["turnover", -2, "turnover", false], ["miss", -5, "gain", true], ["miss", -5, "incompletion", false], ["miss", -5, "turnover", false], ["stamina", 4, "turnover", false], ["stamina", 4, "incompletion", true], ["loss", 4, "loss", true], ["loss", 4, "gain", false], ["rival_stamina", -20, "loss", true]]:
 		same(Perks.helped({moves = one[0], by = one[1]}, one[2]), one[3], "helped: %s" % str(one))
 	var team := team_with([["HEAD", "RUN HEAVY"], ["HEAD", "NEW DEFENSE"], ["ASSISTANT", "OPEN FIELD"], ["ASSISTANT", "AIR SHOW"], ["ASSISTANT", "RUN STUFFERS"], ["ASSISTANT", "TWO-MINUTE DRILL"]], IN)
 	var made := Match.new(team, Teams.rival(2), 2)
@@ -299,7 +321,7 @@ func secrets() -> void:
 			var made := Match.new(team, Teams.make_rival("X", "ffffff", true, true, [power, power, power, power]), 7)
 			made.start_with(Match.YOU)
 			made._new_drive(Match.YOU, 40)
-			made._schemes[1] = Rules.read_scheme(scheme, 0, 0).merged({helpers = [{kind = "HEAD", name = "SECRET", moves = "stops", by = 9}]})
+			made._schemes[1] = Rules.read_scheme(scheme).merged({uses = 30, helpers = [{kind = "HEAD", name = "SECRET", moves = "stops", by = 9}]})
 			var hand: Array = made.hand()
 			seen[str(hand.map(func(c): return [c.id, c.helpers, c.perk_on, c.effect_on, c.power, c.seconds]))] = true
 			var text := str(hand) + str(made.scene()) + str(made.field_goal())

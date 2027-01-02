@@ -12,7 +12,7 @@ can't be made says why in plain words and changes nothing.
 * Team name, color, and difficulty. Then three random head coaches a side: pick one of each. No rerolls.
 * **Draft:** one pick for each of the eight positions, offense first. Each has three players with different perks. No perk is on your team twice.
 * Each drafted player has one strength and one weakness, in different stats, and the three choices each have a different strength. An offense player's stats
-  are power (60, 50, 40), stamina (GOOD, NORMAL, BAD), and big play (+3%, 0, -3%). A defender's third stat is takeaways (+2%, 0, -2%).
+  are power (60, 50, 40), stamina (60, 50, 40), and big play (+3%, 0, -3%). A defender's third stat is takeaways (+2%, 0, -2%).
 * **Deck:** 8 plain cards, 2 of each play. There is no defense deck.
 
 ## Shop
@@ -43,14 +43,12 @@ Before every match. 12 AP each time, and what you don't spend carries over.
   | 5 and 6 | a third | a third | a third | |
   | 7 and later | a quarter | a quarter | a quarter | a quarter |
 
-* **New plays** always join the deck and never replace a card. Common is a plain play. Uncommon: REPEAT, RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS. Very Rare:
+* **New plays** always join the deck and never replace a card. Common is a plain play. Uncommon: REPEAT (the card's name), RED ZONE, LAST 2:00. Rare: SWITCH, COPIES, FRESH LEGS. Very Rare:
   GROWS, WEAR DOWN.
 * **Assistant coaches:** five at most, no two alike. They sell for half, rounded down.
-* **Player upgrades** last all run, with no limit on one player: power, big play, and stamina for offense, power and turnover for defenders. Their sizes: [match.md](match.md#items-one-table).
-* **Stamina** isn't offered to a player whose plays already cost only half a bar, or in a size that would save him no more than a smaller one; that counts his perk, his
-  upgrades, and your coaches. It comes up half as often for a player with NORMAL stamina as for one with BAD (`SLOW_TO_TIRE`). Defenders have none.
-* Iron Lungs isn't offered with Same Defense.
-* **Transfer:** two strengths, no weakness, 8 more power than a drafted player (58 or 68, `TRANSFER_POWER`), and any perk of that side. He replaces that position's player, whose upgrades are lost; upgrades of the scheme stay. Once a
+* **Player upgrades** last all run, with no limit on one player: power, stamina, and big play for offense, power, stamina, and turnover for defenders. Their sizes: [match.md](match.md#items-one-table).
+* **Stamina** isn't offered in a size that would save him nothing more than a smaller one, which happens only near 100; that counts his perk, his upgrades, and your coaches.
+* **Transfer:** two strengths, no weakness, 8 more power and 10 more stamina than a drafted player (`TRANSFER_POWER`, `TRANSFER_STAMINA`: up to 68 and 70), and any perk of that side. He replaces that position's player, whose upgrades are lost; upgrades of the scheme stay. Once a
   position a run. The offer says who goes and what is lost.
 * **Remove One Card** and the **card upgrade** (Window +1 yard) are each sold once a shop. A deck never goes below 4 cards, and a card is upgraded once. You pay only when
   you pick the card, so changing your mind is free.
@@ -70,10 +68,11 @@ Before every match. 12 AP each time, and what you don't spend carries over.
 
 ## Simulated players
 
-Both use only what a person can see (`godot/tests/`). `good_player.gd` looks one play ahead, rests tired players, plays to its coaches, and buys to a plan. `new_player.gd` is careful
+Both use only what a person can see (`godot/tests/`). `good_player.gd` looks one play and one defensive drive ahead, rests tired players, expects a rival drive of about 5 plays, plays to its coaches, and buys to a plan. `new_player.gd` is careful
 in a match but has no plan. `make/season.sh` and `make/seasons.sh` take "good", "new", or "good RUN" (also PASS, BALANCED, DEFENSE, and ONE DEEP PASS and the like),
-or "good POWER" (also BIG PLAY, TURNOVER, and STAMINA), who wants that kind of upgrade far more than the others. **After changing an upgrade, compare those with plain "good", which buys a
-mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` shows the same in single matches.
+or "good POWER" (also BIG PLAY, TURNOVER, and STAMINA), who wants that kind of upgrade far more than the others, or "good LB" or "good RB QB" (any positions), who puts every upgrade into them, or "good MIX LB", who does that with the defenders' only. **After changing an upgrade, compare those with plain "good", which buys a
+mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` shows the same in single matches, `shares` what twelve upgrades
+add when one, two, or all four players get them, and `stats` what each stat is worth.
 
 ## Season and playoffs
 
@@ -100,6 +99,10 @@ mix:** if one runs away, that kind piles up too well. `make/measure.sh piles` sh
 * Only ids are saved, never a line of text, a path, or a time. An id the game doesn't know makes the save damaged.
 * Version 2 (step 3) renamed plain and special cards to new plays and dropped defenders' stamina upgrades; a version 1 save still loads.
 * Version 4 (step 4B) added the match's team stats, `news`, and `last`. A match already going when an older save loads starts its counts at zero.
+* Version 5 (step 4D-1) made stamina a percent and a rating for both sides: GOOD, NORMAL, and BAD became 60, 50, and 40, and 10 more for a Transfer. In a match already going, each offense
+  player keeps the bars he had and every defender starts rested.
+* Version 6 (step 4D-1B) counts stamina in a match in parts of 960 instead of percent, and a scheme no longer holds its leader's numbers. Everyone keeps his share. In a match already going, a leader
+  pays for each play from then on, and nothing for the ones he has faced. Real saves of versions 4 and 5, some in the middle of a drive, are in `tests/old_saves/`.
 * **The team and settings** (`profile.gd`: name, color, playtest log and full screen on or off) are in `team.json` beside the run, written the same safe way (`safe_file.gd`). A damaged one is
   moved aside. A run keeps the name and color it started with.
   Version 2 (step 4C) added full screen, off at first; a version 1 file loads with the team kept.

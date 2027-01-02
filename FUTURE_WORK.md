@@ -422,7 +422,33 @@ its rules files, and leaves a game that can be played from start to finish.
     * [x] Step 4B, a whole run to play, built 2026-12-29, not yet tried by the user. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4b-a-run-you-can-play-2026-12-29).
     * [x] The missing screens' looks, picked 2026-12-30: `docs/mockups/godot/step4b/final/`.
     * [x] Step 4C, the last screens, the Collection, and settings: built 2026-12-31, **not yet tried by the user**. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4c-the-last-screens-2026-12-31).
-    * [ ] Next: the user plays full runs of the whole game (the big playtest), then step 5.
+    * [x] The big playtest: played 2026-12-31. Much less confusing; the list of changes is in [playtest-2026-12-31.md](docs/playtest-2026-12-31.md).
+    * [ ] Next: the rest of step 4D: 4D-2, the match layout (deck, discard pile, skinnier cards), and 4D-3. The user plays the next big playtest only when all of it is in (2027-01-02). Then step 5.
+        * [x] 4D-1, who faces whom, stamina, bonuses that always show, and words: built 2026-12-31, **not yet tried by the user**. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1-who-faces-whom-stamina-and-words-2026-12-31).
+        * [x] 4D-1B, stamina that matters: built 2027-01-01, **not yet tried by the user**. The target for what decides a play: power 50%, stamina 30%, big play (or turnover) 20%.
+          Measured: offense 63, 30, 7; defense 43, 30, 27. Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1b-stamina-that-matters-2027-01-01).
+        * [ ] **One star defender beats a mix: left alone for now** (the user, 2027-01-02: playtest first). One leader faces every play, so a run that puts every defender's upgrade into one linebacker wins 28% of Standard titles, a mix 21%.
+          The only fix tried that works: nobody leads two drives in a row (13% against 20%). Same Defense and Stubborn would then need new lines.
+        * [x] **Big play on offense is worth 7% of the total, not 20%: decided, leave it** (the user, 2027-01-02). 20% was a ballpark, and how often big plays happen today is good.
+        * [x] **Double Wear Down and Bruiser** (the user, 2027-01-02), to -20 and -40: built 2027-01-02. They add about 4 and 2, and 7 together. Standard titles are 24.5% (give or take 2.9), from 21%; the rivals were left alone.
+          Details: [plan-history.md](docs/plan-history.md#rebuild-step-4d-1c-wear-down-and-bruiser-doubled-2027-01-02).
+        * [ ] 4D-2, the shop and small fixes. 4D-3, sharper pictures.
+        * [x] **The windows give the rival's scheme away** on about 9 first hands in 10, to someone who works the numbers out. Decided by the user 2027-01-01: leave them as they are. Measure with `godot/make/first_hand.sh`.
+    * [ ] **Show the deck and the discard pile in the match** (the user, 2026-12-31), to keep the card game feel: how many cards are left in the deck, and which cards are in the
+      discard pile, as the Python game did. After 4D-1, with pictures to pick from first. The rules already keep both piles (`draw` and `discard` in `godot/rules/match.gd`); nothing draws
+      them. Every drive starts with the whole deck shuffled again. Never show the order of the deck.
+        * **The look** (the user, 2026-12-31): a stack of card backs with the team's helmet on them and the number of cards left, and the discard pile beside it.
+          Start from the Python game's piles ([picture](docs/mockups/balatro/step30/arcade-build/screen-match-hand-dark.png), `src/ui/football_match_piles.py`): a stack that gets
+          thinner, the last played card face up, a big number under each, and a press that lists the pile. Its card back had the team's first letter; the helmet is
+          `helmet()` in `godot/parts/screen_parts.gd`.
+        * **The layout** (the user's [sketch](docs/mockups/godot/deck-layout-user-sketch.webp), 2026-12-31): bottom left, the deck and discard pile (orange), with the PLAYBOOK button
+          under them. Bottom right, the two head coaches on top (pink) and all the assistant coaches below (blue). The hand moves a little left, so the coaches get more room than the piles.
+        * **Skinnier cards** (the user, 2026-12-31): plays and schemes keep their height (326), with a slightly smaller picture and text, like the Python game's cards. At 1280 wide, four cards
+          beside about 210 for the piles and 285 for the coaches leave about 173 each, from 236 today. In the match, use one width for 3 cards, 4 cards, and schemes.
+          Check that the smallest words still read at 960x540 and on an iPhone.
+        * **Defense has no deck, ever** (the user, 2026-12-31): the same four schemes every time, as now. The offense's piles stay on screen, and can be opened, while a scheme is picked.
+        * CHALLENGE, now above PLAYBOOK, needs a place. Try the two side by side under the piles.
+        * **One-time bonus cards come after this** (the user, 2026-12-31). The simpler game cut them, and only CHALLENGE is left, as a button.
     * [x] Step 4C, from the user's first try (2026-12-31): playbook cards look like the match's, and stamina is a number from 20 to 100 in place of "-0.5 BAR". Pictures: `docs/mockups/godot/step4c/`. Decisions: the plan's section 15.
     * [x] Step 4B, player stats match his play card everywhere.
     * [x] Step 4B, on an iPhone: SELL and CHALLENGE fixed.

@@ -96,22 +96,22 @@ func players() -> void:
 				game._schemes = [{}, {}]
 				game._teams[0].hand = [{id = 99, family = family, effect = ""}]
 				var card: Dictionary = game.hand()[0]
-				same([number_of.call(0), number_of.call(1), who.stats[2][3]], [card.power, card.big_play, -card.uses], "%s's card" % who.position)
+				same([number_of.call(0), number_of.call(1), cost_of(who.stats[2])], [card.power, card.big_play, card.uses], "%s's card" % who.position)
 			else:
 				var scheme: Dictionary = game.schemes()[family]
-				same([number_of.call(0), who.stats[2][3]], [scheme.power, -scheme.again], "%s's scheme" % who.position)
+				same([number_of.call(0), cost_of(who.stats[2], "defense")], [scheme.power, scheme.uses], "%s's scheme" % who.position)
 				against.offense[family] = who.now
 				same(number_of.call(1), game._read_card(Match.RIVAL, {id = 99, family = family, effect = ""}, false).turnover, "%s's turnovers" % who.position)
 
 
 ## The mistake that was in the pictures, and the words.
 func known_players() -> void:
-	var team := Teams.whole(Teams.balanced().duplicate(true)).merged({assistants = ["FOURTH-QUARTER CONDITIONING", "OPEN FIELD", "TWO-MINUTE DRILL"], offense_stamina = ["NORMAL", "GOOD", "BAD", "NORMAL"]}, true)
+	var team := Teams.whole(Teams.balanced().duplicate(true)).merged({assistants = ["FOURTH-QUARTER CONDITIONING", "OPEN FIELD", "TWO-MINUTE DRILL"], offense_stamina = [50, 60, 40, 50], defense_stamina = [60, 50, 40, 70]}, true)
 	var stats: Array = Season.Shop.new(team, 1).players().map(func(who): return who.stats.map(func(one): return one[1]))
-	same(stats[2], ["58", "7%", "40"], "FOURTH-QUARTER CONDITIONING saves a BAD QB half a bar")
-	same(stats[1], ["58", "22%", "80"], "OPEN FIELD and HOME RUN")
-	same(stats[0], ["58", "10%", "100"], "IRON MAN")
-	same(stats[4], ["50", "2%", "-2 YARDS"], "an average D-line")
+	same(stats[2], ["58", "7%", "50"], "FOURTH-QUARTER CONDITIONING helps a QB who tires fast")
+	same(stats[1], ["58", "22%", "70"], "OPEN FIELD and HOME RUN")
+	same(stats[0], ["58", "10%", "MAX"], "IRON MAN")
+	same([stats[4], stats[7]], [["50", "2%", "60"], ["50", "6%", "70"]], "a D-line and a BALL HAWK CB, whose stamina is said like the offense's")
 	var run: Season = Season.begin("OWLS", "2340c4", "STANDARD", 1199)
 	run.decide("pick_heads", [run.heads[0][0], run.heads[1][0]])
 	while run.phase == Season.Phase.DRAFT:
@@ -127,36 +127,39 @@ func known_players() -> void:
 				same(run.team_view().players.filter(func(who): return who.position == after.position)[0], after, "what an offer promises is what you get")
 
 
-## Stamina is a number: what a line adds is what his number, and his bars in a match, really do. Only "never loses stamina" is 100.
+## Stamina is a rating: what a line adds is what his number on every screen, and what a use costs him in a match, really do. Only "never loses stamina" is MAX.
 func stamina() -> void:
-	same(Rules.STAMINA.map(func(level): return Rules.stamina(Rules.PLAY_COSTS[level])), [80, 60, 20], "GOOD, NORMAL, and BAD")
-	var sizes: Array = Perks.TABLE[Perks.PLAYER].keys().filter(func(name): return name.begins_with("STAMINA"))
-	same(sizes.map(func(name): return Perks.line(Perks.PLAYER, name)), ["+20 STAMINA", "+40 STAMINA", "+60 STAMINA", "NEVER LOSES STAMINA"], "the upgrades")
-	for level in Rules.STAMINA:
-		var plain := Teams.whole(Teams.balanced(false)).merged({offense_stamina = [level, level, level, level]}, true)
-		var before := shown_stamina(plain)
-		for one in sizes.map(func(name): return [Perks.PLAYER, name]) + [[Perks.ASSISTANT, "FOURTH-QUARTER CONDITIONING"], [Perks.PERK, "IRON MAN"]]:
-			var team: Dictionary = plain.duplicate(true)
-			match one[0]:
-				Perks.PLAYER: team.offense_upgrades[2] = [one[1]]
-				Perks.ASSISTANT: team.assistants = [one[1]]
-				Perks.PERK: team.offense_perks[2] = one[1]
-			var line: String = Perks.line(one[0], one[1])
-			var wanted := 100 if "NEVER LOSES STAMINA" in line else mini(80, before + number_in(line))
-			same([shown_stamina(team), 100 - 20 * bars_used(team, [])], [wanted, wanted], "%s for a %s player" % [one[1], level])
-		for one in [[Perks.HEAD, "WEAR DOWN"], [Perks.PERK, "BRUISER"]]:  # what yours does to theirs
-			same(20 * (bars_used(plain, []) - bars_used(plain, one)), number_in(Perks.line(one[0], one[1])), "%s against a %s player" % [one[1], level])
+	for side in ["offense", "defense"]:
+		var kind: String = Perks.PLAYER if side == "offense" else Perks.DEFENDER
+		var sizes: Array = Perks.TABLE[kind].keys().filter(func(name): return name.begins_with("STAMINA"))
+		same(sizes.map(func(name): return Perks.line(kind, name)), ["+4 STAMINA", "+8 STAMINA", "+12 STAMINA", "+16 STAMINA"], "the upgrades for the " + side)
+		for rating in [40, 50, 60, 70]:
+			var plain := Teams.whole(Teams.balanced(false)).merged({side + "_stamina": [rating, rating, rating, rating]}, true)
+			same([shown_stamina(plain, side), used(plain, side)], [str(rating), cost_of(["", str(rating)], side)], "a rating of %d" % rating)
+			for one in sizes.map(func(name): return [kind, name]) + ([[Perks.ASSISTANT, "FOURTH-QUARTER CONDITIONING"], [Perks.PERK, "IRON MAN"]] if side == "offense" else [[Perks.ASSISTANT, "IRON LUNGS"]]):
+				var team: Dictionary = plain.duplicate(true)
+				match one[0]:
+					Perks.ASSISTANT: team.assistants = [one[1]]
+					Perks.PERK: team.offense_perks[2] = one[1]
+					_: team[side + "_upgrades"][2] = [one[1]]
+				var line: String = Perks.line(one[0], one[1])
+				var never := "NEVER LOSES STAMINA" in line
+				same([shown_stamina(team, side), used(team, side)], ["MAX", 0] if never else [str(rating + number_in(line)), cost_of(["", str(rating + number_in(line))], side)], "%s for a player with %d" % [one[1], rating])
+			if side == "offense":
+				for one in [[Perks.HEAD, "WEAR DOWN"], [Perks.PERK, "BRUISER"]]:  # what yours does to theirs
+					same(used(plain, side, one), cost_of(["", str(rating + number_in(Perks.line(one[0], one[1])))]), "%s against a player with %d" % [one[1], rating])
 	for number in 300:
 		var team := Teams.random(Dice.new("stamina", number))
+		var players: Array = Season.Shop.new(team, 1).players()
 		for family in 4:
 			var never: bool = Teams.items_on(team, "offense", family).any(func(one): return "NEVER LOSES STAMINA" in Perks.line(one[0], one[1]))
-			same(shown_stamina(team, family) == 100, never, "100 only for who never loses any")
+			same([players[family].stats[2][1] == "MAX", players[family + 4].stats[2][1] == "MAX"], [never, false], "MAX only for who never loses any")
 	same(Perks.line(Perks.CARD, "FRESH LEGS"), "USES NO STAMINA. +8% BIG PLAY", "FRESH LEGS")
 	var said := Season.Shop.Items.LINES.values()
 	for kind in Perks.TABLE:
 		for name in Perks.TABLE[kind]:
 			said.append(Perks.line(kind, name))
-			said += Perks.rows(kind, name).map(func(row): return Perks.gain({moves = row[2], by = row[3]}) if row[2] in ["half_bars", "rival_half_bars"] else "")
+			said += Perks.rows(kind, name).map(func(row): return Perks.gain({moves = row[2], by = row[3]}) if row[2] in ["stamina", "rival_stamina"] else "")
 	var page := Collection.new()  # and in the Collection, of everything there is
 	page.fit_to(Vector2(1280, 720), Rect2(12, 12, 1256, 696), false)
 	var things := 0
@@ -172,19 +175,29 @@ func stamina() -> void:
 	same(things, 4 + 8 + 12 + 12 + 14 + 15 + 6, "everything is in the Collection")
 	var bar := RegEx.create_from_string("\\bBARS?\\b")
 	same(said.filter(func(line): return bar.search(line) != null), [], "no line talks about bars")
+	var old := RegEx.create_from_string("USED AGAIN|HIS SCHEME|NOT FEWER|NEW SCHEME|SAME SCHEME|^NEW PLAY:|^REPEAT:")
+	same(said.filter(func(line): return old.search(line) != null), [], "and none has the old words")
 
 
 static func number_in(line: String) -> int:
 	return int(RegEx.create_from_string("[+-]\\d+(?= STAMINA)").search(line).get_string())
 
 
-## The stamina a shop or depth chart shows for this offense player.
-static func shown_stamina(team: Dictionary, family := 2) -> int:
-	return int(Season.Shop.new(team, 1).players()[family].stats[2][1])
+## The stamina a shop or depth chart shows for this player.
+static func shown_stamina(team: Dictionary, side := "offense", family := 2) -> String:
+	return Season.Shop.new(team, 1).players()[family + 4 * int(side == "defense")].stats[2][1]
 
 
-## The half bars that the QB really loses on a play, against one of these: [kind, name] or [].
-static func bars_used(team: Dictionary, against: Array) -> int:
+## What one play costs somebody with this stamina on a screen, in parts of 960: half of it at 40, an eighth at 70, and nothing at 100. A defender pays a quarter.
+static func cost_of(stat: Array, side := "offense") -> int:
+	if stat[1] == "MAX":
+		return 0
+	var rating := int(stat[1])
+	return int(lerpf(480, 120, (rating - 40) / 30.0) if rating <= 70 else lerpf(120, 0, (rating - 70) / 30.0)) / (1 if side == "offense" else 4)
+
+
+## What the QB really loses on a play, or the safety on a play of a drive he leads, against one of these: [kind, name] or [].
+static func used(team: Dictionary, side: String, against := []) -> int:
 	var other := Teams.whole(Teams.balanced(false))
 	if against:
 		if against[0] == Perks.HEAD:
@@ -192,9 +205,14 @@ static func bars_used(team: Dictionary, against: Array) -> int:
 		else:
 			other.defense_perks = [against[1], against[1], against[1], against[1]]
 	var game := Match.new(team, Teams.rival(1), 1)
+	if side == "defense":
+		game._new_drive(1, 40)
+		game._set_scheme(0, game.schemes()[2])
+		game._run(1, game._rival_card())
+		return 960 - game._teams[0].defense_left[2]
 	game._new_drive(0, 40)
 	game._teams[1] = Match.Team.new(other, Dice.new("deck", 1))
-	game._schemes = [{}, {}]
+	game._schemes = [{}, Rules.read_scheme(1)]
 	return game._read_card(Match.YOU, {id = 99, family = 2, effect = ""}, false).uses
 
 

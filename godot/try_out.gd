@@ -118,7 +118,7 @@ func _players(defense: bool, body: Rect2) -> Array:
 		var x := body.position.x + 196
 		var next := func(list: Array, options: Array): return func(): list[family] = _after(options, list[family])
 		for one in [[118, "POWER", str(power[family]), power[family] != 50, next.call(power, [40, 50, 60])],
-				[126, "STAMINA", str(Rules.stamina(Rules.PLAY_COSTS[stamina[family]])) if not defense else stamina[family], stamina[family] != "NORMAL", next.call(stamina, Rules.STAMINA)],
+				[126, "STAMINA", str(stamina[family]), stamina[family] != 50, next.call(stamina, [40, 50, 60])],
 				[150, "TAKEAWAYS" if defense else "BIG PLAY", "%+d%%" % chance[family] if chance[family] else "NORMAL", chance[family] != 0, next.call(chance, [-2, 0, 2] if defense else [-3, 0, 3])],
 				[226, "UPGRADE", Perks.line(kind, upgrade) if upgrade else "NONE", upgrade != "", func():
 					var picked: String = _after([""] + Perks.TABLE[kind].keys(), upgrade)

@@ -10,15 +10,16 @@ const RUN_DECK := [["", "", "REPEAT", "WEAR DOWN"], ["", "GROWS", "FRESH LEGS"],
 const PASS_DECK := [[""], ["", "SWITCH"], ["", "", "COPIES", "LAST 2:00"], ["", "GROWS", "RED ZONE"]]
 const BALANCED_DECK := [["", "", "WEAR DOWN"], ["", "SWITCH"], ["", "", "SWITCH"], ["", "RED ZONE"]]
 const TRANSFER_POWER := 8
+const TRANSFER_STAMINA := 10  # so 70 at most
 const RIVAL_EDGE := 10
 const RIVAL_DEFENSE := [70, 60, 40, 30]  # dealt to a rival's four defenders, and never shown
 ## A rival's players are each a little off a round number, so 2 more power tips about one matchup in five: 10 is a yard, and a yard is whole.
 const RIVAL_SPREAD := [-4, -2, 0, 2, 4]
 
 
-## Everything a team can have, and what an average one has. Power lists, stamina, perks, and upgrades are one for each play, in order.
+## Everything a team can have, and what an average one has. Power lists, stamina ratings, perks, and upgrades are one for each play, in order.
 static func whole(team: Dictionary) -> Dictionary:
-	var made := {heads = [], assistants = [], challenge = false, offense_stamina = ["NORMAL", "NORMAL", "NORMAL", "NORMAL"], defense_stamina = ["NORMAL", "NORMAL", "NORMAL", "NORMAL"],
+	var made := {heads = [], assistants = [], challenge = false, offense_stamina = [50, 50, 50, 50], defense_stamina = [50, 50, 50, 50],
 		big_play = [0, 0, 0, 0], takeaways = [0, 0, 0, 0], offense_upgrades = [[], [], [], []], defense_upgrades = [[], [], [], []]}
 	made.merge(team, true)
 	return made
@@ -39,13 +40,14 @@ static func make(deck: Array, offense: Array, defense: Array, offense_perks := [
 ## play, or a defender's takeaways). Anything in neither is normal.
 static func player(perk: String, defense: bool, strong: Array, weak := []) -> Dictionary:
 	var which := func(stat: String): return 0 if stat in strong else 2 if stat in weak else 1
-	return {perk = perk, power = [60, 50, 40][which.call("power")], stamina = Rules.STAMINA[which.call("stamina")], chance = ([2, 0, -2] if defense else [3, 0, -3])[which.call("chance")]}
+	return {perk = perk, power = [60, 50, 40][which.call("power")], stamina = Rules.RATINGS[which.call("stamina")], chance = ([2, 0, -2] if defense else [3, 0, -3])[which.call("chance")]}
 
 
-## A Transfer: two strengths, no weakness, and more power than any drafted player with the same strengths.
+## A Transfer: two strengths, no weakness, and more power and stamina than any drafted player with the same strengths.
 static func transfer(perk: String, defense: bool, strong: Array) -> Dictionary:
 	var who := player(perk, defense, strong)
 	who.power += TRANSFER_POWER
+	who.stamina += TRANSFER_STAMINA
 	return who
 
 
@@ -65,7 +67,7 @@ static func player_at(team: Dictionary, side: String, family: int) -> Dictionary
 	return who
 
 
-## Every item that could act on this play, as [kind, name], for the player who runs it or the defender he faces.
+## Every item that could act, as [kind, name], for the player who runs this play or the defender who leads the scheme that stops it.
 static func items_on(team: Dictionary, side: String, family: int) -> Array:
 	var defense := side == "defense"
 	var found := []
@@ -78,30 +80,14 @@ static func items_on(team: Dictionary, side: String, family: int) -> Array:
 	return found
 
 
-static func _effects(team: Dictionary, side: String, family: int) -> Array:
-	var ready := []
+## What his team makes of his stamina rating: a higher one tires slower, 100 is the most that helps, and Rules.NEVER never tires.
+static func rating(team: Dictionary, side: String, family: int) -> int:
+	var sums := {}
 	for one in items_on(team, side, family):
-		ready += Perks.ready(one[0], one[1], family)
-	return Perks.active(ready, family, {same_scheme = true})
-
-
-## His power with everything bought for him, when he is rested.
-static func power(team: Dictionary, side: String, family: int) -> int:
-	return team[side][family] + Perks.total(_effects(team, side, family), "power")
-
-
-## What being tired costs him now: the half bars a play takes, or the yards his scheme loses when it is used twice in a row.
-static func tires(team: Dictionary, side: String, family: int) -> int:
-	var effects := _effects(team, side, family)
-	var sums := Perks.totals(effects)
-	var level: String = team[side + "_stamina"][family]
-	if side == "offense":
-		return 0 if sums.has("free") else maxi(Rules.PLAY_COSTS.GOOD, Rules.PLAY_COSTS[level] + sums.get("half_bars", 0))
-	var lost: int = Rules.TIRED_COSTS[level]
-	for one in effects:
-		if one.moves == "tired_most":
-			lost = mini(lost, one.by)
-	return lost
+		for row in Perks.rows(one[0], one[1]):
+			if row[0] == "ALWAYS":
+				sums[row[2]] = sums.get(row[2], 0) + row[3]
+	return Rules.NEVER if sums.has("free") else clampi(team[side + "_stamina"][family] + sums.get("stamina", 0), 0, Rules.MOST_RATING)
 
 
 # -- whole teams ------------------------------------------------------------------------------
@@ -129,7 +115,7 @@ static func random(dice) -> Dictionary:
 		card.upgrades = ["WINDOW"] if dice.roll() < 0.2 else []
 	team.merge({heads = some.call(Perks.names(Perks.HEAD), 1) + some.call(Perks.names(Perks.HEAD, true), 1),
 		assistants = some.call(Perks.TABLE[Perks.ASSISTANT].keys(), 5), challenge = dice.roll() < 0.7,
-		offense_stamina = each.call(one_of.bind(Rules.STAMINA)), defense_stamina = each.call(one_of.bind(Rules.STAMINA)),
+		offense_stamina = each.call(one_of.bind(Rules.RATINGS)), defense_stamina = each.call(one_of.bind(Rules.RATINGS)),
 		big_play = each.call(one_of.bind([-3, 0, 3])), takeaways = each.call(one_of.bind([-2, 0, 2])),
 		offense_upgrades = each.call(upgrade.call(Perks.PLAYER)), defense_upgrades = each.call(upgrade.call(Perks.DEFENDER))})
 	return team

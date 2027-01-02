@@ -4,6 +4,7 @@ extends RefCounted
 const Rules = preload("res://rules/play_rules.gd")
 const Match = preload("res://rules/match.gd")
 const Ai = preload("res://rules/rival_ai.gd")
+const TURNOVER := 0.25  # yards each 1% is worth, as in Ai.expected_gain
 
 
 static func reach(made, card: Dictionary) -> float:  # the chance of a first down
@@ -19,6 +20,17 @@ static func _worth(made, card: Dictionary) -> float:
 	return value
 
 
+## How likely each of their plays is, from their label and every play they have shown so far.
+static func often(made) -> Array:
+	return Rules.FAMILIES.map(func(f): return (4.0 if Rules.is_run(f) == made.rival.run_heavy else 1.0) + made._rival_plays.count(f))
+
+
+## The yards a scheme saves in a drive, against plays this likely: its own play, its opposite, and its leader's power and takeaways on every play.
+static func saves(scheme: Dictionary, plays: Array) -> float:
+	var every: float = (scheme.power - Rules.AVERAGE_POWER) / 10.0 + TURNOVER * scheme.turnover
+	return scheme.stops * plays[scheme.family] - Rules.SCHEME_GIVE * plays[Rules.OPPOSITES[scheme.family]] + every * plays.reduce(func(a, b): return a + b)
+
+
 static func choose(made) -> Array:
 	match made.phase:
 		Match.Phase.TOSS: return ["call_toss", [true]]
@@ -26,10 +38,9 @@ static func choose(made) -> Array:
 		Match.Phase.KICK: return ["kick", []]
 		Match.Phase.TRY: return ["kick_try", []]
 		Match.Phase.SCHEME:
-			# the scheme that saves the most, from their label and every play they have shown so far
-			var often := Rules.FAMILIES.map(func(f): return (4.0 if Rules.is_run(f) == made.rival.run_heavy else 1.0) + made._rival_plays.count(f))
-			var saves: Array = made.schemes().map(func(s): return s.stops * often[s.family] - Rules.SCHEME_GIVE * often[Rules.OPPOSITES[s.family]])
-			return ["choose_scheme", [saves.find(saves.max())]]
+			var plays := often(made)
+			var worth: Array = made.schemes().map(func(s): return saves(s, plays))
+			return ["choose_scheme", [worth.find(worth.max())]]
 	var lead: int = made.score[0] - made.score[1]
 	var kick := "field_goal" if Ai.last_chance_kick(made.spot, made.clock, made.half, lead) else Ai.fourth_down(made.spot, made.to_go, made.clock, made.half, lead) if made.down == 4 else "go"
 	var hand: Array = made.hand()

@@ -24,9 +24,14 @@ func same(got, wanted, about: String) -> void:
 
 
 func read(family: int, changes := {}, scheme := {}) -> Dictionary:
-	var who := {power = 50, against = 50, half_bars = 8, scheme = scheme, yards = 0, max_yards = 0, big_play = 0, turnover = 0, miss = 0, loss = 0}
+	var who := {power = 50, against = 50, full_power = 50, stamina = 100, scheme = scheme, yards = 0, max_yards = 0, big_play = 0, turnover = 0, miss = 0, loss = 0}
 	who.merge(changes, true)
 	return Rules.read_card(family, who)
+
+
+## A scheme already called, as a match keeps it.
+func called(scheme: int, more := 0) -> Dictionary:
+	return Rules.read_scheme(scheme, more).merged({helpers = [], uses = 30})
 
 
 func numbers(card: Dictionary) -> Array:
@@ -49,7 +54,7 @@ func drive(perks := true, team := {}) -> RefCounted:
 	made._teams[1].team.defense = [50, 50, 50, 50]
 	made._new_drive(Match.YOU, 25)
 	made._teams[0].hand = Rules.FAMILIES.map(func(f): return {id = 100 + f, family = f, effect = ""})
-	made._schemes[1] = Rules.read_scheme(Rules.INSIDE_RUN, 0, 0).merged({helpers = []})
+	made._schemes[1] = called(Rules.INSIDE_RUN)
 	return made
 
 
@@ -78,6 +83,10 @@ func _initialize() -> void:
 	overtime_and_kicks()
 	secrets()
 	stamina()
+	defenders_stamina()
+	tiring_plays()
+	one_leader()
+	bonuses_show()
 	stopped_or_slowed()
 	coin_toss()
 	challenge()
@@ -105,28 +114,35 @@ func schemes() -> void:
 			var by := -5 if play == scheme else 4 if play == Rules.OPPOSITES[scheme] else 0
 			var rating := "BAD" if by < 0 else "GOOD" if by > 0 else "OK"
 			same(Rules.play_rating(play, scheme), rating, "matrix")
-			same(numbers(read(play, {}, Rules.read_scheme(scheme, 0, 0))), numbers(Rules.pushed(read(play), by)), "scheme %d against play %d" % [scheme, play])
-	same([Rules.read_scheme(1, 2, 0).stops, Rules.read_scheme(1, 0, 4).stops], [3, 9], "tired scheme, two WEAR DOWNs")
+			same(numbers(read(play, {}, Rules.read_scheme(scheme))), numbers(Rules.pushed(read(play), by)), "scheme %d against play %d" % [scheme, play])
+	same([Rules.read_scheme(1).stops, Rules.read_scheme(1, 4).stops], [5, 9], "a WEAR DOWN")
 
 
 func power_and_stamina() -> void:
-	same([read(0, {power = 60}).inside.push, read(0, {against = 70}).inside.push, read(0, {power = 100, against = 100}).inside.push], [1, -2, 0], "power")
-	for bars in [[8, 50], [7, 50], [6, 30], [5, 30], [4, 10], [2, 0], [0, 0]]:
-		same(read(0, {half_bars = bars[0]}).power, bars[1], "stamina and power")
-	# each whole bar lost costs 20 power, which is 2 yards. Past 0 the card says 0, and the window still loses every yard
-	same(range(8, -1, -1).map(func(half): return read(3, {power = 50, half_bars = half}).inside.push), [0, 0, -2, -2, -4, -4, -6, -6, -8], "2 yards for each whole bar")
-	same([40, 50, 60, 130].map(func(power): return read(3, {power = power, half_bars = 0}).power), [0, 0, 0, 50], "never below 0")
+	same([read(0, {power = 60}).inside.matchup, read(0, {against = 70}).inside.matchup, read(0, {power = 100, against = 100}).inside.matchup], [1, -2, 0], "power")
+	# in parts of 960: 2 bars of 240 at 40, and 12 less for each point up to 70, then 4 less for each up to 100
+	var ratings := [0, 30, 40, 44, 50, 60, 69, 70, 71, 80, 90, 99, 100, 101, 130, -40, Rules.NEVER]
+	var costs := [960, 600, 480, 432, 360, 240, 132, 120, 116, 80, 40, 4, 0, 0, 0, 1440, 0]
+	same(ratings.map(Rules.play_cost), costs, "what one play costs on offense")
+	same(ratings.map(Rules.lead_cost), costs.map(func(cost): return cost / 4), "and a quarter of that leading a scheme")
+	same(range(-20, 100).all(func(rating): return Rules.lead_cost(rating) > Rules.lead_cost(rating + 1) and Rules.play_cost(rating) == 4 * Rules.lead_cost(rating)), true, "every point up to 100 helps, on both sides")
+	same([480, 360, 240, 120, 120, 90, 60, 30, 960, 0, 1].map(Rules.percent), [50, 38, 25, 13, 13, 9, 6, 3, 100, 0, 1], "as a screen says them")
+	same([Rules.rating_words(60), Rules.rating_words(Rules.NEVER)], ["60", "MAX"], "how a rating is said")
+	# 20 power for each bar lost, and in between for less
+	same([960, 948, 912, 864, 768, 720, 672, 480, 240, 48, 0].map(Rules.tired_power), [0, 1, 4, 8, 16, 20, 24, 40, 60, 76, 80], "power lost")
+	same(range(960).all(func(left): return Rules.tired_power(left) in [Rules.tired_power(left + 1), Rules.tired_power(left + 1) + 1]), true, "smoothly")
+	same([40, 0, -30].map(func(power): return read(3, {power = power}).power), [40, 0, 0], "never shown below 0")
+	same([read(3, {power = -30}).inside.matchup, read(3, {power = 0}).inside.matchup], [-8, -5], "but the window still loses every yard")
 	for family in 4:
-		var worn := read(family, {power = 40, half_bars = 0})
+		var worn := read(family, {power = -40})
 		same(worn.low >= Rules.PLAYS[family].low and worn.low < worn.high, true, "a very tired, weak player's window is still a window: %d to %d" % [worn.low, worn.high])
 	var made := drive(false)
-	var card := card_of(made, 1)
 	made._dice = Fixed.new(0.99)
-	made.play(card.id)
-	same(made._teams[0].half_bars, [8, 6, 8, 8], "a play costs a bar")
-	made._teams[0].half_bars = [4, 4, 4, 4]
+	made.play(card_of(made, 1).id)
+	same(made._teams[0].offense_left, [960, 600, 960, 960], "a play costs a bar and a half")
+	made._teams[0].offense_left = [480, 480, 480, 864]
 	made.play(made.hand().filter(func(c): return c.family == 2)[0].id)
-	same(made._teams[0].half_bars, [5, 5, 2, 5], "the others rest half a bar")
+	same(made._teams[0].offense_left, [600, 600, 120, 960], "the others get half a bar back, and never more than they had")
 
 
 func perks() -> void:
@@ -141,27 +157,24 @@ func perks() -> void:
 	made.down = 1
 	made._dice = Fixed.new(0.99)
 	made.play(100)
-	same(made._teams[0].half_bars[0], 8, "IRON MAN")
-	# the defenders', each only against his own play
+	same(made._teams[0].offense_left[0], 960, "IRON MAN")
+	# the defenders': whoever leads the scheme, on every play, and nobody else
 	made = drive()
 	made._new_drive(Match.RIVAL, 60)
 	made._teams[1].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
 	made._teams[1].team.offense = [50, 50, 50, 50]
-	made._schemes[0] = {family = 2, stops = 7, bars = 4, helpers = []}
-	var far: Array = made._read_hand(Match.RIVAL, false).map(numbers)
-	made.spot = 70
-	var near: Array = made._read_hand(Match.RIVAL, false).map(numbers)
-	same([near[0][0] - far[0][0], near.slice(1)], [-3, far.slice(1)], "LAST STAND inside your 30, only against Inside Run")
-	same(far[3][3], 4 + 2, "BALL HAWK")
-	made._dice = Fixed.new(0.99)
-	var card: Dictionary = made._read_hand(Match.RIVAL, false)[1]
-	card.guess = card
-	made._run(Match.RIVAL, card)
-	same(made._teams[1].half_bars, [8, 4, 8, 8], "BRUISER")
+	var read_for := func(leader: int, spot: int): made.spot = spot; made._schemes[0] = called(leader); return made._read_hand(Match.RIVAL, false)
+	for leader in 4:
+		var far: Array = read_for.call(leader, 60).map(func(c): return c.low)
+		var near: Array = read_for.call(leader, 70).map(func(c): return c.low)
+		same(range(4).map(func(f): return near[f] - far[f]), [0, -3, -3, -3] if leader == 0 else [0, 0, 0, 0], "LAST STAND inside your 30, when the D-line leads (their Inside Run is already at the end of its bar)")
+	same(range(4).map(func(leader): return read_for.call(leader, 60).map(func(c): return c.inside.turnover)), [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [2, 2, 2, 2]], "BALL HAWK, on every play the CB leads")
+	same(read_for.call(1, 60).map(func(c): return c.uses), [840, 840, 840, 840], "BRUISER, on every play")
+	same(read_for.call(3, 60).map(func(c): return c.uses), [360, 360, 360, 360], "... and only when he leads")
 	made._teams[0].last_scheme = -1
 	same(made.schemes().map(func(s): return s.stops), [5, 5, 7, 5], "SHAPESHIFTER on a new scheme")
 	made._teams[0].last_scheme = 2
-	same(made.schemes().map(func(s): return s.stops), [5, 5, 3, 5], "SHAPESHIFTER on the same scheme")
+	same(made.schemes().map(func(s): return s.stops), [5, 5, 5, 5], "SHAPESHIFTER on the same scheme")
 	same(Teams.rival(9).team.offense_perks + Teams.rival(9).team.defense_perks, ["", "", "", "", "", "", "", ""], "rivals have no perks")
 
 
@@ -253,21 +266,19 @@ func secrets() -> void:
 	made._dice = Fixed.new(0.99)
 	same([made.scene().keys().map(func(k): return str(k)), made.hand()[0].has("inside")], [["ball", "spot", "down", "to_go", "clock", "half", "score"], false], "what a screen is given")
 	var event: Dictionary = made.play(100)[0]
-	same(event.keys().filter(func(k): return str(k) in ["matchup", "scheme", "push", "against"]), [], "your play names no scheme")
+	same(event.keys().filter(func(k): return str(k) in ["matchup", "scheme", "push", "against", "your_leader", "leader_uses"]), [], "your play names no scheme")
 	made = drive()
 	made._dice = Fixed.new(0.0)
 	made.score = [0, 7]
 	same(made.play(100)[0].end, "fumble", "a turnover")
 
 
-## Everyone starts with 4 bars; stamina is only how fast they drain.
+## The offense: a use, a rest, a new drive, and the half.
 func stamina() -> void:
-	same(range(8, -1, -1).map(func(half): return Rules.tired_power(half)), [0, 0, 20, 20, 40, 40, 60, 60, 80], "power lost")
 	var team := Teams.balanced(false)
-	team.offense_stamina = ["BAD", "NORMAL", "GOOD", "NORMAL"]
-	team.defense_stamina = ["BAD", "NORMAL", "GOOD", "NORMAL"]
-	# the same play again and again, then two plays by somebody else
-	for one in [[0, [4, 0, 0, 1, 2], [4, 4, 0]], [1, [6, 4, 2, 3, 4], [2, 2, 2]], [2, [7, 6, 5, 6, 7], [1, 1, 1]]]:
+	team.offense_stamina = [40, 50, 60, 70]
+	# the same play three times, then two by somebody else
+	for one in [[0, [480, 0, 0, 120, 240], [480, 480, 0]], [1, [600, 240, 0, 120, 240], [360, 360, 240]], [2, [720, 480, 240, 360, 480], [240, 240, 240]]]:
 		var tiring := drive(false, team)
 		tiring._dice = Fixed.new(0.99, false)
 		var left := []
@@ -281,35 +292,201 @@ func stamina() -> void:
 			if step < 3:
 				costs.append(card_of(tiring, play).uses)
 			tiring.play(100 + play)
-			left.append(tiring._teams[0].half_bars[one[0]])
-		same([left, costs], [one[1], one[2]], "%s stamina over five plays" % team.offense_stamina[one[0]])
+			left.append(tiring._teams[0].offense_left[one[0]])
+		same([left, costs], [one[1], one[2]], "a rating of %d over five plays" % team.offense_stamina[one[0]])
+		tiring._teams[0].offense_left = [0, 288, 768, 960]
+		tiring._new_drive(Match.RIVAL, 25)
+		same(tiring._teams[0].offense_left, [0, 288, 768, 960], "nothing comes back on the other side's drive")
 		tiring._new_drive(Match.YOU, 25)
-		same(tiring._teams[0].half_bars, [8, 8, 8, 8], "a drive starts full")
+		same(tiring._teams[0].offense_left, [240, 528, 960, 960], "a bar back between drives")
 	team.big_play = [-3, 0, 3, 0]
-	team.takeaways = [-2, 0, 2, 0]
 	var made := drive(false, team)
-	same(made.hand().map(func(c): return [c.half_bars, c.uses, c.power]), [[8, 4, 50], [8, 2, 50], [8, 1, 50], [8, 2, 50]], "bars on the cards")
+	same(made.hand().map(func(c): return [c.stamina, c.uses, c.power]), [[960, 480, 50], [960, 360, 50], [960, 240, 50], [960, 120, 50]], "on the cards")
+	made._teams[0].offense_left = [720, 864, 96, 960]
+	same(made.hand().map(func(c): return [c.stamina, c.uses, c.power, c.full_power]), [[720, 480, 30, 50], [864, 360, 42, 50], [96, 96, 0, 50], [960, 120, 50, 50]], "tired")
+	made._teams[0].offense_left = Match.Team.RESTED.duplicate()
 	var plain := drive(false)
-	var gap := func(name: String): return Rules.FAMILIES.map(func(f): return made.hand()[f][name] - plain.hand()[f][name])
-	same(gap.call("big_play"), [made.hand()[0].big_play - plain.hand()[0].big_play, 0, 3, 0], "big play stat")
 	same([plain.hand()[0].big_play, made.hand()[0].big_play], [2, 1], "a chance never goes under 1%")
+	same(made.hand()[2].big_play - plain.hand()[2].big_play, 3, "big play stat")
 	for stat in [40, 50, 60]:
 		var strong := Teams.balanced(false)
 		strong.offense = [stat, 50, 50, 50]
 		same(drive(false, strong).hand()[0].power, stat, "power stat")
-	for one in [made, plain]:
-		one._new_drive(Match.RIVAL, 40)
-		one._teams[1].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
-		one._schemes[0] = Rules.read_scheme(1, 0, 0).merged({helpers = []})
-	var turnovers := [made, plain].map(func(one): return one._read_hand(Match.RIVAL, false).map(func(c): return c.turnover))
-	same(range(4).map(func(f): return turnovers[0][f] - turnovers[1][f]), [1 - turnovers[1][0] if turnovers[1][0] < 3 else -2, 0, 2, 0], "takeaways stat, only on his own play")
+
+
+## The defense: whoever leads a drive pays for each play of it, and his power drops with that. Everyone else rests.
+func defenders_stamina() -> void:
+	var team := Teams.balanced(false)
+	team.defense_stamina = [40, 50, 60, 70]
+	var made := drive(false, team)
+	same(made.schemes().map(func(s): return [s.stamina, s.uses, s.power, s.same]), [[960, 120, 50, false], [960, 90, 50, false], [960, 60, 50, false], [960, 30, 50, false]], "before anyone led")
+	var seen := []
+	for leader in [0, 0, 1, 0]:
+		made._new_drive(Match.RIVAL, 40)
+		made._set_scheme(Match.YOU, made.schemes()[leader])
+		made._teams[1].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
+		made._dice = Fixed.new(0.99, false)
+		var left: int = made._teams[0].defense_left[leader]
+		for play in 3:
+			var card: Dictionary = made._read_hand(Match.RIVAL, false)[2]
+			card.guess = card
+			same(card.inside.against, 50 - Rules.tired_power(left), "his power now")
+			var event: Dictionary = made._run(Match.RIVAL, card)
+			var was := left
+			left -= [120, 90][leader]
+			same([made._teams[0].defense_left[leader], event.your_leader.map(func(one): return one.stamina)], [left, [was, left]], "he pays for each play")
+			same(event.your_leader.map(func(one): return [one.power, one.full_power]), [was, left].map(func(one): return [maxi(0, 50 - Rules.tired_power(one)), 50]), "and a screen can say so")
+			same(made._read_scheme(0, leader, false).stops, 5, "his scheme stops as much as ever")
+		made._new_drive(Match.YOU, 25)
+		seen.append(made._teams[0].defense_left.duplicate())
+	same(seen, [[600, 960, 960, 960], [240, 960, 960, 960], [480, 690, 960, 960], [120, 930, 960, 960]], "the leader pays, and the others get a bar back")
+	same(made.schemes().map(func(s): return [s.stamina, s.uses, s.power, s.full_power]), [[120, 120, 0, 50], [930, 90, 47, 50], [960, 60, 50, 50], [960, 30, 50, 50]], "tired defenders on their schemes")
+	made._new_drive(Match.YOU, 25)
+	same(made._teams[0].defense_left, [120, 930, 960, 960], "nobody rests while you have the ball")
+	# the half: whoever is on the field, everyone is full, and that drive costs nobody
+	for half in [1, 2]:
+		for side in [Match.YOU, Match.RIVAL]:
+			made = drive(false, team)
+			made._new_drive(side, 40)
+			if side == Match.RIVAL:
+				made._set_scheme(Match.YOU, made.schemes()[1])
+			made.half = half
+			for one in made._teams:
+				one.offense_left = [100, 200, 300, 400]
+				one.defense_left = [100, 200, 300, 400]
+			made.clock = 5
+			made._dice = Fixed.new(0.99, false)
+			var card: Dictionary = made._read_hand(side, false)[0]
+			card.guess = card
+			made._snap(side, card)
+			same([made.half, made._teams.all(func(one): return one.offense_left == [960, 960, 960, 960] and one.defense_left == [960, 960, 960, 960])], [half + 1, true], "everyone is full after half %d" % half)
+			made.kick()
+			same(made._teams.all(func(one): return one.offense_left == [960, 960, 960, 960] and one.defense_left == [960, 960, 960, 960]), true, "and stays so for the kickoff")
+
+
+## Which plays tire the leader, on either defense: every snap and a 2-point try, and never a kick or a punt.
+func tiring_plays() -> void:
+	for defense in 2:
+		for rating in [0, 40, 50, 60, 70, 88, 100]:
+			var team := Teams.whole(Teams.balanced(false)).duplicate(true)
+			var made := with_team(team, 3)
+			for one in made._teams:
+				one.team = Teams.whole(one.team).duplicate(true)
+				one.team.defense_stamina = [rating, rating, rating, rating]
+				one.team.assistants = []
+				one.team.heads = []
+				one.team.defense_perks = ["", "", "", ""]
+				one._ready_effects()
+			made._new_drive(1 - defense, 30)
+			made._set_scheme(defense, made._read_schemes(defense)[2])
+			made._dice = Fixed.new(0.99, false)
+			var left := 960
+			var snap := func(kind: String) -> void:
+				var card: Dictionary = made._read_card(1 - defense, made._teams[1 - defense].hand[0], false)
+				card.guess = card
+				if kind == "two":
+					made._two(1 - defense, card)
+				else:
+					made._run(1 - defense, card)
+			for play in 14:  # a long drive: down to nothing, and never past it
+				snap.call("snap")
+				left = maxi(0, left - Rules.lead_cost(rating))
+				same(made._teams[defense].defense_left, [960, 960, left, 960], "play %d of a long drive, rated %d, team %d" % [play + 1, rating, defense])
+			same(left == 960, rating == 100, "only 100 never tires")
+			made._teams[defense].defense_left = [300, 300, 480, 300]
+			made._field_goal(1 - defense)
+			same(made._teams[defense].defense_left[2] in [480, 960], true, "a field goal tires nobody")
+			made._new_drive(1 - defense, 30)
+			made._set_scheme(defense, made._read_schemes(defense)[2])
+			made._teams[defense].defense_left = [300, 300, 480, 300]
+			made._punt(1 - defense)
+			same(made._teams[defense].defense_left, [540, 540, 480, 540], "nor does a punt: the drive is over, and the other three get a bar back")
+			made._new_drive(1 - defense, 97)
+			made._set_scheme(defense, made._read_schemes(defense)[2])
+			made._teams[defense].defense_left = [300, 300, 480, 300]
+			snap.call("two")
+			same(made._teams[defense].defense_left, [300, 300, 480 - mini(480, Rules.lead_cost(rating)), 300], "a 2-point try does")
+
+
+## Whoever leads the scheme faces every play: his power, stamina, perk, takeaways, and upgrades. The other three do nothing.
+func one_leader() -> void:
+	for side in [Match.YOU, Match.RIVAL]:
+		for leader in 4:
+			var team := Teams.whole(Teams.balanced(false)).duplicate(true)
+			var made := drive(false, team)
+			made._new_drive(1 - side, 40)
+			made._teams[1 - side].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
+			made._teams[1 - side].team.offense = [50, 50, 50, 50]
+			var defense = made._teams[side]
+			defense.team = Teams.whole(defense.team).duplicate(true)
+			defense.team.defense = [50, 50, 50, 50]
+			defense._ready_effects()
+			made._schemes[side] = called(leader)
+			defense.rest()
+			var cards := func(): return made._read_hand(1 - side, false).map(numbers)
+			var even: Array = cards.call()
+			same(even, Rules.FAMILIES.map(func(play): return numbers(read(play, {}, Rules.read_scheme(leader)))), "the matrix, with even power")
+			for other in 4:
+				defense.team.defense[other] = 80
+				defense.defense_left[other] = 864
+				defense.team.takeaways[other] = 3
+				defense.team.defense_upgrades[other] = ["POWER", "TURNOVER 3"]
+				defense.team.defense_perks[other] = "BALL HAWK"
+				defense._ready_effects()
+				var now: Array = cards.call()
+				same(now == even, other != leader, "defender %d, with scheme %d" % [other, leader])
+				if other == leader:
+					same(made._read_hand(1 - side, false).map(func(c): return c.inside.against), [74, 74, 74, 74], "his power, tired: 80 + 2 - 8")
+					same(made._read_hand(1 - side, false).map(func(c): return c.inside.turnover), [7, 7, 7, 7], "his takeaways, perk, and upgrade, at 90%: 3 + 2 + 3")
+				defense.team.defense[other] = 50
+				defense.defense_left[other] = 960
+				defense.team.takeaways[other] = 0
+				defense.team.defense_upgrades[other] = []
+				defense.team.defense_perks[other] = ""
+				defense._ready_effects()
+	# coaches still work for the whole team
+	for leader in 4:
+		var team := Teams.whole(Teams.balanced(false)).duplicate(true)
+		team.heads = ["RUN HEAVY", "TAKEAWAYS"]
+		var made := drive(false, team)
+		made._new_drive(Match.RIVAL, 40)
+		made._set_scheme(Match.YOU, made.schemes()[leader])
+		same(made._read_hand(Match.RIVAL, false).all(func(c): return c.inside.turnover == 1), true, "TAKEAWAYS, whoever leads")
+
+
+## A bonus always moves the window, however far down the matchup has pushed it, unless the window is at that end of its bar.
+func bonuses_show() -> void:
 	for family in 4:
-		made._teams[0].last_scheme = family
-		same([made.schemes()[family].stops, made.schemes()[(family + 1) % 4].stops], [[2, 3, 4, 3][family], 5], "a scheme used twice")
-		same(made.schemes().map(func(s): return s.again), [3, 2, 1, 2], "what using it again costs")
-	made._teams[0].team.heads = ["NEW DEFENSE"]
-	made._teams[0]._ready_effects()
-	same(made.schemes().map(func(s): return s.again), [5, 4, 3, 4], "... with what a new scheme would have added")
+		var play: Dictionary = Rules.PLAYS[family]
+		for matchup in range(-40, 41):
+			var plain := Rules.pushed(read(family), matchup)
+			for yards in [-3, -2, -1, 1, 2, 3, 4]:
+				var moved := Rules.pushed(read(family, {yards = yards}), matchup)
+				same(play.low <= moved.low and moved.low < moved.high and moved.high <= play.high, true, "still on its bar")
+				var stuck: bool = plain.high == play.high if yards > 0 else plain.low == play.low
+				same([plain.low, plain.high] != [moved.low, moved.high] or stuck, true, "play %d, matchup %d, bonus %d: %s, then %s" % [family, matchup, yards, [plain.low, plain.high], [moved.low, moved.high]])
+	# the one from the playtest: BROKEN RECORD, after an Inside Run that the rival's scheme stops and that left him tired
+	var team := Teams.whole(Teams.balanced(false)).duplicate(true)
+	var record := team.duplicate(true)
+	record.offense_perks[0] = "BROKEN RECORD"
+	for against in [30, 50, 70, 90]:
+		for scheme in 4:
+			var hands := []
+			for one in [team, record]:
+				var made := drive(false, one.duplicate(true))
+				made._teams[1].team.defense = [against, against, against, against]
+				made._schemes[1] = called(scheme)
+				made._teams[0].hand = range(3).map(func(i): return {id = 100 + i, family = 0, effect = ""})
+				made._teams[0].draw = [{id = 110, family = 0, effect = ""}]
+				made._dice = Fixed.new(0.99, false)
+				same(made.hand().all(func(c): return not c.perk_on), true, "not before the first one")
+				made.play(101)
+				same(made.hand().size(), 3, "three Inside Runs")
+				hands.append(made.hand())
+			for at in 3:
+				var was: Dictionary = hands[0][at]
+				var now: Dictionary = hands[1][at]
+				same([now.perk_on, now.high > was.high and now.low >= was.low or was.high == was.range_high], [true, true], "scheme %d, power %d: %d to %d, then %d to %d" % [scheme, against, was.low, was.high, now.low, now.high])
 
 
 ## STOPPED! is 3 yards or fewer and no first down; anything more against the right scheme is SLOWED.
@@ -386,11 +563,14 @@ func challenge() -> void:
 				made.phase = P.TWO
 				made._teams[0].plays = [1, 1]
 			made._teams[0].uses = {100 + card: 2}
-			made._teams[0].half_bars = [6, 5, 4, 3]
+			made._teams[0].offense_left = [768, 624, 480, 336]
+			made._teams[1].defense_left = [700, 640, 500, 300]
 			var before := _state(made)
 			var clock: int = made.clock
 			var left: int = made.clock - int(made.play(100 + card)[0].after.clock)
 			same(made.can_challenge(), true, "challenge after " + one[0])
+			if one[0] in ["gain", "two missed"]:
+				same([made._teams[0].offense_left[card] < [768, 624, 480, 336][card], made._teams[1].defense_left[0] < 700], [card != 0, true], "the play tired both sides, but never an IRON MAN")
 			var event: Dictionary = made.challenge()[0]
 			same(_state(made), before, "everything goes back after " + one[0])
 			same([made.clock, made.can_challenge(), event.kind], [clock - left, false, "challenge"], "but the clock")
@@ -490,66 +670,54 @@ func no_ceilings() -> void:
 
 
 func tired_chances() -> void:
-	same(range(5).map(func(bars): return Rules.left_of(40, bars)), [40, 30, 20, 10, 0], "+40% as he tires")
-	same([3, 5, 7].map(func(by): return range(5).map(func(bars): return Rules.left_of(by, bars))), [[3, 2, 2, 1, 0], [5, 4, 3, 1, 0], [7, 5, 4, 2, 0]], "whole percents")
+	var percents := [960, 720, 480, 240, 0]
+	same(percents.map(func(left): return Rules.left_of(40, left)), [40, 30, 20, 10, 0], "+40% as he tires")
+	same([3, 5, 7].map(func(by): return percents.map(func(left): return Rules.left_of(by, left))), [[3, 2, 2, 1, 0], [5, 4, 3, 1, 0], [7, 5, 4, 2, 0]], "whole percents")
+	same([912, 864, 672, 144].map(func(left): return Rules.left_of(10, left)), [10, 9, 7, 2], "and in between")
 	# big play: his stat, two upgrades, his perk, and a coach, on an Outside Run in an even matchup
 	var team := Teams.whole(Teams.balanced(false))
 	team.big_play = [0, 3, 0, 0]
 	team.offense_upgrades[1] = ["BIG PLAY", "BIG PLAY"]
 	team.offense_perks[1] = "HOME RUN"
 	team.assistants = ["OPEN FIELD"]
-	for half in range(8, -1, -1):
-		var lost := (8 - half) / 2
-		var made := drive(false, team)
-		made._teams[0].half_bars[1] = half
-		var plain := drive(false)
-		plain._teams[0].half_bars[1] = half
+	for lost in 5:
+		var left: int = percents[lost]
+		var made := drive_tired(team, left)
+		var plain := drive_tired(Teams.balanced(false), left)
 		var card := card_of(made, 1)
-		same(card.big_play - card_of(plain, 1).big_play, [20, 15, 10, 5, 0][lost], "+20%% with %d half bars" % half)
+		same(card.big_play - card_of(plain, 1).big_play, [20, 15, 10, 5, 0][lost], "+20%% with %d left" % left)
 		var coach: Array = card.helpers.map(func(one): return one.by)
 		same([coach, card.perk_on, card.perk_chance], [[[5], [4], [2], [1], []][lost], lost < 4, [8, 6, 4, 2, 0][lost]], "what the coach and the perk really add, once rounded")
 		same("%+d%% BIG PLAY" % card.perk_chance in Perks.line("PERK", "HOME RUN", 0, card.perk_chance), true, "his line says so")
 		team.big_play = [0, -3, 0, 0]
-		same(card_of(drive_tired(team, half), 1).big_play, maxi(1, card_of(plain, 1).big_play - 3 + [17, 13, 9, 4, 0][lost]), "a minus stat never fades")
+		same(card_of(drive_tired(team, left), 1).big_play, maxi(1, card_of(plain, 1).big_play - 3 + [17, 13, 9, 4, 0][lost]), "a minus stat never fades")
 		team.big_play = [0, 3, 0, 0]
-	# turnovers: the same for a defender whose scheme is tired, on his own play only
+	# turnovers: the same for the defender who leads, on every play. The scheme's card, the coach, and the perk all say what is really left
 	team = Teams.whole(Teams.balanced(false))
 	team.takeaways = [2, 2, -2, 0]
 	team.heads = ["TAKEAWAYS"]
 	team.defense_perks = ["BALL HAWK", "BALL HAWK", "BALL HAWK", "BALL HAWK"]
 	team.defense_upgrades = [["TURNOVER"], ["TURNOVER"], ["TURNOVER"], []]
-	for saver in [[], ["SAME DEFENSE"], ["IRON LUNGS"]]:
-		team.heads = ["TAKEAWAYS"] + (saver if saver != ["IRON LUNGS"] else [])
-		team.assistants = saver if saver == ["IRON LUNGS"] else []
-		var cut: bool = saver == []  # either coach keeps a repeated scheme fresh
-		for family in 4:
+	for family in 4:
+		for left in [960, 672, 384, 0]:
+			var made := drive(false, team)
+			made._new_drive(Match.RIVAL, 40)
+			made._teams[0].defense_left[family] = left
+			made._teams[1].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
+			var scheme: Dictionary = made.schemes()[family]
 			var extra: int = [6, 6, 4, 3][family]
-			var left: int = (extra + 1) / 2 if cut else extra
-			var stat: int = -2 if family == 2 else 0
-			var seen := []
-			for last in [-1, family]:
-				var made := drive(false, team)
-				made._new_drive(Match.RIVAL, 40)
-				made._teams[0].last_scheme = last
-				made._teams[1].hand = Rules.FAMILIES.map(func(f): return {id = 200 + f, family = f, effect = ""})
-				var scheme: Dictionary = made.schemes()[family]
-				same([scheme.turnover, scheme.again_turnover], [(extra if last < 0 else left) + stat, extra - left], "the scheme's own card, %s" % [saver])
-				var coach: Array = scheme.helpers.filter(func(one): return one.name == "TAKEAWAYS").map(func(one): return one.by)
-				var before: int = extra - 1
-				var part: int = 1 if last < 0 or not cut else left - (before + 1) / 2
-				same(coach, [part] if part else [], "the coach on it")
-				made._set_scheme(Match.YOU, scheme)
-				var cards: Array = made._read_hand(Match.RIVAL, false)
-				same(cards[family].helpers.filter(func(one): return one.name == "TAKEAWAYS").map(func(one): return one.by), coach, "and the coach on their play")
-				same(scheme.perk_chance, cards[family].your_perk_chance, "the perk too")
-				seen.append(cards.map(func(c): return c.inside.turnover))
-			for other in 4:
-				same(seen[0][other] - seen[1][other], extra - left if other == family else 0, "only his own play, scheme %d play %d" % [family, other])
+			same(scheme.turnover, Rules.left_of(extra, left) + (-2 if family == 2 else 0), "the scheme's own card")
+			var coach: Array = scheme.helpers.filter(func(one): return one.name == "TAKEAWAYS").map(func(one): return one.by)
+			var part := Rules.left_of(extra, left) - Rules.left_of(extra - 1, left)
+			same(coach, [part] if part else [], "the coach on it")
+			made._set_scheme(Match.YOU, scheme)
+			for card in made._read_hand(Match.RIVAL, false):
+				same([card.helpers.filter(func(one): return one.name == "TAKEAWAYS").map(func(one): return one.by), card.your_perk_chance, card.inside.turnover], [coach, scheme.perk_chance, scheme.turnover], "and on each of their plays")
 
 
-func drive_tired(team: Dictionary, half: int) -> RefCounted:
+func drive_tired(team: Dictionary, left: int) -> RefCounted:
 	var made := drive(false, team)
-	made._teams[0].half_bars[1] = half
+	made._teams[0].offense_left[1] = left
 	return made
 
 

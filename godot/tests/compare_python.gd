@@ -1,13 +1,34 @@
 extends SceneTree
-## Plays recorded matches (make/record_python.py) again by the Godot rules, and compares every card, scheme, and result.
+## The parts of the Python practice match that still apply. Every play's numbers for each push and scheme (rested, no items), the field goal odds, and whole
+## recorded matches (make/record_python.py): hands, seconds, kicks, downs, spots, the clock, drives, scores, and what the rival does on 4th down.
+## Not compared, because they changed on purpose: who faces whom, stamina, what tires a scheme, how bonuses move a window, and the sizes of perks and cards.
+## So each snap rolls with the numbers that were recorded for it.
 ##     RECORDED=out.json Godot --headless --path godot --script tests/compare_python.gd
 
 const Match = preload("res://rules/match.gd")
 const Ai = preload("res://rules/rival_ai.gd")
+const Rules = preload("res://rules/play_rules.gd")
+const NUMBERS := ["low", "high", "big_play", "turnover", "miss", "loss"]
 
-## The practice match's own numbers, where the full game has moved on: {name: {what it moves: how much}}.
-const THEIRS := {"HOME RUN": {big_play = 5}, "CLUTCH": {window = 3}, "LAST STAND": {window = -2}, "BALL HAWK": {turnover = 3}, "GROWS": {window = 1}, "REPEAT": {window = 2},
-	"RED ZONE": {window = 3}, "WEAR DOWN": {next_scheme = 2}, "FRESH LEGS": {big_play = 0}}
+
+
+## A match whose snaps have the recorded numbers, and whose rival plays the recorded cards.
+class Flow extends Match:
+	var snaps: Array
+
+	func _rival_card() -> Dictionary:
+		for _card in _teams[RIVAL].hand:  # it thought about each of them
+			_rival_plays_dice.gauss(0.0, 1.0)
+		var card := _read_card(RIVAL, _teams[RIVAL].hand.filter(func(one): return one.id == int(snaps[0][0]))[0], false)
+		card.guess = card
+		return card
+
+	func _roll(card: Dictionary) -> Dictionary:
+		var one: Array = snaps.pop_front()
+		assert(card.id == int(one[0]))
+		for i in 6:
+			card[NUMBERS[i]] = int(one[i + 1])
+		return super(card)
 
 
 class Replay:
@@ -39,6 +60,13 @@ func _scene(s: Dictionary) -> Array:
 	return [s.ball, s.spot, s.down, s.to_go, s.clock, s.half, s.score[0], s.score[1]]
 
 
+## A rested play in an even matchup but for these yards of bonus or matchup, and this scheme.
+func _numbers(family: int, matchup: int, yards := 0, scheme := {}) -> Array:
+	var who := {power = 50 + 10 * matchup, against = 50, full_power = 50, stamina = Rules.FULL, scheme = scheme, yards = yards, max_yards = 0, big_play = 0, turnover = 0, miss = 0, loss = 0}
+	var card := Rules.read_card(family, who)
+	return NUMBERS.map(func(name): return card[name])
+
+
 func _initialize() -> void:
 	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("RECORDED")))
 	var cards := 0
@@ -47,26 +75,32 @@ func _initialize() -> void:
 	for spot in 101:
 		if Ai.field_goal_percent(spot) != int(all.field_goals[spot]):
 			wrong.append("field goal from %d" % spot)
+	for family in 4:
+		for push in range(-20, 21):
+			if _numbers(family, push) != _whole(all.pushed[family][push + 20]):
+				wrong.append("play %d pushed %d: %s, not %s" % [family, push, _numbers(family, push), all.pushed[family][push + 20]])
+		if _numbers(family, 0, 3) != _whole(all.pushed[family][23]):
+			wrong.append("play %d with a bonus" % family)
+		for scheme in 4:
+			if _numbers(family, 0, 0, Rules.read_scheme(scheme)) != _whole(all.matrix[scheme][family]):
+				wrong.append("play %d against scheme %d" % [family, scheme])
 	for one in all.matches:
 		var dice := {}
 		for name in one.streams:
 			dice[name] = Replay.new(one.streams[name])
-		var game := Match.new(_whole(one.team), _whole(one.rival), 0, dice)
+		var game := Flow.new(_whole(one.team), _whole(one.rival), 0, dice)
 		game.tries = false
-		game.bar_power = 10  # and a bar costs 10 power
+		game.snaps = one.snaps
 		for team in game._teams:  # that match holds 4 cards
 			team.hand_size = 4
-			for rows in team._offense.values() + team._defense.values() + team._cards.values():
-				for row in rows:
-					row[1].by = THEIRS.get(row[1].name, {}).get(row[1].moves, row[1].by)
 		game.start_with(int(one.toss))  # the coin toss is new, so only it isn't compared
 		for i in one.steps.size():
 			var step: Dictionary = one.steps[i]
-			var hand := game.hand().map(func(c): return [c.id, c.low, c.high, c.big_play, c.turnover, c.miss, c.loss, c.power, c.half_bars, c.seconds])
+			var hand := game.hand().map(func(c): return [c.id, c.seconds])
 			cards += hand.size()
-			var seen := [hand, game.schemes().map(func(s): return [s.stops, s.bars]), [game.can_punt(), game.can_field_goal()]]
-			if seen != [_whole(step.hand), _whole(step.schemes), step.kicks]:
-				wrong.append("match %d step %d shows %s, not %s" % [one.seed, i, seen, [step.hand, step.schemes, step.kicks]])
+			var seen := [hand, [game.can_punt(), game.can_field_goal()]]
+			if seen != [_whole(step.hand), step.kicks]:
+				wrong.append("match %d step %d shows %s, not %s" % [one.seed, i, seen, [step.hand, step.kicks]])
 				break
 			var got := []
 			match step.choice[0]:

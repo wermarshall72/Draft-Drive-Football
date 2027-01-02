@@ -1496,3 +1496,149 @@ Every screen is real. Not yet tried by the user. Pictures: `docs/mockups/godot/s
 * **On an iPhone** the CHALLENGE flag stands upright, and long offers in the shop keep their picture.
 * **Different from the picked pictures:** special cards show their upgrade line too; PICKED is on the card's name band, so the face stays visible; pause has COLLECTION and only the two settings.
 * **Two Collection fixes (2026-12-31):** the largest stamina upgrade shows 100, not "FREE", and a name too long for its band (FOURTH-QUARTER CONDITIONING) is squeezed sideways to fit. `screen_pictures.sh` now reports any name too wide for its band.
+
+## Rebuild step 4D-1: who faces whom, stamina, and words (2026-12-31)
+
+The rules part of what the user asked for after the big playtest ([the list](playtest-2026-12-31.md)). Not yet tried by the user.
+
+* **One leader a drive.** The defender who leads the scheme faces every play. Only his power, perk, turnover stat, upgrades, and stamina count.
+* **One stamina for both sides,** a percent in the match and a rating everywhere else ([match.md](rules/match.md#getting-tired)). "A scheme used twice in a row stops fewer yards" is gone, and USED AGAIN with it.
+* **New sizes:** ratings 60, 50, 40 (Transfers up to 70), upgrades +4, 8, 12, 16, Wear Down -20, Bruiser -30, Fourth-Quarter Conditioning and Iron Lungs +20. USED LAST DRIVE takes 3 yards off the rival's
+  window with Stubborn and 2 with Same Defense. Defenders can buy stamina. Iron Lungs can be offered with Same Defense.
+* **Bonuses always show:** the matchup is held to the bar first, then bonuses are added.
+* **Cards:** POWER and BIG PLAY in boxes of their own, the word STAMINA with four bars that can be half full and run from red to green, on offense and defense cards.
+* **Saves:** version 5. Real version 4 saves, one in the middle of a drive, are in `godot/tests/old_saves/`.
+* **Python comparison:** 300 matches still agree on a push turned into a window and chances, the scheme matrix, field goal odds, and how downs, clock, tries, and halves go. Taken out, because the rules changed on purpose: every live
+  card's window, chances, power, and stamina, and tired schemes.
+
+**Simulated seasons** (the good player unless it says new; titles, then matches won):
+
+| | Before | After | Target |
+|---|---|---|---|
+| Easy | 45.5%, 87% | 52%, 90% | 1 in 2 |
+| Standard | 17%, 77% | 23%, 80% | 1 in 5 |
+| Hard | 7%, 70% | 10%, 72% | 1 in 15 |
+| Easy, new player | 5%, 74% | 2%, 71% | |
+| Standard, new player | 0%, 65% | 0%, 63% | |
+| Hard, new player | 0%, 57% | 0%, 56% | |
+
+"After" is 280 runs a difficulty, give or take 4 to 6 points, so each is within chance of its target. The good player wins a little more than before, partly because it also got better at choosing schemes; the new
+player, who rests nobody on purpose, a little less. So difficulty was not changed.
+
+| Standard, favoring | Before | After |
+|---|---|---|
+| a mix | 17%, 77% | 23%, 80% |
+| power | 5%, 74% | 12%, 76% |
+| big play | 12%, 75% | 6%, 75% |
+| turnover | 15%, 77% | 19%, 77% |
+| stamina | 4%, 74% | 12%, 79% |
+| defense | 8%, 74% | 8%, 74% |
+| runs | 18%, 77% | 21%, 77% |
+| passes | 18%, 76% | 14%, 77% |
+
+| Standard, every upgrade into | After |
+|---|---|
+| one linebacker | 7%, 72% |
+| a linebacker and a cornerback, taking turns | 10%, 74% |
+| a D-line and a safety, taking turns | 1%, 69% |
+| a QB | 0.5%, 64% |
+| an RB and a QB, taking turns | 3%, 68% |
+
+None beats a mix. (Only the good and new players, stamina, and the one linebacker were run again after the two changes below; the rest had Same Defense at -3 and the stamina coaches at +10.)
+
+**Two numbers were changed after measuring** (1,000 matches, points of wins added, give or take 3):
+
+* **Same Defense is -2, not -3.** At -3 it was the strongest head coach (+14), and repeating blindly every drive (+13) was as good as choosing. At -2 it adds 8, like New Defense, and repeating every time adds 7; the good player repeats on
+  59% of drives. A half has only about two defensive drives, so a leader used twice is never very tired. Stubborn stays at -3: one player of four, +4, used again on 38% of drives.
+* **Fourth-Quarter Conditioning and Iron Lungs are +20, not +10,** which added nothing. Fourth-Quarter Conditioning now adds 3.
+
+**Stamina for defenders is worth almost nothing** to a player who takes turns (Iron Lungs +0.3; +16 for all four defenders +0.3), because three of them rest every drive. It helps only with Same Defense or Stubborn (Iron Lungs
+beside Same Defense: about 2 more). On offense +16 for all four players adds about 1. Not changed: the sizes were the user's.
+
+**Secrecy:** the windows of a first hand leave only one possible scheme 90% of the time (87% before), 88% with the chances too (89% before). The fix to try is in [FUTURE_WORK.md](../FUTURE_WORK.md).
+
+## Rebuild step 4D-1B: stamina that matters (2027-01-01)
+
+Built on 4D-1 before the user tried it, because its stamina hardly mattered. The user's goal: power decides about 50% of a play, stamina 30%, big play or turnover 20%. Not yet tried by the user.
+Where this differs from the section above, this wins. The rules: [match.md](rules/match.md#getting-tired).
+
+* **Offense:** a play costs 2 bars at a rating of 40, 1 at 60, half at 70, nothing at 100. Half a bar back for each snap off.
+* **Defense:** the leader pays a quarter of that after every play he faces, and his power and extra turnover chance drop during the drive. Nothing more when it ends.
+* **Sizes:** Wear Down -10 and Bruiser -20 (doubled a day later, [below](#rebuild-step-4d-1c-wear-down-and-bruiser-doubled-2027-01-02)), Fourth-Quarter Conditioning and Iron Lungs +10. Ratings and upgrades as they were.
+* **Screen:** bars fill to the real amount, a picked scheme says "-9% A PLAY", and the rival's drive shows my leader's bars and power dropping.
+* **Saves:** version 6. **Rivals:** each player on Standard has 4 more power and on Hard 6 more, every week and round. Easy is as it was.
+
+**What each stat is worth:** wins added when all four players of a side get it, on a team and against a rival with 55 in everything (1,400 matches, give or take 3; `make/measure.sh stats`).
+
+| | Offense before | Offense now | Share now | Defense before | Defense now | Share now |
+|---|---|---|---|---|---|---|
+| Power, 40 to 70 | +33 | +23 | 63% | +32 | +21 | 43% |
+| Stamina, 40 to 70 | +3 | +11 | 30% | +1 | +15 | 30% |
+| +10% big play, or +5% turnover | +8 | +2 | 7% | +12 | +13 | 27% |
+
+**Big play on offense is under its 20%**, and was left alone. An extra chance shrinks with stamina, players are tired far more often now, and a tired team has fewer good snaps to add to.
+Tried in copies: extra big play that never fades +3.8; +15% in place of +10%, +5.6; +20%, +7.8 (19% of the total); +15% that never fades, +5.6; +15% with big plays half again as long, +6.9.
+
+**Titles** (the good player 560 runs, give or take 2 to 4 points; the new player 280):
+
+| | New rules, old rivals | New rules, new rivals | Target | New player |
+|---|---|---|---|---|
+| Easy | 56% | 56% (rivals unchanged) | 1 in 2 | 2% |
+| Standard | 30% | 21% | 1 in 5 | 1% |
+| Hard | 14% | 9% | 1 in 15 | 0.4% |
+
+**Every upgrade into one defender beats a mix**, which it must not. The good player shares out the offense's upgrades and puts every defender's into one linebacker ("good MIX LB"): 28% of Standard titles, against 21% for a
+mix. It was so before this step, by less (26% against 23%). Twelve upgrades on defense add 5 wins in 100 shared out, 12 on two defenders, and 24 on one; before, 0, 5, and 11. One leader faces every play, so the others' upgrades wait.
+On offense a mix is best or level: 3.4 shared out, 3.0 on one, 2.5 on two; whole runs with one QB win 1%, an RB and a QB 5%.
+
+| Tried in copies, with the old rivals | On one defender / shared out | Standard titles, one LB / a mix (140 runs each, give or take 6 to 8) |
+|---|---|---|
+| As it is (280 runs each) | +24 / +5 | 35% / 26% |
+| The leader pays half, not a quarter | +25 / +4 | 37% / 38% |
+| The rival expects last drive's scheme again | +23 / +4 | 30% / 30% |
+| A leader used last drive gives their window 2 more yards | +18 / +6 | 27% / 21% |
+| **Nobody leads two drives in a row** | +16 / +6 | **13% / 20%** |
+
+Only the last one fixes it over a whole run; in single matches one defender is still ahead. It would also end Same Defense and Stubborn. Open: [FUTURE_WORK.md](../FUTURE_WORK.md).
+
+**Items** (wins added, 1,000 matches, give or take 2 to 4, with the old rivals):
+
+| Head coach | | Assistant | | Perk | |
+|---|---|---|---|---|---|
+| Same Defense | +6.4 | Two-Minute Drill | +7.0 | Stubborn | +4.7 |
+| Run Heavy | +5.0 | Iron Lungs | +6.0 | Closer | +4.6 |
+| Big Hand | +4.9 | Front Seven Film | +5.9 | Iron Man | +2.9 |
+| Many Plays | +4.8 | Ground Game, Ball-Security Clinic | +5.0 | Wild Card, Sure Hands | +2.7 |
+| 4th Down | +4.6 | Fourth-Quarter Conditioning | +4.5 | Ball Hawk | +2.0 |
+| Run Wall | +4.2 | Balanced Attack | +4.0 | Shapeshifter | +1.6 |
+| Pass Heavy | +3.6 | Run Stuffers | +3.5 | Home Run, Bruiser | +1.1 |
+| New Defense | +3.0 | Pass Blanket | +3.0 | Clutch, Last Stand | +1.0 |
+| Takeaways | +3.2 | Air Show, Vertical Threat | +2.4 | Broken Record | +0.9 |
+| Same Play | +2.2 | Go-For-It Coach | +2.3 | | |
+| Wear Down | +1.5 | Bombs Away, Open Field | +1.5 | | |
+
+* **Almost nothing:** Wear Down, Bruiser, and Shapeshifter (2,100 matches, give or take 2; Takeaways too). At twice their size Wear Down adds 5.0 and Bruiser 3.0.
+* **With a plan:** Same Defense +9.8, Stubborn +7.9, Iron Lungs +6.5. With a deck of mostly one play Iron Man adds 32 and Broken Record 13, but that deck starts 38 behind, so neither catches a normal one.
+* **One player's stamina upgrade, by size:** offense 0.0, 0.9, 1.1, 1.4; defense 0.5, 1.6, 2.3, 2.3. Power's: 0.3, 0.4, 1.4, 1.4 and 0.8, 0.8, 1.3, 1.9 (give or take 0.5 to 0.9).
+
+**A rival's drive** is 4.9 plays on average, and one in five has 8 or more. Your leader starts nearly full and ends with 54% (a middling team, week 3), and 8% end with nothing. Points were 13.6 to 13.4.
+
+**Secrecy:** a first hand leaves one possible scheme 87 to 89% of the time from the windows, 88% before this step (now counting a leader with any stamina left). The user decided to leave the windows as they are.
+
+## Rebuild step 4D-1C: Wear Down and Bruiser doubled (2027-01-02)
+
+* **Sizes:** Wear Down -20, Bruiser -40. They add up, and a play still takes no more than he has left. The WEAR DOWN play card is as it was.
+* **One line said once:** the gold STOPS MORE YARDS on a scheme card leaves out what his own perk adds (Shapeshifter), which the perk's line says. What the scheme stops is the same.
+* **Decided by the user:** big play on offense stays as it is, and one star defender stays possible until the user has playtested it.
+
+**What they are worth now** (4,200 matches against the stronger rivals, `make/measure.sh together 4200`):
+
+| | Wins added |
+|---|---|
+| Wear Down | +4.3 (give or take 1.8) |
+| Bruiser | +2.2 (1.2) |
+| Both | +6.9 (1.8) |
+
+Neither is among the very best. In 1,000 matches for every item (give or take 2 to 4), head coaches: Same Defense 7.3, Many Plays 7.1, Wear Down 6.2, Run Heavy 5.6, New Defense 5.5. Perks: Closer 4.0, Stubborn 3.6, Clutch 3.3, Wild Card 2.2, Bruiser 2.0.
+
+**Standard titles,** the good player, which now knows these two are worth more: 24.5% (840 runs, give or take 2.9), from 20.9% (560 runs, 3.4). The target is 1 in 5. The rivals were not changed.

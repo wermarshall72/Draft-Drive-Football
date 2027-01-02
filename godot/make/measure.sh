@@ -1,5 +1,5 @@
 #!/bin/sh
-# How much each item moves the good simulated player's wins: make/measure.sh [coaches | perks | plays | upgrades | transfers | trimming | piles] [matches, 1000 by default] [first match]
+# How much each item moves the good simulated player's wins: make/measure.sh [coaches | perks | plays | upgrades | transfers | trimming | piles | together | stats | shares] [matches, 1000 by default] [first match]
 cd "$(dirname "$0")/.." || exit 1
 godot=tools/Godot.app/Contents/MacOS/Godot
 out=$(mktemp -d)

@@ -26,7 +26,7 @@ func pick_heads(offered: Array) -> Array:
 
 
 func pick_player(view: Dictionary) -> int:
-	var worth: Array = view.choices.map(func(one): return (one.power - 50) * 0.24 + one.chance * 0.5 + {GOOD = 0.7, NORMAL = 0.0, BAD = -1.3}[one.stamina])
+	var worth: Array = view.choices.map(func(one): return (one.power - 50) * 0.24 + one.chance * 0.5 + (one.stamina - 50) * 0.1)
 	return worth.find(worth.max())
 
 

@@ -3,6 +3,7 @@
 # A player is good (the default), new, or a good one that keeps to one plan: "good RUN", "good PASS", "good BALANCED", "good DEFENSE", "good ONE DEEP PASS".
 # "good POWER", "good BIG PLAY", "good TURNOVER", and "good STAMINA" favor one kind of upgrade; plain good buys a mix. None may run away from the others:
 #     make/seasons.sh 280 1 standard good "good POWER" "good BIG PLAY" "good TURNOVER" "good STAMINA"
+# "good LB", or "good RB QB", puts every upgrade into those players. Neither may beat a mix. "good MIX LB" shares out the offense's, and puts every defender's into him.
 cd "$(dirname "$0")/.." || exit 1
 godot=tools/Godot.app/Contents/MacOS/Godot
 out=$(mktemp -d)
